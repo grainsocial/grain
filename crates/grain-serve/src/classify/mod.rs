@@ -35,21 +35,21 @@
 //! Clef.
 //!
 //! Images go to Clef inline, at most four a request, each the CDN's
-//! thumbnail of its blob made at most 512 pixels on its longer side and
+//! thumbnail of its blob, at the preset kept JPEG for grain-serve
+//! ([`crate::cdn::THUMBNAIL_OG`]), made at most 512 pixels on its longer side and
 //! JPEG: Clef counts its context on the encoded bytes, and a larger photo
 //! can overflow it.
 
 pub mod classifiers;
 pub mod clef;
 
-use crate::cdn::{Cdn, THUMBNAIL};
+use crate::cdn::{Cdn, THUMBNAIL_OG};
 use crate::index::moderation::NewReport;
 use crate::index::{Index, record_uri, records};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use classifiers::{ALL, BRIDGED_HIDDEN, Classifier, Kind, Subject};
 use grain::env::Ctx;
-use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -264,11 +264,7 @@ impl Classify {
         }
         let mut images = vec![];
         for (did, cid) in (c.images)(&state).into_iter().take(MOST_IMAGES) {
-            let blob = json!({ "ref": { "$link": cid } });
-            let url = self
-                .cdn
-                .url(&did, &blob, THUMBNAIL)
-                .expect("a blob that names a CID");
+            let url = self.cdn.at(&did, &cid, THUMBNAIL_OG);
             images.push(self.image(&url).await?);
         }
         let answers = clef::ask(

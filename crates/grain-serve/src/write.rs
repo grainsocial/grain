@@ -24,7 +24,7 @@
 //! help.
 
 use crate::App;
-use crate::index::{Applied, PutError, record_uri, records};
+use crate::index::{PutError, record_uri, records};
 use crate::login;
 use crate::xrpc::Failure;
 use axum::Json;
@@ -268,8 +268,7 @@ fn keep(app: &App, did: &str, uri: &str, cid: &str, record: &Value, rev: Option<
             None => index.put(uri, cid, record),
         });
     match kept {
-        Ok(Applied::Created) => index.arrived(uri),
-        Ok(_) => {}
+        Ok(applied) => index.kept(uri, applied),
         Err(e) => tracing::warn!(%uri, error = %e, "indexing a web write"),
     }
 }

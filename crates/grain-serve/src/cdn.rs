@@ -19,6 +19,25 @@ pub const AVATAR: &str = "avatar";
 pub const THUMBNAIL: &str = "feed_thumbnail";
 pub const FULLSIZE: &str = "feed_fullsize";
 
+/// The same sizes for what grain-serve draws itself, the OpenGraph cards
+/// and what the classifiers show Clef: each its namesake's twin in
+/// imgproxy's `IMGPROXY_PRESETS`, kept JPEG (`ext:jpeg`) whatever a
+/// browser's would become, as the `image` crate here reads no AVIF.
+/// Bluesky's CDN, which has no such presets, draws their namesakes.
+pub const AVATAR_OG: &str = "avatar_og";
+pub const THUMBNAIL_OG: &str = "feed_thumbnail_og";
+pub const FULLSIZE_OG: &str = "feed_fullsize_og";
+
+/// Every preset grain signs a URL at: all an image may be cached at.
+pub const PRESETS: &[&str] = &[
+    AVATAR,
+    THUMBNAIL,
+    FULLSIZE,
+    AVATAR_OG,
+    THUMBNAIL_OG,
+    FULLSIZE_OG,
+];
+
 /// Where blob URLs point.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Cdn {
@@ -50,18 +69,32 @@ impl Cdn {
         })
     }
 
+    /// Whether these are grain's own CDN's URLs, which it may warm and
+    /// purge ([`crate::edge`]), rather than Bluesky's.
+    pub fn own(&self) -> bool {
+        self.signing.is_some()
+    }
+
     /// The URL of the blob `blob`, a record's `{ref: {$link}}`, in `did`'s
     /// repo, drawn at `preset`; none where it names no CID.
     pub fn url(&self, did: &str, blob: &Value, preset: &str) -> Option<String> {
         let cid = blob["ref"]["$link"].as_str()?;
-        let path = format!("/{preset}/plain/{did}/{cid}");
-        Some(match &self.signing {
+        Some(self.at(did, cid, preset))
+    }
+
+    /// The URL of the blob `cid` in `did`'s repo, drawn at `preset`.
+    pub fn at(&self, did: &str, cid: &str, preset: &str) -> String {
+        match &self.signing {
             Some(s) => {
+                let path = format!("/{preset}/plain/{did}/{cid}");
                 let mac = hmac_sha256(&s.key, &[&s.salt, path.as_bytes()]);
                 format!("{}/{}{path}", s.url, URL_SAFE_NO_PAD.encode(mac))
             }
-            None => format!("https://cdn.bsky.app/img{path}@jpeg"),
-        })
+            None => {
+                let preset = preset.strip_suffix("_og").unwrap_or(preset);
+                format!("https://cdn.bsky.app/img/{preset}/plain/{did}/{cid}@jpeg")
+            }
+        }
     }
 }
 
@@ -135,15 +168,29 @@ mod tests {
         let sig = URL_SAFE_NO_PAD.encode(mac);
         assert_eq!(url, format!("https://cdn.grain.social/{sig}{path}"));
         assert_eq!(cdn.url("did:plc:alice", &json!({"cid": "x"}), AVATAR), None);
+        assert!(cdn.own());
+        // A twin preset is signed by its own name.
+        let og = cdn.at("did:plc:alice", "bafkreiblob", AVATAR_OG);
+        assert!(
+            og.ends_with("/avatar_og/plain/did:plc:alice/bafkreiblob"),
+            "{og}"
+        );
+        assert_ne!(og.replace("avatar_og", "avatar"), url);
     }
 
     #[test]
     fn with_no_cdn_of_its_own_bluesky_draws_them() {
         let cdn = Cdn::new(None, None, None).unwrap();
         assert_eq!(cdn, Cdn::default());
+        assert!(!cdn.own());
         assert_eq!(
             cdn.url("did:plc:alice", &blob(), THUMBNAIL).unwrap(),
             "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreiblob@jpeg"
+        );
+        // Bluesky's has no twins: their namesakes draw them.
+        assert_eq!(
+            cdn.at("did:plc:alice", "bafkreiblob", FULLSIZE_OG),
+            "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreiblob@jpeg"
         );
     }
 

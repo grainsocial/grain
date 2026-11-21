@@ -7,8 +7,9 @@
 //! galleries over the frame ([`collage`]), a gallery's up to six of its
 //! photos, each above a bar of the avatar, the name and handle, and
 //! grain's name; a story's is the story's photo, whole on black, its
-//! author along the foot. The images are the CDN's ([`crate::cdn`]),
-//! fetched as the card is drawn.
+//! author along the foot. The images are the CDN's ([`crate::cdn`]), at
+//! the presets kept JPEG for what grain-serve draws itself
+//! ([`crate::cdn::AVATAR_OG`] and its twins), fetched as the card is drawn.
 //!
 //! A card goes wherever the link does, and cannot blur or warn, so what a
 //! label touches is left out of it: an account taken down, or gone from
@@ -17,14 +18,15 @@
 //! from grain's labeler or its author, shows no photos, and an account
 //! with a label shows neither its photos nor its avatar.
 //!
-//! Each card is drawn once in five minutes at most: kept here by its path
-//! for that long, and sent with `Cache-Control: public, max-age=300`.
+//! Each card is a JPEG, drawn once in five minutes at most: kept here by
+//! its path for that long, and sent with `Cache-Control: public,
+//! max-age=300`, which Cloudflare, in front, keeps it by too.
 
 pub mod collage;
 pub mod draw;
 
 use crate::App;
-use crate::cdn::{AVATAR, FULLSIZE, THUMBNAIL};
+use crate::cdn::{AVATAR_OG, FULLSIZE_OG, THUMBNAIL_OG};
 use crate::index::Row;
 use crate::index::records::{Gallery, Photo, Story};
 use crate::read::Reader;
@@ -36,6 +38,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use bytes::Bytes;
 use draw::{Font, Style, Svg, fit};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -140,7 +143,7 @@ impl Reader<'_> {
         let profile = actor.profile.map(|p| p.record);
         let avatar = profile.as_ref().and_then(|p| p.avatar.as_ref());
         let avatar = avatar.filter(|_| !labeled);
-        let avatar = avatar.and_then(|a| self.cdn.url(did, &a.0, AVATAR));
+        let avatar = avatar.and_then(|a| self.cdn.url(did, &a.0, AVATAR_OG));
         Ok(Author {
             did: did.to_string(),
             display_name: profile
@@ -163,7 +166,11 @@ impl Reader<'_> {
     /// Each photo of `rows`, at its URL in `preset`: the CDN's whole one
     /// for a photo on its own, its thumbnail for more.
     fn photo_urls(&self, rows: Vec<Row<Photo>>) -> Vec<(String, f64)> {
-        let preset = if rows.len() == 1 { FULLSIZE } else { THUMBNAIL };
+        let preset = if rows.len() == 1 {
+            FULLSIZE_OG
+        } else {
+            THUMBNAIL_OG
+        };
         rows.into_iter()
             .filter_map(|p| {
                 let url = self.cdn.url(&p.did, &p.record.photo.0, preset)?;
@@ -234,7 +241,9 @@ impl Reader<'_> {
         let author = self.author(&story.did)?;
         let photo = match author.labeled || self.labeled(&uri)? {
             true => None,
-            false => self.cdn.url(&author.did, &story.record.media.0, FULLSIZE),
+            false => self
+                .cdn
+                .url(&author.did, &story.record.media.0, FULLSIZE_OG),
         };
         Ok(Card::Story {
             name: (author.display_name).unwrap_or_else(|| format!("@{}", author.handle)),
@@ -431,21 +440,21 @@ pub struct Cards {
 
 #[derive(Default)]
 struct Kept {
-    by_path: HashMap<String, (Instant, Arc<[u8]>)>,
+    by_path: HashMap<String, (Instant, Bytes)>,
     order: VecDeque<String>,
 }
 
 impl Cards {
-    fn get(&self, path: &str, now: Instant) -> Option<Arc<[u8]>> {
+    fn get(&self, path: &str, now: Instant) -> Option<Bytes> {
         let kept = self.kept.lock().unwrap();
-        let (at, png) = kept.by_path.get(path)?;
-        (now.duration_since(*at) < KEPT).then(|| png.clone())
+        let (at, card) = kept.by_path.get(path)?;
+        (now.duration_since(*at) < KEPT).then(|| card.clone())
     }
 
-    fn put(&self, path: &str, png: Arc<[u8]>, now: Instant) {
+    fn put(&self, path: &str, card: Bytes, now: Instant) {
         let mut kept = self.kept.lock().unwrap();
         let Kept { by_path, order } = &mut *kept;
-        if by_path.insert(path.to_string(), (now, png)).is_none() {
+        if by_path.insert(path.to_string(), (now, card)).is_none() {
             order.push_back(path.to_string());
         }
         while order.len() > KEEP {
@@ -489,8 +498,8 @@ async fn answer(
         return StatusCode::NOT_FOUND.into_response();
     };
     let path = uri.path().to_string();
-    let png = match app.cards.get(&path, Instant::now()) {
-        Some(png) => png,
+    let jpeg = match app.cards.get(&path, Instant::now()) {
+        Some(jpeg) => jpeg,
         None => {
             let card = index.read(|db| {
                 read(&Reader {
@@ -519,23 +528,23 @@ async fn answer(
                 .collect();
             let (svg, images) = svg(&card, &images).finish();
             let _turn = DRAWING.acquire().await.expect("never closed");
-            let png: Arc<[u8]> = tokio::task::spawn_blocking(move || draw::render(&svg, images))
+            let jpeg: Bytes = tokio::task::spawn_blocking(move || draw::render(&svg, images))
                 .await
                 .expect("drawing a card does not panic")
                 .into();
-            app.cards.put(&path, png.clone(), Instant::now());
-            png
+            app.cards.put(&path, jpeg.clone(), Instant::now());
+            jpeg
         }
     };
     let headers = [
-        (header::CONTENT_TYPE, "image/png".to_string()),
+        (header::CONTENT_TYPE, "image/jpeg".to_string()),
         (
             header::CACHE_CONTROL,
             format!("public, max-age={}", KEPT.as_secs()),
         ),
         (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".to_string()),
     ];
-    (headers, png.to_vec()).into_response()
+    (headers, jpeg).into_response()
 }
 
 async fn profile(State(app): State<Arc<App>>, Path(actor): Path<String>, uri: Uri) -> Response {
@@ -565,15 +574,15 @@ mod tests {
     #[test]
     fn a_card_is_kept_for_five_minutes_and_the_newest_two_hundred() {
         let cards = Cards::default();
-        let png: Arc<[u8]> = Arc::from(&b"png"[..]);
+        let card = Bytes::from_static(b"jpeg");
         let now = Instant::now();
-        cards.put("/a", png.clone(), now);
-        cards.put("/a", png.clone(), now);
+        cards.put("/a", card.clone(), now);
+        cards.put("/a", card.clone(), now);
         assert!(cards.get("/a", now).is_some());
         assert!(cards.get("/a", now + KEPT).is_none());
         assert!(cards.get("/none", now).is_none());
         for i in 0..KEEP {
-            cards.put(&format!("/{i}"), png.clone(), now);
+            cards.put(&format!("/{i}"), card.clone(), now);
         }
         assert!(cards.get("/a", now).is_none(), "the oldest is dropped");
         assert!(cards.get(&format!("/{}", KEEP - 1), now).is_some());

@@ -17,7 +17,6 @@ bytes.workspace = true
 futures.workspace = true
 image.workspace = true
 p256.workspace = true
-png.workspace = true
 reqwest.workspace = true
 resvg.workspace = true
 ring.workspace = true
@@ -34,5 +33,6 @@ unicode-segmentation.workspace = true
 
 [dev-dependencies]
 axum = { workspace = true, features = ["http2"] }
+png.workspace = true
 tokio-tungstenite.workspace = true
 zstd.workspace = true

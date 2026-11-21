@@ -13,7 +13,8 @@
 //! stream write and a backfill's read of the same repo leave the later of
 //! the two. An account newly tracked, or back after its host said it was
 //! gone, is queued for backfill ([`Index::resync`]) to be read whole.
-//! A record new to the index is pushed ([`Index::arrived`]). An account
+//! A record new to the index is pushed, and one new or changed with an
+//! image has it warmed on the CDN ([`Index::kept`]). An account
 //! its host says was deleted goes, records and all, once the host its
 //! identity names now says it has no such account
 //! ([`crate::accounts::deletions`]): one that moved stays.
@@ -25,7 +26,7 @@
 
 use crate::accounts;
 use crate::backfill::SIGNALS;
-use crate::index::{Applied, Index, PutError, records};
+use crate::index::{Index, PutError, records};
 use grain::env::Ctx;
 use grain::jetstream::{Event, Follower, Timing, What};
 use std::sync::Arc;
@@ -187,8 +188,7 @@ pub fn apply_with(
                         None => index.put(&uri, &cid, &record),
                     };
                     match put {
-                        Ok(Applied::Created) => index.arrived(&uri),
-                        Ok(_) => {}
+                        Ok(applied) => index.kept(&uri, applied),
                         Err(PutError::Refused(why)) => {
                             tracing::info!(%uri, %why, "jetstream: skipped a record");
                         }

@@ -2,11 +2,13 @@
 //! writes to its own PDS, then names the records, which grain-serve reads
 //! back with their proofs and keeps at their revision, so the read path
 //! answers the write at once and Jetstream's copy of it, or of an older
-//! version, changes nothing.
+//! version, changes nothing. A photo refreshed warms a CDN of the test's
+//! own ([`cdn`]), and one refreshed as deleted is purged from it.
 
 #[path = "../../grain/tests/common/mod.rs"]
 mod net;
 
+mod cdn;
 mod common;
 
 use axum::Router;
@@ -483,4 +485,31 @@ async fn a_server_with_no_index_does_not_serve_it() {
         (status, body["error"].as_str()),
         (501, Some("MethodNotImplemented"))
     );
+}
+
+#[tokio::test]
+async fn a_photo_refreshed_warms_the_cdn_and_one_deleted_is_purged() {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    use grain_serve::cdn::{FULLSIZE, THUMBNAIL};
+    let c = caller(&[]).await;
+    let s = cdn::stand().await;
+    s.keep(&c.index, 4);
+    let png = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PNG).unwrap();
+    let blob = c.pds().upload_blob(png, "image/png", &c.me.auth()).await;
+    let blob = serde_json::to_value(blob.unwrap()).unwrap();
+    let cid = blob["ref"]["$link"].as_str().unwrap().to_string();
+    let photo = json!({"$type": "social.grain.photo", "photo": blob, "alt": "",
+        "aspectRatio": {"width": 1, "height": 1}, "createdAt": NOW});
+    let photo = c.put_in("social.grain.photo", RKEY, photo).await;
+    let (status, body) = c.refresh(&[&photo.uri]).await;
+    assert_eq!(status, 200, "{body}");
+    let warmed = cdn::Stand::warmed(&c.me.did, &cid, &[THUMBNAIL, FULLSIZE]);
+    s.until(|s| s.asked() == warmed).await;
+
+    let input = json!({"repo": c.me.did, "collection": "social.grain.photo", "rkey": RKEY});
+    c.call("com.atproto.repo.deleteRecord", input).await;
+    let (status, body) = c.refresh(&[&photo.uri]).await;
+    assert_eq!(status, 200, "{body}");
+    let purged = s.urls(&c.me.did, &cid);
+    s.until(|s| s.purged() == purged).await;
 }

@@ -1,7 +1,8 @@
 //! The OpenGraph cards, asked for as a link unfurler asks: drawn from the
 //! index, with their images from a CDN of the test's own, which draws
 //! every photo red and every avatar blue, and has no image for a blob
-//! [`MISSING`].
+//! [`MISSING`]. A card is a JPEG: its colors are read back as near as
+//! JPEG keeps them ([`snap`]).
 
 use axum::extract::Path;
 use axum::http::header;
@@ -10,7 +11,7 @@ use grain_serve::App;
 use grain_serve::cdn::Cdn;
 use grain_serve::index::{Index, Label};
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const NOW: &str = "2026-10-31T12:00:00.000Z";
 const ALICE: &str = "did:plc:alice";
@@ -40,13 +41,18 @@ fn png(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
     out
 }
 
-/// A CDN serving each image as imgproxy's presets name them.
-async fn cdn() -> String {
+/// The presets the CDN was asked for, in turn.
+type Asked = Arc<Mutex<Vec<String>>>;
+
+/// A CDN serving each image as imgproxy's presets name them, saying on
+/// `asked` which.
+async fn cdn(asked: Asked) -> String {
     let app = axum::Router::new().route(
         "/{sig}/{preset}/plain/{did}/{cid}",
         axum::routing::get(
-            |Path((_, preset, _, cid)): Path<(String, String, String, String)>| async move {
-                let rgb = if preset == "avatar" { BLUE } else { RED };
+            move |Path((_, preset, _, cid)): Path<(String, String, String, String)>| async move {
+                let rgb = if preset == "avatar_og" { BLUE } else { RED };
+                asked.lock().unwrap().push(preset);
                 match cid.as_str() {
                     MISSING => Err(axum::http::StatusCode::NOT_FOUND),
                     _ => Ok(([(header::CONTENT_TYPE, "image/png")], png(40, 30, rgb))),
@@ -64,11 +70,13 @@ struct World {
     index: Arc<Index>,
     base: String,
     http: reqwest::Client,
+    asked: Asked,
 }
 
 async fn world() -> World {
     let index = Arc::new(Index::memory().unwrap());
-    let url = cdn().await;
+    let asked = Asked::default();
+    let url = cdn(asked.clone()).await;
     let app = App {
         cdn: Cdn::new(Some(&url), Some("00"), Some("00")).unwrap(),
         index: Some(index.clone()),
@@ -85,6 +93,7 @@ async fn world() -> World {
         index,
         base,
         http: reqwest::Client::new(),
+        asked,
     }
 }
 
@@ -92,9 +101,21 @@ fn blob(cid: &str) -> Value {
     json!({"$type": "blob", "ref": {"$link": cid}, "mimeType": "image/png", "size": 1000})
 }
 
-/// The colors of a card's pixels.
+/// The colors of a card's pixels, each channel within [`NEAR`] of none or
+/// full read as that.
 struct Drawn {
     rgb: Vec<u8>,
+}
+
+/// How far JPEG may move a channel of a flat color.
+const NEAR: u8 = 24;
+
+fn snap(c: u8) -> u8 {
+    match c {
+        c if c < NEAR => 0,
+        c if c > u8::MAX - NEAR => u8::MAX,
+        c => c,
+    }
 }
 
 impl Drawn {
@@ -166,7 +187,7 @@ impl World {
         self.index.label(&label).unwrap();
     }
 
-    /// The card at `path`, which is a PNG, cacheable for five minutes.
+    /// The card at `path`, which is a JPEG, cacheable for five minutes.
     async fn card(&self, path: &str) -> Drawn {
         let res = self
             .http
@@ -176,16 +197,14 @@ impl World {
             .unwrap();
         assert_eq!(res.status(), 200, "{path}");
         let headers = res.headers().clone();
-        assert_eq!(headers[header::CONTENT_TYPE], "image/png");
+        assert_eq!(headers[header::CONTENT_TYPE], "image/jpeg");
         assert_eq!(headers[header::CACHE_CONTROL], "public, max-age=300");
         assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
         let bytes = res.bytes().await.unwrap();
-        let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-        let mut reader = decoder.read_info().unwrap();
-        let mut rgb = vec![0; reader.output_buffer_size().unwrap()];
-        let info = reader.next_frame(&mut rgb).unwrap();
-        assert_eq!((info.width, info.height), (1200, 630));
-        assert_eq!(info.color_type, png::ColorType::Rgb);
+        let jpeg = image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg);
+        let jpeg = jpeg.unwrap().to_rgb8();
+        assert_eq!(jpeg.dimensions(), (1200, 630));
+        let rgb = jpeg.into_raw().into_iter().map(snap).collect();
         Drawn { rgb }
     }
 
@@ -219,6 +238,10 @@ async fn a_gallery_shows_its_photos_and_its_author() {
     assert_eq!(card.at(600, 265), RED);
     assert_eq!(card.at(52, 574), BLUE, "the avatar");
     assert_eq!(card.at(10, 10), WHITE);
+    // Drawn from the presets kept JPEG for grain-serve, fetched at once.
+    let mut asked = w.asked.lock().unwrap().clone();
+    asked.sort();
+    assert_eq!(asked, ["avatar_og", "feed_fullsize_og"]);
     // By DID too, and with some photos the CDN has no image for.
     w.gallery(ALICE, "g2", &[ONE, MISSING, TWO], json!({}));
     let card = w.card(&format!("/og/profile/{ALICE}/gallery/g2")).await;

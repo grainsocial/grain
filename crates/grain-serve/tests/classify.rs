@@ -341,7 +341,7 @@ async fn a_photo_past_its_threshold_is_reported_once() {
     assert_eq!((jpeg.width(), jpeg.height()), (512, 384));
     assert_eq!(
         *w.drawn.lock().unwrap(),
-        [("feed_thumbnail".to_string(), PHOTO.to_string())]
+        [("feed_thumbnail_og".to_string(), PHOTO.to_string())]
     );
 
     let reports = w.reports();

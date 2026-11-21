@@ -2,11 +2,13 @@
 //! with a service token from the reporter's PDS, the reference PDS, and
 //! the admin methods with one from an admin's, whom `GRAIN_ADMIN_DIDS` names.
 //! Every answer goes through `common`, so `harness/answers.mjs` holds it
-//! to its lexicon.
+//! to its lexicon. What is taken down is purged from a CDN of the test's
+//! own ([`cdn`]).
 
 #[path = "../../grain/tests/common/mod.rs"]
 mod net;
 
+mod cdn;
 mod common;
 
 use grain::env::Ctx;
@@ -455,6 +457,35 @@ async fn accounts_and_records_are_taken_down_and_put_back() {
             "{wrong}"
         );
     }
+}
+
+#[tokio::test]
+async fn what_is_taken_down_is_purged_from_the_cdn() {
+    const ONE: &str = "bafkreidwslb22nkaxoadyaqlhlxgntmiq4jdenhkbrxhcq6avxlt75br5u";
+    const TWO: &str = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";
+    let w = world().await;
+    let s = cdn::stand().await;
+    s.keep(&w.index, 0);
+    let blob = |cid: &str| json!({"$type": "blob", "ref": {"$link": cid}, "mimeType": "image/jpeg", "size": 1});
+    let ratio = json!({"width": 3, "height": 2});
+    let photo = json!({"photo": blob(ONE), "alt": "", "aspectRatio": ratio, "createdAt": NOW});
+    let photo = w.put(BOB, "social.grain.photo", "p1", photo);
+    let story = json!({"media": blob(TWO), "aspectRatio": ratio, "createdAt": NOW});
+    w.put(CAROL, "social.grain.story", "s1", story);
+
+    // A record taken down: its image, at every preset. Put back, nothing.
+    let down = json!({"subject": strong_ref(&photo), "takedown": {"applied": true}});
+    assert_eq!(w.post(&w.admin, UPDATE, down).await.0, 200);
+    let mut purged = s.urls(BOB, ONE);
+    s.until(|s| s.purged() == purged).await;
+    let up = json!({"subject": strong_ref(&photo), "takedown": {"applied": false}});
+    assert_eq!(w.post(&w.admin, UPDATE, up).await.0, 200);
+    // An account taken down: every image of it.
+    let down = json!({"subject": repo_ref(CAROL), "takedown": {"applied": true}});
+    assert_eq!(w.post(&w.admin, UPDATE, down).await.0, 200);
+    purged.extend(s.urls(CAROL, TWO));
+    purged.sort();
+    s.until(|s| s.purged() == purged).await;
 }
 
 #[tokio::test]

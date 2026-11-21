@@ -1,11 +1,13 @@
 //! A gallery deleted with what hangs off it, and an account deleting its
 //! grain data, against the reference PDS: a browser logged in through
 //! [`web`]'s site, an app with a service token, and the stream saying an
-//! account was deleted.
+//! account was deleted. What an account deletes is purged from a CDN of
+//! the test's own ([`cdn`]).
 
 #[path = "../../grain/tests/common/mod.rs"]
 mod net;
 
+mod cdn;
 mod common;
 mod web;
 
@@ -241,6 +243,8 @@ async fn a_gallery_goes_with_what_hangs_off_it() {
 #[tokio::test]
 async fn the_web_deletes_an_accounts_grain_data_a_part_at_a_time() {
     let site = site().await;
+    let stand = cdn::stand().await;
+    stand.keep(&site.index, 0);
     let account = net::account().await;
     let me = Browser::new(&site, &account).await;
     let did = account.did.clone();
@@ -256,6 +260,7 @@ async fn the_web_deletes_an_accounts_grain_data_a_part_at_a_time() {
         )
         .await;
     let photo = me.photo().await;
+    let image = site.index.shown_images(&photo).unwrap().pop().unwrap();
     me.item(&gallery, &photo).await;
     me.item(&gallery, &photo).await;
     let follow = json!({ "subject": "did:plc:someone", "createdAt": NOW });
@@ -323,6 +328,9 @@ async fn the_web_deletes_an_accounts_grain_data_a_part_at_a_time() {
     });
     assert_eq!(mutes, 0);
     assert!(!indexed(&site, &gallery));
+    // Its photo is purged from the CDN, at every preset.
+    let purged = stand.urls(&did, &image.cid);
+    stand.until(|s| s.purged() == purged).await;
     // The session gone, the cookie names no one.
     let (status, _) = me.post(DELETE_ACCOUNT, json!({ "did": did })).await;
     assert_eq!(status, 401);

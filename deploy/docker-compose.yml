@@ -48,7 +48,9 @@ services:
       - --backfill
       - ${GRAIN_BACKFILL-https://lightrail.microcosm.blue,https://relay1.us-east.bsky.network}
       # grain's imgproxy, through Bunny; its key and salt are secrets, in
-      # /etc/grain-serve/serve.env. Empty, Bluesky's CDN.
+      # /etc/grain-serve/serve.env, as is BUNNY_API_KEY, which purges it.
+      # What arrives warms it, four requests at a time (--cdn-warm). Empty,
+      # Bluesky's CDN, neither warmed nor purged.
       - --cdn
       - ${GRAIN_CDN:-}
       # The Bluesky appview typeahead fills out its own with. Empty, none.
@@ -89,9 +91,9 @@ services:
       RUST_LOG: ${GRAIN_LOG:-info}
     env_file:
       # The secrets and key files: GRAIN_CDN_KEY, GRAIN_CDN_SALT,
-      # GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE (paths under /data/certs),
-      # CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN. Kept on the host,
-      # never in the repository (deploy/README.md).
+      # BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE (paths under
+      # /data/certs), CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN. Kept on
+      # the host, never in the repository (deploy/README.md).
       - path: /etc/grain-serve/serve.env
         required: false
     volumes:

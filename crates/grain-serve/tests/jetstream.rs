@@ -1,5 +1,8 @@
 //! The index fed from Jetstream: a stand-in serves subscribeEvents frames
-//! on a local socket, and the index fills from what they carry.
+//! on a local socket, and the index fills from what they carry, warming
+//! and purging a CDN of the test's own ([`cdn`]) as it does.
+
+mod cdn;
 
 use futures::SinkExt;
 use grain::env::{Ctx, Env};
@@ -664,4 +667,75 @@ async fn settings() {
     };
     assert!(both.follow(&both.app(ctx()).unwrap()).unwrap());
     assert!(asks.recv().await.unwrap().contains("subscribeEvents"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_stream_brings_warms_the_cdn_and_what_goes_is_purged() {
+    const ONE: &str = "bafkreidwslb22nkaxoadyaqlhlxgntmiq4jdenhkbrxhcq6avxlt75br5u";
+    const TWO: &str = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";
+    let blob = |cid: &str| json!({"$type": "blob", "ref": {"$link": cid}, "mimeType": "image/jpeg", "size": 1});
+    let ratio = json!({"width": 3, "height": 2});
+    // What goes is sent once what came is warmed: the keeper reads what to
+    // warm from the index, and would find it gone.
+    let warm = Arc::new(AtomicBool::new(false));
+    let sent = warm.clone();
+    let (url, _asks) = stand_in(move |n, _| match n {
+        0 => Plan::Send(vec![
+            commit(
+                1,
+                ALICE,
+                "create",
+                "social.grain.actor.profile",
+                CID,
+                Some(json!({"displayName": "Alice", "avatar": blob(ONE)})),
+            ),
+            commit(
+                2,
+                ALICE,
+                "create",
+                "social.grain.photo",
+                CID,
+                Some(
+                    json!({"photo": blob(TWO), "alt": "", "aspectRatio": ratio, "createdAt": NOW}),
+                ),
+            ),
+            commit(
+                3,
+                ALICE,
+                "create",
+                "social.grain.story",
+                CID,
+                Some(json!({"media": blob(ONE), "aspectRatio": ratio, "createdAt": NOW})),
+            ),
+        ]),
+        _ if sent.load(Ordering::SeqCst) => Plan::Send(vec![
+            commit(4, ALICE, "delete", "social.grain.photo", CID, None),
+            account(5, ALICE, false, Some("deleted")),
+        ]),
+        _ => Plan::Send(vec![]),
+    })
+    .await;
+    let s = cdn::stand().await;
+    let index = Arc::new(Index::memory().unwrap());
+    s.keep(&index, 4);
+    let following = tokio::spawn(jetstream::follow(
+        index.clone(),
+        url,
+        fast(Duration::from_secs(5)),
+        Duration::ZERO,
+        None,
+    ));
+    use grain_serve::cdn::{AVATAR, FULLSIZE, THUMBNAIL};
+    let mut warmed = cdn::Stand::warmed(ALICE, ONE, &[AVATAR, THUMBNAIL, FULLSIZE]);
+    warmed.extend(cdn::Stand::warmed(ALICE, TWO, &[THUMBNAIL, FULLSIZE]));
+    warmed.sort();
+    s.until(|s| s.asked() == warmed).await;
+    warm.store(true, Ordering::SeqCst);
+    // The photo deleted, then the account with its story and avatar.
+    let mut purged = s.urls(ALICE, TWO);
+    purged.extend(s.urls(ALICE, ONE));
+    purged.extend(s.urls(ALICE, ONE));
+    purged.sort();
+    s.until(|s| s.purged() == purged).await;
+    following.abort();
 }

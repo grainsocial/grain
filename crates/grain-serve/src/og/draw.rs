@@ -12,6 +12,9 @@ use std::sync::{Arc, LazyLock};
 
 pub const WIDTH: u32 = 1200;
 pub const HEIGHT: u32 = 630;
+/// The JPEG quality a card is encoded at: a card is mostly photos, which a
+/// PNG keeps at many times the bytes for no difference an unfurl shows.
+const QUALITY: u8 = 85;
 
 static INTER: &[u8] = include_bytes!("../../fonts/Inter-Regular.ttf");
 static SYNE: &[u8] = include_bytes!("../../fonts/Syne-ExtraBold.ttf");
@@ -307,7 +310,7 @@ fn kind(bytes: Arc<Vec<u8>>) -> Option<usvg::ImageKind> {
     }
 }
 
-/// `svg` drawn as a PNG, each image it names by key from `images`; one it
+/// `svg` drawn as a JPEG, each image it names by key from `images`; one it
 /// is not given, or cannot read, left out.
 pub fn render(svg: &str, images: HashMap<String, Arc<Vec<u8>>>) -> Vec<u8> {
     let resolve = move |href: &str, _: &usvg::Options| images.get(href).cloned().and_then(kind);
@@ -331,13 +334,10 @@ pub fn render(svg: &str, images: HashMap<String, Arc<Vec<u8>>>) -> Vec<u8> {
         .iter()
         .flat_map(|p| [p[0], p[1], p[2]])
         .collect();
-    let mut out = Vec::with_capacity(rgb.len() / 4);
-    let mut encoder = png::Encoder::new(&mut out, WIDTH, HEIGHT);
-    encoder.set_color(png::ColorType::Rgb);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().expect("writing to memory");
-    writer.write_image_data(&rgb).expect("writing to memory");
-    writer.finish().expect("writing to memory");
+    let mut out = Vec::with_capacity(rgb.len() / 8);
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, QUALITY)
+        .encode(&rgb, WIDTH, HEIGHT, image::ExtendedColorType::Rgb8)
+        .expect("writing to memory");
     out
 }
 
@@ -395,8 +395,8 @@ mod tests {
         for family in ["Syne", "Noto Sans JP", "Noto Emoji", "Inter"] {
             assert!(svg.contains(&format!(r#"font-family="{family}""#)), "{svg}");
         }
-        let png = render(&svg, images);
-        assert!(png.starts_with(b"\x89PNG"));
+        let jpeg = render(&svg, images);
+        assert!(jpeg.starts_with(&[0xFF, 0xD8, 0xFF]));
     }
 
     #[test]

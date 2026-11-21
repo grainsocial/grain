@@ -10,13 +10,15 @@
 //! that go ([`accounts`]), draws the cards links unfurl into ([`og`]),
 //! and logs the web in ([`login`]), handing the rest to the web's pages
 //! ([`pages`]). Off the path of any request, its classifiers score what
-//! arrives for moderators to review ([`classify`]).
+//! arrives for moderators to review ([`classify`]), and its CDN is warmed
+//! with what arrives and purged of what goes ([`edge`]).
 
 pub mod accounts;
 pub mod backfill;
 pub mod cdn;
 pub mod classify;
 pub mod did;
+pub mod edge;
 pub mod gallery;
 pub mod graph;
 pub mod index;
@@ -63,6 +65,8 @@ pub const FLAGS: &[&str] = &[
     "--backfill-skip",
     "--backfill-concurrency",
     "--cdn",
+    "--cdn-warm",
+    "--bunny-api",
     "--bsky-appview",
     "--sign-up-pds",
     "--group-host",
@@ -80,8 +84,8 @@ pub const FLAGS: &[&str] = &[
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--bsky-appview <https://appview>] [--sign-up-pds <https://pds>] [--group-host <https://host>] [--carry-cookies-until <rfc3339 time>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--web <http://app>]
-environment: GRAIN_ADMIN_DIDS, GRAIN_CDN_KEY, GRAIN_CDN_SALT, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--sign-up-pds <https://pds>] [--group-host <https://host>] [--carry-cookies-until <rfc3339 time>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--web <http://app>]
+environment: GRAIN_ADMIN_DIDS, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
 /// secrets, key files and who its admins are, its environment.
@@ -104,6 +108,13 @@ pub struct Settings {
     /// environment: grain's imgproxy, and the hex key and salt it signs
     /// paths with ([`cdn::Cdn`]). None draws images from Bluesky's CDN.
     pub cdn: [Option<String>; 3],
+    /// `--cdn-warm`: how many requests warm grain's own CDN at once with
+    /// what arrives ([`edge`]). None is [`edge::AT_ONCE`]; 0 warms none.
+    pub cdn_warm: Option<usize>,
+    /// `BUNNY_API_KEY` from the environment, and `--bunny-api`, None
+    /// being [`edge::BUNNY_API`]: the API that purges grain's own CDN, Bunny,
+    /// of what goes ([`edge`]). With no key, it is purged of nothing.
+    pub purge: Option<edge::Purge>,
     /// `--bsky-appview`: the Bluesky appview whose typeahead
     /// `searchActorsTypeahead` fills out its own with, such as
     /// [`read::search::BSKY_APPVIEW`]. None asks none, as tests and dev
@@ -185,6 +196,14 @@ impl Settings {
             backfill: backfill::Config::given(given)?,
             jetstream: get("--jetstream"),
             cdn: [get("--cdn"), get("GRAIN_CDN_KEY"), get("GRAIN_CDN_SALT")],
+            cdn_warm: match get("--cdn-warm") {
+                Some(n) => Some(n.parse().map_err(|_| "--cdn-warm takes a number")?),
+                None => None,
+            },
+            purge: get("BUNNY_API_KEY").map(|key| edge::Purge {
+                api: url("--bunny-api").unwrap_or_else(|| edge::BUNNY_API.into()),
+                key,
+            }),
             bsky_appview: url("--bsky-appview"),
             sign_up_pds: get("--sign-up-pds"),
             group_host: url("--group-host"),
@@ -267,6 +286,30 @@ impl Settings {
             timing: classify::Timing::default(),
         };
         classify.start()
+    }
+
+    /// Starts keeping `app`'s CDN as its index says ([`edge`]), on the
+    /// runtime this is called on: warming it `--cdn-warm` requests at a
+    /// time, and purging it by Bunny's API with `BUNNY_API_KEY`; whether
+    /// it does either. Only grain's own CDN is kept, of an index.
+    pub fn edge(&self, app: &App) -> bool {
+        let Some(index) = app.index.clone().filter(|_| app.cdn.own()) else {
+            return false;
+        };
+        let at_once = self.cdn_warm.unwrap_or(edge::AT_ONCE);
+        if at_once == 0 && self.purge.is_none() {
+            return false;
+        }
+        tracing::info!(at_once, purge = ?self.purge, "keeping the CDN");
+        let edge = edge::Edge {
+            index,
+            http: app.ctx.http.clone(),
+            cdn: app.cdn.clone(),
+            at_once,
+            purge: self.purge.clone(),
+            timing: edge::Timing::default(),
+        };
+        edge.start()
     }
 
     /// The server `ctx` and these settings make: its index opened, and
@@ -550,10 +593,15 @@ mod tests {
                 jetstream::DEFAULT,
                 "--web",
                 "http://web:3000/",
+                "--cdn-warm",
+                "2",
+                "--bunny-api",
+                "https://bunny.test/",
             ]),
             |name| match name {
                 "GRAIN_ADMIN_DIDS" => Some("did:plc:alice, did:web:bob.test".into()),
                 "GRAIN_CDN_KEY" => Some("00".into()),
+                "BUNNY_API_KEY" => Some("sekrit".into()),
                 // A setting is a flag: its variable is never read.
                 "GRAIN_INDEX" => Some("/elsewhere.db".into()),
                 _ => None,
@@ -570,6 +618,22 @@ mod tests {
         assert_eq!(set.jetstream.as_deref(), Some(jetstream::DEFAULT));
         assert_eq!(set.cdn[0].as_deref(), Some("https://cdn.grain.social"));
         assert_eq!(set.cdn[1].as_deref(), Some("00"));
+        assert_eq!(set.cdn_warm, Some(2));
+        let purge = set.purge.clone().unwrap();
+        assert_eq!(
+            (purge.api.as_str(), purge.key.as_str()),
+            ("https://bunny.test", "sekrit")
+        );
+        assert!(
+            !format!("{set:?}").contains("sekrit"),
+            "the key is not shown"
+        );
+        // With no --bunny-api, Bunny's own; with no key, none.
+        let key = |name: &str| (name == "BUNNY_API_KEY").then(|| "k".to_string());
+        let bunny = Settings::parse(&args(&[]), key).unwrap().purge.unwrap();
+        assert_eq!(bunny.api, edge::BUNNY_API);
+        let keyless = Settings::parse(&args(&["--bunny-api", "https://b.test"]), none);
+        assert_eq!(keyless.unwrap().purge, None);
         assert!(
             set.app(Ctx::new(Env::from_vars(|_| None))).is_err(),
             "a CDN with no salt"
@@ -591,6 +655,8 @@ mod tests {
         assert!(FLAGS.iter().all(|flag| USAGE.contains(flag)));
         let bare = Settings::parse(&args(&["--index"]), none).unwrap_err();
         assert_eq!(bare, "--index takes a value");
+        let many = Settings::parse(&args(&["--cdn-warm", "many"]), none).unwrap_err();
+        assert_eq!(many, "--cdn-warm takes a number");
         // A setting is a flag, not its old variable.
         let var = Settings::parse(&args(&["GRAIN_INDEX=/data/index.db"]), none);
         assert!(var.unwrap_err().starts_with("unexpected GRAIN_INDEX"));

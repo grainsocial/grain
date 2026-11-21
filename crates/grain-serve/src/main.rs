@@ -48,6 +48,7 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     }
     settings.push(&app)?;
     settings.classify(&app);
+    settings.edge(&app);
     settings.follow(&app)?;
     let addr = settings.listen.as_deref().unwrap_or(grain_serve::LISTEN);
     let listener = tokio::net::TcpListener::bind(addr)

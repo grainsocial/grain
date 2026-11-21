@@ -13,8 +13,8 @@
 //! are ([`Index::put_rev`], [`Index::delete_rev`]): Jetstream's copy of the
 //! same revision or an older one then changes nothing, and a deletion read
 //! back stands against an older write the stream brings late, for as long
-//! as backfill keeps deletions. One new to the index is pushed
-//! ([`Index::arrived`]).
+//! as backfill keeps deletions. One new to the index is pushed, and one
+//! new or changed with an image has it warmed on the CDN ([`Index::kept`]).
 //!
 //! A PDS that proves only what it has (pds.js answers `RecordNotFound`)
 //! is taken as saying a record is gone as of its latest revision, asked
@@ -26,7 +26,7 @@
 //! a public address, following no redirect.
 
 use crate::App;
-use crate::index::{Applied, Index, PutError, record_uri, records};
+use crate::index::{Index, PutError, record_uri, records};
 use crate::xrpc::Failure;
 use anyhow::{Context, bail, ensure};
 use axum::Json;
@@ -290,8 +290,7 @@ fn keep(index: &Index, uri: &str, proof: &Proof, method: Method) -> Result<(), R
         return refused("a record that is not DRISL".into());
     };
     match index.put_rev(uri, &cid.to_string(), &record.to_json(), &proof.rev) {
-        Ok(Applied::Created) => index.arrived(uri),
-        Ok(_) => {}
+        Ok(applied) => index.kept(uri, applied),
         Err(PutError::Refused(why)) => return refused(why.to_string()),
         Err(PutError::Db(e)) => return Err(e.into()),
     }

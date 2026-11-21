@@ -15,6 +15,7 @@
 
 pub mod backfill;
 pub mod classify;
+pub mod edge;
 pub mod graph;
 pub mod moderation;
 #[cfg(test)]
@@ -50,6 +51,9 @@ pub struct Index {
     /// Where the same records are told for the classifiers
     /// ([`Index::classify_to`]).
     classifying: std::sync::OnceLock<tokio::sync::mpsc::Sender<String>>,
+    /// Where the CDN's keeper is told what to warm and forget
+    /// ([`Index::edge_to`]).
+    edge: std::sync::OnceLock<tokio::sync::mpsc::Sender<edge::Change>>,
     /// Its file, unless it is held in memory.
     path: Option<std::path::PathBuf>,
     /// The feeds that keep it current, as `/_status` tells of them.
@@ -261,6 +265,7 @@ impl Index {
             tracked: Mutex::new(tracked),
             arrivals: std::sync::OnceLock::new(),
             classifying: std::sync::OnceLock::new(),
+            edge: std::sync::OnceLock::new(),
             path: None,
             feeds: crate::status::Feeds::default(),
         })
@@ -383,7 +388,8 @@ impl Index {
         })
     }
 
-    /// Deletes the record at `uri`; whether the index had it.
+    /// Deletes the record at `uri`; whether the index had it. The CDN
+    /// forgets its image, if it has one ([`edge`]).
     pub fn delete(&self, uri: &str) -> rusqlite::Result<bool> {
         self.remove(uri, None)
     }
@@ -406,8 +412,10 @@ impl Index {
         }
         stamp(&tx, uri, rev, true)?;
         tx.execute("DELETE FROM self_label WHERE uri = ?1", [uri])?;
+        let images = edge::record_images(&tx, uri)?;
         let deleted = tx.execute(&format!("DELETE FROM {table} WHERE uri = ?1"), [uri])?;
         tx.commit()?;
+        self.to_purge(images);
         Ok(deleted > 0)
     }
 
@@ -490,9 +498,10 @@ impl Index {
     }
 
     /// Deletes every record `did` wrote, and what grain keeps for it
-    /// ([`KEPT_FOR`]); how many records. What an admin holds of it stays:
-    /// its takedown, the labels given out and the reports made of it, as
-    /// do the mutes others made of it, which are theirs.
+    /// ([`KEPT_FOR`]); how many records. The CDN forgets their images
+    /// ([`edge`]). What an admin holds of it stays: its takedown, the
+    /// labels given out and the reports made of it, as do the mutes others
+    /// made of it, which are theirs.
     pub fn purge(&self, did: &str) -> rusqlite::Result<usize> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
@@ -506,6 +515,7 @@ impl Index {
             "DELETE FROM record_rev WHERE uri >= ?1 AND uri < ?2",
             [&from, &to],
         )?;
+        let images = edge::account_images(&tx, did)?;
         let mut purged = 0;
         for (_, table) in records::COLLECTIONS {
             purged += tx.execute(&format!("DELETE FROM {table} WHERE did = ?1"), [did])?;
@@ -514,6 +524,7 @@ impl Index {
             tx.execute(sql, [did])?;
         }
         tx.commit()?;
+        self.to_purge(images);
         Ok(purged)
     }
 

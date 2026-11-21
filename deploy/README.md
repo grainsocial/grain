@@ -36,6 +36,7 @@ The secrets are on the host alone, in `/etc/grain-serve/serve.env`
 ```sh
 GRAIN_CDN_KEY=<hex>            # imgproxy's IMGPROXY_KEY
 GRAIN_CDN_SALT=<hex>           # imgproxy's IMGPROXY_SALT
+BUNNY_API_KEY=<key>            # Bunny's account API key: purges the CDN of what is taken down or goes
 GRAIN_APNS_KEY_FILE=/data/certs/AuthKey.p8
 GRAIN_FCM_KEY_FILE=/data/certs/firebase.json
 CLOUDFLARE_ACCOUNT_ID=<id>
@@ -44,7 +45,9 @@ CLOUDFLARE_AI_TOKEN=<token>    # Workers AI only, for Clef
 
 What is not a secret is a flag in `docker-compose.yml`, set from `.env`
 (`GRAIN_JETSTREAM`, `GRAIN_BACKFILL`, `GRAIN_CDN`, `GRAIN_APNS_*`, ...:
-deploy.sh's header lists them). Empty turns a part off.
+deploy.sh's header lists them). Empty turns a part off. Without
+`BUNNY_API_KEY`, the CDN is still warmed with what arrives, and purged of
+nothing (`crates/grain-serve/src/edge.rs`).
 
 ### The proxy
 

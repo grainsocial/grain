@@ -287,8 +287,9 @@ struct StatusAttr {
 }
 
 /// `com.atproto.admin.updateSubjectStatus`: an account or a record taken
-/// down, or put back. A blob, or an account's deactivation, is not grain's
-/// to change.
+/// down, its images purged from the CDN as well ([`Index::uncache`]), or
+/// put back. A blob, or an account's deactivation, is not grain's to
+/// change.
 pub async fn update_subject_status(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -306,13 +307,16 @@ pub async fn update_subject_status(
             false => {
                 index.label(&Label {
                     src: src.into(),
-                    uri: key,
+                    uri: key.clone(),
                     val: TAKEDOWN.into(),
                     neg: !takedown.applied,
                     cts: now,
                     exp: None,
                 })?;
             }
+        }
+        if takedown.applied {
+            index.uncache(&key)?;
         }
         out["takedown"] = json!({ "applied": takedown.applied });
     }
