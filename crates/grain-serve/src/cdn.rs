@@ -6,6 +6,13 @@
 //! signature the URL-safe, unpadded base64 of HMAC-SHA256 under the key,
 //! of the salt and then the path after it. The key and salt are hex, as
 //! imgproxy takes them (`IMGPROXY_KEY`, `IMGPROXY_SALT`).
+//!
+//! A browser's URL ends in `.jpg`, past what is signed: Bunny varies the
+//! type it keeps a copy in (AVIF or JPEG, as `Accept` asks) only on a path
+//! that ends as an image's name does, and the origin strips it before
+//! imgproxy checks the signature. Whatever it ends in, imgproxy answers
+//! the type `Accept` takes. An OpenGraph twin's URL ends bare: it is
+//! JPEG whatever is asked.
 
 use anyhow::{Context, bail};
 use base64::Engine;
@@ -98,7 +105,8 @@ impl Cdn {
             Some(s) => {
                 let path = format!("/{preset}/plain/{did}/{cid}");
                 let mac = hmac_sha256(&s.key, &[&s.salt, path.as_bytes()]);
-                format!("{}/{}{path}", s.url, URL_SAFE_NO_PAD.encode(mac))
+                let ext = if preset.ends_with("_og") { "" } else { ".jpg" };
+                format!("{}/{}{path}{ext}", s.url, URL_SAFE_NO_PAD.encode(mac))
             }
             None => {
                 let preset = match preset.strip_suffix("_og").unwrap_or(preset) {
@@ -108,6 +116,17 @@ impl Cdn {
                 };
                 format!("https://cdn.bsky.app/img/{preset}/plain/{did}/{cid}@jpeg")
             }
+        }
+    }
+
+    /// Every URL the CDN may keep the blob `cid` in `did`'s repo at,
+    /// drawn at `preset`: [`Cdn::at`]'s, and a browser's as it was signed
+    /// before it ended in `.jpg`.
+    pub fn cached_at(&self, did: &str, cid: &str, preset: &str) -> Vec<String> {
+        let url = self.at(did, cid, preset);
+        match url.strip_suffix(".jpg") {
+            Some(bare) => vec![bare.to_string(), url],
+            None => vec![url],
         }
     }
 }
@@ -180,7 +199,7 @@ mod tests {
         let path = "/avatar/plain/did:plc:alice/bafkreiblob";
         let mac = hmac_sha256(b"secret", &[b"hello", path.as_bytes()]);
         let sig = URL_SAFE_NO_PAD.encode(mac);
-        assert_eq!(url, format!("https://cdn.grain.social/{sig}{path}"));
+        assert_eq!(url, format!("https://cdn.grain.social/{sig}{path}.jpg"));
         assert_eq!(cdn.url("did:plc:alice", &json!({"cid": "x"}), AVATAR), None);
         assert!(cdn.own());
         // A twin preset is signed by its own name.
@@ -190,6 +209,15 @@ mod tests {
             "{og}"
         );
         assert_ne!(og.replace("avatar_og", "avatar"), url);
+        // The CDN may keep a browser's at its bare URL too, from before
+        // it was named; a twin, only at its own.
+        let bare = url.strip_suffix(".jpg").unwrap().to_string();
+        let cached = cdn.cached_at("did:plc:alice", "bafkreiblob", AVATAR);
+        assert_eq!(cached, [bare, url]);
+        assert_eq!(
+            cdn.cached_at("did:plc:alice", "bafkreiblob", AVATAR_OG),
+            [og]
+        );
     }
 
     #[test]

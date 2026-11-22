@@ -66,6 +66,13 @@ async fn image(
     headers: HeaderMap,
 ) -> Result<([(header::HeaderName, &'static str); 1], &'static [u8]), StatusCode> {
     let accept = headers.get(header::ACCEPT).map(|v| v.to_str().unwrap());
+    // A browser's URL ends in `.jpg`, which the origin strips; a twin's
+    // ends bare. One not so is kept as asked, matching no blob.
+    let cid = match cid.strip_suffix(".jpg") {
+        Some(bare) if !preset.ends_with("_og") => bare.to_string(),
+        _ if preset.ends_with("_og") => cid,
+        _ => format!("{cid} (not named .jpg)"),
+    };
     let asked = Asked {
         preset,
         did,
@@ -99,7 +106,7 @@ async fn purge(
     if seen.purges.fetch_add(1, Ordering::SeqCst) == 0 {
         return (StatusCode::TOO_MANY_REQUESTS, after);
     }
-    if url.ends_with(BROKEN) {
+    if url.contains(BROKEN) {
         return (StatusCode::INTERNAL_SERVER_ERROR, after);
     }
     seen.purged.lock().unwrap().push(url);
@@ -197,10 +204,17 @@ impl Stand {
         asked
     }
 
-    /// The URLs a purge of `cid` of `did`'s goes to, at every preset.
+    /// The URLs a purge of `cid` of `did`'s goes to, at every preset: a
+    /// browser's both as `.jpg` and bare, as it was signed before.
     pub fn urls(&self, did: &str, cid: &str) -> Vec<String> {
-        let presets = grain_serve::cdn::PRESETS.iter();
-        let mut urls: Vec<String> = presets.map(|p| self.cdn.at(did, cid, p)).collect();
+        let mut urls = Vec::new();
+        for preset in grain_serve::cdn::PRESETS {
+            let url = self.cdn.at(did, cid, preset);
+            if let Some(bare) = url.strip_suffix(".jpg") {
+                urls.push(bare.to_string());
+            }
+            urls.push(url);
+        }
         urls.sort();
         urls
     }

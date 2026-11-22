@@ -484,7 +484,7 @@ async fn a_gallery_is_hydrated_whole() {
         first["thumb"]
             .as_str()
             .unwrap()
-            .ends_with(&format!("/feed_thumbnail/plain/{ALICE}/{BLOB}"))
+            .ends_with(&format!("/feed_thumbnail/plain/{ALICE}/{BLOB}.jpg"))
     );
     let exif = &first["exif"];
     assert_eq!(

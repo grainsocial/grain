@@ -19,7 +19,8 @@
 //! **Purging.** An account or a record an admin takes down
 //! ([`Index::uncache`]), and the image of a record or an account that
 //! leaves the index, is purged from Bunny, the CDN in front of imgproxy,
-//! at every preset grain signs a URL at ([`cdn::PRESETS`]), by Bunny's API
+//! at every URL of every preset grain signs one at ([`cdn::PRESETS`],
+//! [`Cdn::cached_at`]), by Bunny's API
 //! with the key in `BUNNY_API_KEY`: the CDN keeps an image for a year, and
 //! one who kept its URL would see it there all that while. Purges go one
 //! at a time, as Bunny allows about five a second, and one Bunny refuses
@@ -194,9 +195,10 @@ impl Edge {
     async fn purge(&self, purge: &Purge, images: &[Image]) {
         for Image { did, cid } in images {
             for preset in cdn::PRESETS {
-                let url = self.cdn.at(did, cid, preset);
-                if let Err(e) = self.purge_one(purge, &url).await {
-                    tracing::warn!(%url, error = %e, "cdn: purging, dropped");
+                for url in self.cdn.cached_at(did, cid, preset) {
+                    if let Err(e) = self.purge_one(purge, &url).await {
+                        tracing::warn!(%url, error = %e, "cdn: purging, dropped");
+                    }
                 }
             }
         }
