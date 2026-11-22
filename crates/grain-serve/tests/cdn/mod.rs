@@ -7,7 +7,7 @@
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use grain_serve::cdn::Cdn;
+use grain_serve::cdn::{AVATAR, AVATAR_OG, Cdn, FULLSIZE, FULLSIZE_OG, THUMBNAIL, THUMBNAIL_OG};
 use grain_serve::edge::{Edge, Purge, Timing};
 use grain_serve::index::Index;
 use std::collections::HashMap;
@@ -22,6 +22,11 @@ pub const KEY: &str = "bunny-key";
 pub const FAILING: &str = "bafkreih7uy2yhx5gobvypuuexbvq22j2cypeqqfk2lc46225e7b3syq7pu";
 pub const HANGING: &str = "bafkreiehxpuhtr5f6v4eu4byjo2j7kkrhjvd7psmfu4imnpdzb3bdqb7vy";
 pub const BROKEN: &str = "bafkreigepa3b42djv4szobuculctsz5nxsfen2kct364ms4wguop2uxbh4";
+
+/// The presets a photo's image is warmed at, a story's, and an avatar.
+pub const PHOTO: &[&str] = &[THUMBNAIL, FULLSIZE, THUMBNAIL_OG, FULLSIZE_OG];
+pub const STORY: &[&str] = &[THUMBNAIL, FULLSIZE, FULLSIZE_OG];
+pub const AVATARS: &[&str] = &[AVATAR, AVATAR_OG];
 
 /// A request the CDN answered, or failed.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -158,6 +163,11 @@ impl Stand {
         asked
     }
 
+    /// What the CDN was asked, as it was asked.
+    pub fn asked_in_turn(&self) -> Vec<Asked> {
+        self.seen.asked.lock().unwrap().clone()
+    }
+
     /// The URLs Bunny purged, in order.
     pub fn purged(&self) -> Vec<String> {
         let mut purged = self.seen.purged.lock().unwrap().clone();
@@ -165,15 +175,22 @@ impl Stand {
         purged
     }
 
-    /// What the CDN is asked for `cid` of `did`'s, warmed at `presets`.
+    /// What the CDN is asked for `cid` of `did`'s, warmed at `presets`:
+    /// as AVIF and as JPEG, but an OpenGraph twin only as JPEG.
     pub fn warmed(did: &str, cid: &str, presets: &[&str]) -> Vec<Asked> {
         let mut asked: Vec<Asked> = presets
             .iter()
-            .map(|preset| Asked {
-                preset: preset.to_string(),
-                did: did.into(),
-                cid: cid.into(),
-                accept: "image/jpeg".into(),
+            .flat_map(|preset| {
+                let accepts: &[&str] = match preset.ends_with("_og") {
+                    true => &["image/jpeg"],
+                    false => &["image/avif", "image/jpeg"],
+                };
+                accepts.iter().map(move |accept| Asked {
+                    preset: preset.to_string(),
+                    did: did.into(),
+                    cid: cid.into(),
+                    accept: accept.to_string(),
+                })
             })
             .collect();
         asked.sort();

@@ -5,13 +5,16 @@
 //!
 //! **Warming.** A photo, story or avatar a live path puts new or changed in
 //! the index is fetched through the CDN at once, at each preset the views
-//! draw it at ([`shown_at`]), so that the first to see it is not the first
-//! to ask: a miss costs seconds, the PDS's blob fetched and imgproxy's
-//! encode, and a story lives a day, seen by few, each usually the first
-//! where they are. Each URL is asked once for each type in [`ACCEPTS`], as
-//! the CDN keeps a copy for each type it varies on. At most `at_once`
-//! requests go at a time; one that fails is logged and dropped, and the
-//! image is drawn when it is first asked for, as before.
+//! and grain-serve's own cards draw it at ([`shown_at`]), so that the
+//! first to see it is not the first to ask: a miss costs seconds, the
+//! PDS's blob fetched and imgproxy's encode, and a story lives a day, seen
+//! by few, each usually the first where they are. Each URL is asked for
+//! each type it may be drawn in ([`accepts`]), as the CDN keeps a copy for
+//! each type it varies on: one after another, so that where both are drawn
+//! alike, the second is the CDN's copy of the first and not a second miss
+//! at the origin. At most `at_once` URLs are warmed at a time; a request
+//! that fails is logged and dropped, and the image is drawn when it is
+//! first asked for, as before.
 //!
 //! **Purging.** An account or a record an admin takes down
 //! ([`Index::uncache`]), and the image of a record or an account that
@@ -26,7 +29,7 @@
 //! Only grain's own CDN is kept ([`Cdn::own`]): Bluesky's is not ours to
 //! warm or purge.
 
-use crate::cdn::{self, AVATAR, Cdn, FULLSIZE, THUMBNAIL};
+use crate::cdn::{self, AVATAR, AVATAR_OG, Cdn, FULLSIZE, FULLSIZE_OG, THUMBNAIL, THUMBNAIL_OG};
 use crate::index::edge::{Change, Image};
 use crate::index::{Index, record_uri};
 use reqwest::StatusCode;
@@ -41,19 +44,30 @@ pub const QUEUED: usize = 10_000;
 pub const AT_ONCE: usize = 4;
 /// Bunny's API, which purges, unless `--bunny-api` says.
 pub const BUNNY_API: &str = "https://api.bunny.net";
-/// The types each URL is warmed for, as `Accept` asks them. One today:
-/// every answer is JPEG, and the CDN keeps one copy of each. Once
+/// The types a browser's URL is warmed for, as `Accept` asks them, in
+/// order: AVIF for those that take it, and JPEG for the rest. Until
 /// imgproxy answers AVIF to those that take it and the CDN varies on it,
-/// `image/avif` joins it, and each URL is warmed in both.
-pub const ACCEPTS: &[&str] = &["image/jpeg"];
+/// both are drawn as JPEG, and the second is a hit.
+pub const ACCEPTS: &[&str] = &["image/avif", "image/jpeg"];
 
-/// The presets the views draw the images of `collection`'s records at
-/// ([`crate::read::views`]): an avatar's, and a photo's or a story's, as
-/// the feeds, grids and stories show it, thumbnail and whole.
+/// The types `preset` is warmed for: an OpenGraph twin is JPEG whatever
+/// is asked ([`cdn::AVATAR_OG`]), and grain-serve asks it as no browser.
+fn accepts(preset: &str) -> &'static [&'static str] {
+    match preset.ends_with("_og") {
+        true => &["image/jpeg"],
+        false => ACCEPTS,
+    }
+}
+
+/// The presets the images of `collection`'s records are drawn at: as the
+/// views draw an avatar, and a photo or a story in the feeds, grids and
+/// stories ([`crate::read::views`]), and as grain-serve's cards draw them
+/// ([`crate::og`]).
 fn shown_at(collection: &str) -> &'static [&'static str] {
     match collection {
-        "social.grain.actor.profile" => &[AVATAR],
-        _ => &[THUMBNAIL, FULLSIZE],
+        "social.grain.actor.profile" => &[AVATAR, AVATAR_OG],
+        "social.grain.story" => &[THUMBNAIL, FULLSIZE, FULLSIZE_OG],
+        _ => &[THUMBNAIL, FULLSIZE, THUMBNAIL_OG, FULLSIZE_OG],
     }
 }
 
@@ -139,7 +153,8 @@ impl Edge {
     }
 
     /// Warms the image of the record at `uri`, which the index says is
-    /// one with an image, each URL in turn of `turns`.
+    /// one with an image, each URL in turn of `turns`, for each of its
+    /// types one after another.
     fn warm(self: &Arc<Self>, uri: &str, turns: &Arc<Semaphore>) {
         let collection = record_uri(uri).map_or("", |(_, c, _)| c);
         let images = match self.index.shown_images(uri) {
@@ -152,15 +167,15 @@ impl Edge {
         for Image { did, cid } in images {
             for preset in shown_at(collection) {
                 let url = self.cdn.at(&did, &cid, preset);
-                for accept in ACCEPTS {
-                    let (edge, turns, url) = (self.clone(), turns.clone(), url.clone());
-                    tokio::spawn(async move {
-                        let _turn = turns.acquire().await.expect("never closed");
+                let (edge, turns) = (self.clone(), turns.clone());
+                tokio::spawn(async move {
+                    let _turn = turns.acquire().await.expect("never closed");
+                    for accept in accepts(preset) {
                         if let Err(e) = edge.fetch(&url, accept).await {
                             tracing::warn!(%url, accept, error = %e, "cdn: warming");
                         }
-                    });
-                }
+                    }
+                });
             }
         }
     }

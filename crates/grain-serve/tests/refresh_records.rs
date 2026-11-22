@@ -490,7 +490,6 @@ async fn a_server_with_no_index_does_not_serve_it() {
 #[tokio::test]
 async fn a_photo_refreshed_warms_the_cdn_and_one_deleted_is_purged() {
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-    use grain_serve::cdn::{FULLSIZE, THUMBNAIL};
     let c = caller(&[]).await;
     let s = cdn::stand().await;
     s.keep(&c.index, 4);
@@ -503,7 +502,7 @@ async fn a_photo_refreshed_warms_the_cdn_and_one_deleted_is_purged() {
     let photo = c.put_in("social.grain.photo", RKEY, photo).await;
     let (status, body) = c.refresh(&[&photo.uri]).await;
     assert_eq!(status, 200, "{body}");
-    let warmed = cdn::Stand::warmed(&c.me.did, &cid, &[THUMBNAIL, FULLSIZE]);
+    let warmed = cdn::Stand::warmed(&c.me.did, &cid, cdn::PHOTO);
     s.until(|s| s.asked() == warmed).await;
 
     let input = json!({"repo": c.me.did, "collection": "social.grain.photo", "rkey": RKEY});

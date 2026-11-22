@@ -14,9 +14,9 @@ mod common;
 mod web;
 
 use base64::Engine;
-use cdn::{BROKEN, FAILING, HANGING, KEY, Stand, stand};
+use cdn::{AVATARS, BROKEN, FAILING, HANGING, KEY, PHOTO, STORY, Stand, stand};
 use grain::env::{Ctx, Env};
-use grain_serve::cdn::{AVATAR, Cdn, FULLSIZE, THUMBNAIL};
+use grain_serve::cdn::Cdn;
 use grain_serve::edge::{Edge, Purge};
 use grain_serve::index::edge::{Change, Image};
 use grain_serve::index::{Applied, Index, Label};
@@ -87,11 +87,22 @@ async fn what_arrives_is_warmed_at_the_presets_it_is_shown_at() {
         "self",
         profile(ONE),
     );
-    let mut want = Stand::warmed(ALICE, ONE, &[THUMBNAIL, FULLSIZE, AVATAR]);
-    want.extend(Stand::warmed(ALICE, TWO, &[THUMBNAIL, FULLSIZE]));
+    let mut want = Stand::warmed(ALICE, ONE, PHOTO);
+    want.extend(Stand::warmed(ALICE, ONE, AVATARS));
+    want.extend(Stand::warmed(ALICE, TWO, STORY));
     want.sort();
     s.until(|s| s.asked().len() == want.len()).await;
     assert_eq!(s.asked(), want);
+    // Each URL as AVIF, and only then as JPEG: never both at once.
+    let turns = s.asked_in_turn();
+    for (n, asked) in turns.iter().enumerate() {
+        if asked.accept == "image/avif" {
+            let jpeg = turns.iter().position(|a| {
+                (&a.preset, &a.cid, a.accept.as_str()) == (&asked.preset, &asked.cid, "image/jpeg")
+            });
+            assert!(jpeg.is_some_and(|j| j > n), "{turns:?}");
+        }
+    }
 
     // Changed, it is warmed again; the same again, or what has no image,
     // is not.
@@ -103,7 +114,7 @@ async fn what_arrives_is_warmed_at_the_presets_it_is_shown_at() {
         profile(TWO),
     );
     assert_eq!(applied, Applied::Updated);
-    want.extend(Stand::warmed(ALICE, TWO, &[AVATAR]));
+    want.extend(Stand::warmed(ALICE, TWO, AVATARS));
     want.sort();
     s.until(|s| s.asked().len() == want.len()).await;
     let (_, applied) = put(
@@ -170,7 +181,7 @@ async fn what_is_taken_down_is_not_warmed_again() {
     put(&index, ALICE, "social.grain.photo", "p3", photo(TWO));
     // What is shown is warmed, and nothing else.
     put(&index, ALICE, "social.grain.photo", "p4", photo(ONE));
-    let want = Stand::warmed(ALICE, ONE, &[THUMBNAIL, FULLSIZE]);
+    let want = Stand::warmed(ALICE, ONE, PHOTO);
     s.until(|s| s.asked() == want).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.asked(), want);
@@ -225,8 +236,8 @@ async fn a_cdn_that_fails_or_hangs_holds_up_nothing() {
     s.keep(&index, 1);
     put(&index, ALICE, "social.grain.photo", "fails", photo(FAILING));
     put(&index, ALICE, "social.grain.photo", "p1", photo(ONE));
-    let mut want = Stand::warmed(ALICE, FAILING, &[THUMBNAIL, FULLSIZE]);
-    want.extend(Stand::warmed(ALICE, ONE, &[THUMBNAIL, FULLSIZE]));
+    let mut want = Stand::warmed(ALICE, FAILING, PHOTO);
+    want.extend(Stand::warmed(ALICE, ONE, PHOTO));
     want.sort();
     s.until(|s| s.asked() == want).await;
 }
@@ -373,8 +384,8 @@ async fn only_grain_s_own_cdn_is_kept_and_only_if_asked() {
     assert!(Settings::default().edge(&app(s.cdn.clone(), Some(index.clone()))));
     assert!(!with_key.edge(&app(s.cdn.clone(), Some(index.clone()))));
     put(&index, ALICE, "social.grain.photo", "p1", photo(ONE));
-    s.until(|s| s.asked() == Stand::warmed(ALICE, ONE, &[THUMBNAIL, FULLSIZE]))
-        .await;
+    let warmed = Stand::warmed(ALICE, ONE, PHOTO);
+    s.until(|s| s.asked() == warmed).await;
     // With no key, what goes is purged nowhere.
     index.purge(ALICE).unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -390,7 +401,7 @@ async fn only_grain_s_own_cdn_is_kept_and_only_if_asked() {
     index.purge(ALICE).unwrap();
     let want = s.urls(ALICE, TWO);
     s.until(|s| s.purged() == want).await;
-    assert_eq!(s.asked().len(), 2, "not warmed");
+    assert_eq!(s.asked().len(), warmed.len(), "not warmed");
 }
 
 #[tokio::test]
@@ -425,8 +436,8 @@ async fn the_webs_writes_warm_what_they_make() {
         let (status, out) = site.served.post_headed(path, &headers, &body).await;
         assert_eq!(status, 200, "{out}");
     }
-    let mut want = Stand::warmed(&account.did, &cid, &[THUMBNAIL, FULLSIZE]);
-    want.extend(want.clone());
+    let mut want = Stand::warmed(&account.did, &cid, PHOTO);
+    want.extend(Stand::warmed(&account.did, &cid, STORY));
     want.sort();
     s.until(|s| s.asked() == want).await;
 }

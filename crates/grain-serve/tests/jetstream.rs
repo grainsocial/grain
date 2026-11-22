@@ -725,9 +725,9 @@ async fn what_the_stream_brings_warms_the_cdn_and_what_goes_is_purged() {
         Duration::ZERO,
         None,
     ));
-    use grain_serve::cdn::{AVATAR, FULLSIZE, THUMBNAIL};
-    let mut warmed = cdn::Stand::warmed(ALICE, ONE, &[AVATAR, THUMBNAIL, FULLSIZE]);
-    warmed.extend(cdn::Stand::warmed(ALICE, TWO, &[THUMBNAIL, FULLSIZE]));
+    let mut warmed = cdn::Stand::warmed(ALICE, ONE, cdn::AVATARS);
+    warmed.extend(cdn::Stand::warmed(ALICE, ONE, cdn::STORY));
+    warmed.extend(cdn::Stand::warmed(ALICE, TWO, cdn::PHOTO));
     warmed.sort();
     s.until(|s| s.asked() == warmed).await;
     warm.store(true, Ordering::SeqCst);

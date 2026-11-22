@@ -14,9 +14,16 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 /// The size an image is drawn at: an imgproxy preset, by the names
-/// Bluesky's CDN gives them too.
+/// Bluesky's CDN gives them too, and the widths of a photo's ladder,
+/// which Bluesky's CDN has not: there, [`SMALL`] is drawn as [`THUMBNAIL`]
+/// and [`LARGE`] as [`FULLSIZE`].
 pub const AVATAR: &str = "avatar";
+pub const AVATAR_THUMBNAIL: &str = "avatar_thumbnail";
+/// A photo 640 pixels wide, for grids and small screens.
+pub const SMALL: &str = "w640";
 pub const THUMBNAIL: &str = "feed_thumbnail";
+/// A photo 1440 pixels wide, for stories and dense screens.
+pub const LARGE: &str = "w1440";
 pub const FULLSIZE: &str = "feed_fullsize";
 
 /// The same sizes for what grain-serve draws itself, the OpenGraph cards
@@ -31,7 +38,10 @@ pub const FULLSIZE_OG: &str = "feed_fullsize_og";
 /// Every preset grain signs a URL at: all an image may be cached at.
 pub const PRESETS: &[&str] = &[
     AVATAR,
+    AVATAR_THUMBNAIL,
+    SMALL,
     THUMBNAIL,
+    LARGE,
     FULLSIZE,
     AVATAR_OG,
     THUMBNAIL_OG,
@@ -91,7 +101,11 @@ impl Cdn {
                 format!("{}/{}{path}", s.url, URL_SAFE_NO_PAD.encode(mac))
             }
             None => {
-                let preset = preset.strip_suffix("_og").unwrap_or(preset);
+                let preset = match preset.strip_suffix("_og").unwrap_or(preset) {
+                    SMALL => THUMBNAIL,
+                    LARGE => FULLSIZE,
+                    preset => preset,
+                };
                 format!("https://cdn.bsky.app/img/{preset}/plain/{did}/{cid}@jpeg")
             }
         }
@@ -192,6 +206,11 @@ mod tests {
             cdn.at("did:plc:alice", "bafkreiblob", FULLSIZE_OG),
             "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreiblob@jpeg"
         );
+        // Nor the ladder's widths: the nearest of theirs draw them.
+        let at = |preset| cdn.at("did:plc:alice", "bafkreiblob", preset);
+        assert_eq!(at(SMALL), at(THUMBNAIL));
+        assert_eq!(at(LARGE), at(FULLSIZE));
+        assert!(at(AVATAR_THUMBNAIL).contains("/img/avatar_thumbnail/"));
     }
 
     #[test]
