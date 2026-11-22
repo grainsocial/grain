@@ -7,9 +7,10 @@
 //! A query is its words, less English stop words unless it is nothing
 //! else, each matched as a phrase, all of them, so that every word a
 //! search names must be found and none that says nothing of what is
-//! wanted (`the`, `of`) must. Results are ranked
-//! by BM25 and paged by an offset, since a rank has no key to resume
-//! from.
+//! wanted (`the`, `of`) must. Unless `fuzzy` is false, each matches the
+//! start of a word, so that "serena" finds `serenaboard.bsky.social`.
+//! Results are ranked by BM25 and paged by an offset, since a rank has
+//! no key to resume from.
 
 use super::feed::listed;
 use super::moderation::shown;
@@ -31,19 +32,30 @@ pub const BSKY_APPVIEW: &str = "https://public.api.bsky.app";
 /// How long typeahead waits on Bluesky's before answering without it.
 const BSKY_WAIT: Duration = Duration::from_secs(3);
 
-/// The FTS5 query `q` asks: each word a phrase, the last a prefix of a
-/// word where `prefix`, as typeahead reads what is still being typed,
-/// and never dropped as a stop word; none where it holds no word.
-pub fn query(q: &str, prefix: bool) -> Option<String> {
+/// Which words of a query match the start of a word rather than all of
+/// it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Prefix {
+    /// None of them.
+    No,
+    /// The last, as typeahead reads what is still being typed: it is never
+    /// dropped as a stop word.
+    Last,
+    /// Every one, as a fuzzy search asks.
+    Every,
+}
+
+/// The FTS5 query `q` asks: each word a phrase, those `prefix` names a
+/// prefix of a word; none where it holds no word.
+pub fn query(q: &str, prefix: Prefix) -> Option<String> {
     let words: Vec<&str> = q
         .split_whitespace()
         .filter(|w| w.chars().any(char::is_alphanumeric))
         .collect();
     // A word still being typed is kept: "the" may be the start of "theo".
-    let typing = if prefix {
-        words.len().saturating_sub(1)
-    } else {
-        words.len()
+    let typing = match prefix {
+        Prefix::Last => words.len().saturating_sub(1),
+        Prefix::No | Prefix::Every => words.len(),
     };
     let kept: Vec<&str> = words
         .iter()
@@ -52,14 +64,32 @@ pub fn query(q: &str, prefix: bool) -> Option<String> {
         .map(|(_, w)| *w)
         .collect();
     let words = if kept.is_empty() { words } else { kept };
-    let mut phrases: Vec<String> = words
+    let last = words.len().saturating_sub(1);
+    let phrases: Vec<String> = words
         .iter()
-        .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
+        .enumerate()
+        .map(|(i, w)| {
+            let star = match prefix {
+                Prefix::No => "",
+                Prefix::Last if i < last => "",
+                Prefix::Last | Prefix::Every => "*",
+            };
+            format!("\"{}\"{star}", w.replace('"', "\"\""))
+        })
         .collect();
-    if prefix && let Some(last) = phrases.last_mut() {
-        last.push('*');
-    }
     (!phrases.is_empty()).then(|| phrases.join(" "))
+}
+
+/// The FTS5 query a search's `q` asks: each word the start of a word
+/// unless `fuzzy` is false.
+fn searched(p: &Params) -> Result<Option<String>, Failure> {
+    let q = p.required("q")?;
+    let prefix = match p.get("fuzzy") {
+        None | Some("true") => Prefix::Every,
+        Some("false") => Prefix::No,
+        Some(_) => return Err(Failure::invalid("fuzzy must be a boolean")),
+    };
+    Ok(query(q, prefix))
 }
 
 /// Where a ranked page starts: the offset its cursor names.
@@ -151,7 +181,7 @@ fn profiles(r: &Reader, dids: &[&str], described: bool) -> rusqlite::Result<Vec<
 
 /// `social.grain.actor.searchActors`.
 pub fn search_actors(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    let q = query(p.required("q")?, false);
+    let q = searched(p)?;
     let limit = p.limit(30, 100)?;
     let from = offset(p)?;
     let (dids, more) = ranked(r, &actors_sql(), q, limit, from)?;
@@ -166,7 +196,7 @@ pub fn search_actors(r: &Reader, p: &Params) -> Result<Value, Failure> {
 
 /// `social.grain.gallery.searchGalleries`.
 pub fn search_galleries(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    let q = query(p.required("q")?, false);
+    let q = searched(p)?;
     let limit = p.limit(30, 100)?;
     let from = offset(p)?;
     let (uris, more) = ranked(r, &galleries_sql(), q, limit, from)?;
@@ -177,7 +207,7 @@ pub fn search_galleries(r: &Reader, p: &Params) -> Result<Value, Failure> {
 /// grain's part of `searchActorsTypeahead`: the accounts whose profile
 /// matches what is typed so far.
 pub fn typeahead_grain(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    let q = query(p.required("q")?, true);
+    let q = query(p.required("q")?, Prefix::Last);
     let limit = p.limit(5, 10)?;
     let (dids, _) = ranked(r, &actors_sql(), q, limit, 0)?;
     let dids: Vec<&str> = dids.iter().map(String::as_str).collect();
@@ -820,29 +850,33 @@ pub fn queries() -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::query;
+    use super::{Prefix, query};
 
     #[test]
     fn a_query_is_its_words_less_the_stop_words() {
         assert_eq!(
-            query("the fog of Paris", false).as_deref(),
+            query("the fog of Paris", Prefix::No).as_deref(),
             Some("\"fog\" \"Paris\"")
         );
-        assert_eq!(query("the", false).as_deref(), Some("\"the\""));
-        assert_eq!(query("cha", true).as_deref(), Some("\"cha\"*"));
+        assert_eq!(query("the", Prefix::No).as_deref(), Some("\"the\""));
+        assert_eq!(query("cha", Prefix::Last).as_deref(), Some("\"cha\"*"));
         assert_eq!(
-            query("the fog the", true).as_deref(),
+            query("the fog the", Prefix::Last).as_deref(),
             Some("\"fog\" \"the\"*")
         );
         assert_eq!(
-            query("fog \"hi\"", false).as_deref(),
+            query("the fog of Paris", Prefix::Every).as_deref(),
+            Some("\"fog\"* \"Paris\"*")
+        );
+        assert_eq!(
+            query("fog \"hi\"", Prefix::No).as_deref(),
             Some("\"fog\" \"\"\"hi\"\"\"")
         );
         assert_eq!(
-            query("alice.test", false).as_deref(),
+            query("alice.test", Prefix::No).as_deref(),
             Some("\"alice.test\"")
         );
-        assert_eq!(query(" . - ", true), None);
-        assert_eq!(query("", false), None);
+        assert_eq!(query(" . - ", Prefix::Last), None);
+        assert_eq!(query("", Prefix::Every), None);
     }
 }

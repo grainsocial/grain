@@ -1581,6 +1581,12 @@ async fn accounts_are_found_by_their_words() {
     assert_eq!(search("q=STREET").await, [BOB]);
     assert_eq!(search("q=%22street").await, [BOB]);
     assert_eq!(search("q=...").await, Vec::<String>::new());
+    // A word finds the words it starts, as a handle's first letters do,
+    // unless the search is not fuzzy.
+    assert_eq!(search("q=ali").await, [ALICE]);
+    assert_eq!(search("q=photo").await, [BOB]);
+    assert_eq!(search("q=ali&fuzzy=false").await, Vec::<String>::new());
+    assert_eq!(search("q=alice&fuzzy=false").await, [ALICE]);
 
     // Every handle says "test": paged by an offset.
     let body = w.ok(SEARCH_ACTORS, "q=test&limit=2").await;
@@ -1615,6 +1621,7 @@ async fn accounts_are_found_by_their_words() {
 
     for (query, message) in [
         ("q=test&cursor=nope", "malformed cursor"),
+        ("q=test&fuzzy=maybe", "fuzzy must be a boolean"),
         ("", "Params must have the property \"q\""),
     ] {
         let (status, body) = w.get(&format!("/xrpc/{SEARCH_ACTORS}?{query}")).await;
@@ -1670,6 +1677,8 @@ async fn galleries_are_found_by_their_words_and_their_place() {
     // Accents fold away.
     assert_eq!(search("q=cafe").await, [street.as_str()]);
     assert_eq!(search("q=lighthouse").await, Vec::<String>::new());
+    assert_eq!(search("q=fran").await, [pier.as_str()]);
+    assert_eq!(search("q=fran&fuzzy=false").await, Vec::<String>::new());
 
     let body = w.ok(SEARCH_GALLERIES, "q=test&limit=1").await;
     let mut all = uris(&body);
