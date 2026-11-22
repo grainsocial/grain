@@ -1,7 +1,5 @@
-//! `social.grain.gallery.deleteGallery`: a gallery deleted with what hangs
-//! off it, in one go, for the web. The records go from the account's PDS
-//! with the session grain-serve keeps for it, as the web's other writes do
-//! ([`crate::write`]), and from the index before it answers.
+//! A gallery deleted with what hangs off it: what goes, once, in
+//! [`going`], and two ways to have it go.
 //!
 //! What goes is the account's own: the gallery, its items, the photos
 //! they place that no other of its galleries does, those photos' EXIF, and
@@ -10,17 +8,26 @@
 //! failure part way leaves a gallery with fewer photos, never photos with
 //! no gallery.
 //!
-//! Only the web calls it, by its cookie, from a page of the site: the apps
-//! delete at their own PDS and call `social.grain.sync.refreshRecords`, and
-//! a service token here is refused.
+//! `social.grain.gallery.deleteGallery` deletes it for the web, by its
+//! cookie, from a page of the site: the records go from the account's PDS
+//! with the session grain-serve keeps for it, as the web's other writes do
+//! ([`crate::write`]), and from the index before it answers. A service
+//! token there is refused.
+//!
+//! `social.grain.gallery.getDeletionPlan` answers an app, by its service
+//! token, the same records as the deletes of one
+//! `com.atproto.repo.applyWrites`: the app commits them at its own PDS,
+//! all or none, then calls `social.grain.sync.refreshRecords`. A plan one
+//! commit cannot hold is refused rather than split.
 
 use crate::App;
+use crate::read::{Params, Reader};
 use crate::xrpc::Failure;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
-use rusqlite::params;
+use rusqlite::{Connection, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -57,6 +64,45 @@ pub fn going_sql() -> String {
     format!("{PHOTOS_SQL} {GOING_SQL}")
 }
 
+/// The records of `did`'s that go with its gallery `gallery`, children
+/// first, the gallery last; none of the gallery's where it is not `did`'s.
+fn going(db: &Connection, gallery: &str, did: &str) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = db.prepare_cached(&going_sql())?;
+    let rows = stmt.query_map(params![gallery, did], |r| r.get(1))?;
+    rows.collect()
+}
+
+/// `social.grain.gallery.getDeletionPlan`: the deletes of one
+/// `applyWrites` that take the viewer's gallery `gallery` and what goes
+/// with it, children first; at most [`crate::write::MOST_WRITES`], as a
+/// PDS takes in one commit.
+pub fn get_deletion_plan(r: &Reader, p: &Params) -> Result<Value, Failure> {
+    let Some(did) = r.viewer else {
+        return Err(Failure::authentication_required());
+    };
+    crate::viewer::unshared();
+    let gallery = r.record_uri(p, "gallery")?;
+    let going = going(r.db, &gallery, did)?;
+    if going.last() != Some(&gallery) {
+        let why = "Gallery not found";
+        return Err(Failure::new(StatusCode::BAD_REQUEST, "NotFound", why));
+    }
+    let most = crate::write::MOST_WRITES;
+    if going.len() > most {
+        let why = format!(
+            "deleting this gallery takes {} writes, more than the {most} one commit takes",
+            going.len()
+        );
+        return Err(Failure::new(StatusCode::BAD_REQUEST, "TooManyWrites", why));
+    }
+    let writes: Vec<Value> = going
+        .iter()
+        .filter_map(|uri| crate::index::record_uri(uri))
+        .map(|(_, collection, rkey)| json!({ "collection": collection, "rkey": rkey }))
+        .collect();
+    Ok(json!({ "writes": writes }))
+}
+
 /// `social.grain.gallery.deleteGallery`.
 pub async fn delete_gallery(
     State(app): State<Arc<App>>,
@@ -69,7 +115,8 @@ pub async fn delete_gallery(
         return Err(refused);
     };
     if headers.contains_key(header::AUTHORIZATION) {
-        let why = "a service token deletes at its own PDS, then calls \
+        let why = "a service token deletes at its own PDS, as \
+                   social.grain.gallery.getDeletionPlan plans it, then calls \
                    social.grain.sync.refreshRecords";
         return Err(Failure::new(StatusCode::FORBIDDEN, "Forbidden", why));
     }
@@ -83,11 +130,7 @@ pub async fn delete_gallery(
         )));
     }
     let gallery = format!("at://{did}/social.grain.gallery/{}", input.rkey);
-    let going: Vec<String> = index.read(|db| {
-        let mut stmt = db.prepare_cached(&going_sql())?;
-        let rows = stmt.query_map(params![gallery, did], |r| r.get(1))?;
-        rows.collect::<rusqlite::Result<_>>()
-    })?;
+    let going = index.read(|db| going(db, &gallery, &did))?;
     if going.last() != Some(&gallery) {
         let why = "Gallery not found";
         return Err(Failure::new(StatusCode::BAD_REQUEST, "NotFound", why));

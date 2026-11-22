@@ -18,13 +18,14 @@ use grain_serve::App;
 use grain_serve::index::Index;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use web::{Jar, Site, site};
+use web::{Jar, Site, local_site, site};
 
 /// One pixel, as a PNG.
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const NOW: &str = "2026-10-31T12:00:00.000Z";
 const DELETE_GALLERY: &str = "/xrpc/social.grain.gallery.deleteGallery";
 const DELETE_ACCOUNT: &str = "/xrpc/social.grain.server.deleteAccount";
+const PLAN: &str = "/xrpc/social.grain.gallery.getDeletionPlan";
 
 /// A browser logged in to `site` as `account`, from a page of the site.
 struct Browser<'a> {
@@ -140,6 +141,88 @@ fn indexed(site: &Site, uri: &str) -> bool {
         > 0
 }
 
+/// A gallery of `me`'s with what hangs off it, and what stays.
+struct Hung {
+    gallery: String,
+    kept_gallery: String,
+    only_here: String,
+    shared: String,
+    items: [String; 2],
+    kept_item: String,
+    exif: String,
+    fav: String,
+    comment: String,
+    theirs: String,
+}
+
+impl Hung {
+    /// A gallery placing two photos, one of them in another gallery too,
+    /// the other's EXIF, `me`'s favorite of it and comment on it, and
+    /// `them`'s comment.
+    async fn new(me: &Browser<'_>, them: &Browser<'_>) -> Hung {
+        let gallery = json!({ "title": "fog", "createdAt": NOW });
+        let gallery = me.make("social.grain.gallery", gallery).await;
+        let kept = json!({ "title": "kept", "createdAt": NOW });
+        let kept_gallery = me.make("social.grain.gallery", kept).await;
+        let only_here = me.photo().await;
+        let shared = me.photo().await;
+        let items = [
+            me.item(&gallery, &only_here).await,
+            me.item(&gallery, &shared).await,
+        ];
+        let kept_item = me.item(&kept_gallery, &shared).await;
+        let exif = json!({ "photo": only_here, "createdAt": NOW, "iso": 100000000 });
+        let exif = me.make("social.grain.photo.exif", exif).await;
+        let fav = json!({ "subject": gallery, "createdAt": NOW });
+        let fav = me.make("social.grain.favorite", fav).await;
+        let mine = json!({ "text": "mine", "subject": gallery, "createdAt": NOW });
+        let comment = me.make("social.grain.comment", mine).await;
+        let theirs = json!({ "text": "theirs", "subject": gallery, "createdAt": NOW });
+        let theirs = them.make("social.grain.comment", theirs).await;
+        Hung {
+            gallery,
+            kept_gallery,
+            only_here,
+            shared,
+            items,
+            kept_item,
+            exif,
+            fav,
+            comment,
+            theirs,
+        }
+    }
+
+    /// What goes, children first: the EXIF, the items, the photo, the
+    /// favorite, the comment, the gallery.
+    fn going(&self) -> Vec<&String> {
+        let mut items: Vec<&String> = self.items.iter().collect();
+        items.sort();
+        let mut out = vec![&self.exif];
+        out.extend(items);
+        out.extend([&self.only_here, &self.fav, &self.comment, &self.gallery]);
+        out
+    }
+
+    /// Whether what goes is gone and what stays is kept, at the PDS and in
+    /// `site`'s index.
+    async fn check_gone(&self, site: &Site) {
+        for uri in self.going() {
+            assert!(!at_pds(uri).await, "{uri} at the PDS");
+            assert!(!indexed(site, uri), "{uri} in the index");
+        }
+        for uri in [
+            &self.kept_gallery,
+            &self.shared,
+            &self.kept_item,
+            &self.theirs,
+        ] {
+            assert!(at_pds(uri).await, "{uri} kept");
+            assert!(indexed(site, uri), "{uri} kept in the index");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_gallery_goes_with_what_hangs_off_it() {
     let site = site().await;
@@ -147,66 +230,14 @@ async fn a_gallery_goes_with_what_hangs_off_it() {
     let other = net::account().await;
     let me = Browser::new(&site, &account).await;
     let them = Browser::new(&site, &other).await;
-
-    let gallery = me
-        .make(
-            "social.grain.gallery",
-            json!({ "title": "fog", "createdAt": NOW }),
-        )
-        .await;
-    let kept_gallery = me
-        .make(
-            "social.grain.gallery",
-            json!({ "title": "kept", "createdAt": NOW }),
-        )
-        .await;
-    let only_here = me.photo().await;
-    let shared = me.photo().await;
-    let items = [
-        me.item(&gallery, &only_here).await,
-        me.item(&gallery, &shared).await,
-    ];
-    let kept_item = me.item(&kept_gallery, &shared).await;
-    let exif = me
-        .make(
-            "social.grain.photo.exif",
-            json!({ "photo": only_here, "createdAt": NOW, "iso": 100000000 }),
-        )
-        .await;
-    let fav = me
-        .make(
-            "social.grain.favorite",
-            json!({ "subject": gallery, "createdAt": NOW }),
-        )
-        .await;
-    let comment = me
-        .make(
-            "social.grain.comment",
-            json!({ "text": "mine", "subject": gallery, "createdAt": NOW }),
-        )
-        .await;
-    let theirs = them
-        .make(
-            "social.grain.comment",
-            json!({ "text": "theirs", "subject": gallery, "createdAt": NOW }),
-        )
-        .await;
+    let hung = Hung::new(&me, &them).await;
+    let (gallery, kept_gallery) = (hung.gallery.clone(), hung.kept_gallery.clone());
 
     let (status, said) = me
         .post(DELETE_GALLERY, json!({ "rkey": rkey(&gallery) }))
         .await;
     assert_eq!((status, said), (200, json!({})));
-    let gone = [
-        &gallery, &only_here, &items[0], &items[1], &exif, &fav, &comment,
-    ];
-    for uri in gone {
-        assert!(!at_pds(uri).await, "{uri} at the PDS");
-        assert!(!indexed(&site, uri), "{uri} in the index");
-    }
-    for uri in [&kept_gallery, &shared, &kept_item, &theirs] {
-        assert!(at_pds(uri).await, "{uri} kept");
-        assert!(indexed(&site, uri), "{uri} kept in the index");
-    }
+    hung.check_gone(&site).await;
 
     // Not twice, not another's, not by a service token, not from elsewhere.
     let (status, said) = me
@@ -238,6 +269,117 @@ async fn a_gallery_goes_with_what_hangs_off_it() {
     assert_eq!((status, said["error"].as_str()), (403, Some("Forbidden")));
     let (status, _) = site.served.post(DELETE_GALLERY, &body).await;
     assert_eq!(status, 401);
+}
+
+#[tokio::test]
+async fn an_app_commits_a_galleries_deletion_plan_at_its_pds() {
+    // Its DID one a PDS signs service tokens for.
+    let site = local_site().await;
+    let account = net::account().await;
+    let other = net::account().await;
+    let me = Browser::new(&site, &account).await;
+    let them = Browser::new(&site, &other).await;
+    let hung = Hung::new(&me, &them).await;
+    let ctx = &site.app.ctx;
+    let aud = site.app.did.as_deref().unwrap();
+    let mine = session::create(ctx, &account.did, &account.password)
+        .await
+        .unwrap();
+    let theirs = session::create(ctx, &other.did, &other.password)
+        .await
+        .unwrap();
+    let token = |who: &session::Session, lxm: &'static str| {
+        let who = who.clone();
+        async move {
+            let token = grain::auth::service_token(ctx, &who, aud, lxm).await;
+            format!("Bearer {}", token.unwrap())
+        }
+    };
+    let plan_of = |gallery: &str| format!("{PLAN}?gallery={gallery}");
+
+    // Its own gallery's, children first, as one applyWrites takes them.
+    let bearer = token(&mine, "social.grain.gallery.getDeletionPlan").await;
+    let (status, plan) = site.served.get_with(&plan_of(&hung.gallery), &bearer).await;
+    assert_eq!(status, 200, "{plan}");
+    let planned: Vec<String> = plan["writes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| {
+            let (c, k) = (w["collection"].as_str(), w["rkey"].as_str());
+            format!("at://{}/{}/{}", account.did, c.unwrap(), k.unwrap())
+        })
+        .collect();
+    let going: Vec<String> = hung.going().into_iter().cloned().collect();
+    assert_eq!(planned, going);
+
+    // Another's gallery, or none, is not found; no one is asked to sign in.
+    let others = token(&theirs, "social.grain.gallery.getDeletionPlan").await;
+    let (status, said) = site.served.get_with(&plan_of(&hung.gallery), &others).await;
+    assert_eq!((status, said["error"].as_str()), (400, Some("NotFound")));
+    let (status, said) = site.served.get(&plan_of(&hung.gallery)).await;
+    assert_eq!(
+        (status, said["error"].as_str()),
+        (401, Some("AuthenticationRequired"))
+    );
+
+    // Committed at its PDS, all at once, then read back: gone from the index too.
+    let writes: Vec<Value> = plan["writes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| {
+            json!({ "$type": "com.atproto.repo.applyWrites#delete",
+                    "collection": w["collection"], "rkey": w["rkey"] })
+        })
+        .collect();
+    let pds = Xrpc::new(ctx.http.clone(), &mine.service);
+    let input = json!({ "repo": account.did, "writes": writes });
+    let _: Value = pds
+        .procedure(
+            "com.atproto.repo.applyWrites",
+            Some(&input),
+            Some(&mine.auth()),
+        )
+        .await
+        .unwrap();
+    let refresh = token(&mine, grain_serve::sync::LXM).await;
+    let token = refresh.strip_prefix("Bearer ").unwrap();
+    let path = format!("/xrpc/{}", grain_serve::sync::LXM);
+    let (status, said) = site
+        .served
+        .post_as(&path, token, &json!({ "uris": going }))
+        .await;
+    assert_eq!(status, 200, "{said}");
+    hung.check_gone(&site).await;
+    let (status, said) = site.served.get_with(&plan_of(&hung.gallery), &bearer).await;
+    assert_eq!((status, said["error"].as_str()), (400, Some("NotFound")));
+
+    // A plan as many writes as one commit takes, and no more.
+    let kept = &hung.kept_gallery;
+    let place = |n: usize| {
+        let uri = format!("at://{}/social.grain.gallery.item/f{n}", account.did);
+        site.index.read(|db| {
+            db.execute(
+                "INSERT INTO gallery_item VALUES (?1, 'c', ?2, ?3, ?4, 'at://did:plc:x/p/1', 0, ?3)",
+                rusqlite::params![uri, account.did, NOW, kept],
+            )
+            .unwrap()
+        });
+    };
+    // The gallery, its one item and the photo it alone places now, and 197 more.
+    (0..197).for_each(place);
+    let (status, plan) = site.served.get_with(&plan_of(kept), &bearer).await;
+    assert_eq!(
+        (status, plan["writes"].as_array().map(Vec::len)),
+        (200, Some(200))
+    );
+    place(197);
+    let (status, said) = site.served.get_with(&plan_of(kept), &bearer).await;
+    assert_eq!(
+        (status, said["error"].as_str()),
+        (400, Some("TooManyWrites"))
+    );
 }
 
 #[tokio::test]

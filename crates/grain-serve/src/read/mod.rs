@@ -64,6 +64,10 @@ pub const METHODS: &[(&str, Method)] = &[
     ("social.grain.actor.getFavorites", actor::get_favorites),
     ("social.grain.gallery.getGallery", gallery::get_gallery),
     ("social.grain.gallery.getFavorites", gallery::get_favorites),
+    (
+        "social.grain.gallery.getDeletionPlan",
+        crate::gallery::get_deletion_plan,
+    ),
     ("social.grain.comment.getThread", comment::get_thread),
     ("social.grain.graph.getFollowers", graph::get_followers),
     ("social.grain.graph.getFollowing", graph::get_following),
