@@ -628,3 +628,181 @@ async fn a_server_with_no_index_writes_nothing() {
         );
     }
 }
+
+#[tokio::test]
+async fn an_app_deletes_its_grain_data_as_planned_then_is_forgotten() {
+    const PLAN: &str = "/xrpc/social.grain.server.getAccountDeletionPlan";
+    let aud = "did:web:grain.test";
+    let index = Arc::new(Index::memory().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let served = common::served_app(App {
+        index: Some(index.clone()),
+        did: Some(aud.into()),
+        ..App::bare(net::ctx(dir.path(), &[]))
+    })
+    .await;
+    let account = net::account().await;
+    let ctx = net::ctx(dir.path(), &[]);
+    let me = session::create(&ctx, &account.did, &account.password)
+        .await
+        .unwrap();
+    let pds = Xrpc::new(ctx.http.clone(), &net::net().pds);
+    // Written straight to the PDS, none of it ever indexed; the URIs made.
+    let apply = async |writes: Vec<Value>| -> Vec<String> {
+        let body = json!({ "repo": me.did, "writes": writes });
+        let applied: Value = pds
+            .procedure(
+                "com.atproto.repo.applyWrites",
+                Some(&body),
+                Some(&me.auth()),
+            )
+            .await
+            .unwrap();
+        let results = applied["results"].as_array().cloned().unwrap_or_default();
+        results
+            .iter()
+            .filter_map(|r| r["uri"].as_str().map(str::to_string))
+            .collect()
+    };
+    let create = |collection: &str, record: Value| {
+        json!({
+            "$type": "com.atproto.repo.applyWrites#create",
+            "collection": collection,
+            "value": record,
+        })
+    };
+    let gallery = json!({ "title": "Going", "createdAt": NOW });
+    let galleries = apply(vec![
+        create("social.grain.gallery", gallery.clone()),
+        create("social.grain.gallery", gallery),
+    ])
+    .await;
+    let photo = format!("at://{}/social.grain.photo/3l3qo2vuowo2a", me.did);
+    let mut made = galleries.clone();
+    let items = (0..3)
+        .map(|i| {
+            let item =
+                json!({ "gallery": galleries[0], "item": photo, "position": i, "createdAt": NOW });
+            create("social.grain.gallery.item", item)
+        })
+        .collect();
+    made.extend(apply(items).await);
+    for batch in [100, 100, 1] {
+        let favorite = json!({ "subject": galleries[1], "createdAt": NOW });
+        let favorites = vec![create("social.grain.favorite", favorite); batch];
+        made.extend(apply(favorites).await);
+    }
+    let follow = |who: &str| {
+        create(
+            "social.grain.graph.follow",
+            json!({ "subject": who, "createdAt": NOW }),
+        )
+    };
+    let submission =
+        json!({ "group": "did:plc:agroup", "gallery": galleries[0], "createdAt": NOW });
+    let mut profile = create(
+        "social.grain.actor.profile",
+        json!({ "displayName": "Going" }),
+    );
+    profile["rkey"] = json!("self");
+    made.extend(
+        apply(vec![
+            follow("did:plc:someone"),
+            follow("did:plc:someoneelse"),
+            create("social.grain.group.submission", submission),
+            profile,
+        ])
+        .await,
+    );
+    assert_eq!(made.len(), 2 + 3 + 201 + 4);
+    index.track(&me.did).unwrap();
+
+    let (status, said) = served.get(PLAN).await;
+    assert_eq!(
+        (status, said["error"].as_str()),
+        (401, Some("AuthenticationRequired"))
+    );
+    let wrong = grain::auth::service_token(&ctx, &me, aud, "social.grain.server.deleteAccount")
+        .await
+        .unwrap();
+    let (status, said) = served.get_with(PLAN, &format!("Bearer {wrong}")).await;
+    assert_eq!(
+        (status, said["error"].as_str()),
+        (401, Some("InvalidToken"))
+    );
+
+    let token =
+        grain::auth::service_token(&ctx, &me, aud, "social.grain.server.getAccountDeletionPlan")
+            .await
+            .unwrap();
+    let bearer = format!("Bearer {token}");
+    // Each plan's collections, run by run, as (collection, how many).
+    let mut runs: Vec<Vec<(String, usize)>> = Vec::new();
+    let mut planned: Vec<String> = Vec::new();
+    loop {
+        let (status, plan) = served.get_with(PLAN, &bearer).await;
+        assert_eq!(status, 200, "{plan}");
+        let writes = plan["writes"].as_array().unwrap().clone();
+        assert!(writes.len() <= 200);
+        if writes.is_empty() {
+            break;
+        }
+        let mut run: Vec<(String, usize)> = Vec::new();
+        for w in &writes {
+            let collection = w["collection"].as_str().unwrap();
+            planned.push(format!(
+                "at://{}/{collection}/{}",
+                me.did,
+                w["rkey"].as_str().unwrap()
+            ));
+            match run.last_mut() {
+                Some((c, n)) if c == collection => *n += 1,
+                _ => run.push((collection.to_string(), 1)),
+            }
+        }
+        runs.push(run);
+        let deletes = writes
+            .iter()
+            .map(|w| {
+                json!({
+                    "$type": "com.atproto.repo.applyWrites#delete",
+                    "collection": w["collection"],
+                    "rkey": w["rkey"],
+                })
+            })
+            .collect();
+        apply(deletes).await;
+        assert!(runs.len() <= 2, "{runs:?}");
+    }
+    let run = |pairs: &[(&str, usize)]| -> Vec<(String, usize)> {
+        pairs.iter().map(|(c, n)| (c.to_string(), *n)).collect()
+    };
+    assert_eq!(
+        runs,
+        [
+            run(&[
+                ("social.grain.gallery.item", 3),
+                ("social.grain.gallery", 2),
+                ("social.grain.favorite", 195),
+            ]),
+            run(&[
+                ("social.grain.favorite", 6),
+                ("social.grain.graph.follow", 2),
+                ("social.grain.group.submission", 1),
+                ("social.grain.actor.profile", 1),
+            ]),
+        ]
+    );
+    planned.sort();
+    made.sort();
+    assert_eq!(planned, made);
+    assert!(grain_collections(&me.did).await.is_empty());
+
+    let forget = grain::auth::service_token(&ctx, &me, aud, "social.grain.server.deleteAccount")
+        .await
+        .unwrap();
+    let body = json!({ "did": me.did });
+    let (status, said) = served.post_as(DELETE_ACCOUNT, &forget, &body).await;
+    assert_eq!((status, said), (200, json!({ "deleted": 0, "done": true })));
+    assert!(!index.tracks(&me.did));
+}

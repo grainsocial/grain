@@ -488,6 +488,10 @@ pub fn router(app: Arc<App>) -> Router {
             &format!("/xrpc/{}", accounts::DELETE_ACCOUNT),
             post(accounts::delete_account),
         )
+        .route(
+            &format!("/xrpc/{}", accounts::GET_ACCOUNT_DELETION_PLAN),
+            get(accounts::get_account_deletion_plan),
+        )
         .route(login::METADATA, get(login::client_metadata))
         .route(login::JWKS, get(login::client_jwks))
         .route(login::APP_METADATA, get(login::app_client_metadata))

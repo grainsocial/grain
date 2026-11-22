@@ -27,6 +27,15 @@
 //! records at their own PDS, it deletes nothing, and forgets the account
 //! only once its PDS lists no grain collection. The atproto account, and
 //! other apps' records in it, a Bluesky cross-post among them, stay.
+//!
+//! **Planning it for an app.** `social.grain.server.getAccountDeletionPlan`
+//! answers the asking account the next deletes of one
+//! `com.atproto.repo.applyWrites`, read from its PDS as anyone reads it,
+//! not from the index, so that what grain never indexed goes too: the
+//! same collections in the same order as above, one exhausted before the
+//! next begins. The app commits them at its own PDS and asks again, until
+//! a plan comes back empty; then it calls `deleteAccount` with a service
+//! token.
 
 use crate::App;
 use crate::index::Index;
@@ -46,6 +55,9 @@ use std::time::Duration;
 
 /// The method, as a service token for it names it in `lxm`.
 pub const DELETE_ACCOUNT: &str = "social.grain.server.deleteAccount";
+
+/// The method that plans the deletes for an app, as its token names it.
+pub const GET_ACCOUNT_DELETION_PLAN: &str = "social.grain.server.getAccountDeletionPlan";
 
 /// What every grain collection's name starts with.
 pub const PREFIX: &str = "social.grain.";
@@ -256,14 +268,95 @@ async fn collections(pds: &Xrpc, did: &str) -> Result<Vec<String>, Failure> {
     Ok(ours)
 }
 
-/// Whether `did`'s repo still holds a grain record, as its PDS says to
-/// anyone.
-async fn holds_any(ctx: &Ctx, did: &str) -> Result<bool, Failure> {
+/// `did`'s PDS, as its identity names it, to read as anyone reads it.
+async fn pds_of(ctx: &Ctx, did: &str) -> Result<Xrpc, Failure> {
     let pds = grain::identity::resolve_pds(ctx, did)
         .await
         .map_err(|e| upstream(e.context("finding the account's PDS")))?;
-    let pds = Xrpc::new(ctx.guarded.clone(), &pds);
+    Ok(Xrpc::new(ctx.guarded.clone(), &pds))
+}
+
+/// Whether `did`'s repo still holds a grain record, as its PDS says to
+/// anyone.
+async fn holds_any(ctx: &Ctx, did: &str) -> Result<bool, Failure> {
+    let pds = pds_of(ctx, did).await?;
     Ok(!collections(&pds, did).await?.is_empty())
+}
+
+/// A page of `did`'s records in `collection` at `pds`, at most `limit`,
+/// from `cursor`: their record keys, and where the next page starts, none
+/// past the last.
+async fn list(
+    pds: &Xrpc,
+    did: &str,
+    collection: &str,
+    limit: usize,
+    cursor: Option<&str>,
+) -> Result<(Vec<String>, Option<String>), Failure> {
+    #[derive(Deserialize)]
+    struct Listed {
+        records: Vec<Listing>,
+        cursor: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct Listing {
+        uri: String,
+    }
+    let limit = limit.to_string();
+    let mut asked = vec![
+        ("repo", did),
+        ("collection", collection),
+        ("limit", limit.as_str()),
+    ];
+    asked.extend(cursor.map(|c| ("cursor", c)));
+    let listed: Listed = pds
+        .query("com.atproto.repo.listRecords", &asked, None)
+        .await
+        .map_err(|e| upstream(e.context("com.atproto.repo.listRecords")))?;
+    let rkeys: Vec<String> = listed
+        .records
+        .iter()
+        .filter_map(|r| r.uri.rsplit('/').next())
+        .map(str::to_string)
+        .collect();
+    let next = listed.cursor.filter(|_| !rkeys.is_empty());
+    Ok((rkeys, next))
+}
+
+/// `social.grain.server.getAccountDeletionPlan`: the next deletes, at most
+/// [`crate::write::MOST_WRITES`] as one commit takes, of the asker's
+/// records in every grain collection its PDS lists, in the order they go,
+/// read from the PDS as anyone reads it; none once nothing is left.
+pub async fn get_account_deletion_plan(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, Failure> {
+    let did = crate::viewer::viewer(&app, &headers, GET_ACCOUNT_DELETION_PLAN).await?;
+    let did = did.ok_or_else(Failure::authentication_required)?;
+    crate::viewer::unshared();
+    let pds = pds_of(&app.ctx, &did).await?;
+    let most = crate::write::MOST_WRITES;
+    let mut writes: Vec<Value> = Vec::new();
+    'collections: for collection in collections(&pds, &did).await? {
+        let mut cursor: Option<String> = None;
+        loop {
+            if writes.len() >= most {
+                break 'collections;
+            }
+            let limit = (most - writes.len()).min(PAGE);
+            let (rkeys, next) = list(&pds, &did, &collection, limit, cursor.as_deref()).await?;
+            writes.extend(
+                rkeys
+                    .iter()
+                    .map(|rkey| json!({ "collection": collection, "rkey": rkey })),
+            );
+            match next {
+                Some(next) => cursor = Some(next),
+                None => break,
+            }
+        }
+    }
+    Ok(Json(json!({ "writes": writes })))
 }
 
 /// Deletes up to `budget` of `did`'s grain records at its PDS, with
@@ -277,31 +370,13 @@ async fn delete_some(app: &App, did: &str, budget: u64) -> Result<Step, Failure>
             if step.deleted >= budget {
                 return Ok(step);
             }
-            #[derive(Deserialize)]
-            struct Listed {
-                records: Vec<Listing>,
-            }
-            #[derive(Deserialize)]
-            struct Listing {
-                uri: String,
-            }
-            let limit = (budget - step.deleted).min(PAGE as u64).to_string();
-            let asked = [
-                ("repo", did),
-                ("collection", collection.as_str()),
-                ("limit", limit.as_str()),
-            ];
-            let listed: Listed = pds
-                .query("com.atproto.repo.listRecords", &asked, None)
-                .await
-                .map_err(|e| upstream(e.context("com.atproto.repo.listRecords")))?;
-            if listed.records.is_empty() {
+            let limit = (budget - step.deleted).min(PAGE as u64) as usize;
+            let (rkeys, _) = list(&pds, did, &collection, limit, None).await?;
+            if rkeys.is_empty() {
                 break;
             }
-            let writes: Vec<Value> = listed
-                .records
+            let writes: Vec<Value> = rkeys
                 .iter()
-                .filter_map(|r| r.uri.rsplit('/').next())
                 .map(|rkey| {
                     json!({
                         "$type": "com.atproto.repo.applyWrites#delete",
