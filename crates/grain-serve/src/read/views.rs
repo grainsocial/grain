@@ -10,7 +10,7 @@
 
 use super::moderation::{not_orphaned, shown, unblocked};
 use super::{Reader, list, place};
-use crate::cdn::{AVATAR, FULLSIZE, THUMBNAIL};
+use crate::cdn::{AVATAR, AVATAR_THUMBNAIL, Cdn, FULLSIZE, LARGE, SMALL, THUMBNAIL};
 use crate::index::Row;
 use crate::index::records::{Gallery, GalleryItem, Json, Photo, PhotoExif, Profile, Story};
 use grain::lexicon;
@@ -49,6 +49,17 @@ pub fn put(view: &mut Value, key: &str, value: Option<impl Into<Value>>) {
     if let Some(value) = value {
         view[key] = value.into();
     }
+}
+
+/// An account's avatar, the blob `avatar` in `did`'s repo, under `avatar`
+/// in `view` and, drawn small for faces in lines and lists, under
+/// `avatarThumb`.
+pub fn put_avatar(view: &mut Value, cdn: &Cdn, did: &str, avatar: Option<&Json>) {
+    let Some(Json(blob)) = avatar else {
+        return;
+    };
+    put(view, "avatar", cdn.url(did, blob, AVATAR));
+    put(view, "avatarThumb", cdn.url(did, blob, AVATAR_THUMBNAIL));
 }
 
 /// The `$type` a view of `def` carries in a union.
@@ -196,12 +207,7 @@ impl Reader<'_> {
         if let Some(p) = &actor.profile {
             view["cid"] = p.cid.as_str().into();
             put(&mut view, "displayName", p.record.display_name.clone());
-            let avatar = p
-                .record
-                .avatar
-                .as_ref()
-                .and_then(|a| self.cdn.url(&p.did, &a.0, AVATAR));
-            put(&mut view, "avatar", avatar);
+            put_avatar(&mut view, self.cdn, &p.did, p.record.avatar.as_ref());
             on.extend(labels.get(&p.uri).cloned().unwrap_or_default());
         }
         put(&mut view, "labels", (!on.is_empty()).then_some(on));
@@ -219,6 +225,8 @@ impl Reader<'_> {
             "fullsize": self.cdn.url(&photo.did, blob, FULLSIZE),
             "aspectRatio": photo.record.aspect_ratio.0,
         });
+        put(&mut view, "small", self.cdn.url(&photo.did, blob, SMALL));
+        put(&mut view, "large", self.cdn.url(&photo.did, blob, LARGE));
         put(&mut view, "alt", photo.record.alt.clone());
         typed("social.grain.photo.defs#photoView", view)
     }
@@ -411,7 +419,7 @@ impl Reader<'_> {
                     "cid": s.cid,
                     "creator": creators[&s.did],
                     "thumb": self.cdn.url(&s.did, &r.media.0, THUMBNAIL),
-                    "fullsize": self.cdn.url(&s.did, &r.media.0, FULLSIZE),
+                    "fullsize": self.cdn.url(&s.did, &r.media.0, LARGE),
                     "aspectRatio": r.aspect_ratio.0,
                     "createdAt": r.created_at,
                     "expired": r.created_at < expired_before,

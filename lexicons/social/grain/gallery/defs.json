@@ -135,6 +135,10 @@
         "displayName": { "type": "string" },
         "description": { "type": "string" },
         "avatar": { "type": "string" },
+        "avatarThumb": {
+          "type": "string",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        },
         "viewer": { "type": "ref", "ref": "social.grain.actor.defs#viewerState" }
       }
     },

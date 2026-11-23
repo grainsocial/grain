@@ -226,6 +226,10 @@ async fn a_profile_says_how_the_viewer_stands() {
     let avatar = format!("https://cdn.bsky.app/img/avatar/plain/{ALICE}/{BLOB}@jpeg");
     assert_eq!(body["avatar"], avatar);
     assert_eq!(
+        body["avatarThumb"],
+        format!("https://cdn.bsky.app/img/avatar_thumbnail/plain/{ALICE}/{BLOB}@jpeg")
+    );
+    assert_eq!(
         (
             body["galleryCount"].as_i64(),
             body["followersCount"].as_i64(),
@@ -448,6 +452,11 @@ async fn a_gallery_is_hydrated_whole() {
             .unwrap()
             .starts_with("https://cdn.grain.test/")
     );
+    let face = g["creator"]["avatarThumb"].as_str().unwrap();
+    assert!(
+        face.ends_with(&format!("/avatar_thumbnail/plain/{ALICE}/{BLOB}.jpg")),
+        "{face}"
+    );
     assert_eq!(
         (g["favCount"].as_i64(), g["commentCount"].as_i64()),
         (Some(3), Some(1))
@@ -486,6 +495,18 @@ async fn a_gallery_is_hydrated_whole() {
             .unwrap()
             .ends_with(&format!("/feed_thumbnail/plain/{ALICE}/{BLOB}.jpg"))
     );
+    // The ladder's widths, for a srcset.
+    for (key, preset) in [
+        ("small", "w640"),
+        ("large", "w1440"),
+        ("fullsize", "feed_fullsize"),
+    ] {
+        let url = first[key].as_str().unwrap();
+        assert!(
+            url.ends_with(&format!("/{preset}/plain/{ALICE}/{BLOB}.jpg")),
+            "{key}: {url}"
+        );
+    }
     let exif = &first["exif"];
     assert_eq!(
         (
@@ -876,6 +897,13 @@ async fn stories_stand_a_day() {
     );
     assert_eq!(stories[1]["viewer"], json!({"fav": fav}));
     assert_eq!(stories[1]["expired"], false);
+    // A story is drawn whole at the ladder's large width, as Bluesky's CDN
+    // draws it there.
+    let fullsize = stories[1]["fullsize"].as_str().unwrap();
+    assert!(
+        fullsize.starts_with("https://cdn.bsky.app/img/feed_fullsize/"),
+        "{fullsize}"
+    );
     assert_eq!(stories[1]["creator"]["did"], ALICE);
 
     // One asked for by its URI answers, expired or labelled.

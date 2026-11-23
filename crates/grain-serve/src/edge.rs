@@ -30,7 +30,10 @@
 //! Only grain's own CDN is kept ([`Cdn::own`]): Bluesky's is not ours to
 //! warm or purge.
 
-use crate::cdn::{self, AVATAR, AVATAR_OG, Cdn, FULLSIZE, FULLSIZE_OG, THUMBNAIL, THUMBNAIL_OG};
+use crate::cdn::{
+    self, AVATAR, AVATAR_OG, AVATAR_THUMBNAIL, Cdn, FULLSIZE, FULLSIZE_OG, LARGE, SMALL, THUMBNAIL,
+    THUMBNAIL_OG,
+};
 use crate::index::edge::{Change, Image};
 use crate::index::{Index, record_uri};
 use reqwest::StatusCode;
@@ -66,9 +69,9 @@ fn accepts(preset: &str) -> &'static [&'static str] {
 /// ([`crate::og`]).
 fn shown_at(collection: &str) -> &'static [&'static str] {
     match collection {
-        "social.grain.actor.profile" => &[AVATAR, AVATAR_OG],
-        "social.grain.story" => &[THUMBNAIL, FULLSIZE, FULLSIZE_OG],
-        _ => &[THUMBNAIL, FULLSIZE, THUMBNAIL_OG, FULLSIZE_OG],
+        "social.grain.actor.profile" => &[AVATAR_THUMBNAIL, AVATAR, AVATAR_OG],
+        "social.grain.story" => &[THUMBNAIL, LARGE, FULLSIZE_OG],
+        _ => &[SMALL, THUMBNAIL, LARGE, FULLSIZE, THUMBNAIL_OG, FULLSIZE_OG],
     }
 }
 

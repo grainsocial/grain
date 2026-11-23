@@ -128,6 +128,7 @@ async fn a_mute_is_the_viewers_alone_until_taken_back() {
         (Some("alice.test"), Some("Alice"))
     );
     assert!(alice["avatar"].is_string());
+    assert!(alice["avatarThumb"].is_string());
     let carol = body["items"]
         .as_array()
         .unwrap()

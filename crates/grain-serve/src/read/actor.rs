@@ -2,9 +2,8 @@
 //! favorited, and who it might follow.
 
 use super::moderation::{shown, unblocked, unhidden, unmuted};
-use super::views::put;
+use super::views::{put, put_avatar};
 use super::{Params, Reader, list, page};
-use crate::cdn::AVATAR;
 use crate::index::records::Json;
 use crate::xrpc::Failure;
 use axum::http::StatusCode;
@@ -101,11 +100,7 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
         view["cid"] = profile.cid.as_str().into();
         put(&mut view, "displayName", record.display_name.clone());
         put(&mut view, "description", record.description.clone());
-        let avatar = record
-            .avatar
-            .as_ref()
-            .and_then(|a| r.cdn.url(&did, &a.0, AVATAR));
-        put(&mut view, "avatar", avatar);
+        put_avatar(&mut view, r.cdn, &did, record.avatar.as_ref());
         put(&mut view, "createdAt", record.created_at.clone());
         labelled.push(&profile.uri);
     }
@@ -248,12 +243,7 @@ pub fn get_suggested_follows(r: &Reader, p: &Params) -> Result<Value, Failure> {
             if let Some(p) = &actor.profile {
                 put(&mut item, "displayName", p.record.display_name.clone());
                 put(&mut item, "description", p.record.description.clone());
-                let avatar = p.record.avatar.as_ref();
-                put(
-                    &mut item,
-                    "avatar",
-                    avatar.and_then(|a| r.cdn.url(&p.did, &a.0, AVATAR)),
-                );
+                put_avatar(&mut item, r.cdn, &p.did, p.record.avatar.as_ref());
             }
             item
         })

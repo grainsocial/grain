@@ -27,6 +27,11 @@
           }
         },
         "avatar": { "type": "string", "format": "uri" },
+        "avatarThumb": {
+          "type": "string",
+          "format": "uri",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        },
         "createdAt": { "type": "string", "format": "datetime" }
       }
     },
@@ -48,6 +53,11 @@
           "maxLength": 2560
         },
         "avatar": { "type": "string", "format": "uri" },
+        "avatarThumb": {
+          "type": "string",
+          "format": "uri",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        },
         "cameras": {
           "type": "array",
           "items": { "type": "string" },
@@ -93,7 +103,11 @@
         "handle": { "type": "string" },
         "displayName": { "type": "string" },
         "description": { "type": "string" },
-        "avatar": { "type": "string" }
+        "avatar": { "type": "string" },
+        "avatarThumb": {
+          "type": "string",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        }
       }
     },
     "typeaheadItem": {
@@ -103,7 +117,11 @@
         "did": { "type": "string", "format": "did" },
         "handle": { "type": "string" },
         "displayName": { "type": "string" },
-        "avatar": { "type": "string" }
+        "avatar": { "type": "string" },
+        "avatarThumb": {
+          "type": "string",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        }
       }
     },
     "suggestedFollow": {
@@ -115,6 +133,10 @@
         "displayName": { "type": "string" },
         "description": { "type": "string" },
         "avatar": { "type": "string" },
+        "avatarThumb": {
+          "type": "string",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        },
         "followersCount": { "type": "integer" }
       }
     },

@@ -17,7 +17,7 @@
         "fullsize": {
           "type": "string",
           "format": "uri",
-          "description": "Full-size URL for the story image."
+          "description": "URL of the story image drawn for a screen, 1440 pixels wide."
         },
         "aspectRatio": { "type": "ref", "ref": "social.grain.defs#aspectRatio" },
         "location": { "type": "ref", "ref": "community.lexicon.location.hthree" },

@@ -11,6 +11,10 @@
         "displayName": { "type": "string" },
         "description": { "type": "string" },
         "avatar": { "type": "string" },
+        "avatarThumb": {
+          "type": "string",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        },
         "viewer": { "type": "ref", "ref": "#viewerState" }
       }
     },
@@ -27,6 +31,10 @@
         "displayName": { "type": "string" },
         "description": { "type": "string" },
         "avatar": { "type": "string" },
+        "avatarThumb": {
+          "type": "string",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        },
         "viewer": { "type": "ref", "ref": "#viewerState" }
       }
     },
@@ -38,7 +46,11 @@
         "handle": { "type": "string" },
         "displayName": { "type": "string" },
         "description": { "type": "string" },
-        "avatar": { "type": "string" }
+        "avatar": { "type": "string" },
+        "avatarThumb": {
+          "type": "string",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        }
       }
     },
     "blockItem": {
@@ -49,6 +61,10 @@
         "handle": { "type": "string" },
         "displayName": { "type": "string" },
         "avatar": { "type": "string" },
+        "avatarThumb": {
+          "type": "string",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        },
         "blockUri": { "type": "string", "format": "at-uri" }
       }
     },
@@ -59,7 +75,11 @@
         "did": { "type": "string", "format": "did" },
         "handle": { "type": "string" },
         "displayName": { "type": "string" },
-        "avatar": { "type": "string" }
+        "avatar": { "type": "string" },
+        "avatarThumb": {
+          "type": "string",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        }
       }
     }
   }

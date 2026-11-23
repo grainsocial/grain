@@ -166,8 +166,7 @@ fn people(app: &App, viewer: &str, dids: &[&str]) -> Result<HashMap<String, Valu
         let name = profile.and_then(|p| p.display_name.clone());
         crate::read::views::put(&mut view, "displayName", name);
         let avatar = profile.and_then(|p| p.avatar.as_ref());
-        let avatar = avatar.and_then(|a| app.cdn.url(did, &a.0, crate::cdn::AVATAR));
-        crate::read::views::put(&mut view, "avatar", avatar);
+        crate::read::views::put_avatar(&mut view, &app.cdn, did, avatar);
         view
     };
     Ok(dids.iter().map(|d| (d.to_string(), view(d))).collect())

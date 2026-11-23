@@ -11,9 +11,8 @@
 //! a mute as the index keeps it ([`crate::graph`]).
 
 use super::moderation::{shown, unblocked};
-use super::views::put;
+use super::views::{put, put_avatar};
 use super::{Params, Reader, list, page};
-use crate::cdn::AVATAR;
 use crate::xrpc::Failure;
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -45,12 +44,7 @@ pub fn accounts(r: &Reader, dids: &[&str]) -> rusqlite::Result<Vec<Value>> {
             if let Some(p) = &actor.profile {
                 put(&mut item, "displayName", p.record.display_name.clone());
                 put(&mut item, "description", p.record.description.clone());
-                let avatar = p
-                    .record
-                    .avatar
-                    .as_ref()
-                    .and_then(|a| r.cdn.url(did, &a.0, AVATAR));
-                put(&mut item, "avatar", avatar);
+                put_avatar(&mut item, r.cdn, did, p.record.avatar.as_ref());
             }
             if r.viewer.is_some() {
                 let mut viewer = json!({});
@@ -177,12 +171,7 @@ fn named(r: &Reader, dids: &[&str]) -> rusqlite::Result<Vec<Value>> {
             let mut item = json!({"did": did, "handle": actor.handle});
             if let Some(p) = &actor.profile {
                 put(&mut item, "displayName", p.record.display_name.clone());
-                let avatar = p.record.avatar.as_ref();
-                put(
-                    &mut item,
-                    "avatar",
-                    avatar.and_then(|a| r.cdn.url(did, &a.0, AVATAR)),
-                );
+                put_avatar(&mut item, r.cdn, did, p.record.avatar.as_ref());
             }
             item
         })

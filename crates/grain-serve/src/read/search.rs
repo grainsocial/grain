@@ -14,9 +14,8 @@
 
 use super::feed::listed;
 use super::moderation::shown;
-use super::views::put;
+use super::views::{put, put_avatar};
 use super::{Params, Reader};
-use crate::cdn::AVATAR;
 use crate::xrpc::Failure;
 use axum::Json;
 use axum::extract::State;
@@ -167,12 +166,7 @@ fn profiles(r: &Reader, dids: &[&str], described: bool) -> rusqlite::Result<Vec<
                 if described {
                     put(&mut item, "description", p.record.description.clone());
                 }
-                let avatar = p.record.avatar.as_ref();
-                put(
-                    &mut item,
-                    "avatar",
-                    avatar.and_then(|a| r.cdn.url(&p.did, &a.0, AVATAR)),
-                );
+                put_avatar(&mut item, r.cdn, &p.did, p.record.avatar.as_ref());
             }
             item
         })

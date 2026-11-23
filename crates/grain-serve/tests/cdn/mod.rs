@@ -7,7 +7,10 @@
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use grain_serve::cdn::{AVATAR, AVATAR_OG, Cdn, FULLSIZE, FULLSIZE_OG, THUMBNAIL, THUMBNAIL_OG};
+use grain_serve::cdn::{
+    AVATAR, AVATAR_OG, AVATAR_THUMBNAIL, Cdn, FULLSIZE, FULLSIZE_OG, LARGE, SMALL, THUMBNAIL,
+    THUMBNAIL_OG,
+};
 use grain_serve::edge::{Edge, Purge, Timing};
 use grain_serve::index::Index;
 use std::collections::HashMap;
@@ -24,9 +27,9 @@ pub const HANGING: &str = "bafkreiehxpuhtr5f6v4eu4byjo2j7kkrhjvd7psmfu4imnpdzb3b
 pub const BROKEN: &str = "bafkreigepa3b42djv4szobuculctsz5nxsfen2kct364ms4wguop2uxbh4";
 
 /// The presets a photo's image is warmed at, a story's, and an avatar.
-pub const PHOTO: &[&str] = &[THUMBNAIL, FULLSIZE, THUMBNAIL_OG, FULLSIZE_OG];
-pub const STORY: &[&str] = &[THUMBNAIL, FULLSIZE, FULLSIZE_OG];
-pub const AVATARS: &[&str] = &[AVATAR, AVATAR_OG];
+pub const PHOTO: &[&str] = &[SMALL, THUMBNAIL, LARGE, FULLSIZE, THUMBNAIL_OG, FULLSIZE_OG];
+pub const STORY: &[&str] = &[THUMBNAIL, LARGE, FULLSIZE_OG];
+pub const AVATARS: &[&str] = &[AVATAR_THUMBNAIL, AVATAR, AVATAR_OG];
 
 /// A request the CDN answered, or failed.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
