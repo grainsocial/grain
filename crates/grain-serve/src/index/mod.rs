@@ -363,6 +363,12 @@ impl Index {
             tx.commit()?;
             return Ok(Applied::Unchanged);
         }
+        // An image the record no longer has, as an avatar replaced, the
+        // CDN forgets.
+        let had = match was {
+            Some(_) => edge::record_images(&tx, uri)?,
+            None => Vec::new(),
+        };
         let columns = row.columns();
         let sql = format!(
             "INSERT INTO {table} (uri, cid, did, indexed_at, {names}) VALUES (?1, ?2, ?3, ?4, {slots})
@@ -381,7 +387,12 @@ impl Index {
                 [uri, val],
             )?;
         }
+        let has = match had.is_empty() {
+            true => Vec::new(),
+            false => edge::record_images(&tx, uri)?,
+        };
         tx.commit()?;
+        self.to_purge(had.into_iter().filter(|i| !has.contains(i)).collect());
         Ok(match was {
             Some(_) => Applied::Updated,
             None => Applied::Created,

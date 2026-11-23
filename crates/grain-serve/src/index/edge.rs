@@ -1,8 +1,10 @@
 //! What the index tells the keeper of grain's CDN ([`crate::edge`]): the
 //! records with an image that a live path (the stream, `refreshRecords`
 //! and the web's writes) put new or changed, for their images to be
-//! warmed, and the images of what leaves the index or is taken down, for
-//! the CDN to forget. Backfill tells it nothing: what it puts is not new.
+//! warmed, and the images of what leaves the index or is taken down, or
+//! that a record changed no longer has, as an avatar replaced, for the CDN
+//! to forget. Backfill warms nothing, as what it puts is not new, but what
+//! it finds deleted is forgotten as any deletion is.
 //!
 //! Neither waits on the keeper: it is told on a channel, and what it is
 //! behind by [`crate::edge::QUEUED`] changes is dropped, and logged.

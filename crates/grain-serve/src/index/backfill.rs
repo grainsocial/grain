@@ -2,7 +2,7 @@
 //! kept in `repo`, and a repo read whole made the index's, what is newer
 //! standing ([`super::schema`]'s `record_rev`).
 
-use super::{Index, records};
+use super::{Index, edge, records};
 use rusqlite::{OptionalExtension, params};
 use std::collections::HashSet;
 
@@ -92,9 +92,10 @@ impl Index {
     /// `did`'s repo, read whole at `rev`, holds `present`: the URIs of its
     /// records of the collections the index keeps, each put already with
     /// [`Index::put_rev`]. What the index has of `did` that it does not, and
-    /// had from before `rev`, was deleted since, and is deleted here; the
-    /// deletions `rev` covers are forgotten; and the account is backfilled.
-    /// How many records were deleted.
+    /// had from before `rev`, was deleted since, and is deleted here, the
+    /// CDN forgetting its image ([`super::edge`]); the deletions `rev`
+    /// covers are forgotten; and the account is backfilled. How many
+    /// records were deleted.
     pub fn backfilled(
         &self,
         did: &str,
@@ -118,7 +119,9 @@ impl Index {
                 }
             }
         }
+        let mut images = Vec::new();
         for (table, uri) in &gone {
+            images.extend(edge::record_images(&tx, uri)?);
             tx.execute(&format!("DELETE FROM {table} WHERE uri = ?1"), [uri])?;
             tx.execute("DELETE FROM self_label WHERE uri = ?1", [uri])?;
             tx.execute("DELETE FROM record_rev WHERE uri = ?1", [uri])?;
@@ -135,6 +138,7 @@ impl Index {
             [did, rev, &grain::keys::now_iso()],
         )?;
         tx.commit()?;
+        self.to_purge(images);
         Ok(gone.len())
     }
 

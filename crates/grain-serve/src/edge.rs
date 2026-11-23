@@ -17,8 +17,10 @@
 //! first asked for, as before.
 //!
 //! **Purging.** An account or a record an admin takes down
-//! ([`Index::uncache`]), and the image of a record or an account that
-//! leaves the index, is purged from Bunny, the CDN in front of imgproxy,
+//! ([`Index::uncache`]), the image of a record or an account that leaves
+//! the index, live or found gone by backfill, and the image a record
+//! changed no longer has, as an avatar replaced, is purged from Bunny, the
+//! CDN in front of imgproxy,
 //! at every URL of every preset grain signs one at ([`cdn::PRESETS`],
 //! [`Cdn::cached_at`]), by Bunny's API
 //! with the key in `BUNNY_API_KEY`: the CDN keeps an image for a year, and

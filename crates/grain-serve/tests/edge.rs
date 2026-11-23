@@ -22,6 +22,7 @@ use grain_serve::index::edge::{Change, Image};
 use grain_serve::index::{Applied, Index, Label};
 use grain_serve::{App, Settings};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -319,6 +320,44 @@ async fn what_goes_or_is_taken_down_is_purged_at_every_preset() {
     want.extend(s.urls(BOB, TWO));
     want.sort();
     s.until(|s| s.purged() == want).await;
+}
+
+#[tokio::test]
+async fn an_image_replaced_or_found_gone_by_backfill_is_purged() {
+    let s = stand().await;
+    let index = memory();
+    s.keep(&index, 0);
+    let put_profile =
+        |record: Value| put(&index, ALICE, "social.grain.actor.profile", "self", record);
+    put_profile(profile(ONE));
+    // A new avatar: the old one's URLs are purged, and not the new one's.
+    let (_, applied) = put_profile(profile(TWO));
+    assert_eq!(applied, Applied::Updated);
+    let mut want = s.urls(ALICE, ONE);
+    s.until(|s| s.purged() == want).await;
+    // A profile changed but for its avatar: nothing.
+    put_profile(json!({"displayName": "Al", "avatar": blob(TWO), "createdAt": NOW}));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(s.purged(), want);
+    // Its avatar taken out: that one.
+    put_profile(json!({"displayName": "Al", "createdAt": NOW}));
+    want.extend(s.urls(ALICE, TWO));
+    want.sort();
+    s.until(|s| s.purged() == want).await;
+
+    // What backfill finds its repo no longer holds: the image of each it
+    // deletes, and nothing for one with no image, or one still there.
+    put(&index, BOB, "social.grain.photo", "gone", photo(ONE));
+    let (kept, _) = put(&index, BOB, "social.grain.photo", "kept", photo(TWO));
+    let gallery = json!({"title": "Fog", "createdAt": NOW});
+    put(&index, BOB, "social.grain.gallery", "g1", gallery);
+    let present = HashSet::from([kept]);
+    assert_eq!(index.backfilled(BOB, "3zzzzzzzzzzzz", &present).unwrap(), 2);
+    want.extend(s.urls(BOB, ONE));
+    want.sort();
+    s.until(|s| s.purged() == want).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(s.purged(), want);
 }
 
 #[tokio::test]
