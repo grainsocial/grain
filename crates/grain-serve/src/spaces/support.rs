@@ -37,33 +37,17 @@ const DESCRIBE: &str = "community.lexicon.service.describe";
 /// A method no server serves, grain's own, to learn how a PDS refuses one.
 pub const CONTROL: &str = "social.grain.unspecced.methodThatDoesNotExist";
 
-/// The space methods grain calls, each by the names a PDS may serve it
-/// by: the reference PDS's `com.atproto.space` and `memberspace`, and
-/// pds.js's and zds's `simplespace`. One name of each is enough; the first
-/// names it when none is served.
+/// The space methods a member's posting into a group's members-only pool
+/// calls at their own PDS, each by the names a PDS may serve it by: the
+/// reference PDS's `com.atproto.space`. One name of each is enough; the
+/// first names it when none is served. Making the pool and keeping who
+/// may read it are its group-host's, not the member's PDS's.
 pub const REQUIRED: &[&[&str]] = &[
-    &[
-        "com.atproto.simplespace.createSpace",
-        "com.atproto.space.createSpace",
-    ],
-    &[
-        "com.atproto.simplespace.addMember",
-        "com.atproto.simplespace.putMember",
-        "com.atproto.memberspace.putMember",
-    ],
-    &[
-        "com.atproto.simplespace.listMembers",
-        "com.atproto.memberspace.listMembers",
-    ],
-    &[
-        "com.atproto.simplespace.getSpace",
-        "com.atproto.space.getSpace",
-    ],
     &["com.atproto.space.createRecord"],
-    &["com.atproto.space.listRecords"],
-    &["com.atproto.space.listRepos"],
-    &["com.atproto.space.getDelegationToken"],
-    &["com.atproto.space.getSpaceCredential"],
+    &["com.atproto.space.putRecord"],
+    &["com.atproto.space.applyWrites"],
+    &["com.atproto.space.deleteRecord"],
+    &["com.atproto.space.getRecord"],
     &["com.atproto.space.getBlob"],
 ];
 

@@ -38,7 +38,7 @@ pub async fn site_on(index: Index, sign_up_pds: &str) -> Site {
 
 /// [`site_on`], carrying the cookies browsers held before until `until`.
 pub async fn site_with(index: Index, sign_up_pds: &str, until: Option<u64>) -> Site {
-    site_of(index, sign_up_pds, until, None, false).await
+    site_of(index, sign_up_pds, until, false).await
 }
 
 /// [`site`], its DID `did:web:localhost%3A<port>` at the server itself,
@@ -46,22 +46,10 @@ pub async fn site_with(index: Index, sign_up_pds: &str, until: Option<u64>) -> S
 /// atproto's only for `localhost`, so a PDS takes an `rpc` scope naming
 /// only that one, and resolves it over http.
 pub async fn local_site() -> Site {
-    site_of(Index::memory().unwrap(), &net::net().pds, None, None, true).await
+    site_of(Index::memory().unwrap(), &net::net().pds, None, true).await
 }
 
-/// [`site`], starting groups on the group host at `group_host`.
-pub async fn site_starting_groups(group_host: &str) -> Site {
-    let index = Index::memory().unwrap();
-    site_of(index, &net::net().pds, None, Some(group_host), false).await
-}
-
-async fn site_of(
-    index: Index,
-    sign_up_pds: &str,
-    until: Option<u64>,
-    group_host: Option<&str>,
-    local: bool,
-) -> Site {
+async fn site_of(index: Index, sign_up_pds: &str, until: Option<u64>, local: bool) -> Site {
     let dir = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -69,7 +57,6 @@ async fn site_of(
     let index = Arc::new(index);
     let web = Web::new(&proxy.url, &index, sign_up_pds).unwrap();
     let web = web.carrying(&index, until).unwrap();
-    let web = web.starting_groups(group_host);
     let (did, extra) = match local {
         true => (
             format!("did:web:localhost%3A{port}"),
@@ -81,6 +68,7 @@ async fn site_of(
         ctx: net::ctx(dir.path(), extra),
         index: Some(index.clone()),
         did: Some(did),
+        groups: None,
         cdn: Default::default(),
         bsky_appview: None,
         web: Some(Arc::new(web)),
@@ -88,7 +76,6 @@ async fn site_of(
         cards: Default::default(),
         rankings: Default::default(),
         pages: None,
-        spaces: Default::default(),
     });
     let served = common::served_on(listener, shared(&app));
     let http = reqwest::Client::builder()
@@ -113,6 +100,7 @@ pub fn shared(app: &Arc<App>) -> App {
         ctx: app.ctx.clone(),
         index: app.index.clone(),
         did: app.did.clone(),
+        groups: app.groups.clone(),
         cdn: Default::default(),
         bsky_appview: None,
         web: app.web.clone(),
@@ -120,7 +108,6 @@ pub fn shared(app: &Arc<App>) -> App {
         cards: Default::default(),
         rankings: Default::default(),
         pages: None,
-        spaces: Default::default(),
     }
 }
 

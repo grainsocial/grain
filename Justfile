@@ -96,14 +96,12 @@ plans:
     node harness/plans.mjs target/llvm-cov-target/cov-report/plans
 
 # The pages end to end, as CI's e2e check runs them (harness/e2e): grain-serve
-# and the web's build, driven in Chromium over the stock PDS, then over the
-# spaces alpha at GRAIN_DEV_ENV when it is set. CI runs it: here, only for
-# a loop the runner is too slow for.
+# and the web's build, driven in Chromium over the stock PDS. CI runs it:
+# here, only for a loop the runner is too slow for.
 e2e:
     {{cargo}} build -p grain-serve --bin grain-serve
     npm run build
     cd harness && env -u GRAIN_DEV_ENV npx playwright test -c e2e/playwright.config.mjs
-    [ -z "${GRAIN_DEV_ENV:-}" ] || (cd harness && npx playwright test -c e2e/playwright.config.mjs)
 
 # Builds grain-serve's image on a host and restarts it there
 # (deploy/README.md).

@@ -76,7 +76,7 @@ test("logging in with no Bluesky profile seeds a bare one", async () => {
       expect(r?.value?.displayName).toBeUndefined();
     },
   );
-  // A PDS with no spaces: no Groups.
+  // The web has no Groups.
   await expect(nav(bob, "Profile")).toBeVisible();
   await expect(nav(bob, "Groups")).toHaveCount(0);
 });

@@ -13,6 +13,10 @@
 //! imgproxy checks the signature. Whatever it ends in, imgproxy answers
 //! the type `Accept` takes. An OpenGraph twin's URL ends bare: it is
 //! JPEG whatever is asked.
+//!
+//! A picture in a group's space, which no CDN can fetch, is drawn by
+//! grain-serve itself ([`crate::groups::image`]), at a URL it signs for a
+//! while ([`Cdn::space_url`]).
 
 use anyhow::{Context, bail};
 use base64::Engine;
@@ -59,7 +63,21 @@ pub const PRESETS: &[&str] = &[
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Cdn {
     signing: Option<Signing>,
+    spaces: Option<Spaces>,
 }
+
+/// Where grain-serve draws the pictures of groups' spaces, and the key it
+/// signs their URLs with.
+#[derive(Debug, Clone, PartialEq)]
+struct Spaces {
+    url: String,
+    key: Vec<u8>,
+}
+
+/// How long a signed picture URL of a space lasts at least: each is good
+/// to the end of the hour after the one it was signed in, so a page drawn
+/// again within the hour names the same URL.
+const SPACE_HOUR: u64 = 60 * 60;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Signing {
@@ -83,7 +101,49 @@ impl Cdn {
         let url = url.trim_end_matches('/').to_string();
         Ok(Cdn {
             signing: Some(Signing { url, key, salt }),
+            spaces: None,
         })
+    }
+
+    /// This CDN, with the pictures of groups' spaces drawn at `url`, their
+    /// URLs signed under a key made from `secret`.
+    pub fn with_spaces(mut self, url: &str, secret: &[u8]) -> Cdn {
+        let key = hmac_sha256(secret, &[b"grain-serve space pictures"]).to_vec();
+        let url = url.trim_end_matches('/').to_string();
+        self.spaces = Some(Spaces { url, key });
+        self
+    }
+
+    /// The URL, signed until a while from now, of the picture `cid` that
+    /// `repo` holds in `group`'s space `kind` (`meta` or `pool`); none
+    /// where this server draws none.
+    pub fn space_url(&self, group: &str, kind: &str, repo: &str, cid: &str) -> Option<String> {
+        let spaces = self.spaces.as_ref()?;
+        let now = grain::keys::now_secs();
+        let until = (now / SPACE_HOUR + 2) * SPACE_HOUR;
+        let path = format!("{group}/{kind}/{repo}/{cid}/{until}");
+        let mac = URL_SAFE_NO_PAD.encode(hmac_sha256(&spaces.key, &[path.as_bytes()]));
+        Some(format!(
+            "{}{}/{path}/{mac}",
+            spaces.url,
+            crate::groups::image::PREFIX
+        ))
+    }
+
+    /// Whether `mac` signs `path` (`group/kind/repo/cid/until`) as
+    /// [`Cdn::space_url`] does.
+    pub fn space_signed(&self, path: &str, mac: &str) -> bool {
+        let Some(spaces) = &self.spaces else {
+            return false;
+        };
+        let want = URL_SAFE_NO_PAD.encode(hmac_sha256(&spaces.key, &[path.as_bytes()]));
+        // As long as each other: no early return on the first difference.
+        want.len() == mac.len()
+            && want
+                .bytes()
+                .zip(mac.bytes())
+                .fold(0, |d, (a, b)| d | (a ^ b))
+                == 0
     }
 
     /// Whether these are grain's own CDN's URLs, which it may warm and
@@ -132,7 +192,7 @@ impl Cdn {
 }
 
 /// HMAC-SHA256 (RFC 2104) of `parts`, one after another, under `key`.
-fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
+pub(crate) fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     let mut block = [0u8; 64];
     if key.len() > block.len() {
         block[..32].copy_from_slice(&Sha256::digest(key));

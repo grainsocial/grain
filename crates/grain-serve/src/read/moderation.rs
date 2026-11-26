@@ -9,9 +9,10 @@
 //!   answers, with its labels, for the client to warn of.
 //! - Accounts that block each other see nothing of one another
 //!   ([`unblocked`]), and one the viewer muted is left out of feeds and
-//!   lists of content ([`unmuted`]), but not of lists of who follows or
-//!   favorited whom: a mute hides what someone says, not that they are
-//!   there.
+//!   lists of content ([`unmuted`]), as is a gallery in the pool of a
+//!   group they muted, from feeds ([`unmuted_groups`]), but not of lists
+//!   of who follows or favorited whom: a mute hides what someone says,
+//!   not that they are there.
 //!
 //! The viewer is a parameter, bound as NULL for no one: `did = NULL` holds
 //! for no row, so the same SQL leaves out nothing for a caller who did not
@@ -31,6 +32,15 @@ pub fn unblocked(did: &str, viewer: &str) -> String {
 /// SQL that holds where `viewer` has not muted the account `did`.
 pub fn unmuted(did: &str, viewer: &str) -> String {
     format!("NOT EXISTS (SELECT 1 FROM mute WHERE did = {viewer} AND subject = {did})")
+}
+
+/// SQL that holds where the gallery `uri` is in the public pool of no
+/// group `viewer` muted.
+pub fn unmuted_groups(uri: &str, viewer: &str) -> String {
+    format!(
+        "NOT EXISTS (SELECT 1 FROM group_submission ms JOIN mute mm ON mm.subject = ms.group_did
+           WHERE ms.gallery = {uri} AND mm.did = {viewer})"
+    )
 }
 
 /// SQL that holds where the record `uri`'s author gave it no self-label

@@ -17,6 +17,7 @@ pub mod backfill;
 pub mod classify;
 pub mod edge;
 pub mod graph;
+pub mod groups;
 pub mod moderation;
 #[cfg(test)]
 pub mod plan;
@@ -144,7 +145,7 @@ pub fn row<T: Record>(r: &rusqlite::Row) -> rusqlite::Result<Row<T>> {
 /// What grain keeps for an account, which goes with its records
 /// ([`Index::purge`]): its web session, preferences, how and when it
 /// reads its notifications, the devices they are pushed to, whom it
-/// muted, and the stories it watched.
+/// muted, what its groups did to it, and the stories it watched.
 pub const KEPT_FOR: &[&str] = &[
     "DELETE FROM web_session WHERE did = ?1",
     "DELETE FROM preference WHERE did = ?1",
@@ -152,6 +153,7 @@ pub const KEPT_FOR: &[&str] = &[
     "DELETE FROM notification_pref WHERE did = ?1",
     "DELETE FROM push_token WHERE did = ?1",
     "DELETE FROM mute WHERE did = ?1",
+    "DELETE FROM group_notice WHERE recipient = ?1",
     "DELETE FROM story_view WHERE did = ?1",
 ];
 

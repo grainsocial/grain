@@ -4,7 +4,11 @@
 //! network.
 
 use super::Index;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
+
+/// The `preference` key of the groups whose invites an account dismissed
+/// in Grain: a JSON array of `{group}`.
+pub const DISMISSED_INVITES: &str = "dismissedInvites";
 
 /// How a kind of notification reaches an account, as `notification_pref`
 /// keeps it.
@@ -71,6 +75,49 @@ impl Index {
         tx.commit()?;
         Ok(after)
     }
+
+    /// Adds `group` to `did`'s invites dismissed, where it is not there
+    /// already, as of `now`, read and written at once.
+    pub fn dismiss_invite(&self, did: &str, group: &str, now: &str) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let kept: Option<String> = tx
+            .query_row(
+                "SELECT value FROM preference WHERE did = ?1 AND key = ?2",
+                params![did, DISMISSED_INVITES],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let mut items: Vec<serde_json::Value> = kept
+            .and_then(|v| serde_json::from_str(&v).ok())
+            .unwrap_or_default();
+        if !items.iter().any(|i| i["group"] == group) {
+            items.push(serde_json::json!({ "group": group }));
+            tx.execute(
+                "INSERT INTO preference (did, key, value, updated_at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (did, key) DO UPDATE SET value = ?3, updated_at = ?4",
+                params![
+                    did,
+                    DISMISSED_INVITES,
+                    serde_json::Value::from(items).to_string(),
+                    now
+                ],
+            )?;
+        }
+        tx.commit()
+    }
+}
+
+/// Whether `did` dismissed `group`'s invite, in `db`.
+pub fn invite_dismissed(db: &Connection, did: &str, group: &str) -> rusqlite::Result<bool> {
+    let found: Option<i64> = db
+        .prepare_cached(
+            "SELECT 1 FROM preference p, json_each(p.value) i
+             WHERE p.did = ?1 AND p.key = ?2 AND json_extract(i.value, '$.group') = ?3",
+        )?
+        .query_row(params![did, DISMISSED_INVITES, group], |r| r.get(0))
+        .optional()?;
+    Ok(found.is_some())
 }
 
 /// `did`'s preferences of `keys` in `db`, as [`Index::preferences`].
@@ -221,5 +268,42 @@ mod tests {
             )
             .unwrap();
         assert_eq!((none.values, none.notifications), (both, Vec::new()));
+    }
+
+    #[test]
+    fn an_invite_dismissed_is_kept_once_beside_the_rest() {
+        let index = Index::memory().unwrap();
+        let theme = Preferences {
+            values: vec![("theme".into(), r#""dark""#.into())],
+            notifications: Vec::new(),
+        };
+        let keys = ["theme", DISMISSED_INVITES];
+        index
+            .put_preferences("did:plc:a", &keys, &theme, "now")
+            .unwrap();
+        let dismissed =
+            |group: &str| invite_dismissed(&index.db.lock().unwrap(), "did:plc:a", group).unwrap();
+        assert!(!dismissed("did:plc:g"));
+        for _ in 0..2 {
+            index
+                .dismiss_invite("did:plc:a", "did:plc:g", "later")
+                .unwrap();
+        }
+        index
+            .dismiss_invite("did:plc:a", "did:plc:h", "later")
+            .unwrap();
+        assert!(dismissed("did:plc:g") && dismissed("did:plc:h"));
+        assert!(!dismissed("did:plc:other"));
+        let kept = index.preferences("did:plc:a", &keys).unwrap();
+        assert_eq!(
+            kept.values,
+            [
+                (
+                    DISMISSED_INVITES.to_string(),
+                    r#"[{"group":"did:plc:g"},{"group":"did:plc:h"}]"#.to_string()
+                ),
+                ("theme".to_string(), r#""dark""#.to_string()),
+            ]
+        );
     }
 }

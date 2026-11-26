@@ -1,0 +1,758 @@
+//! Keeping each group as its spaces say it is ([`super::space`]): read
+//! whole when it connects, as its spaces' notices say ([`super::notify`]),
+//! and again every [`BACKSTOP`] for anything missed ([`start`]).
+//!
+//! Of any group, its profile (`org.atgrp.about`) and how it is joined
+//! (`org.atgrp.config`), from its meta space. Of one connected: its rules,
+//! roles (`org.atgrp.role`, each with the actions its permissions grant),
+//! memberships, its members' confirmations and its labels, from its
+//! members space, which only members read; who asked to join, where the
+//! session may list them (`org.atgrp.listJoinRequests`); and whether it
+//! has a members-only pool, and if so the group's labels there and each
+//! member's galleries, photos, items, favorites and comments, read at
+//! their own PDS, with whether that PDS serves spaces, which posting there
+//! needs ([`crate::spaces::support`]).
+//!
+//! Every minute, the credentials of each connected group's spaces that
+//! lapse within [`RENEW_WITHIN`] are bought again, which keeps grain-serve
+//! registered to be told of their changes; the session is asked whether it
+//! still holds, so a revoked one ends here within the minute; and a group
+//! declared since is read for the first time.
+
+use super::session::{self, Ended};
+use super::space::{self, Reading};
+use crate::App;
+use crate::index::groups::{Group, Member, PoolRecord, Request, Rule};
+use anyhow::{Result, anyhow};
+use atproto::space::SpaceRecordUri;
+use grain::xrpc::XrpcError;
+use serde_json::{Map, Value, json};
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How often every group is read whole, for what its notices missed.
+pub const BACKSTOP: Duration = Duration::from_secs(60 * 60);
+
+/// How often the connected groups' credentials are looked at.
+pub const EVERY: Duration = Duration::from_secs(60);
+
+/// A credential lapsing within this many seconds is bought again: a
+/// credential lasts ten minutes, and its registration with it.
+pub const RENEW_WITHIN: u64 = 3 * 60;
+
+/// The collections of a members-only pool grain reads.
+pub const POOLED: [&str; 5] = [
+    "social.grain.gallery",
+    "social.grain.gallery.item",
+    "social.grain.photo",
+    "social.grain.favorite",
+    "social.grain.comment",
+];
+
+/// What a group's labels are written as, in its spaces.
+const LABEL: &str = "com.atproto.label.record";
+
+/// What the host's method listing requests to join is granted as.
+const REQUESTS: &str = "rpc:org.atgrp.listJoinRequests";
+
+/// Reads every group now and every [`BACKSTOP`], and every [`EVERY`] does
+/// [`minute`]'s work, on the runtime this is called on, for a server with
+/// an index that reads groups.
+pub fn start(app: Arc<App>) {
+    if app.index.is_none() || app.groups.is_none() {
+        return;
+    }
+    let backstop = app.clone();
+    tokio::spawn(async move {
+        loop {
+            all(&backstop).await;
+            tokio::time::sleep(BACKSTOP).await;
+        }
+    });
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(EVERY).await;
+            minute(&app).await;
+        }
+    });
+}
+
+/// What is done every [`EVERY`]: the connected groups' credentials renewed
+/// ([`renew`]), and each group declared since read for the first time.
+pub async fn minute(app: &App) {
+    renew(app, RENEW_WITHIN).await;
+    let Some(index) = &app.index else { return };
+    for did in index.unread_group_dids().unwrap_or_default() {
+        if let Err(e) = group(app, &did).await {
+            tracing::info!(%did, error = %format!("{e:#}"), "a new group failed to be read");
+        }
+    }
+}
+
+/// Reads every group the index has a declaration of again, whole.
+pub async fn all(app: &App) {
+    let Some(index) = &app.index else { return };
+    let dids = match index.group_dids() {
+        Ok(dids) => dids,
+        Err(e) => return tracing::warn!(error = %e, "reading the groups"),
+    };
+    for did in dids {
+        if let Err(e) = group(app, &did).await {
+            tracing::info!(%did, error = %format!("{e:#}"), "a group failed to be read");
+        }
+    }
+}
+
+/// For each connected group: whether its host still takes its session,
+/// and a new credential for each of its spaces whose credential lapses
+/// within `within` seconds, renewing its registration. A group whose
+/// session ended is read again, not connected.
+pub async fn renew(app: &App, within: u64) {
+    let Some(index) = &app.index else { return };
+    for did in index.connected_groups().unwrap_or_default() {
+        let renewed = async {
+            let mut r = Reading::new(app, &did).await?;
+            r.as_group::<Value>("com.atproto.server.getSession", &[])
+                .await?;
+            let mut spaces = vec![super::meta(&did), super::members(&did)];
+            spaces.extend(index.group_pool(&did)?);
+            for space in spaces {
+                match r.credential(&space, within).await {
+                    Err(e) if !Ended::of(&e) && space::no_such_space(&e) => {
+                        tracing::info!(%space, error = %format!("{e:#}"), "a space gone")
+                    }
+                    other => drop(other?),
+                }
+            }
+            anyhow::Ok(())
+        };
+        match renewed.await {
+            Ok(()) => {}
+            Err(e) if Ended::of(&e) => {
+                if let Err(e) = group(app, &did).await {
+                    tracing::info!(%did, error = %format!("{e:#}"), "a group failed to be read");
+                }
+            }
+            Err(e) => {
+                tracing::info!(%did, error = %format!("{e:#}"), "a group's credentials not renewed")
+            }
+        }
+    }
+}
+
+/// What of a group a read reads.
+enum Part<'a> {
+    /// Everything.
+    Whole,
+    /// All but its members' records in its pool.
+    Group,
+    /// One member's records in its pool, or, gone, that they have none.
+    Repo(&'a str, bool),
+}
+
+/// Reads `did`, a group, whole, and keeps what its spaces say.
+pub async fn group(app: &App, did: &str) -> Result<()> {
+    run(app, did, Part::Whole).await
+}
+
+/// Reads `did`, a group, but for its members' records in its pool.
+pub async fn group_part(app: &App, did: &str) -> Result<()> {
+    run(app, did, Part::Group).await
+}
+
+/// Reads `member`'s records in `group`'s pool again, or, `gone`, drops
+/// them.
+pub async fn pool_repo(app: &App, group: &str, member: &str, gone: bool) -> Result<()> {
+    run(app, group, Part::Repo(member, gone)).await
+}
+
+/// Reads `part` of `did`, one read of a group at a time. A read that finds
+/// the group's session ended reads it whole again, not connected.
+async fn run(app: &App, did: &str, part: Part<'_>) -> Result<()> {
+    let groups = app.groups.as_deref();
+    let groups = groups.ok_or_else(|| anyhow!("this server reads no groups"))?;
+    let lock = groups.reading.of(did);
+    let _turn = lock.lock().await;
+    match read(app, did, &part).await {
+        Err(e) if Ended::of(&e) => {
+            session::end(app, did)?;
+            read(app, did, &Part::Whole).await
+        }
+        other => other,
+    }
+}
+
+/// Whether `e` is a host saying the group is gone, or switched off.
+fn gone(e: &anyhow::Error) -> bool {
+    XrpcError::of(e).is_some_and(|x| {
+        x.status == 404
+            || [
+                "SpaceNotFound",
+                "SpaceDeleted",
+                "RepoDeactivated",
+                "RepoNotFound",
+                "GroupNotFound",
+            ]
+            .contains(&x.error.as_str())
+    })
+}
+
+async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
+    let index = app.index.as_ref().ok_or_else(|| anyhow!("no index"))?;
+    let mut r = Reading::new(app, did).await?;
+    if let Part::Repo(member, gone) = part {
+        let pool = index.group_pool(did)?;
+        let Some(pool) = pool.filter(|_| r.connected()) else {
+            return Ok(());
+        };
+        let records = match gone {
+            true => Vec::new(),
+            false => pool_records(&mut r, &pool, member).await?,
+        };
+        return Ok(index.keep_pool_repo(did, member, &records)?);
+    }
+
+    let meta = super::meta(did);
+    let records = match r.records(&meta, did, None).await {
+        Ok(records) => records,
+        // A session that reads the group's meta no more has ended.
+        Err(e) if r.connected() && space::no_such_space(&e) => return Err(e.context(Ended)),
+        Err(e) if gone(&e) => return Ok(index.forget_group(did)?),
+        Err(e) => return Err(e),
+    };
+    let mut kept = profile(did, &records);
+    kept.handle = grain::identity::handle(&app.ctx, did).await;
+    if r.connected() {
+        members(app, &mut r, &mut kept).await?;
+        kept.requests = requests(index, &mut r).await?;
+        let pool = super::pool(did);
+        match r.credential(&pool, RENEW_WITHIN).await {
+            Ok(_) => {
+                kept.galleries = "members".into();
+                kept.pool = Some(pool.clone());
+                let labels = r.records(&pool, did, Some(LABEL)).await?;
+                kept.labels.extend(standing(&labels));
+                for m in &mut kept.members {
+                    m.spaces = posts_in_spaces(app, &m.did).await;
+                }
+            }
+            Err(e) if !Ended::of(&e) && space::no_such_space(&e) => {
+                kept.galleries = "public".into();
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    index.keep_group(&kept)?;
+    if let (Part::Whole, Some(pool)) = (part, &kept.pool) {
+        whole_pool(index, &mut r, did, pool).await?;
+    }
+    // Its handle, once it resolves to it, for a page naming the group by
+    // it to find it.
+    if let Some(handle) = &kept.handle {
+        let known = index.repo(did)?.and_then(|(h, _)| h);
+        if known.as_deref() != Some(handle.as_str()) {
+            index.track(did)?;
+            index.set_handle(did, handle)?;
+        }
+    }
+    Ok(())
+}
+
+/// Each member's records in `group`'s `pool`, read again, and those of
+/// anyone who writes there no more dropped. A member whose PDS fails to
+/// answer keeps what was kept of theirs, until the next read.
+async fn whole_pool(
+    index: &crate::index::Index,
+    r: &mut Reading<'_>,
+    group: &str,
+    pool: &str,
+) -> Result<()> {
+    let writers = r.writers(pool).await?;
+    for member in &writers {
+        match pool_records(r, pool, member).await {
+            Ok(records) => index.keep_pool_repo(group, member, &records)?,
+            Err(e) if Ended::of(&e) => return Err(e),
+            Err(e) => {
+                tracing::info!(%group, %member, error = %format!("{e:#}"), "a member's pool failed to be read")
+            }
+        }
+    }
+    for kept in index.pool_repos(group)? {
+        if !writers.contains(&kept) {
+            index.keep_pool_repo(group, &kept, &[])?;
+        }
+    }
+    Ok(())
+}
+
+/// The group `did` as its meta space's `records` say: its profile and how
+/// it is joined, not connected.
+fn profile(did: &str, records: &[Value]) -> Group {
+    let text = |v: &Value| v.as_str().map(str::to_string);
+    let mut kept = Group {
+        did: did.to_string(),
+        galleries: "none".into(),
+        roles: json!({}),
+        ..Group::default()
+    };
+    for r in records {
+        let v = &r["value"];
+        match r["collection"].as_str() {
+            Some("org.atgrp.about") => {
+                kept.display_name = text(&v["displayName"]);
+                kept.description = text(&v["description"]);
+                kept.avatar = grain::space::blob_cid(&v["avatar"]).map(str::to_string);
+                kept.url = text(&v["website"]);
+            }
+            Some("org.atgrp.config") => kept.join_policy = text(&v["joinPolicy"]),
+            _ => {}
+        }
+    }
+    kept
+}
+
+/// The rules among `records`, the group `did`'s members space's, in their
+/// order, each named by its URI there.
+fn rules(did: &str, records: &[Value]) -> Vec<Rule> {
+    let space = grain::space::space(did, grain::space::MEMBERS);
+    let mut rules: Vec<(i64, String, Rule)> = Vec::new();
+    for r in records {
+        let (v, rkey) = (&r["value"], r["rkey"].as_str().unwrap_or_default());
+        if r["collection"].as_str() != Some("org.atgrp.rule") {
+            continue;
+        }
+        let Some(title) = v["title"].as_str() else {
+            continue;
+        };
+        let rule = Rule {
+            uri: grain::space::record(&space, did, "org.atgrp.rule", rkey),
+            title: title.to_string(),
+            text: v["text"].as_str().map(str::to_string),
+        };
+        let order = v["order"].as_i64().unwrap_or(i64::MAX);
+        rules.push((order, rkey.to_string(), rule));
+    }
+    rules.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    rules.into_iter().map(|(_, _, r)| r).collect()
+}
+
+/// Who is in the group, with what roles and whether they confirmed it, its
+/// rules, its roles, and its labels on them, from its members space, into
+/// `kept`.
+async fn members(app: &App, r: &mut Reading<'_>, kept: &mut Group) -> Result<()> {
+    let did = kept.did.clone();
+    let space = super::members(&did);
+    let records = r.records(&space, &did, None).await?;
+    kept.rules = rules(&did, &records);
+    let mut roles = Map::new();
+    let mut held: Vec<(String, Vec<String>)> = Vec::new();
+    let mut labels = Vec::new();
+    for rec in &records {
+        let (v, rkey) = (&rec["value"], rec["rkey"].as_str().unwrap_or_default());
+        match rec["collection"].as_str() {
+            Some("org.atgrp.role") => {
+                let permissions = v["permissions"].as_array().into_iter().flatten();
+                let permissions: Vec<&str> = permissions.filter_map(Value::as_str).collect();
+                let role = json!({
+                    "name": v["displayName"].as_str().unwrap_or(rkey),
+                    "default": v["default"] == true,
+                    "actions": actions(&permissions),
+                });
+                roles.insert(rkey.to_string(), role);
+            }
+            Some("org.atgrp.membership") => {
+                let theirs = v["roles"].as_array().into_iter().flatten();
+                let theirs = theirs.filter_map(|r| r.as_str().map(str::to_string));
+                held.push((rkey.to_string(), theirs.collect()));
+            }
+            Some(LABEL) => labels.push(rec.clone()),
+            _ => {}
+        }
+    }
+    // A confirmation is a member's own record in the space, in their repo.
+    let mut confirmed = HashSet::new();
+    let members: HashSet<&str> = held.iter().map(|(d, _)| d.as_str()).collect();
+    for writer in r.writers(&space).await? {
+        if !members.contains(writer.as_str()) {
+            continue;
+        }
+        let theirs = r.records(&space, &writer, Some("org.atgrp.confirmation"));
+        match theirs.await {
+            Ok(found) if !found.is_empty() => drop(confirmed.insert(writer)),
+            Ok(_) => {}
+            Err(e) if Ended::of(&e) => return Err(e),
+            Err(e) => tracing::info!(%writer, error = %format!("{e:#}"), "a confirmation unread"),
+        }
+    }
+    let handles = grain::identity::handles(&app.ctx, members.iter().copied()).await;
+    kept.member_count = Some(held.len() as i64);
+    kept.members = held
+        .into_iter()
+        .map(|(did, roles)| Member {
+            handle: handles.get(&did).cloned(),
+            confirmed: confirmed.contains(&did),
+            did,
+            roles,
+            spaces: false,
+        })
+        .collect();
+    kept.roles = Value::Object(roles);
+    kept.labels = standing(&labels);
+    Ok(())
+}
+
+/// Who asked to join the group, where its session may list them; none
+/// where it may not, as its host's word on a member who may not admit.
+async fn requests(index: &crate::index::Index, r: &mut Reading<'_>) -> Result<Vec<Request>> {
+    let granted = index.group_session(&r.group)?.map(|s| s.scope);
+    let asks = granted.is_some_and(|s| s.split(' ').any(|s| s.starts_with(REQUESTS)));
+    if !asks {
+        return Ok(Vec::new());
+    }
+    let group = r.group.clone();
+    let mut out = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..50 {
+        // The session is the group's own: the host knows the group by it.
+        let mut params = vec![("limit", "100")];
+        if let Some(c) = &cursor {
+            params.push(("cursor", c));
+        }
+        let page = r.as_group::<Value>("org.atgrp.listJoinRequests", &params);
+        let page = match page.await {
+            Ok(page) => page,
+            Err(e) if Ended::of(&e) => return Err(e),
+            Err(e) => {
+                tracing::info!(%group, error = %format!("{e:#}"), "its requests to join unread");
+                return Ok(Vec::new());
+            }
+        };
+        let asked = page["requests"].as_array().cloned().unwrap_or_default();
+        for q in &asked {
+            let (Some(did), Some(at)) = (q["member"].as_str(), q["createdAt"].as_str()) else {
+                continue;
+            };
+            out.push(Request {
+                did: did.to_string(),
+                handle: q["actor"]["handle"].as_str().map(str::to_string),
+                message: q["message"].as_str().map(str::to_string),
+                created_at: at.to_string(),
+            });
+        }
+        match page["cursor"].as_str() {
+            Some(next) if !asked.is_empty() && cursor.as_deref() != Some(next) => {
+                cursor = Some(next.to_string())
+            }
+            _ => break,
+        }
+    }
+    Ok(out)
+}
+
+/// `member`'s records in `pool`, of the collections grain reads.
+async fn pool_records(r: &mut Reading<'_>, pool: &str, member: &str) -> Result<Vec<PoolRecord>> {
+    let now = grain::keys::now_iso();
+    let records = r.records(pool, member, None).await?;
+    Ok(records
+        .into_iter()
+        .filter_map(|rec| {
+            let collection = rec["collection"].as_str()?;
+            if !POOLED.contains(&collection) {
+                return None;
+            }
+            let created = rec["value"]["createdAt"].as_str();
+            Some(PoolRecord {
+                collection: collection.to_string(),
+                did: member.to_string(),
+                rkey: rec["rkey"].as_str()?.to_string(),
+                cid: rec["cid"].as_str().unwrap_or_default().to_string(),
+                created_at: created.unwrap_or(&now).to_string(),
+                value: rec["value"].clone(),
+            })
+        })
+        .collect())
+}
+
+/// What a label in a space names: a record in a space as its record URI
+/// (`at://<author>/<collection>/<rkey>`), as grain names it; anything else
+/// as it is.
+fn subject(uri: &str) -> String {
+    match SpaceRecordUri::parse(uri) {
+        Ok(r) => format!("at://{}/{}/{}", r.author, r.collection, r.rkey),
+        Err(_) => uri.to_string(),
+    }
+}
+
+/// The labels `records` leave standing, `(subject, value)`: each one's
+/// latest word, the latest record by its key.
+fn standing(records: &[Value]) -> Vec<(String, String)> {
+    let mut records: Vec<&Value> = records.iter().collect();
+    records.sort_by(|a, b| b["rkey"].as_str().cmp(&a["rkey"].as_str()));
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for r in records {
+        let v = &r["value"];
+        let (Some(uri), Some(val)) = (v["uri"].as_str(), v["val"].as_str()) else {
+            continue;
+        };
+        let uri = subject(uri);
+        if seen.insert((uri.clone(), val.to_string())) && v["neg"] != true {
+            out.push((uri, val.to_string()));
+        }
+    }
+    out
+}
+
+/// Whether `member` may configure the group, as the `records` of its
+/// members space say: a role their membership names grants
+/// `group.configure` ([`actions`]).
+pub fn configures(records: &[Value], member: &str) -> bool {
+    let of = |collection: &str, rkey: &str| {
+        records.iter().find(|r| {
+            r["collection"].as_str() == Some(collection) && r["rkey"].as_str() == Some(rkey)
+        })
+    };
+    let Some(membership) = of("org.atgrp.membership", member) else {
+        return false;
+    };
+    let held = membership["value"]["roles"]
+        .as_array()
+        .into_iter()
+        .flatten();
+    held.filter_map(Value::as_str)
+        .filter_map(|role| of("org.atgrp.role", role))
+        .any(|role| {
+            let permissions = role["value"]["permissions"]
+                .as_array()
+                .into_iter()
+                .flatten();
+            let permissions: Vec<&str> = permissions.filter_map(Value::as_str).collect();
+            actions(&permissions).contains(&"group.configure")
+        })
+}
+
+/// The actions each of the group's permission sets grants, as its
+/// permissions do (group-host's `rbac::actions_of` over the set's
+/// lexicon): `authManageAdmin` everything the others do and
+/// `group.configure`, `authManageMembers` letting people in and out and
+/// assigning roles, `authModerate` ejecting and the moderation queue, and
+/// `authManageBasic`, the about record and rules, none the host asks about.
+const SETS: [(&str, &[&str]); 4] = [
+    (
+        "authManageAdmin",
+        &[
+            "admit",
+            "role.assign",
+            "eject",
+            "invite",
+            "mod.read",
+            "mod.resolve",
+            "group.configure",
+        ],
+    ),
+    (
+        "authManageMembers",
+        &["admit", "role.assign", "eject", "invite"],
+    ),
+    ("authModerate", &["eject", "mod.read", "mod.resolve"]),
+    ("authManageBasic", &[]),
+];
+
+/// What a role's group-wide `permissions` let its holders do, by the
+/// names a group host's methods ask about them by (`admit`, `eject`,
+/// `role.assign`, `group.configure`, ...), as group-host reads them
+/// (its `rbac::actions_of`).
+fn actions(permissions: &[&str]) -> Vec<&'static str> {
+    const NS: &str = "org.atgrp";
+    let query = |scope: &str, name: &str| -> Vec<String> {
+        let q = scope.split_once('?').map_or("", |(_, q)| q);
+        q.split('&')
+            .filter_map(|kv| kv.split_once('='))
+            .filter(|(k, _)| *k == name)
+            .map(|(_, v)| v.to_string())
+            .collect()
+    };
+    let mut out: Vec<&'static str> = Vec::new();
+    let mut add = |a: &'static str| {
+        if !out.contains(&a) {
+            out.push(a);
+        }
+    };
+    for scope in permissions {
+        if let Some(set) = scope.strip_prefix(&format!("include:{NS}.")) {
+            let granted = SETS.iter().find(|(name, _)| *name == set);
+            granted
+                .into_iter()
+                .flat_map(|(_, a)| a.iter())
+                .for_each(|a| add(a));
+        } else if let Some(rest) = scope.strip_prefix("space:") {
+            let kind = rest.split('?').next().unwrap_or_default();
+            let collections = query(scope, "collection");
+            let any = collections.is_empty() || collections.iter().any(|c| c == "*");
+            let manage = query(scope, "manage");
+            let members = kind == "*" || kind == format!("{NS}.members");
+            if members
+                && manage.is_empty()
+                && (any || collections.contains(&format!("{NS}.membership")))
+            {
+                let named = query(scope, "action");
+                for (write, action) in [
+                    ("create", "admit"),
+                    ("update", "role.assign"),
+                    ("delete", "eject"),
+                ] {
+                    if named.is_empty() || named.iter().any(|n| n == write) {
+                        add(action);
+                    }
+                }
+            }
+            if kind == format!("{NS}.inbox") && collections.contains(&format!("{NS}.invite")) {
+                add("invite");
+            } else if kind == "*" {
+                for (m, action) in [
+                    ("create", "space.create"),
+                    ("update", "space.configure"),
+                    ("delete", "space.delete"),
+                ] {
+                    if manage.iter().any(|x| x == m) {
+                        add(action);
+                    }
+                }
+                if manage.is_empty() && (any || collections.iter().any(|c| c == LABEL)) {
+                    add("label");
+                }
+            }
+        } else if let Some(rpc) = scope.strip_prefix("rpc:") {
+            match rpc.split('?').next() {
+                Some(m) if m == format!("{NS}.mod.querySubjects") => add("mod.read"),
+                Some(m) if m == format!("{NS}.mod.querySubjectHistory") => add("mod.read"),
+                Some(m) if m == format!("{NS}.mod.updateSubject") => add("mod.resolve"),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// Whether `did`'s PDS serves spaces, as last found ([`crate::spaces`]);
+/// one that cannot be found, no.
+async fn posts_in_spaces(app: &App, did: &str) -> bool {
+    let Ok(pds) = grain::identity::resolve_pds(&app.ctx, did).await else {
+        return false;
+    };
+    crate::spaces::support(app, &pds, false)
+        .await
+        .is_ok_and(|s| s.supported)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_server_without_groups_or_an_index_reads_none() {
+        use crate::groups::session::tests::app;
+        let refused = group(&app(false, true), "did:plc:g").await.unwrap_err();
+        assert_eq!(refused.to_string(), "this server reads no groups");
+        let refused = group(&app(true, false), "did:plc:g").await.unwrap_err();
+        assert_eq!(refused.to_string(), "no index");
+    }
+
+    #[test]
+    fn a_roles_permissions_say_what_it_does() {
+        let admin = actions(&["include:org.atgrp.authManageAdmin"]);
+        assert!(admin.contains(&"group.configure") && admin.contains(&"admit"));
+        let doorman = actions(&["include:org.atgrp.authManageMembers"]);
+        assert!(doorman.contains(&"admit") && !doorman.contains(&"group.configure"));
+        let moderator = actions(&["include:org.atgrp.authModerate"]);
+        assert_eq!(moderator, ["eject", "mod.read", "mod.resolve"]);
+        assert!(actions(&["include:org.atgrp.authManageBasic"]).is_empty());
+        let admits = actions(&[
+            "space:org.atgrp.members?skey=self&collection=org.atgrp.membership&action=create",
+        ]);
+        assert_eq!(admits, ["admit"]);
+        let labeller = actions(&["space:*?collection=com.atproto.label.record"]);
+        assert_eq!(labeller, ["label"]);
+        assert_eq!(
+            actions(&["rpc:org.atgrp.mod.querySubjects?aud=*"]),
+            ["mod.read"]
+        );
+        assert!(actions(&["repo:social.grain.gallery"]).is_empty());
+    }
+
+    #[test]
+    fn only_a_role_that_configures_the_group_configures_it() {
+        let role = |rkey: &str, permission: &str| json!({"collection": "org.atgrp.role", "rkey": rkey, "value": {"permissions": [permission]}});
+        let membership = |did: &str, roles: &[&str]| json!({"collection": "org.atgrp.membership", "rkey": did, "value": {"roles": roles}});
+        let records = [
+            role("admin", "include:org.atgrp.authManageAdmin"),
+            role("doorman", "include:org.atgrp.authManageMembers"),
+            role("moderator", "include:org.atgrp.authModerate"),
+            role("member", "space:social.grain.group.pool?action=read"),
+            membership("did:plc:alice", &["member", "admin"]),
+            membership("did:plc:bob", &["member", "moderator"]),
+            membership("did:plc:carol", &["member"]),
+            membership("did:plc:erin", &["member", "doorman"]),
+        ];
+        assert!(configures(&records, "did:plc:alice"));
+        assert!(!configures(&records, "did:plc:bob"));
+        assert!(!configures(&records, "did:plc:carol"));
+        assert!(
+            !configures(&records, "did:plc:erin"),
+            "admits, but configures nothing"
+        );
+        assert!(!configures(&records, "did:plc:dave"), "not a member");
+    }
+
+    #[test]
+    fn labels_name_records_in_spaces_as_grain_does() {
+        let space =
+            "at:space/did:plc:g/social.grain.group.pool/self/did:plc:a/social.grain.gallery/3k";
+        assert_eq!(subject(space), "at://did:plc:a/social.grain.gallery/3k");
+        assert_eq!(subject("did:plc:a"), "did:plc:a");
+        let old =
+            "at://did:plc:g/space/social.grain.group.pool/self/did:plc:a/social.grain.gallery/3k";
+        assert_eq!(subject(old), old, "the old form names no record in a space");
+        let label = |rkey: &str, val: &str, neg: bool| json!({"rkey": rkey, "value": {"uri": space, "val": val, "neg": neg}});
+        let standing_now = standing(&[
+            label("1", "!takedown", false),
+            label("2", "!takedown", true),
+        ]);
+        assert!(standing_now.is_empty(), "the later word takes it off");
+        let on = standing(&[
+            label("2", "!takedown", false),
+            label("1", "!takedown", true),
+        ]);
+        assert_eq!(on.len(), 1);
+    }
+
+    #[test]
+    fn the_profile_is_its_about_and_config() {
+        let about = json!({"collection": "org.atgrp.about", "rkey": "self",
+            "value": {"displayName": "Riders", "website": "https://riders.example"}});
+        let config = json!({"collection": "org.atgrp.config", "rkey": "self",
+            "value": {"joinPolicy": "approval"}});
+        let g = profile("did:plc:g", &[about, config]);
+        assert_eq!(g.display_name.as_deref(), Some("Riders"));
+        assert_eq!(g.url.as_deref(), Some("https://riders.example"));
+        assert_eq!(g.join_policy.as_deref(), Some("approval"));
+        assert_eq!(g.galleries, "none");
+        assert!(g.rules.is_empty(), "rules are the members space's");
+    }
+
+    #[test]
+    fn rules_come_in_their_order_named_in_the_members_space() {
+        let rule = |rkey: &str, title: &str, order: i64| json!({"collection": "org.atgrp.rule", "rkey": rkey, "value": {"title": title, "text": "", "order": order}});
+        let found = rules(
+            "did:plc:g",
+            &[rule("b", "Second", 2), rule("a", "First", 1)],
+        );
+        let titles: Vec<&str> = found.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(titles, ["First", "Second"]);
+        assert_eq!(
+            found[0].uri,
+            "at:space/did:plc:g/org.atgrp.members/self/did:plc:g/org.atgrp.rule/a"
+        );
+    }
+}

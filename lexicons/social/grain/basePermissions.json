@@ -11,13 +11,14 @@
         {
           "type": "permission",
           "resource": "space",
-          "spaceType": "social.grain.group",
+          "spaceType": "social.grain.group.pool",
           "authority": "*",
           "skey": "*",
           "collection": [
             "social.grain.gallery",
             "social.grain.gallery.item",
             "social.grain.photo",
+            "social.grain.photo.exif",
             "social.grain.favorite",
             "social.grain.comment"
           ],

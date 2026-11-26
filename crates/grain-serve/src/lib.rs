@@ -5,8 +5,9 @@
 //! the index alone ([`read`]), what an account has seen of its
 //! notifications ([`notification`]) and the devices they are pushed to
 //! ([`push`]), the stories it watched ([`story`]), muting ([`graph`]),
-//! moderation ([`moderation`]), permissioned spaces ([`spaces`]), the
-//! web's writes ([`write`]) and deleting a gallery ([`gallery`]), accounts
+//! moderation ([`moderation`]), permissioned spaces ([`spaces`]), groups
+//! ([`groups`]), the web's writes ([`write`]) and deleting a gallery
+//! ([`gallery`]), accounts
 //! that go ([`accounts`]), draws the cards links unfurl into ([`og`]),
 //! and logs the web in ([`login`]), handing the rest to the web's pages
 //! ([`pages`]). Off the path of any request, its classifiers score what
@@ -21,6 +22,7 @@ pub mod did;
 pub mod edge;
 pub mod gallery;
 pub mod graph;
+pub mod groups;
 pub mod index;
 pub mod jetstream;
 pub mod login;
@@ -65,11 +67,14 @@ pub const FLAGS: &[&str] = &[
     "--backfill-skip",
     "--backfill-concurrency",
     "--cdn",
+    "--group-pictures",
+    "--groups-url",
+    "--site-url",
+    "--connect-url",
     "--cdn-warm",
     "--bunny-api",
     "--bsky-appview",
     "--sign-up-pds",
-    "--group-host",
     "--carry-cookies-until",
     "--apns-key-id",
     "--apns-team-id",
@@ -84,7 +89,7 @@ pub const FLAGS: &[&str] = &[
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--sign-up-pds <https://pds>] [--group-host <https://host>] [--carry-cookies-until <rfc3339 time>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--web <http://app>]
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--sign-up-pds <https://pds>] [--carry-cookies-until <rfc3339 time>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--web <http://app>]
 environment: GRAIN_ADMIN_DIDS, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
@@ -108,6 +113,23 @@ pub struct Settings {
     /// environment: grain's imgproxy, and the hex key and salt it signs
     /// paths with ([`cdn::Cdn`]). None draws images from Bluesky's CDN.
     pub cdn: [Option<String>; 3],
+    /// `--group-pictures`: where clients fetch the pictures of groups'
+    /// spaces, which grain-serve draws itself ([`groups::image`]): its
+    /// public URL unless this names another address of it.
+    pub group_pictures: Option<String>,
+    /// `--groups-url`: where group hosts and browsers reach grain-serve
+    /// for groups ([`groups::Groups::url`]): its group client's document,
+    /// connecting a group, and hearing of its spaces' changes. Its public
+    /// URL unless this names another address of it.
+    pub groups_url: Option<String>,
+    /// `--site-url`: where people browse Grain's pages, which an admin
+    /// returns to from connecting a group ([`groups::Groups::site`]): its
+    /// public URL unless this names another, as a dev shell is.
+    pub site_url: Option<String>,
+    /// `--connect-url`: where browsers reach grain-serve to connect a
+    /// group ([`groups::Groups::browser`]), over https as a view's link
+    /// must be: `--groups-url` unless this names another address of it.
+    pub connect_url: Option<String>,
     /// `--cdn-warm`: how many requests warm grain's own CDN at once with
     /// what arrives ([`edge`]). None is [`edge::AT_ONCE`]; 0 warms none.
     pub cdn_warm: Option<usize>,
@@ -123,10 +145,6 @@ pub struct Settings {
     /// `--sign-up-pds`: where someone making an account on the web makes
     /// it. None is [`login::SIGN_UP_PDS`].
     pub sign_up_pds: Option<String>,
-    /// `--group-host`: the group host the web starts groups on, which has
-    /// agreed to found them for grain
-    /// ([`spaces::group::create_group`]). None starts none.
-    pub group_host: Option<String>,
     /// `GRAIN_ADMIN_DIDS`, from the environment: the DIDs of the accounts
     /// that moderate, separated by commas or spaces ([`moderation`]).
     pub admins: Vec<String>,
@@ -196,6 +214,10 @@ impl Settings {
             backfill: backfill::Config::given(given)?,
             jetstream: get("--jetstream"),
             cdn: [get("--cdn"), get("GRAIN_CDN_KEY"), get("GRAIN_CDN_SALT")],
+            group_pictures: url("--group-pictures"),
+            groups_url: url("--groups-url"),
+            site_url: url("--site-url"),
+            connect_url: url("--connect-url"),
             cdn_warm: match get("--cdn-warm") {
                 Some(n) => Some(n.parse().map_err(|_| "--cdn-warm takes a number")?),
                 None => None,
@@ -206,7 +228,6 @@ impl Settings {
             }),
             bsky_appview: url("--bsky-appview"),
             sign_up_pds: get("--sign-up-pds"),
-            group_host: url("--group-host"),
             admins: get("GRAIN_ADMIN_DIDS")
                 .unwrap_or_default()
                 .split([',', ' '])
@@ -317,10 +338,36 @@ impl Settings {
     pub fn app(&self, ctx: Ctx) -> anyhow::Result<App> {
         let did = self.public_url.as_deref().map(service_did).transpose()?;
         let [url, key, salt] = self.cdn.each_ref().map(Option::as_deref);
-        let cdn = cdn::Cdn::new(url, key, salt)?;
+        let mut cdn = cdn::Cdn::new(url, key, salt)?;
         let index = match &self.index {
             Some(path) => Some(Arc::new(index::Index::open(path)?)),
             None => None,
+        };
+        // What signs its URLs of groups' pictures and its notify tokens,
+        // kept in the index, for a server with a DID.
+        let made = || login::private_jwk(&grain::crypto::P256Key::generate());
+        let secret = match (&did, &index) {
+            (Some(_), Some(index)) => Some(login::from_jwk(&index.oauth_key(groups::KID, made)?)?),
+            _ => None,
+        };
+        let pictures = self.group_pictures.as_ref().or(self.public_url.as_ref());
+        if let (Some(secret), Some(url)) = (&secret, pictures) {
+            cdn = cdn.with_spaces(url, &secret.to_bytes());
+        }
+        // A client of group hosts under the key it is a client of PDSes
+        // with.
+        let groups = match (&secret, &index, &self.public_url) {
+            (Some(secret), Some(index), Some(public)) => {
+                let key = login::from_jwk(&index.oauth_key(grain::oauth::KID, made)?)?;
+                let url = self.groups_url.as_deref().unwrap_or(public);
+                let site = self.site_url.as_deref().unwrap_or(public);
+                let browser = self.connect_url.as_deref().unwrap_or(url);
+                let groups = groups::Groups::new(url, key, &secret.to_bytes())
+                    .with_site(site)
+                    .with_browser(browser);
+                Some(Arc::new(groups))
+            }
+            _ => None,
         };
         let web = match (&self.public_url, &index) {
             (Some(url), Some(index)) => {
@@ -328,7 +375,6 @@ impl Settings {
                 let until = self.carry_cookies_until.as_deref();
                 let until = until.map(|t| index.epoch_secs(t)).transpose()?;
                 let web = login::Web::new(url, index, pds)?.carrying(index, until)?;
-                let web = web.starting_groups(self.group_host.as_deref());
                 Some(Arc::new(web))
             }
             _ => None,
@@ -337,6 +383,7 @@ impl Settings {
             ctx,
             index,
             did,
+            groups,
             cdn,
             bsky_appview: self.bsky_appview.clone(),
             web,
@@ -344,7 +391,6 @@ impl Settings {
             cards: og::Cards::default(),
             rankings: Default::default(),
             pages: self.web.clone(),
-            spaces: Default::default(),
         })
     }
 }
@@ -357,6 +403,9 @@ pub struct App {
     /// The DID service tokens name the server by in `aud`, if it has one:
     /// [`service_did`] of `--public-url`.
     pub did: Option<String>,
+    /// Its side of the groups it reads ([`groups`]), for a server with a
+    /// DID and an index.
+    pub groups: Option<Arc<groups::Groups>>,
     /// Where views send clients for images.
     pub cdn: cdn::Cdn,
     /// The Bluesky appview typeahead asks too, if any.
@@ -372,8 +421,6 @@ pub struct App {
     /// The web's app, handed what the server does not answer itself
     /// ([`pages`]), if there is one: `--web`.
     pub pages: Option<String>,
-    /// The credentials spaces are read with lately ([`spaces::Spaces`]).
-    pub spaces: spaces::Spaces,
 }
 
 impl App {
@@ -384,6 +431,7 @@ impl App {
             ctx,
             index: None,
             did: None,
+            groups: None,
             cdn: cdn::Cdn::default(),
             bsky_appview: None,
             web: None,
@@ -391,7 +439,6 @@ impl App {
             cards: og::Cards::default(),
             rankings: Default::default(),
             pages: None,
-            spaces: Default::default(),
         }
     }
 }
@@ -423,91 +470,101 @@ pub fn check_index(path: &std::path::Path) -> anyhow::Result<String> {
 /// handed everything else ([`pages`]).
 pub fn router(app: Arc<App>) -> Router {
     let pages = app.pages.as_deref().map(pages::pages).unwrap_or_default();
-    spaces::routes(moderation::routes(og::routes(read::routes(Router::new()))))
-        .route("/healthz", get(status::healthz))
-        .route("/_status", get(status::status))
-        .route("/xrpc/_health", get(health))
-        .route(did::PATH, get(did::did_document))
-        .route(&format!("/xrpc/{}", sync::LXM), post(sync::refresh_records))
-        .route(
-            &format!("/xrpc/{}", sync::INDEX_LXM),
-            post(sync::index_records),
-        )
-        .route(
-            &format!("/xrpc/{}", notification::UPDATE_SEEN),
-            post(notification::update_seen),
-        )
-        .route(&format!("/xrpc/{}", graph::MUTE), post(graph::mute_actor))
-        .route(
-            &format!("/xrpc/{}", graph::UNMUTE),
-            post(graph::unmute_actor),
-        )
-        .route(&format!("/xrpc/{}", push::REGISTER), post(push::register))
-        .route(
-            &format!("/xrpc/{}", push::UNREGISTER),
-            post(push::unregister),
-        )
-        .route(
-            &format!("/xrpc/{}", story::MARK_VIEWED),
-            post(story::mark_viewed),
-        )
-        .route(
-            &format!("/xrpc/{}", preferences::GET),
-            get(preferences::get_preferences),
-        )
-        .route(
-            &format!("/xrpc/{}", preferences::PUT),
-            post(preferences::put_preferences),
-        )
-        .route(
-            &format!("/xrpc/{}", preferences::SET),
-            post(preferences::set_preference),
-        )
-        .route(
-            "/xrpc/social.grain.repo.createRecord",
-            post(write::create_record),
-        )
-        .route("/xrpc/social.grain.repo.putRecord", post(write::put_record))
-        .route(
-            "/xrpc/social.grain.repo.deleteRecord",
-            post(write::delete_record),
-        )
-        .route(
-            "/xrpc/social.grain.repo.applyWrites",
-            post(write::apply_writes),
-        )
-        .route(
-            "/xrpc/social.grain.repo.uploadBlob",
-            post(write::upload_blob).layer(DefaultBodyLimit::max(write::MOST_BYTES)),
-        )
-        .route(
-            &format!("/xrpc/{}", gallery::DELETE_GALLERY),
-            post(gallery::delete_gallery),
-        )
-        .route(
-            &format!("/xrpc/{}", accounts::DELETE_ACCOUNT),
-            post(accounts::delete_account),
-        )
-        .route(
-            &format!("/xrpc/{}", accounts::GET_ACCOUNT_DELETION_PLAN),
-            get(accounts::get_account_deletion_plan),
-        )
-        .route(login::METADATA, get(login::client_metadata))
-        .route(login::JWKS, get(login::client_jwks))
-        .route(login::APP_METADATA, get(login::app_client_metadata))
-        .route("/oauth/login", post(login::login))
-        .route(login::CALLBACK, get(login::callback))
-        .route("/oauth/switch", post(login::switch))
-        .route("/oauth/logout", post(login::logout))
-        .route("/oauth/session", get(login::whoami))
-        .route("/xrpc/{*method}", any(not_implemented))
-        .merge(pages)
-        .layer(axum::middleware::from_fn_with_state(
-            app.clone(),
-            login::carryover::carry,
-        ))
-        .layer(axum::middleware::from_fn(viewer::answers))
-        .with_state(app)
+    groups::routes(spaces::routes(moderation::routes(og::routes(
+        read::routes(Router::new()),
+    ))))
+    .route("/healthz", get(status::healthz))
+    .route("/_status", get(status::status))
+    .route("/xrpc/_health", get(health))
+    .route(did::PATH, get(did::did_document))
+    .route(&format!("/xrpc/{}", sync::LXM), post(sync::refresh_records))
+    .route(
+        &format!("/xrpc/{}", sync::INDEX_LXM),
+        post(sync::index_records),
+    )
+    .route(
+        &format!("/xrpc/{}", notification::UPDATE_SEEN),
+        post(notification::update_seen),
+    )
+    .route(&format!("/xrpc/{}", graph::MUTE), post(graph::mute_actor))
+    .route(
+        &format!("/xrpc/{}", graph::UNMUTE),
+        post(graph::unmute_actor),
+    )
+    .route(
+        &format!("/xrpc/{}", graph::MUTE_GROUP),
+        post(graph::mute_group),
+    )
+    .route(&format!("/xrpc/{}", push::REGISTER), post(push::register))
+    .route(
+        &format!("/xrpc/{}", push::UNREGISTER),
+        post(push::unregister),
+    )
+    .route(
+        &format!("/xrpc/{}", story::MARK_VIEWED),
+        post(story::mark_viewed),
+    )
+    .route(
+        &format!("/xrpc/{}", preferences::GET),
+        get(preferences::get_preferences),
+    )
+    .route(
+        &format!("/xrpc/{}", preferences::PUT),
+        post(preferences::put_preferences),
+    )
+    .route(
+        &format!("/xrpc/{}", preferences::SET),
+        post(preferences::set_preference),
+    )
+    .route(
+        &format!("/xrpc/{}", preferences::DISMISS_INVITE),
+        post(preferences::dismiss_invite),
+    )
+    .route(
+        "/xrpc/social.grain.repo.createRecord",
+        post(write::create_record),
+    )
+    .route("/xrpc/social.grain.repo.putRecord", post(write::put_record))
+    .route(
+        "/xrpc/social.grain.repo.deleteRecord",
+        post(write::delete_record),
+    )
+    .route(
+        "/xrpc/social.grain.repo.applyWrites",
+        post(write::apply_writes),
+    )
+    .route(
+        "/xrpc/social.grain.repo.uploadBlob",
+        post(write::upload_blob).layer(DefaultBodyLimit::max(write::MOST_BYTES)),
+    )
+    .route(
+        &format!("/xrpc/{}", gallery::DELETE_GALLERY),
+        post(gallery::delete_gallery),
+    )
+    .route(
+        &format!("/xrpc/{}", accounts::DELETE_ACCOUNT),
+        post(accounts::delete_account),
+    )
+    .route(
+        &format!("/xrpc/{}", accounts::GET_ACCOUNT_DELETION_PLAN),
+        get(accounts::get_account_deletion_plan),
+    )
+    .route(login::METADATA, get(login::client_metadata))
+    .route(login::JWKS, get(login::client_jwks))
+    .route(login::APP_METADATA, get(login::app_client_metadata))
+    .route("/oauth/login", post(login::login))
+    .route(login::CALLBACK, get(login::callback))
+    .route("/oauth/switch", post(login::switch))
+    .route("/oauth/logout", post(login::logout))
+    .route("/oauth/session", get(login::whoami))
+    .route("/xrpc/{*method}", any(not_implemented))
+    .merge(pages)
+    .layer(axum::middleware::from_fn_with_state(
+        app.clone(),
+        login::carryover::carry,
+    ))
+    .layer(axum::middleware::from_fn(viewer::answers))
+    .with_state(app)
 }
 
 /// A method the server does not serve, as atproto's XRPC servers refuse it.
@@ -591,8 +648,6 @@ mod tests {
                 "https://public.api.bsky.app/",
                 "--sign-up-pds",
                 "https://pds.test",
-                "--group-host",
-                "https://groups.test/",
                 "--jetstream",
                 jetstream::DEFAULT,
                 "--web",
@@ -645,7 +700,6 @@ mod tests {
         assert_eq!(set.index, Some(PathBuf::from("/data/index.db")));
         assert_eq!(set.public_url.as_deref(), Some("https://grain.social"));
         assert_eq!(set.sign_up_pds.as_deref(), Some("https://pds.test"));
-        assert_eq!(set.group_host.as_deref(), Some("https://groups.test"));
         // The last of a flag given twice is the one taken.
         let twice = Settings::parse(&args(&["--index", "a.db", "--index", "b.db"]), none);
         assert_eq!(twice.unwrap().index, Some(PathBuf::from("b.db")));
@@ -742,14 +796,6 @@ mod tests {
             "https://grain.social/oauth-client-metadata.json"
         );
         assert_eq!(web.sign_up_pds, login::SIGN_UP_PDS);
-        assert_eq!(web.group_host, None);
-        let hosting = Settings {
-            group_host: Some("https://groups.test".into()),
-            ..settings.clone()
-        };
-        let app = hosting.app(ctx()).unwrap();
-        let web = app.web.as_ref().unwrap();
-        assert_eq!(web.group_host.as_deref(), Some("https://groups.test"));
         let bare = Settings::default().app(ctx()).unwrap();
         assert!(bare.index.is_none() && bare.did.is_none() && bare.web.is_none());
         let wrong = Settings {

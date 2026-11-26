@@ -1,11 +1,8 @@
 <script lang="ts">
   import { createRecord, deleteRecord } from '$lib/utils/records'
-  import type { AtUriString, DidString } from '@atproto/lex'
+  import type { AtUriString } from '@atproto/lex'
   import type * as commentGetThread from '$lib/lexicons/social/grain/comment/getThread.ts'
-  import { call, query, type Input } from '$lib/xrpc'
-  import type * as groupGetGallery from '$lib/lexicons/social/grain/group/getGallery.ts'
-  import type * as groupCreateComment from '$lib/lexicons/social/grain/group/createComment.ts'
-  import type * as groupDeleteComment from '$lib/lexicons/social/grain/group/deleteComment.ts'
+  import { query } from '$lib/xrpc'
   import type { CommentView } from '$lib/lexicons/social/grain/comment/defs.ts'
   import { useQueryClient } from '@tanstack/svelte-query'
   import { viewer, requireAuth } from '$lib/stores'
@@ -20,21 +17,12 @@
     onClose,
     contained = false,
     inline = false,
-    pool = undefined,
     before,
     footer,
   }: {
     open: boolean
     subjectUri: string
     onClose: () => void
-    /**
-     * The group whose pool the subject is in, when it is in one. The thread
-     * then lives in that space: every comment is its author's own record inside
-     * it, read across the members' repos at request time and readable by nobody
-     * else. There is no index behind it, so there is no cursor either — the
-     * pool hands over the whole thread or none of it.
-     */
-    pool?: string
     /** Absolute panel over the story viewer's own dark surface. */
     contained?: boolean
     /** Sits in normal flow as a column of the page — no overlay, no close. */
@@ -102,27 +90,10 @@
     }
   })
 
-  /** A pooled subject is `at://<author>/social.grain.gallery/<rkey>`. */
-  const poolTarget = $derived.by(() => {
-    if (!pool) return null
-    const m = subjectUri.match(/^at:\/\/([^/]+)\/[^/]+\/([^/]+)$/)
-    return m ? { group: pool as DidString, did: m[1] as DidString, rkey: m[2] } : null
-  })
-
   async function loadComments() {
     loading = true
     error = null
     try {
-      if (poolTarget) {
-        const res = await query<typeof groupGetGallery.main>(
-          'social.grain.group.getGallery',
-          poolTarget,
-        )
-        comments = (res?.comments ?? []) as unknown as CommentView[]
-        cursor = undefined
-        totalCount = res?.commentCount ?? comments.length
-        return
-      }
       const res = await query<typeof commentGetThread.main>('social.grain.comment.getThread', {
         subject: subjectUri as AtUriString,
         limit: 20,
@@ -171,26 +142,16 @@
       const parsed = await parseTextToFacets(text)
       const facets = parsed.facets.length > 0 ? parsed.facets : undefined
 
-      const result = poolTarget
-        ? await call<typeof groupCreateComment.main>('social.grain.group.createComment', {
-            group: poolTarget.group,
-            gallery: subjectUri as AtUriString,
-            text,
-            ...(facets
-              ? { facets: facets as Input<typeof groupCreateComment.main>['facets'] }
-              : {}),
-            ...(replyToUri ? { replyTo: replyToUri as AtUriString } : {}),
-          })
-        : await createRecord({
-            collection: 'social.grain.comment',
-            record: {
-              text,
-              subject: subjectUri,
-              ...(facets ? { facets } : {}),
-              ...(replyToUri ? { replyTo: replyToUri } : {}),
-              createdAt: now,
-            },
-          })
+      const result = await createRecord({
+        collection: 'social.grain.comment',
+        record: {
+          text,
+          subject: subjectUri,
+          ...(facets ? { facets } : {}),
+          ...(replyToUri ? { replyTo: replyToUri } : {}),
+          createdAt: now,
+        },
+      })
 
       // Optimistic add
       const newComment: CommentView = {
@@ -217,7 +178,6 @@
 
       // Invalidate feed queries to update comment counts
       queryClient.invalidateQueries({ queryKey: ['getFeed'], refetchType: 'none' })
-      if (poolTarget) queryClient.invalidateQueries({ queryKey: ['poolGallery'] })
     } catch (err: any) {
       error = 'Failed to post comment'
       console.error(err)
@@ -229,21 +189,13 @@
   async function handleDelete(uri: string) {
     const rkey = uri.split('/').pop()!
     try {
-      if (poolTarget) {
-        await call<typeof groupDeleteComment.main>('social.grain.group.deleteComment', {
-          group: poolTarget.group,
-          rkey,
-        })
-      } else {
-        await deleteRecord({
-          collection: 'social.grain.comment',
-          rkey,
-        })
-      }
+      await deleteRecord({
+        collection: 'social.grain.comment',
+        rkey,
+      })
       comments = comments.filter((c) => c.uri !== uri)
       totalCount--
       queryClient.invalidateQueries({ queryKey: ['getFeed'], refetchType: 'none' })
-      if (poolTarget) queryClient.invalidateQueries({ queryKey: ['poolGallery'] })
     } catch (err: any) {
       console.error('Failed to delete comment:', err)
     }

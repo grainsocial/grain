@@ -3,7 +3,7 @@
 // on the page and in the PDS, through grain-serve and the web's build
 // together, as next.grain.social runs them.
 //
-//   just e2e    the flows, over the stock PDS and then the spaces alpha
+//   just e2e    the flows, over the stock PDS
 //
 // Each run seeds a world of its own (setup.mjs) on free ports. The flows go
 // in order in one worker, as each writes to the world the next reads.
@@ -12,15 +12,11 @@ import { defineConfig } from "@playwright/test";
 import { join } from "node:path";
 import { root } from "./setup.mjs";
 
-const spaces = !!process.env.GRAIN_DEV_ENV;
-
 export default defineConfig({
   testDir: ".",
-  // The flows over the stock PDS, as most accounts' are; the spaces ones
-  // over the spaces alpha (GRAIN_DEV_ENV), as only it serves spaces.
-  testMatch: spaces ? "spaces.spec.mjs" : "flows.spec.mjs",
+  testMatch: "flows.spec.mjs",
   globalSetup: "./setup.mjs",
-  outputDir: join(root, "target/e2e", spaces ? "spaces" : "results"),
+  outputDir: join(root, "target/e2e/results"),
   workers: 1,
   timeout: 90_000,
   expect: { timeout: 15_000 },

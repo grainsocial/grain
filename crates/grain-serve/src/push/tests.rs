@@ -104,7 +104,8 @@ fn apns_at(dir: &std::path::Path, url: &str) -> (apns::Apns, PublicKey) {
     let pem = key.to_pkcs8_pem(LineEnding::LF).unwrap();
     let path = dir.join("AuthKey.p8");
     std::fs::write(&path, pem.as_bytes()).unwrap();
-    let public = PublicKey::P256(*key.verifying_key());
+    let sec1 = key.verifying_key().to_encoded_point(true);
+    let public = PublicKey::from_sec1(atproto::keys::Curve::P256, sec1.as_bytes()).unwrap();
     let config = apns::Config {
         key_file: path,
         key_id: "KEY123".into(),

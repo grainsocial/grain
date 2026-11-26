@@ -299,7 +299,32 @@ const loosened = (before, after, path) => {
 
 // Schemas taken out on purpose, each named here as it goes, which a
 // change may remove: what is said of each is why.
-const RETIRED = new Set([]);
+const RETIRED = new Set([
+  // The opensocial prototype's groups: a group's own repo held its pool's
+  // items and declines, a member acting as it accepted each submission,
+  // and grain-serve served its pool through these methods. Groups are
+  // now run by their group-host (org.atgrp), which grain-serve reads as
+  // an app the group installed: nothing calls these, and what records of
+  // them were written stay in their authors' repos, read by nothing. The
+  // pool's space type is social.grain.group.pool, its policy the host's.
+  "social.grain.group",
+  "social.grain.group.item",
+  "social.grain.group.decline",
+  "social.grain.group.createComment",
+  "social.grain.group.createGallery",
+  "social.grain.group.createGroup",
+  "social.grain.group.deleteComment",
+  "social.grain.group.deleteGallery",
+  "social.grain.group.getGallery",
+  "social.grain.group.getGroup",
+  "social.grain.group.getGroupHost",
+  "social.grain.group.getSubmissions",
+  "social.grain.group.joinGroup",
+  "social.grain.group.leaveGroup",
+  "social.grain.group.listFeed",
+  "social.grain.group.listGalleries",
+  "social.grain.group.putFavorite",
+]);
 
 if (base) {
   for (const file of published()) {

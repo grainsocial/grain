@@ -5,7 +5,7 @@
 //! The chronological feeds page by a cursor naming the last gallery's sort
 //! key and URI; For You, which ranks rather than sorts, by an offset.
 
-use super::moderation::{shown, unblocked, unhidden, unhidden_by_author, unmuted};
+use super::moderation::{shown, unblocked, unhidden, unhidden_by_author, unmuted, unmuted_groups};
 use super::views::put;
 use super::{Params, Reader, camera, foryou, list, location, page};
 use crate::xrpc::Failure;
@@ -26,7 +26,6 @@ pub const FEEDS: &[(&str, &str, Feed)] = &[
     ("camera", "Camera", camera::feed),
     ("following", "Following", following),
     ("foryou", "For You", foryou::feed),
-    ("group", "Group Pool", group),
     ("groups", "Groups", groups),
     ("hashtag", "Hashtag", hashtag),
     ("location", "Location", location::feed),
@@ -85,14 +84,15 @@ pub fn listed(g: &str) -> String {
 }
 
 /// [`listed`], of an account neither blocking nor blocked by the viewer
-/// `?1`, nor muted by them.
+/// `?1`, nor muted by them, nor in the pool of a group they muted.
 pub fn seen(g: &str) -> String {
     let did = format!("{g}.did");
     format!(
-        "{} AND {} AND {}",
+        "{} AND {} AND {} AND {}",
         listed(g),
         unblocked(&did, "?1"),
-        unmuted(&did, "?1")
+        unmuted(&did, "?1"),
+        unmuted_groups(&format!("{g}.uri"), "?1")
     )
 }
 
@@ -151,7 +151,8 @@ fn following(r: &Reader, p: &Params) -> Result<Value, Failure> {
 }
 
 /// Actor Galleries: the galleries of the account `?5`, by when it says
-/// it posted them, whoever is looking.
+/// it posted them, whoever is looking; of a group, its pool
+/// ([`super::group::pool`]).
 pub fn actor_sql() -> String {
     let filter = format!("g.did = ?5 AND {}", listed("g"));
     chronological("gallery g", "g.uri", "g.created_at", "g.uri", &filter)
@@ -161,6 +162,9 @@ fn actor(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let Some(did) = p.get("actor").map(|a| r.resolve(a)).transpose()?.flatten() else {
         return Ok(empty());
     };
+    if let Some(group) = r.group_kept(&did)? {
+        return super::group::pool(r, p, &group);
+    }
     run(r, p, &actor_sql(), vec![text(did)])
 }
 
@@ -180,31 +184,28 @@ fn hashtag(r: &Reader, p: &Params) -> Result<Value, Failure> {
     run(r, p, &hashtag_sql(), vec![text(format!("%#{tag}%"))])
 }
 
-/// The galleries pooled in a group, latest pooled first.
-fn pooled(filter: &str) -> String {
-    let from = "group_item p JOIN gallery g ON g.uri = p.gallery";
-    chronological(from, "g.uri", "p.created_at", "p.uri", filter)
-}
-
-/// Group Pool: what the group `?5` pooled, whoever is looking.
-pub fn group_sql() -> String {
-    pooled(&format!("p.did = ?5 AND {}", listed("g")))
-}
-
-fn group(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    let Some(group) = p.get("group") else {
-        return Ok(empty());
-    };
-    run(r, p, &group_sql(), vec![text(group)])
-}
-
-/// Groups: what every group pooled.
+/// Groups: the galleries in the public pools of the groups the viewer
+/// `?1` is in, the part of the Groups feed ([`super::group::groups_feed`])
+/// the index holds as galleries.
 pub fn groups_sql() -> String {
-    pooled(&seen("g"))
+    let filter = format!(
+        "s.group_did IN (SELECT m.group_did FROM group_member m WHERE m.did = ?1)
+         AND EXISTS (SELECT 1 FROM group_view v WHERE v.did = s.group_did AND v.galleries = 'public')
+         AND g.did = s.did AND {} AND {}",
+        super::group::pooled("s"),
+        seen("g")
+    );
+    chronological(
+        "group_submission s JOIN gallery g ON g.uri = s.gallery",
+        "g.uri",
+        "s.created_at",
+        "s.uri",
+        &filter,
+    )
 }
 
 fn groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    run(r, p, &groups_sql(), vec![])
+    super::group::groups_feed(r, p)
 }
 
 /// A page of the galleries in `gallery g` where `filter` holds that the
@@ -232,7 +233,6 @@ pub fn queries() -> Vec<String> {
         following_sql(),
         actor_sql(),
         hashtag_sql(),
-        group_sql(),
         groups_sql(),
     ];
     queries.extend(camera::queries());

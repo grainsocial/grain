@@ -1,18 +1,21 @@
 //! An account's grain preferences: `social.grain.actor.getPreferences`
 //! and `putPreferences`, the whole set at once, as Bluesky's
 //! `app.bsky.actor.getPreferences` and `putPreferences` take them, each of
-//! `social.grain.actor.defs#preferences`' kinds at most once; and
-//! `setPreference`, one kind of them, the others left as they are.
+//! `social.grain.actor.defs#preferences`' kinds at most once;
+//! `setPreference`, one kind of them, the others left as they are; and
+//! `social.grain.group.dismissInvite`, one group added to the invites
+//! dismissed.
 //!
 //! The index keeps them as [`crate::index::preferences`] does: the pinned
-//! feeds, the photo metadata an upload keeps and the theme are values of
-//! `preference` by key (`pinnedFeeds`, `includeExif`, `includeLocation`,
-//! `theme`); how each kind of notification reaches the account is
-//! `notification_pref`, which listing notifications reads, one row for
-//! each kind set and none for a kind left at its default.
+//! feeds, the photo metadata an upload keeps, the theme and the invites
+//! dismissed are values of `preference` by key (`pinnedFeeds`,
+//! `includeExif`, `includeLocation`, `theme`, `dismissedInvites`); how
+//! each kind of notification reaches the account is `notification_pref`,
+//! which listing notifications reads, one row for each kind set and none
+//! for a kind left at its default.
 
 use crate::App;
-use crate::index::preferences::{NotificationPref, Preferences};
+use crate::index::preferences::{DISMISSED_INVITES, NotificationPref, Preferences};
 use crate::xrpc::Failure;
 use axum::Json;
 use axum::body::Bytes;
@@ -25,9 +28,16 @@ use std::sync::Arc;
 pub const GET: &str = "social.grain.actor.getPreferences";
 pub const PUT: &str = "social.grain.actor.putPreferences";
 pub const SET: &str = "social.grain.actor.setPreference";
+pub const DISMISS_INVITE: &str = "social.grain.group.dismissInvite";
 
 /// The `preference` keys these methods set, every one of them.
-const KEYS: &[&str] = &["pinnedFeeds", "includeExif", "includeLocation", "theme"];
+const KEYS: &[&str] = &[
+    "pinnedFeeds",
+    "includeExif",
+    "includeLocation",
+    "theme",
+    DISMISSED_INVITES,
+];
 
 /// The kinds of notification a `notificationsPref` names.
 const KINDS: &[&str] = &["favorites", "follows", "comments", "mentions"];
@@ -51,6 +61,14 @@ enum Pref {
     Theme { theme: String },
     #[serde(rename = "social.grain.actor.defs#notificationsPref")]
     Notifications(std::collections::BTreeMap<String, Reach>),
+    #[serde(rename = "social.grain.actor.defs#dismissedInvitesPref")]
+    DismissedInvites { items: Vec<DismissedInvite> },
+}
+
+/// A group whose invite was dismissed.
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
+struct DismissedInvite {
+    group: String,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
@@ -78,6 +96,7 @@ impl Pref {
             Pref::PhotoMetadata { .. } => "photoMetadataPref",
             Pref::Theme { .. } => "themePref",
             Pref::Notifications(_) => "notificationsPref",
+            Pref::DismissedInvites { .. } => "dismissedInvitesPref",
         }
     }
 
@@ -89,6 +108,7 @@ impl Pref {
             Pref::PhotoMetadata { .. } => (&["includeExif", "includeLocation"], false),
             Pref::Theme { .. } => (&["theme"], false),
             Pref::Notifications(_) => (&[], true),
+            Pref::DismissedInvites { .. } => (&[DISMISSED_INVITES], false),
         }
     }
 }
@@ -120,6 +140,13 @@ fn kept(prefs: Vec<Pref>) -> Result<Preferences, Failure> {
                 }
             }
             Pref::Theme { theme } => to.values.push(("theme".into(), json(&theme))),
+            Pref::DismissedInvites { items } => {
+                if let Some(odd) = items.iter().find(|i| !i.group.starts_with("did:")) {
+                    let why = format!("{} is not a group's DID", odd.group);
+                    return Err(Failure::invalid(why));
+                }
+                to.values.push((DISMISSED_INVITES.into(), json(&items)));
+            }
             Pref::Notifications(kinds) => {
                 for (kind, reach) in kinds {
                     if !KINDS.contains(&kind.as_str()) {
@@ -176,6 +203,10 @@ fn read(kept: Preferences) -> Vec<Pref> {
             (n.kind, reach)
         });
         prefs.push(Pref::Notifications(kinds.collect()));
+    }
+    let dismissed = value(DISMISSED_INVITES).and_then(|v| serde_json::from_value(v).ok());
+    if let Some(items) = dismissed {
+        prefs.push(Pref::DismissedInvites { items });
     }
     prefs
 }
@@ -250,6 +281,31 @@ pub async fn set_preference(
     Ok(Json(json!({ "preferences": read(after) })))
 }
 
+#[derive(Deserialize)]
+struct Dismissing {
+    group: String,
+}
+
+/// `social.grain.group.dismissInvite`: `group` added to the caller's
+/// invites dismissed, where it is not already, every other preference
+/// left as it is.
+pub async fn dismiss_invite(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, Failure> {
+    let index = index(&app)?;
+    let did = crate::viewer::writer(&app, &headers, DISMISS_INVITE).await?;
+    let input: Dismissing = serde_json::from_slice(&body)
+        .map_err(|e| Failure::invalid(format!("the input is not {{group}}: {e}")))?;
+    if !input.group.starts_with("did:") {
+        let why = format!("{} is not a group's DID", input.group);
+        return Err(Failure::invalid(why));
+    }
+    index.dismiss_invite(&did, &input.group, &grain::keys::now_iso())?;
+    Ok(Json(json!({})))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,6 +328,10 @@ mod tests {
                 "follows": { "push": false, "inApp": true, "from": "follows" },
                 "comments": { "push": true, "inApp": false, "from": "all" },
             },
+            {
+                "$type": "social.grain.actor.defs#dismissedInvitesPref",
+                "items": [{ "group": "did:plc:g" }],
+            },
         ]));
         let to = kept(set.clone()).unwrap();
         assert_eq!(
@@ -279,7 +339,7 @@ mod tests {
                 .iter()
                 .map(|(k, _)| k.as_str())
                 .collect::<Vec<_>>(),
-            ["pinnedFeeds", "includeExif", "theme"]
+            ["pinnedFeeds", "includeExif", "theme", "dismissedInvites"]
         );
         let follows = to
             .notifications
@@ -308,6 +368,11 @@ mod tests {
             "follows": { "push": true, "inApp": true, "from": "follow" },
         }]));
         assert_eq!(kept(typo).unwrap_err().error, "InvalidRequest");
+        let handle = prefs(json!([{
+            "$type": "social.grain.actor.defs#dismissedInvitesPref",
+            "items": [{ "group": "rides.example.com" }],
+        }]));
+        assert_eq!(kept(handle).unwrap_err().error, "InvalidRequest");
         assert!(serde_json::from_value::<Vec<Pref>>(json!([{ "$type": "other" }])).is_err());
         // Values kept another way read as nothing.
         let stale = Preferences {
@@ -315,6 +380,7 @@ mod tests {
                 ("pinnedFeeds".into(), "{}".into()),
                 ("includeExif".into(), "not json".into()),
                 ("theme".into(), "1".into()),
+                ("dismissedInvites".into(), r#"["did:plc:g"]"#.into()),
             ],
             notifications: Vec::new(),
         };

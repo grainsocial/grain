@@ -19,6 +19,7 @@ pub mod feed;
 pub mod foryou;
 pub mod gallery;
 pub mod graph;
+pub mod group;
 pub mod location;
 pub mod moderation;
 pub mod notification;
@@ -53,6 +54,9 @@ pub struct Reader<'a> {
     pub viewer: Option<&'a str>,
     /// The server's own DID, if it has one.
     pub service: Option<&'a str>,
+    /// Where browsers reach grain-serve to connect a group
+    /// ([`crate::groups::Groups::browser`]), if it reads groups.
+    pub groups: Option<&'a str>,
 }
 
 /// A query: its answer, from the index, for its parameters.
@@ -60,6 +64,9 @@ pub type Method = fn(&Reader, &Params) -> Result<Value, Failure>;
 
 /// Each query served, by its NSID.
 pub const METHODS: &[(&str, Method)] = &[
+    ("social.grain.group.getRules", group::get_rules),
+    ("social.grain.group.getMembers", group::get_members),
+    ("social.grain.group.listGroups", group::list_groups),
     ("social.grain.actor.getProfile", actor::get_profile),
     ("social.grain.actor.getFavorites", actor::get_favorites),
     ("social.grain.gallery.getGallery", gallery::get_gallery),
@@ -157,6 +164,7 @@ async fn answer(
             rankings: &app.rankings,
             viewer: viewer.as_deref(),
             service: app.did.as_deref(),
+            groups: app.groups.as_ref().map(|g| g.browser.as_str()),
         };
         method(&reader, &params).map(Json)
     })
@@ -344,7 +352,9 @@ columns!(A 0, B 1);
 columns!(A 0, B 1, C 2);
 columns!(A 0, B 1, C 2, D 3);
 columns!(A 0, B 1, C 2, D 3, E 4);
+columns!(A 0, B 1, C 2, D 3, E 4, F 5);
 columns!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
+columns!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9);
 
 #[cfg(test)]
 mod tests;

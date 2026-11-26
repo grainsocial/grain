@@ -203,31 +203,19 @@ records! {
         created_at: String = "createdAt",
     }
 
-    /// A gallery in a group's pool, in the group's repo.
-    GroupItem: "social.grain.group.item" => "group_item" {
-        gallery: String = "gallery",
-        submission: Option<String> = "submission",
-        created_at: String = "createdAt",
-    }
-
-    /// A member offering a gallery to a group, in the member's repo.
+    /// A member putting one of their public galleries in a group's public
+    /// pool, in the member's repo.
     GroupSubmission: "social.grain.group.submission" => "group_submission" {
         group_did: String = "group",
         gallery: String = "gallery",
         created_at: String = "createdAt",
     }
 
-    /// A group turning a submission down, in the group's repo.
-    GroupDecline: "social.grain.group.decline" => "group_decline" {
-        submission: String = "submission",
-        gallery: String = "gallery",
-        created_at: String = "createdAt",
-    }
-
-    /// That an account is a group.
-    GroupDeclaration: "fyi.opensocial.declaration" => "group_declaration" {
-        meta: String = "meta",
-        created_at: String = "createdAt",
+    /// That an account is a group on a group host, whose meta space, its
+    /// profile and how it is joined, anyone may read. The record says
+    /// nothing more.
+    GroupDeclaration: "org.atgrp.declaration" => "group_declaration" {
+        created_at: Option<String> = "createdAt",
     }
 
     /// A Bluesky post, kept of accounts grain tracks: a gallery's

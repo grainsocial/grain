@@ -70,7 +70,9 @@ const RELATION: &[(&str, &str)] = &[
 /// `social.grain.actor.getProfile`: the account, its counts, whom it
 /// takes messages from on Germ, and, for a viewer other than itself, how
 /// the two stand. A follow either way is not said where either blocks
-/// the other.
+/// the other. A group's is its `group`, its profile as its host gives it
+/// where it has no Grain profile, and its pool's galleries counted; a
+/// person's names the groups they are in ([`Reader::groups_of`]).
 pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let did = r.actor(p)?;
     withheld(r, &did)?;
@@ -123,6 +125,26 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
         if stand.contains_key(flag) {
             stand.insert(flag.into(), true.into());
         }
+    }
+    if let Some(group) = r.group_kept(&did)? {
+        let shown = r.group_view(&group, true)?;
+        view["handle"] = shown["handle"].clone();
+        for key in ["displayName", "description", "avatar"] {
+            if view.get(key).is_none() && shown.get(key).is_some() {
+                view[key] = shown[key].clone();
+            }
+        }
+        // A members-only pool's size is its members' to know, as its
+        // galleries are.
+        if group.galleries != "members" || shown["viewer"]["member"] == true {
+            view["galleryCount"] = r.pool_count(&group)?.into();
+        } else if let Some(v) = view.as_object_mut() {
+            v.remove("galleryCount");
+        }
+        view["group"] = shown;
+    } else {
+        let groups = r.groups_of(&did)?;
+        put(&mut view, "groups", (!groups.is_empty()).then_some(groups));
     }
     put(&mut view, "viewer", (!stand.is_empty()).then_some(stand));
     Ok(view)

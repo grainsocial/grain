@@ -1,9 +1,6 @@
 <script lang="ts">
   import { createRecord, deleteRecord } from '$lib/utils/records'
   import { createMutation, useQueryClient } from '@tanstack/svelte-query'
-  import type { AtUriString, DidString } from '@atproto/lex'
-  import { call } from '$lib/xrpc'
-  import type * as groupPutFavorite from '$lib/lexicons/social/grain/group/putFavorite.ts'
   import { Heart } from 'lucide-svelte'
   import { requireAuth } from '$lib/stores'
   import { compactCount } from '$lib/utils'
@@ -13,7 +10,6 @@
     viewerFav = null,
     favCount = 0,
     countHref = undefined,
-    pool = undefined,
     favorite = $bindable(undefined),
   }: {
     galleryUri: string
@@ -21,13 +17,6 @@
     favCount?: number
     /** When set, the count links here instead of being part of the toggle. */
     countHref?: string
-    /**
-     * The group whose pool this gallery is in, when it is in one. The
-     * favourite then goes into that space rather than the viewer's public repo
-     * — where it would name a pooled gallery to the whole network — and there
-     * is no public list of who favourited it to link to.
-     */
-    pool?: string
     favorite?: () => void
   } = $props()
 
@@ -42,16 +31,6 @@
 
   const createFavMut = createMutation(() => ({
     mutationFn: async () => {
-      if (pool) {
-        const res = await call<typeof groupPutFavorite.main>('social.grain.group.putFavorite', {
-          group: pool as DidString,
-          gallery: galleryUri as AtUriString,
-          on: true,
-        })
-        // The page reads its favourite state back out of the pool, so the rkey
-        // stands in for the uri a public favourite would have returned.
-        return { uri: res?.rkey ?? 'pooled' }
-      }
       return await createRecord({
         collection: 'social.grain.favorite',
         record: { subject: galleryUri, createdAt: new Date().toISOString() },
@@ -63,7 +42,6 @@
     onSuccess: (data: any) => {
       favOverride = data.uri ?? null
       queryClient.invalidateQueries({ queryKey: ['getFeed'], refetchType: 'none' })
-      if (pool) queryClient.invalidateQueries({ queryKey: ['poolGallery'] })
     },
     onError: () => {
       favOverride = undefined
@@ -72,14 +50,6 @@
 
   const deleteFavMut = createMutation<void, Error, string, { prev: string | null }>(() => ({
     mutationFn: async (uri) => {
-      if (pool) {
-        await call<typeof groupPutFavorite.main>('social.grain.group.putFavorite', {
-          group: pool as DidString,
-          gallery: galleryUri as AtUriString,
-          on: false,
-        })
-        return
-      }
       const rkey = uri.split('/').pop()!
       await deleteRecord({
         collection: 'social.grain.favorite',
@@ -93,7 +63,6 @@
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['getFeed'], refetchType: 'none' })
-      if (pool) queryClient.invalidateQueries({ queryKey: ['poolGallery'] })
     },
     onError: (_err, _vars, context) => {
       favOverride = context?.prev ?? undefined

@@ -18,7 +18,9 @@
             "story-favorite",
             "story-comment",
             "reply",
-            "follow"
+            "follow",
+            "group-admitted",
+            "group-removed"
           ]
         },
         "createdAt": { "type": "string", "format": "datetime" },
@@ -31,7 +33,16 @@
           "type": "boolean",
           "description": "Whether the viewer had marked their notifications seen as of indexedAt."
         },
-        "author": { "type": "ref", "ref": "social.grain.actor.defs#profileView" },
+        "author": {
+          "type": "ref",
+          "ref": "social.grain.actor.defs#profileView",
+          "description": "Who did it: of group-admitted and group-removed, the group itself."
+        },
+        "group": {
+          "type": "ref",
+          "ref": "social.grain.group.defs#groupViewBasic",
+          "description": "The group a group-admitted or group-removed notification is about: the group that let the viewer in, or took the viewer's gallery out of its pool."
+        },
         "galleryUri": { "type": "string", "format": "at-uri" },
         "galleryTitle": { "type": "string" },
         "galleryThumb": { "type": "string" },

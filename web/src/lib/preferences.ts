@@ -3,7 +3,7 @@ import type { DatetimeString } from "@atproto/lex";
 import { call } from "$lib/xrpc";
 import type * as updateSeen from "$lib/lexicons/social/grain/notification/updateSeen.ts";
 import { forgetPreferences, putPreference, type Settings } from "./preferenceSync";
-import { Images, Users, Camera, MapPin, Hash, Pin, Sparkles, UsersRound } from "lucide-svelte";
+import { Images, Users, Camera, MapPin, Hash, Pin, Sparkles } from "lucide-svelte";
 import { applyStoredTheme } from "./theme";
 
 export interface PinnedFeed {
@@ -14,23 +14,16 @@ export interface PinnedFeed {
 }
 
 /**
- * Feeds that only work on a PDS serving permissioned spaces.
- *
- * Groups are pools, pools are spaces, and every read of one mints a delegation
- * token on the viewer's own PDS — so a viewer whose server has no spaces cannot
- * see a pool however they arrive at it. Hidden rather than shown-and-broken.
- *
- * Filtered where feeds are rendered, never removed from the stored pins: a
- * server can gain spaces, and someone who had Groups pinned before should find
- * it there again rather than having quietly lost it.
+ * Feeds this web has no page for. Filtered where feeds are rendered, never
+ * removed from the stored pins: preferences are shared with other clients,
+ * and a pin someone made elsewhere should round-trip unchanged.
  */
-export const SPACES_ONLY_FEEDS = new Set(["groups"]);
+export const HIDDEN_FEEDS = new Set(["groups"]);
 
 export const DEFAULT_PINNED: PinnedFeed[] = [
   { id: "recent", label: "Recent", type: "feed", path: "/feeds/recent" },
   { id: "following", label: "Following", type: "feed", path: "/feeds/following" },
   { id: "foryou", label: "For You", type: "feed", path: "/feeds/for-you" },
-  { id: "groups", label: "Groups", type: "feed", path: "/feeds/groups" },
 ];
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -38,7 +31,6 @@ const CORE_ICONS: Record<string, any> = {
   recent: Images,
   following: Users,
   foryou: Sparkles,
-  groups: UsersRound,
 };
 
 const TYPE_ICONS: Record<string, any> = {

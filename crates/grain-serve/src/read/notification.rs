@@ -12,7 +12,12 @@
 //!   it mentions the account too) or its story;
 //! - a comment or gallery mentioning it ([`schema`]'s `mention`), but not
 //!   a comment already one of those above, so that each record is one
-//!   notification at most.
+//!   notification at most;
+//! - a group letting it in, or taking its gallery out of the group's
+//!   pool, which is no record but a notice the groups' sync keeps
+//!   ([`schema`]'s `group_notice`), of the group as its author and with
+//!   the group named (`group`). They are not pushed, coming from no
+//!   record the stream brings.
 //!
 //! None is of the account's own doing, and each leaves out what reads
 //! leave out ([`moderation`]): an author not shown, one blocking or
@@ -163,6 +168,16 @@ const ARMS: &[Arm] = &[
         kind: "mentions",
         on: "a.uri",
         text: "a.description",
+        reply_text: "NULL",
+        only: "1",
+    },
+    Arm {
+        from: "group_notice a",
+        recipient: "a.recipient",
+        reason: "a.reason",
+        kind: "groups",
+        on: "a.on_uri",
+        text: "NULL",
         reply_text: "NULL",
         only: "1",
     },
@@ -371,18 +386,48 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
             (s.uri, thumb)
         })
         .collect();
+    // A group's notices are of the group, named and pictured as its host
+    // gives them.
+    let mut grouped: Vec<&str> = rows
+        .iter()
+        .filter(|n| n.reason.starts_with("group-"))
+        .map(|n| n.did.as_str())
+        .collect();
+    grouped.sort_unstable();
+    grouped.dedup();
+    let mut groups: HashMap<String, Value> = HashMap::new();
+    if !grouped.is_empty() {
+        for (did, g) in r.groups_kept(&grouped)? {
+            groups.insert(did, r.group_ref(&g)?);
+        }
+    }
 
     let notifications: Vec<Value> = rows
         .iter()
         .map(|n| {
+            let mut author = authors[&n.did].clone();
+            let group = groups
+                .get(&n.did)
+                .filter(|_| n.reason.starts_with("group-"));
+            if let Some(g) = group {
+                for key in ["displayName", "avatar"] {
+                    if author.get(key).is_none() && g.get(key).is_some() {
+                        author[key] = g[key].clone();
+                    }
+                }
+                if author["handle"] == "handle.invalid" {
+                    author["handle"] = g["handle"].clone();
+                }
+            }
             let mut item = json!({
                 "uri": n.uri,
                 "reason": n.reason,
                 "createdAt": n.created_at,
                 "indexedAt": n.sort_at,
                 "isRead": seen.as_ref().is_some_and(|seen| n.sort_at <= *seen),
-                "author": authors[&n.did],
+                "author": author,
             });
+            put(&mut item, "group", group.cloned());
             if let Some(on) = n.on.as_deref() {
                 if let Some(title) = galleries.get(on) {
                     item["galleryUri"] = on.into();

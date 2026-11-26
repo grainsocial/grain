@@ -7,7 +7,6 @@ export const STATIC_PATHS = [
   "/explore",
   "/cameras",
   "/locations",
-  "/groups",
   "/support/terms",
   "/support/privacy",
   "/support/community-guidelines",

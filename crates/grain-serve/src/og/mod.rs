@@ -508,6 +508,7 @@ async fn answer(
                     rankings: &app.rankings,
                     viewer: None,
                     service: None,
+                    groups: None,
                 })
             });
             let card = match card {

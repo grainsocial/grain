@@ -438,7 +438,8 @@ pub(crate) mod tests {
         let text = serde_json::to_value(&got).unwrap();
         assert_eq!(text["ref"]["$link"], "bafkrei");
         assert_eq!(text["$type"], "blob");
-        xrpc.get_space_blob("at://did:plc:o/space/x/y", "did:plc:m", "bafy", &auth)
+        let space = "at:space/did:plc:o/social.grain.group.pool/self";
+        xrpc.get_space_blob(space, "did:plc:m", "bafy", &auth)
             .await
             .unwrap();
         let asked = asked.lock().unwrap();

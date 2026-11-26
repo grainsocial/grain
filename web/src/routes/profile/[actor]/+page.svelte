@@ -9,7 +9,7 @@
   import FollowButton from '$lib/components/molecules/FollowButton.svelte'
   import OverflowMenu from '$lib/components/atoms/OverflowMenu.svelte'
   import RichText from '$lib/components/atoms/RichText.svelte'
-  import { ArrowUpRight, Grid3x3, Heart, Clock, Ban, VolumeX, Share, Trash2, X, LoaderCircle, UsersRound } from 'lucide-svelte'
+  import { ArrowUpRight, Grid3x3, Heart, Clock, Ban, VolumeX, Share, Trash2, X, LoaderCircle } from 'lucide-svelte'
   import { call } from '$lib/xrpc'
   import type * as deleteGalleryMethod from '$lib/lexicons/social/grain/gallery/deleteGallery.ts'
   import { share } from '$lib/utils/share'
@@ -17,7 +17,7 @@
   import { snippet, labelsBlockIndexing, profileJsonLd, atTags } from '$lib/seo'
   import Toast from '$lib/components/atoms/Toast.svelte'
   import { createQuery, createInfiniteQuery, useQueryClient } from '@tanstack/svelte-query'
-  import { actorProfileQuery, actorFeedQuery, actorFavoritesInfiniteQuery, knownFollowersQuery, storiesQuery, groupQuery } from '$lib/queries'
+  import { actorProfileQuery, actorFeedQuery, actorFavoritesInfiniteQuery, knownFollowersQuery, storiesQuery } from '$lib/queries'
   import { viewer as viewerStore, requireAuth } from '$lib/stores'
   import { blockActor, unblockActor, muteActor, unmuteActor } from '$lib/mutations'
   import StoryViewer from '$lib/components/organisms/StoryViewer.svelte'
@@ -76,8 +76,6 @@
   const storyViewed = $derived(
     !isOwnProfile && hasStory && (stories.data?.every((s) => s.viewer?.viewed) ?? false)
   )
-  // A group shows up as an ordinary author; this is the one pointer to its group face.
-  const group = createQuery(() => ({ ...groupQuery(did), retry: false }))
   const knownFollowers = createQuery(() => ({
     ...knownFollowersQuery(did, viewerDid ?? ''),
     enabled: !!viewerDid && viewerDid !== did,
@@ -278,18 +276,11 @@
         {#if p.description}
           <div class="bio"><RichText text={p.description} /></div>
         {/if}
-        {#if group.data || (showGermButton && germUrl)}
+        {#if showGermButton && germUrl}
           <div class="links-row">
-            {#if group.data}
-              <a class="link-pill group-pill" href="/group/{did}">
-                <UsersRound size={14} /> Group
-              </a>
-            {/if}
-            {#if showGermButton && germUrl}
             <a class="link-pill" href={germUrl} target="_blank" rel="noopener noreferrer">
               <img src="/germ-logo.png" alt="" class="germ-logo" /> Germ DM <ArrowUpRight size={14} />
             </a>
-            {/if}
           </div>
         {/if}
         {#if (knownFollowers.data?.items ?? []).length > 0}
@@ -514,7 +505,6 @@
   }
   .link-pill:hover { background: var(--bg-hover); color: var(--text-primary); }
   .germ-logo { width: 14px; height: 14px; object-fit: contain; }
-  .group-pill { border-color: var(--grain); color: var(--text-primary); }
   .view-toggle {
     display: flex;
     align-items: center;

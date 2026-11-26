@@ -4,11 +4,16 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Groups worth browsing, most recently active first. With `gallery`, each group carries the viewer's standing for that gallery.",
+      "description": "Groups worth browsing, most recently active first. With `gallery`, each group carries the viewer's standing for that gallery. With `member`, the groups that account is in whose galleries are members-only (a new gallery's Post to). No auth needed; the viewer's standing needs it.",
       "parameters": {
         "type": "params",
         "properties": {
           "gallery": { "type": "string", "format": "at-uri" },
+          "member": {
+            "type": "string",
+            "format": "at-identifier",
+            "description": "An account: only the members-only groups it is in."
+          },
           "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
           "cursor": { "type": "string" }
         }

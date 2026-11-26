@@ -1,0 +1,74 @@
+# Groups
+
+Groups are accounts on group hosts (`org.atgrp`, such as group-host),
+run as the Atmosphere Groups proposal has them: each group's profile and
+how it is joined in its `meta` space, its rules, roles, memberships and
+labels in its `members` space, and, where its galleries are members-only,
+Grain's pool space, `social.grain.group.pool`, where each member writes
+their own galleries at their own PDS. grain-serve reads a group through a
+session as the group that an admin of it gave Grain at its host, and
+answers the views from its index (`crates/grain-serve/src/groups`,
+`crates/grain-serve/src/read/group.rs`). What people do in a group (ask
+to join, leave, report, post to its pool) the views do through HUD at
+the host and at their own PDS, with the host's published methods, but
+for one of its internal ones, `org.atgrp.internal.getActorInvites`, which
+lists a person's invites until their own invites space holds them.
+
+## Connecting a group
+
+An admin of a group, a member whose roles configure it, follows the
+group's Connect Grain link, `<connect url>/groups/connect?group=<did>`.
+grain-serve pushes a request for a read-only session as the group to its
+host (PAR, as a confidential client), the admin approves it in the host's
+console, and the host sends the browser back to
+`<connect url>/groups/connect/callback` with the code. grain-serve keeps
+the session in `group_session`, reads the group at once, and sends the
+browser to the group's page, `<site url>/profile/<handle>`, with
+`?connect=connected`, `refused` (the host let someone approve who does not
+configure the group: the session is revoked) or `failed`.
+
+A group nobody connected shows its profile alone, from its meta space,
+which anyone reads. One whose session is revoked or lapses (unrefreshed
+for the host's grant life) is not connected again until an admin connects
+it.
+
+## What grain-serve serves for it
+
+- `/oauth/group-client-metadata.json` at `--groups-url`: its client
+  document for group hosts, `private_key_jwt` with the key it is a client
+  of PDSes with (`oauth_key`'s `grain::oauth::KID`);
+- `/groups/connect` and `/groups/connect/callback` at `--connect-url`;
+- `/xrpc/com.atproto.space.confirmRegistration` and
+  `/xrpc/com.atproto.space.notifySpaceUpdate` at `--groups-url`, where a
+  host tells it of a space's changes. Each credential grain-serve buys
+  registers it there and is renewed within ten minutes; every group is
+  read whole again hourly besides (`sync::BACKSTOP`);
+- `/group-picture/...` at `--group-pictures`: a members-only pool's
+  pictures, at URLs it signs for a while, which HUD loads.
+
+The secret that signs those picture URLs and the notify tokens it gives
+hosts is `oauth_key`'s `groups` key, made on first start and kept in the
+index: lose it and the URLs out there and the registrations stop working
+until renewed.
+
+## Settings
+
+Each is grain-serve's public URL unless set (`deploy/docker-compose.yml`):
+
+| Flag               | `.env`                 | What                                                                                                                                   |
+| ------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `--groups-url`     | `GRAIN_GROUPS_URL`     | where hosts fetch its client document and notify it: public https in production, as a host fetches nothing else                        |
+| `--connect-url`    | `GRAIN_CONNECT_URL`    | where a browser connects a group: `--groups-url` unless set                                                                            |
+| `--site-url`       | `GRAIN_SITE_URL`       | the pages that draw groups, where an admin lands after connecting: `https://next.grain.social` until it is grain.social (`deploy.yml`) |
+| `--group-pictures` | `GRAIN_GROUP_PICTURES` | where clients fetch pool pictures                                                                                                      |
+
+HUD in front of the pages must load images from the pictures' origin
+(its `HUD_ORIGINS`) and be 0.25.0 or later for the group views.
+
+## On this machine
+
+`harness/README.md` runs the whole of it here: the spaces alpha, group-host,
+grain-serve, HUD and the next shell, seeded, with the checks of the shared
+session and a walk of every group screen. The `spaces` tests run
+group-host from `GRAIN_GROUP_HOST`; CI takes it from group-host's released
+image (`.knotless/workflows/test.yml`).

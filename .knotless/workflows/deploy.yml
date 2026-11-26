@@ -46,6 +46,10 @@ env:
   # Until when the web carries the session cookies browsers held before
   # grain-serve, which last 30 days (crates/grain-serve/src/login/carryover.rs).
   GRAIN_CARRY_COOKIES_UNTIL: "2026-12-15T00:00:00Z"
+  # Where an admin lands from connecting a group to Grain: the next
+  # grain.social, whose views draw groups, until it is grain.social. The
+  # rest of groups is at grain.social itself (docs/groups.md).
+  GRAIN_SITE_URL: https://next.grain.social
 steps:
   - name: tools
     run: |

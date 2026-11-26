@@ -33,10 +33,6 @@ const CALLBACK: &str = "/callback";
 /// an account, to upload the pictures they reference, and to cross-post a
 /// gallery to Bluesky, which `putRecord` does so that a publish resumed
 /// overwrites its own post, and so asks to update as well as create.
-///
-/// Groups ask for [`SPACE_SCOPE`] beside these, and only of a PDS that
-/// serves spaces: a login that needs them adds them to what it passes to
-/// [`authorize`].
 pub const SCOPE: &str = "atproto \
 blob:image/* \
 repo:social.grain.gallery \
@@ -50,38 +46,6 @@ repo:social.grain.comment \
 repo:social.grain.story \
 repo:social.grain.graph.block \
 repo:app.bsky.feed.post?action=create&action=update";
-
-/// What a login asks for beside [`SCOPE`] of a PDS that serves spaces: to
-/// read a group's pool and write galleries, favorites and comments to it
-/// (a space of `social.grain.group` the group makes, hence any
-/// authority); to offer a gallery to a group and, acting as one, answer
-/// it; to ask a group host to join, leave, found a group and open its
-/// pool, by service auth for any host; and to read a group's member list
-/// and keep its own acceptance there.
-pub const SPACE_SCOPE: &str = "\
-space:social.grain.group?authority=*&skey=*&collection=social.grain.gallery\
-&collection=social.grain.gallery.item&collection=social.grain.photo\
-&collection=social.grain.favorite&collection=social.grain.comment\
-&action=read&action=create&action=update&action=delete \
-space:social.grain.group?authority=*&skey=*&action=read \
-repo:social.grain.group.submission \
-repo:social.grain.group.item \
-repo:social.grain.group.decline \
-rpc:fyi.opensocial.requestJoin?aud=* \
-rpc:fyi.opensocial.leaveGroup?aud=* \
-rpc:fyi.opensocial.provisionGroup?aud=* \
-rpc:fyi.opensocial.createSpace?aud=* \
-space:fyi.opensocial.members?authority=*&skey=*&collection=fyi.opensocial.acceptance\
-&action=read&action=create&action=update&action=delete";
-
-/// What a login asks of a PDS: [`SCOPE`], and [`SPACE_SCOPE`] with it of
-/// one that serves spaces.
-pub fn scope(spaces: bool) -> String {
-    match spaces {
-        true => format!("{SCOPE} {SPACE_SCOPE}"),
-        false => SCOPE.to_string(),
-    }
-}
 
 /// What the command line's loopback client asks for: [`SCOPE`], and to
 /// call grain's appview as the account for what it reports and, for an
@@ -438,6 +402,22 @@ struct Tokens {
     refresh_token: String,
     expires_in: u64,
     sub: String,
+    /// What the server granted, which may be less than was asked.
+    #[serde(default)]
+    scope: Option<String>,
+    /// A group host's own: the member who approved a session as a group.
+    #[serde(default)]
+    member: Option<String>,
+}
+
+/// What a server says of a grant beside its tokens, where it says.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Granted {
+    /// The scope it granted, which may be less than was asked.
+    pub scope: Option<String>,
+    /// For a session as a group, the member who approved it: a group
+    /// host's own field, not OAuth's.
+    pub member: Option<String>,
 }
 
 fn expires_at(tokens: &Tokens) -> u64 {
@@ -550,6 +530,16 @@ impl Request {
         client: &Client,
         params: &HashMap<String, String>,
     ) -> Result<Session> {
+        Ok(self.redeem_granted(ctx, client, params).await?.0)
+    }
+
+    /// [`Request::redeem`], with what the server says it granted.
+    pub async fn redeem_granted(
+        self,
+        ctx: &Ctx,
+        client: &Client,
+        params: &HashMap<String, String>,
+    ) -> Result<(Session, Granted)> {
         let iss = params.get("iss").unwrap_or(&self.server.issuer);
         if params.get("state") != Some(&self.state) || iss != &self.server.issuer {
             bail!("the browser came back from a login this one did not start");
@@ -584,7 +574,7 @@ impl Request {
         if tokens.sub != id.did {
             bail!("logged in as {}, not {}", tokens.sub, id.did);
         }
-        Ok(Session {
+        let session = Session {
             did: tokens.sub.clone(),
             handle: String::new(),
             service: id.pds,
@@ -600,7 +590,12 @@ impl Request {
                 scope: Some(self.scope),
                 expires_at: expires_at(&tokens),
             }),
-        })
+        };
+        let granted = Granted {
+            scope: tokens.scope,
+            member: tokens.member,
+        };
+        Ok((session, granted))
     }
 }
 
@@ -771,98 +766,6 @@ pub async fn refresh(
     })
 }
 
-/// A session for an account a server makes for `client` outside the
-/// browser's way, such as a group a group host founds: `body` is posted
-/// as JSON to `url` from `client`, its assertion addressed to `url`'s
-/// origin, with a DPoP proof of a key made for the session and
-/// `authorization` beside it, the service token of whoever asked for the
-/// account. The answer is an OAuth token response, as its `session` or as
-/// the whole of it, for its `sub`, with `scope` what `body` asked for.
-/// It is taken only if `url` is on the account's own authorization
-/// server: else any server could hand over any account. A refusal is
-/// [`Refused`], with the error and message the server said.
-pub async fn provisioned(
-    ctx: &Ctx,
-    client: &Client,
-    url: &str,
-    body: &Value,
-    authorization: &str,
-) -> Result<Session> {
-    let key = P256Key::generate();
-    let at = origin(url);
-    // Each try is a new assertion: a server refuses one it has seen.
-    let attempt = |resend| {
-        let mut sent = body.clone();
-        for (name, value) in client.fields(&at) {
-            sent[name] = value.into();
-        }
-        let req = ctx
-            .http
-            .post(url)
-            .header("authorization", authorization)
-            .header("dpop", proof(&key, "POST", url, None))
-            .json(&sent);
-        async move {
-            let res = crate::telemetry::send(req, resend).await?;
-            keep_nonce(url, &res);
-            let ok = res.status().is_success();
-            let body = res.bytes().await?;
-            anyhow::Ok((ok, serde_json::from_slice(&body).unwrap_or(Value::Null)))
-        }
-    };
-    let mut answer = attempt(0).await?;
-    if answer.1["error"] == "use_dpop_nonce" {
-        answer = attempt(1).await?;
-    }
-    let (ok, value) = answer;
-    if !ok {
-        let said = |name: &str| value[name].as_str().map(str::to_string);
-        return Err(Refused {
-            error: said("error").unwrap_or_else(|| "refused".into()),
-            description: said("message")
-                .or_else(|| said("error_description"))
-                .unwrap_or_default(),
-        }
-        .into());
-    }
-    #[derive(Deserialize)]
-    struct Handed {
-        access_token: String,
-        #[serde(default)]
-        refresh_token: String,
-        expires_in: u64,
-        sub: String,
-    }
-    let handed = match value.get("session") {
-        Some(session) if session.is_object() => session.clone(),
-        _ => value,
-    };
-    let handed: Handed =
-        serde_json::from_value(handed).with_context(|| format!("{url} handed over no session"))?;
-    let id = identity::resolve(ctx, &handed.sub).await?;
-    let server = server(ctx, &id.pds).await?;
-    if origin(&server.issuer) != at {
-        bail!("{at} is not where {} logs in", handed.sub);
-    }
-    Ok(Session {
-        did: handed.sub,
-        handle: String::new(),
-        service: id.pds,
-        access_jwt: handed.access_token,
-        refresh_jwt: handed.refresh_token,
-        oauth: Some(OAuth {
-            key: STANDARD.encode(key.to_bytes()),
-            issuer: server.issuer,
-            token_endpoint: server.token_endpoint,
-            revocation_endpoint: server.revocation_endpoint,
-            client_id: client.key.as_ref().map(|_| client.id.clone()),
-            loopback_id: client.key.is_none().then(|| client.id.clone()),
-            scope: body["scope"].as_str().map(str::to_string),
-            expires_at: keys::now_secs() + handed.expires_in,
-        }),
-    })
-}
-
 /// Revokes an OAuth session's tokens, granted to `client`, as far as its
 /// server lets it.
 pub async fn revoke(ctx: &Ctx, client: &Client, session: &Session, oauth: &OAuth) -> Result<()> {
@@ -987,11 +890,6 @@ pub(crate) mod tests {
         assert!(SCOPE.ends_with(" repo:app.bsky.feed.post?action=create&action=update"));
         assert!(!SCOPE.contains("transition:"));
         assert!(!SCOPE.contains("  "));
-        assert_eq!(scope(false), SCOPE);
-        let spaces = scope(true);
-        assert!(spaces.starts_with(&format!("{SCOPE} space:social.grain.group?")));
-        assert!(!spaces.contains("  ") && !spaces.ends_with(' '));
-        assert_eq!(spaces.split(' ').count(), SCOPE.split(' ').count() + 10);
         // It may call the appview's moderation as the account, as the
         // web's client, which asks SCOPE alone, may not.
         let loopback = loopback_scope();
@@ -1093,8 +991,7 @@ pub(crate) mod tests {
         let jwk = &header["jwk"];
         let coordinate = |c: &str| URL_SAFE_NO_PAD.decode(jwk[c].as_str().unwrap()).unwrap();
         let point = [vec![4], coordinate("x"), coordinate("y")].concat();
-        let key =
-            crypto::PublicKey::P256(p256::ecdsa::VerifyingKey::from_sec1_bytes(&point).unwrap());
+        let key = crypto::PublicKey::from_sec1(atproto::keys::Curve::P256, &point).unwrap();
         let (signed, sig) = proof.rsplit_once('.').unwrap();
         let sig = URL_SAFE_NO_PAD.decode(sig).unwrap();
         assert!(key.verify(signed.as_bytes(), &sig));

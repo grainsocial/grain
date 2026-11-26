@@ -19,19 +19,28 @@ pub fn gallery_sql() -> String {
 
 /// `social.grain.gallery.getGallery`: the gallery, as its URI names it by
 /// DID or handle, labels and all; none where its author is not shown, as
-/// a link to it must not show what no feed does.
+/// a link to it must not show what no feed does. One in a members-only
+/// pool, which no index of public records holds, to a member of its
+/// group ([`Reader::pool_gallery`]).
 pub fn get_gallery(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let uri = r.record_uri(p, "gallery")?;
     let rows = r.rows::<Gallery>(&gallery_sql(), [&uri])?;
-    if rows.is_empty() {
-        return Err(Failure::new(
+    if let Some(row) = rows.into_iter().next() {
+        let gallery = r.galleries(vec![row])?.remove(0);
+        return Ok(json!({ "gallery": gallery }));
+    }
+    let pooled = match crate::index::record_uri(&uri) {
+        Some((did, "social.grain.gallery", rkey)) => r.pool_gallery(did, rkey)?,
+        _ => None,
+    };
+    match pooled {
+        Some(gallery) => Ok(json!({ "gallery": gallery })),
+        None => Err(Failure::new(
             StatusCode::BAD_REQUEST,
             "NotFound",
             "Gallery not found",
-        ));
+        )),
     }
-    let gallery = r.galleries(rows)?.remove(0);
-    Ok(json!({ "gallery": gallery }))
 }
 
 /// A page of who favorited `?1`, the latest first, and how many they are:

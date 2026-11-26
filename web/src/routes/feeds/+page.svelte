@@ -2,18 +2,13 @@
   import { GripVertical } from 'lucide-svelte'
   import PageHeading from '$lib/components/molecules/PageHeading.svelte'
   import PinButton from '$lib/components/atoms/PinButton.svelte'
-  import { pinnedFeeds, DEFAULT_PINNED, SPACES_ONLY_FEEDS, feedIcon, reorderFeeds } from '$lib/preferences'
-  import { createQuery } from '@tanstack/svelte-query'
-  import { spaceSupportQuery } from '$lib/queries'
+  import { pinnedFeeds, DEFAULT_PINNED, HIDDEN_FEEDS, feedIcon, reorderFeeds } from '$lib/preferences'
   import { isAuthenticated } from '$lib/stores'
   import OGMeta from '$lib/components/atoms/OGMeta.svelte'
 
   const pinnedIds = $derived(new Set($pinnedFeeds.map((f) => f.id)))
-  // A feed the viewer's PDS cannot serve is not offered to pin. The stored
-  // pins keep it either way — see SPACES_ONLY_FEEDS.
-  const spaces = createQuery(() => spaceSupportQuery())
-  const hasSpaces = $derived(spaces.data?.supported === true)
-  const usable = (f: { id: string }) => !SPACES_ONLY_FEEDS.has(f.id) || hasSpaces
+  // The stored pins keep a hidden feed — see HIDDEN_FEEDS.
+  const usable = (f: { id: string }) => !HIDDEN_FEEDS.has(f.id)
   const unpinnedDefaults = $derived(
     DEFAULT_PINNED.filter((f) => !pinnedIds.has(f.id) && usable(f))
   )

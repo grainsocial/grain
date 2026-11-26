@@ -280,7 +280,8 @@ const harnessed = hashOf(
 );
 const netOf = {
   stock: "",
-  spaces: `${process.env.ATPROTO_COMMIT ?? resolve(devEnv || ".")} ${process.env.ALPHA_BUILD ?? ""}`,
+  // The alpha, and the group-host the tests of groups run (GRAIN_GROUP_HOST).
+  spaces: `${process.env.ATPROTO_COMMIT ?? resolve(devEnv || ".")} ${process.env.ALPHA_BUILD ?? ""} ${process.env.GROUP_HOST_LAYER ?? process.env.GRAIN_GROUP_HOST ?? ""}`,
 };
 // A run's key, and the binaries besides its own it rests on: those of its
 // own package always, as one may be stopped before it writes a profile,

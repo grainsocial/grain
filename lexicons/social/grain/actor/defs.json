@@ -69,6 +69,16 @@
         "indexedAt": { "type": "string", "format": "datetime" },
         "createdAt": { "type": "string", "format": "datetime" },
         "messageMe": { "type": "ref", "ref": "#messageMe" },
+        "group": {
+          "type": "ref",
+          "ref": "social.grain.group.defs#groupView",
+          "description": "Present when the account is a group (it holds an org.atgrp.declaration)."
+        },
+        "groups": {
+          "type": "array",
+          "description": "Groups connected to Grain that this account is in: all of one's own, only those shared with the viewer on anyone else's.",
+          "items": { "type": "ref", "ref": "social.grain.group.defs#groupViewBasic" }
+        },
         "viewer": { "type": "ref", "ref": "#viewerState" },
         "labels": {
           "type": "array",
@@ -144,7 +154,13 @@
       "type": "array",
       "items": {
         "type": "union",
-        "refs": ["#pinnedFeedsPref", "#photoMetadataPref", "#themePref", "#notificationsPref"]
+        "refs": [
+          "#pinnedFeedsPref",
+          "#photoMetadataPref",
+          "#themePref",
+          "#notificationsPref",
+          "#dismissedInvitesPref"
+        ]
       }
     },
     "pinnedFeedsPref": {
@@ -211,6 +227,28 @@
         "push": { "type": "boolean" },
         "inApp": { "type": "boolean" },
         "from": { "type": "string", "knownValues": ["all", "follows"] }
+      }
+    },
+    "dismissedInvitesPref": {
+      "type": "object",
+      "description": "The groups whose invites the viewer dismissed in Grain, which Grain shows no more. The invite itself stays with its group: dismissing it tells the group nothing.",
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "type": "ref", "ref": "#dismissedInvite" }
+        }
+      }
+    },
+    "dismissedInvite": {
+      "type": "object",
+      "required": ["group"],
+      "properties": {
+        "group": {
+          "type": "string",
+          "format": "did",
+          "description": "The group whose invite was dismissed."
+        }
       }
     }
   }

@@ -6,7 +6,6 @@
    * so both offer the same actions. Renders nothing for a signed-out viewer,
    * since every item needs an account.
    */
-  import type { Snippet } from 'svelte'
   import type { GalleryView } from '$lib/lexicons/social/grain/gallery/defs.ts'
   import { call } from '$lib/xrpc'
   import type * as deleteGalleryMethod from '$lib/lexicons/social/grain/gallery/deleteGallery.ts'
@@ -18,13 +17,7 @@
   import { isAuthenticated, viewer } from '$lib/stores'
   import { profilePath, galleryPath } from '$lib/utils'
 
-  /**
-   * `extra` is for actions that belong to a context this component has no
-   * business knowing about — a group pool's "remove from pool", which only
-   * whoever acts as the group may do. Rendered above the owner's items, since
-   * it is somebody else's authority over the same gallery.
-   */
-  let { gallery, extra }: { gallery: GalleryView; extra?: Snippet } = $props()
+  let { gallery }: { gallery: GalleryView } = $props()
 
   const queryClient = useQueryClient()
   const isOwner = $derived($viewer?.did === gallery.creator?.did)
@@ -57,10 +50,6 @@
       <Flag size={15} />
       Report
     </button>
-    {#if extra}
-      <div class="menu-divider"></div>
-      {@render extra()}
-    {/if}
     {#if isOwner}
       <div class="menu-divider"></div>
       {#if $viewer?.did === 'did:plc:bcgltzqazw5tb6k2g3ttenbj'}

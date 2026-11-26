@@ -9,6 +9,8 @@
 mod net;
 
 mod common;
+#[path = "read/groups.rs"]
+mod groups;
 
 use grain::env::Ctx;
 use grain::session::{self, Session};
@@ -60,7 +62,7 @@ async fn world_of(cdn: Cdn, bsky_appview: Option<String>) -> World {
         cards: Default::default(),
         rankings: Default::default(),
         pages: None,
-        spaces: Default::default(),
+        groups: None,
     })
     .await;
     let account = net::account().await;
@@ -363,9 +365,6 @@ async fn a_gallery_is_hydrated_whole() {
     let w = world_with(cdn).await;
     let me = w.did.clone();
     w.profile(ALICE, "Alice");
-    w.profile(GROUP, "The Group");
-    w.index.track(GROUP).unwrap();
-    w.index.set_handle(GROUP, "group.test").unwrap();
     let record = json!({
         "title": "Fog", "description": "#fog", "createdAt": NOW,
         "labels": {"$type": "com.atproto.label.defs#selfLabels", "values": [{"val": "nudity"}]},
@@ -421,12 +420,6 @@ async fn a_gallery_is_hydrated_whole() {
         "k1",
         json!({"subject": gallery, "text": "lovely", "createdAt": NOW}),
     );
-    let pool = w.put(
-        GROUP,
-        "social.grain.group.item",
-        "i1",
-        json!({"gallery": gallery, "createdAt": NOW}),
-    );
     w.put(
         ALICE,
         "app.bsky.feed.post",
@@ -469,10 +462,6 @@ async fn a_gallery_is_hydrated_whole() {
     );
     assert_eq!(g["location"]["name"], "Ocean Beach, SF");
     assert_eq!(g["address"]["country"], "US");
-    assert_eq!(
-        g["group"],
-        json!({"did": GROUP, "handle": "group.test", "displayName": "The Group", "item": pool})
-    );
     assert_eq!(
         g["crossPost"]["url"],
         format!("https://bsky.app/profile/{ALICE}/post/post1")
@@ -995,7 +984,7 @@ async fn the_viewer_is_who_their_token_says() {
         cards: Default::default(),
         rankings: Default::default(),
         pages: None,
-        spaces: Default::default(),
+        groups: None,
     })
     .await;
     let (status, body) = undid.get_with(&path, "Bearer x").await;
@@ -1086,15 +1075,14 @@ async fn the_feeds_are_named_by_uri() {
             "camera",
             "following",
             "foryou",
-            "group",
             "groups",
             "hashtag",
             "location",
             "recent"
         ]
     );
-    assert_eq!(feeds[8]["uri"], feed_uri("recent"));
-    assert_eq!(feeds[8]["label"], "Recent Galleries");
+    assert_eq!(feeds[7]["uri"], feed_uri("recent"));
+    assert_eq!(feeds[7]["label"], "Recent Galleries");
 
     for feed in [
         feed_uri("nope"),
@@ -1128,7 +1116,7 @@ async fn the_feeds_are_named_by_uri() {
         cards: Default::default(),
         rankings: Default::default(),
         pages: None,
-        spaces: Default::default(),
+        groups: None,
     })
     .await;
     for path in [
@@ -1396,40 +1384,6 @@ async fn a_place_is_found_by_its_label_or_its_cell() {
         json!({"items": []})
     );
     assert_eq!(w.feed("location", "").await, json!({"items": []}));
-}
-
-#[tokio::test]
-async fn a_groups_pool_is_what_it_pooled_last_first() {
-    let w = world().await;
-    let me = w.did.clone();
-    let one = w.posted(ALICE, "g1", &before(1), json!({}));
-    let two = w.posted(BOB, "g2", &before(2), json!({}));
-    let other = w.posted(CAROL, "g3", &before(3), json!({}));
-    let pool = |group: &str, rkey: &str, gallery: &str, n: u32| {
-        let record = json!({"gallery": gallery, "createdAt": at(n)});
-        w.put(group, "social.grain.group.item", rkey, record);
-    };
-    pool(GROUP, "i1", &two, 1);
-    pool(GROUP, "i2", &one, 2);
-    pool(ERIN, "i3", &other, 3);
-    w.put(
-        &me,
-        "social.grain.graph.block",
-        "b1",
-        json!({"subject": CAROL, "createdAt": NOW}),
-    );
-
-    let body = w.feed("group", &format!("group={GROUP}&limit=1")).await;
-    has(&body, &[&one]);
-    let cursor = body["cursor"].as_str().unwrap().to_string();
-    let body = w
-        .feed("group", &format!("group={GROUP}&limit=1&cursor={cursor}"))
-        .await;
-    has(&body, &[&two]);
-    assert_eq!(w.feed("group", "").await, json!({"items": []}));
-
-    has(&w.feed("groups", "").await, &[&other, &one, &two]);
-    has(&w.feed_as("groups", "").await, &[&one, &two]);
 }
 
 impl World {

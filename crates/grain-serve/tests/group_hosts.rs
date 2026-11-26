@@ -1,0 +1,533 @@
+//! Groups at a host that answers as the test says, where group-host
+//! (`spaces`) answers only as it does: one that names no member who
+//! approved, refuses a read, a refresh or a revoke, asks again for what
+//! was refused, or pages what it lists. The host is a `did:web` on
+//! loopback, at each port it listens on a group or a member of one, each
+//! its own PDS.
+
+mod common;
+
+use axum::extract::{Form, Query, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use base64::Engine;
+use grain_serve::App;
+use grain_serve::groups::{Groups, session, sync};
+use grain_serve::index::Index;
+use serde_json::{Value, json};
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex};
+
+/// What the host answers each call with, by what it is (see
+/// [`Host::answer`]): each in turn, the last again and again.
+type Script = Arc<Mutex<HashMap<String, VecDeque<(u16, Value)>>>>;
+
+struct Host {
+    script: Script,
+    /// The DID at each port it listens on.
+    dids: Vec<String>,
+}
+
+impl Host {
+    /// Sets what the host answers `call` with, in turn.
+    fn answer(&self, call: &str, answers: &[(u16, Value)]) {
+        let mut script = self.script.lock().unwrap();
+        script.insert(call.to_string(), answers.iter().cloned().collect());
+    }
+}
+
+/// The host's answer to `call`, else `default`.
+fn scripted(script: &Script, call: &str, default: Value) -> Response {
+    let mut script = script.lock().unwrap();
+    let (status, body) = match script.get_mut(call) {
+        Some(queue) if queue.len() > 1 => queue.pop_front().unwrap(),
+        Some(queue) => queue.front().cloned().unwrap(),
+        None => (200, default),
+    };
+    (StatusCode::from_u16(status).unwrap(), Json(body)).into_response()
+}
+
+/// The origin a request was made to.
+fn origin(headers: &HeaderMap) -> String {
+    format!("http://{}", headers["host"].to_str().unwrap())
+}
+
+fn did_of(origin: &str) -> String {
+    let host = origin.trim_start_matches("http://");
+    format!("did:web:{}", host.replace(':', "%3A"))
+}
+
+/// A credential, as the host signs one: only its expiry is read, two
+/// minutes on, so that a read of a group buys its pool's again.
+fn credential() -> String {
+    let b64 = |v: Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v.to_string());
+    let exp = grain::keys::now_secs() + 120;
+    format!(
+        "{}.{}.sig",
+        b64(json!({"alg": "ES256"})),
+        b64(json!({ "exp": exp }))
+    )
+}
+
+/// A host listening on `ports` many ports.
+async fn host(ports: usize) -> Host {
+    let script: Script = Arc::default();
+    let did_doc = |headers: HeaderMap| async move {
+        let at = origin(&headers);
+        Json(json!({
+            "id": did_of(&at),
+            "service": [{"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": at}],
+        }))
+    };
+    let resource = |headers: HeaderMap| async move {
+        let at = origin(&headers);
+        Json(json!({"resource": at, "authorization_servers": [at]}))
+    };
+    let metadata = |headers: HeaderMap| async move {
+        let at = origin(&headers);
+        Json(json!({
+            "issuer": at,
+            "authorization_endpoint": format!("{at}/oauth/authorize"),
+            "token_endpoint": format!("{at}/oauth/token"),
+            "pushed_authorization_request_endpoint": format!("{at}/oauth/par"),
+            "revocation_endpoint": format!("{at}/oauth/revoke"),
+        }))
+    };
+    let token = |State(script): State<Script>,
+                 headers: HeaderMap,
+                 Form(form): Form<HashMap<String, String>>| async move {
+        let tokens = json!({
+            "access_token": format!("access-{}", grain::keys::tid()),
+            "refresh_token": format!("refresh-{}", grain::keys::tid()),
+            "expires_in": 3600,
+            "sub": did_of(&origin(&headers)),
+            "token_type": "DPoP",
+        });
+        let res = scripted(
+            &script,
+            &format!("token {}", form["grant_type"]),
+            tokens.clone(),
+        );
+        // What the script says, over the tokens.
+        let (parts, body) = res.into_parts();
+        let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        let mut said: Value = serde_json::from_slice(&bytes).unwrap();
+        if parts.status.is_success() {
+            let mut whole = tokens;
+            whole
+                .as_object_mut()
+                .unwrap()
+                .extend(said.as_object().unwrap().clone());
+            said = whole;
+        }
+        (parts.status, Json(said)).into_response()
+    };
+    let xrpc = |State(script): State<Script>,
+                headers: HeaderMap,
+                axum::extract::Path(nsid): axum::extract::Path<String>,
+                Query(q): Query<HashMap<String, String>>| async move {
+        let kind = |space: &str| space.split('/').nth(2).unwrap_or_default().to_string();
+        let call = match nsid.as_str() {
+            "com.atproto.space.listRecords" => {
+                let repo = q.get("repo").map_or("", String::as_str);
+                format!("listRecords {} {repo}", kind(&q["space"]))
+            }
+            "com.atproto.space.listWriters" => format!("listWriters {}", kind(&q["space"])),
+            "org.atgrp.listJoinRequests" => {
+                format!(
+                    "listJoinRequests {}",
+                    q.get("cursor").map_or("", String::as_str)
+                )
+            }
+            other => other.to_string(),
+        };
+        let default = match nsid.as_str() {
+            "com.atproto.server.getSession" => json!({"did": did_of(&origin(&headers))}),
+            "com.atproto.space.getDelegationToken" => json!({"token": "delegated"}),
+            "com.atproto.space.listWriters" => json!({"repos": []}),
+            "org.atgrp.listJoinRequests" => json!({"requests": []}),
+            _ => json!({"records": []}),
+        };
+        scripted(&script, &call, default)
+    };
+    let authorize = |State(script): State<Script>, Json(input): Json<Value>| async move {
+        let space = input["space"].as_str().unwrap_or_default();
+        let kind = space.split('/').nth(2).unwrap_or_default();
+        let call = format!("authorizeSpaceSync {kind}");
+        scripted(&script, &call, json!({"credential": credential()}))
+    };
+    let app =
+        Router::new()
+            .route("/.well-known/did.json", get(did_doc))
+            .route("/.well-known/oauth-protected-resource", get(resource))
+            .route("/.well-known/oauth-authorization-server", get(metadata))
+            .route(
+                "/oauth/par",
+                post(|| async { Json(json!({"request_uri": "urn:request:1"})) }),
+            )
+            .route("/oauth/token", post(token))
+            .route(
+                "/oauth/revoke",
+                post(|State(script): State<Script>| async move {
+                    scripted(&script, "revoke", json!({}))
+                }),
+            )
+            .route(
+                "/xrpc/com.atproto.space.authorizeSpaceSync",
+                post(authorize),
+            )
+            .route("/xrpc/{nsid}", get(xrpc))
+            .with_state(script.clone());
+    let mut dids = Vec::new();
+    for _ in 0..ports {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        dids.push(did_of(&format!(
+            "http://{}",
+            listener.local_addr().unwrap()
+        )));
+        let app = app.clone();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    }
+    Host { script, dids }
+}
+
+/// grain-serve reading groups, at the URL it serves on.
+struct Serve {
+    app: Arc<App>,
+    index: Arc<Index>,
+    served: common::Served,
+    http: reqwest::Client,
+    _dir: tempfile::TempDir,
+}
+
+async fn serve() -> Serve {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let path = dir.path().to_str().unwrap().to_string();
+    let env = grain::env::Env::from_vars(|k| match k {
+        "GRAIN_CONFIG_DIR" => Some(format!("{path}/config")),
+        "GRAIN_CACHE_DIR" => Some(format!("{path}/cache")),
+        "GRAIN_DID_WEB_SCHEME" => Some("http".into()),
+        "GRAIN_HANDLE_RESOLVER" => Some("http://127.0.0.1:1".into()),
+        "GRAIN_ALLOW_PRIVATE" => Some("1".into()),
+        _ => None,
+    });
+    let index = Arc::new(Index::memory().unwrap());
+    let groups = Arc::new(Groups::new(&base, grain::crypto::P256Key::generate(), b"k"));
+    let app = || App {
+        index: Some(index.clone()),
+        groups: Some(groups.clone()),
+        ..App::bare(grain::env::Ctx::new(env.clone()))
+    };
+    let served = common::served_on(listener, app());
+    Serve {
+        app: Arc::new(app()),
+        index,
+        served,
+        http: reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap(),
+        _dir: dir,
+    }
+}
+
+impl Serve {
+    /// `group`, declared, as Jetstream would bring it.
+    fn declare(&self, group: &str) {
+        let uri = format!("at://{group}/org.atgrp.declaration/self");
+        let cid = atproto::Cid::of_cbor(uri.as_bytes()).to_string();
+        let record = json!({"$type": "org.atgrp.declaration"});
+        self.index.put(&uri, &cid, &record).unwrap();
+    }
+
+    /// Connecting Grain to `group`, approved at its host: where the
+    /// browser is sent after.
+    async fn connect(&self, group: &str) -> String {
+        let base = &self.served.base;
+        let res = self
+            .http
+            .get(format!(
+                "{base}/groups/connect?group={}",
+                group.replace('%', "%25")
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 303, "{}", res.text().await.unwrap());
+        let cookie = res.headers()["set-cookie"].to_str().unwrap();
+        let cookie = cookie.split(';').next().unwrap().to_string();
+        let state = cookie.split_once('=').unwrap().1;
+        let host = grain::identity::resolve_pds(&self.app.ctx, group)
+            .await
+            .unwrap();
+        let back = format!("{base}/groups/connect/callback?state={state}&code=c&iss={host}");
+        let res = self
+            .http
+            .get(back)
+            .header("cookie", &cookie)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 303, "{}", res.text().await.unwrap());
+        let to = res.headers()["location"].to_str().unwrap();
+        to.trim_start_matches(&format!("{base}/profile/{group}?connect="))
+            .to_string()
+    }
+
+    fn connected(&self, group: &str) -> bool {
+        self.index.group_session(group).unwrap().is_some()
+    }
+}
+
+const ADMIN: &str = "include:org.atgrp.authManageAdmin";
+const ASKS: &str = "rpc:org.atgrp.listJoinRequests?aud=*";
+
+fn error(status: u16, error: &str) -> (u16, Value) {
+    (status, json!({"error": error, "message": error}))
+}
+
+#[tokio::test]
+async fn only_an_admin_connects_a_group_at_a_host_that_may_name_none() {
+    let host = host(1).await;
+    let group = host.dids[0].clone();
+    let w = serve().await;
+    w.declare(&group);
+
+    // A host that names no member who approved: only a grant of the
+    // admin's set connects it. One that isn't is revoked, though the host
+    // refuses that.
+    let scope = json!({"scope": "atproto space:org.atgrp.meta?action=read"});
+    host.answer("token authorization_code", &[(200, scope)]);
+    host.answer("revoke", &[error(500, "InternalServerError")]);
+    assert_eq!(w.connect(&group).await, "refused");
+    assert!(!w.connected(&group));
+    // One approved so is kept, though the read after fails.
+    let admin = json!({"scope": format!("atproto {ADMIN}?aud=*")});
+    host.answer("token authorization_code", &[(200, admin)]);
+    let meta = format!("listRecords org.atgrp.meta {group}");
+    host.answer(&meta, &[error(500, "Unavailable")]);
+    assert_eq!(w.connect(&group).await, "connected");
+    assert!(w.connected(&group));
+    // Its session lists no requests to join: none are asked for.
+    host.answer(&meta, &[(200, json!({"records": []}))]);
+    host.answer("listJoinRequests ", &[error(500, "NotAsked")]);
+    sync::group(&w.app, &group).await.unwrap();
+
+    // A host naming the member: one whose roles the members space can't
+    // be read for failed, and one it doesn't show was refused.
+    w.index.disconnect_group(&group).unwrap();
+    let named = json!({"scope": "atproto", "member": "did:plc:alice"});
+    host.answer("token authorization_code", &[(200, named)]);
+    host.answer("revoke", &[(200, json!({}))]);
+    let members = format!("listRecords org.atgrp.members {group}");
+    host.answer(&members, &[error(500, "Unavailable")]);
+    assert_eq!(w.connect(&group).await, "failed");
+    let gone = error(400, "SpaceNotFound");
+    host.answer(&members, &[gone]);
+    assert_eq!(w.connect(&group).await, "refused");
+    assert!(!w.connected(&group));
+}
+
+#[tokio::test]
+async fn a_group_is_read_whatever_its_host_and_members_answer() {
+    // The group, a member at a PDS of their own, and one who writes in
+    // its members space but is none.
+    let host = host(3).await;
+    let (group, member, stranger) = (&host.dids[0], &host.dids[1], &host.dids[2]);
+    // A member whose identity can't be found.
+    let lost = "did:web:127.0.0.1%3A1";
+    let w = serve().await;
+    w.declare(group);
+    let scope = json!({"scope": format!("atproto {ADMIN} {ASKS}")});
+    host.answer("token authorization_code", &[(200, scope)]);
+    let record = |collection: &str, rkey: &str, value: Value| json!({"collection": collection, "rkey": rkey, "cid": "bafy", "value": value});
+    let members = json!({"records": [
+        record("org.atgrp.rule", "a", json!({"title": "Ride ready", "order": 1})),
+        record("org.atgrp.rule", "b", json!({"text": "A rule with no title"})),
+        record("org.atgrp.role", "admin", json!({"displayName": "Admin", "permissions": [ADMIN]})),
+        record("org.atgrp.membership", member, json!({"roles": ["admin"]})),
+        record("org.atgrp.membership", lost, json!({"roles": []})),
+        record("com.atproto.label.record", "l1", json!({"val": "!takedown"})),
+        record("com.atproto.label.record", "l2", json!({"uri": member, "val": "!hide", "neg": true})),
+    ]});
+    let call = format!("listRecords org.atgrp.members {group}");
+    host.answer(&call, &[(200, members)]);
+    let writers = |dids: &[&str]| {
+        let repos: Vec<Value> = dids
+            .iter()
+            .map(|d| json!({"$type": "com.atproto.space.defs#repoWrite", "repo": d}))
+            .collect();
+        json!({ "repos": repos })
+    };
+    let members_writers = writers(&[member, stranger, lost]);
+    host.answer("listWriters org.atgrp.members", &[(200, members_writers)]);
+    host.answer(
+        "listWriters social.grain.group.pool",
+        &[(200, writers(&[member, lost]))],
+    );
+    // Who asked to join, two pages of them, one the host says too little of.
+    let asked = |member: Option<&str>| {
+        let mut q = json!({"createdAt": "2026-11-25T12:00:00.000Z", "message": "Hi."});
+        if let Some(m) = member {
+            q["member"] = m.into();
+        }
+        q
+    };
+    let first = json!({"requests": [asked(Some("did:plc:dave")), asked(None)], "cursor": "2"});
+    host.answer("listJoinRequests ", &[(200, first)]);
+    let second = json!({"requests": [asked(Some("did:plc:erin"))], "cursor": "3"});
+    host.answer("listJoinRequests 2", &[(200, second)]);
+    host.answer("listJoinRequests 3", &[(200, json!({"requests": []}))]);
+    let gallery = json!({"title": "Coast", "createdAt": "2026-11-25T12:00:00.000Z"});
+    let pool = json!({"records": [record("social.grain.gallery", "g1", gallery)]});
+    let call = format!("listRecords social.grain.group.pool {member}");
+    host.answer(&call, &[(200, pool)]);
+    assert_eq!(w.connect(group).await, "connected");
+
+    let kept = |sql: &str| -> i64 {
+        w.index
+            .read(|db| db.query_row(sql, [group], |r| r.get(0)))
+            .unwrap()
+    };
+    assert_eq!(
+        kept("SELECT count(*) FROM group_rule WHERE group_did = ?1"),
+        1
+    );
+    assert_eq!(
+        kept("SELECT count(*) FROM group_member WHERE group_did = ?1"),
+        2
+    );
+    assert_eq!(
+        kept("SELECT count(*) FROM group_request WHERE group_did = ?1"),
+        2
+    );
+    assert_eq!(
+        kept("SELECT count(*) FROM pool_record WHERE group_did = ?1"),
+        1
+    );
+    assert_eq!(
+        kept("SELECT count(*) FROM group_label WHERE group_did = ?1"),
+        0
+    );
+
+    // Its requests unread, it is read without them.
+    host.answer("listJoinRequests ", &[error(500, "Unavailable")]);
+    sync::group(&w.app, group).await.unwrap();
+    assert_eq!(
+        kept("SELECT count(*) FROM group_request WHERE group_did = ?1"),
+        0
+    );
+    // A credential the host refuses once is bought again, and the read
+    // asked again.
+    let meta =
+        json!({"records": [record("org.atgrp.about", "self", json!({"displayName": "Coast"}))]});
+    let refused = error(401, "InvalidCredential");
+    let call = format!("listRecords org.atgrp.meta {group}");
+    // Refused, and then failing: the read fails.
+    host.answer(&call, &[refused.clone(), error(500, "Unavailable")]);
+    assert!(sync::group(&w.app, group).await.is_err());
+    host.answer(&call, &[refused, (200, meta)]);
+    sync::group(&w.app, group).await.unwrap();
+    assert_eq!(
+        kept("SELECT count(*) FROM group_view WHERE did = ?1 AND display_name = 'Coast'"),
+        1
+    );
+    // Its pool's credential refused, the read fails, and what was kept
+    // stays.
+    let pool = "authorizeSpaceSync social.grain.group.pool";
+    host.answer(pool, &[error(500, "Unavailable")]);
+    assert!(sync::group(&w.app, group).await.is_err());
+    assert_eq!(
+        kept("SELECT count(*) FROM pool_record WHERE group_did = ?1"),
+        1
+    );
+    // A member who writes in its pool no more: what was kept of theirs
+    // goes with the next whole read.
+    host.answer(pool, &[(200, json!({"credential": credential()}))]);
+    let writer = "listWriters social.grain.group.pool";
+    host.answer(writer, &[(200, writers(&[lost]))]);
+    sync::group(&w.app, group).await.unwrap();
+    assert_eq!(
+        kept("SELECT count(*) FROM pool_record WHERE group_did = ?1"),
+        0
+    );
+}
+
+#[tokio::test]
+async fn a_group_that_cannot_be_read_is_passed_over() {
+    let w = serve().await;
+    // A server with no index reads no groups.
+    sync::start(Arc::new(App::bare(w.app.ctx.clone())));
+    // One declared whose identity can't be found: not read, as new or
+    // with every group.
+    let lost = "did:web:127.0.0.1%3A1";
+    w.declare(lost);
+    sync::minute(&w.app).await;
+    sync::all(&w.app).await;
+    assert!(!w.index.keeps_group(lost).unwrap());
+    // Notices of what is no space, or of a group not connected, read
+    // nothing.
+    let groups = w.app.groups.as_deref().unwrap();
+    let meta = grain::space::meta(lost);
+    for space in ["nonsense", meta.as_str()] {
+        let token = grain_serve::groups::notify::token(groups, space);
+        let update = json!({"$type": "com.atproto.space.notifySpaceUpdate#registrationExpired"});
+        let body = json!({"space": space, "token": token, "update": update});
+        let path = "/xrpc/com.atproto.space.notifySpaceUpdate";
+        assert_eq!(w.served.post(path, &body).await.0, 200);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(!w.index.keeps_group(lost).unwrap());
+}
+
+#[tokio::test]
+async fn a_session_the_host_keeps_refusing_ends() {
+    let host = host(1).await;
+    let group = &host.dids[0];
+    let w = serve().await;
+    w.declare(group);
+    let scope = json!({"scope": format!("atproto {ADMIN} {ASKS}")});
+    host.answer("token authorization_code", &[(200, scope)]);
+    assert_eq!(w.connect(group).await, "connected");
+
+    // An access token refused even once refreshed: the session is
+    // taken as ended for that look, and the group read again, which
+    // fails while its host fails it.
+    let refused = error(401, "InvalidToken");
+    host.answer(
+        "com.atproto.server.getSession",
+        std::slice::from_ref(&refused),
+    );
+    let meta = format!("listRecords org.atgrp.meta {group}");
+    host.answer(&meta, &[error(500, "Unavailable")]);
+    sync::renew(&w.app, 0).await;
+    assert!(w.connected(group));
+    host.answer(&meta, &[(200, json!({"records": []}))]);
+
+    // A session kept not by OAuth is never refreshed.
+    let kept = w.index.group_session(group).unwrap().unwrap();
+    let mut plain = kept.session.clone();
+    plain.oauth = None;
+    let member = kept.member.as_deref();
+    w.index.connect_group(&plain, &kept.scope, member).unwrap();
+    let refreshed = session::fresh(&w.app, group, Some(&plain.access_jwt)).await;
+    assert!(refreshed.unwrap_err().to_string().contains("not by OAuth"));
+    w.index
+        .connect_group(&kept.session, &kept.scope, member)
+        .unwrap();
+
+    // Refused, and its refresh refused too: it ends, and the group is
+    // read again, not connected.
+    host.answer("listJoinRequests ", &[refused]);
+    let ended = (
+        400,
+        json!({"error": "invalid_grant", "error_description": "revoked"}),
+    );
+    host.answer("token refresh_token", &[ended]);
+    sync::group(&w.app, group).await.unwrap();
+    assert!(!w.connected(group));
+}

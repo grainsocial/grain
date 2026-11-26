@@ -13,6 +13,7 @@ fn the_reads_read_by_index() {
     queries.extend(story::queries());
     queries.extend(feed::queries());
     queries.extend(views::queries());
+    queries.extend(group::queries());
     queries.extend(search::queries());
     queries.extend(sitemap::queries());
     queries.extend(notification::queries());

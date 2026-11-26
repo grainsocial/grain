@@ -99,10 +99,6 @@ const VIEWER_FAVORITES_SQL: &str = "SELECT subject, uri FROM favorite
 /// A post of `?1`'s that links to its record `?2`.
 const CROSS_POST_SQL: &str = "SELECT p.uri FROM bsky_post p WHERE p.did = ?1 AND p.text LIKE '%/profile/%' || ?2 || '%' LIMIT 1";
 
-/// The pool each of `?1` is in.
-const POOLS_SQL: &str = "SELECT i.gallery, i.did, i.uri FROM group_item i
-             WHERE i.gallery IN (SELECT value FROM json_each(?1)) ORDER BY i.created_at, i.uri";
-
 /// How many favorited each of `?1`.
 const FAV_COUNTS_SQL: &str = "SELECT subject, count(DISTINCT did) FROM favorite
                  WHERE subject IN (SELECT value FROM json_each(?1)) GROUP BY subject";
@@ -302,18 +298,12 @@ impl Reader<'_> {
         let pile_sql = facepile_sql();
         let facepiles: Vec<(String, String)> =
             self.all(&pile_sql, params![self.viewer, uri_list, FACEPILE])?;
-        // The pool each is in: the latest, where it is in more than one.
-        let pooled: Vec<(String, String, String)> = self.all(POOLS_SQL, [&uri_list])?;
-        let groups: HashMap<&str, (&str, &str)> = pooled
-            .iter()
-            .map(|(g, did, item)| (g.as_str(), (did.as_str(), item.as_str())))
-            .collect();
+        // The group each is in: the first, where it is in more than one.
+        let groups = self.gallery_groups(&uris, &HashMap::new())?;
         let mut dids: Vec<&str> = rows.iter().map(|g| g.did.as_str()).collect();
         dids.extend(facepiles.iter().map(|(_, did)| did.as_str()));
-        dids.extend(groups.values().map(|(did, _)| *did));
         dids.sort_unstable();
         dids.dedup();
-        let actors = self.actors(&dids)?;
         let creators = self.profiles(&dids)?;
         let fav_counts: HashMap<String, i64> = self
             .all::<(String, i64)>(FAV_COUNTS_SQL, [&uri_list])?
@@ -378,12 +368,7 @@ impl Reader<'_> {
                 put(&mut view, "favedByFollowing", (!pile.is_empty()).then_some(pile));
                 put(&mut view, "viewer", favorites.get(&g.uri).map(|fav| json!({"fav": fav})));
                 put(&mut view, "crossPost", cross_posts.get(&g.uri).map(|url| json!({"url": url})));
-                if let Some((did, item)) = groups.get(g.uri.as_str()) {
-                    let group = &actors[*did];
-                    let mut at = json!({"did": did, "handle": group.handle, "item": item});
-                    put(&mut at, "displayName", group.profile.as_ref().and_then(|p| p.record.display_name.clone()));
-                    view["group"] = at;
-                }
+                put(&mut view, "inGroup", groups.get(&g.uri).cloned());
                 view
             })
             .collect())
@@ -564,7 +549,6 @@ pub fn queries() -> Vec<String> {
         SELF_LABELS_SQL,
         VIEWER_FAVORITES_SQL,
         CROSS_POST_SQL,
-        POOLS_SQL,
         FAV_COUNTS_SQL,
         ITEMS_SQL,
         EXIFS_SQL,

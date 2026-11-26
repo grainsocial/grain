@@ -112,7 +112,7 @@
 
 /// Each step of the schema, run once, in order, by `PRAGMA user_version`.
 /// A step is only ever appended: one that has run is never changed.
-pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
+pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
 
 const V1: &str = "
 CREATE TABLE gallery (
@@ -528,4 +528,80 @@ CREATE INDEX report_subject_did ON report (subject_did, id);
 /// No private galleries, so no record of whom one was shared with.
 const V12: &str = "
 DROP TABLE space_invite;
+";
+
+/// Groups on group hosts (`org.atgrp`), in place of opensocial's
+/// prototype: its pooling by the group (`group_item`, `group_decline`) is
+/// gone, its declarations go with it, and what grain-serve reads of each
+/// group's spaces is kept as it last read it ([`crate::groups`]):
+///
+/// - `group_session`: the session as the group an admin of it gave Grain
+///   at its host (`session`, JSON: its tokens and the DPoP key they are
+///   bound to), what it was granted (`scope`), the member who approved it
+///   (`member`, where the host says), when (`connected_at`), and when it
+///   was last refreshed (`refreshed_at`). A group without one is not
+///   connected;
+/// - `group_view`: its profile, how it connected Grain (`galleries`:
+///   `public`, `members` with its pool's space in `pool`, or `none`), how
+///   many are in it, its roles (JSON: each role's key to its name, whether
+///   joining gives it, and the actions it grants), when its pool last moved
+///   (`active_at`) and when it was read (`synced_at`);
+/// - `group_rule`, its rules in order; `group_member`, who is in it with
+///   their roles' keys (JSON), whether they wrote their confirmation, and
+///   whether their PDS serves spaces; `group_request`, who asked to join;
+///   `group_label`, what it labelled, by subject;
+/// - `pool_record`, its members-only pool: each member's records there,
+///   by collection, as their PDSes hold them;
+/// - `group_notice`, what a read found a group did to an account since
+///   the read before, as a notification to it: the group (`did`) let it
+///   in (`group-admitted`), or took its gallery (`on_uri`) out of its
+///   pool (`group-removed`). It answers to the spaces' records as they
+///   change, so it is kept where the rest is replaced.
+///
+/// All of it but `group_session` and `group_notice` is read again from the
+/// spaces; a session lost is a group to connect again, and a notice lost
+/// is not found again.
+const V13: &str = "
+DROP TABLE group_item;
+DROP TABLE group_decline;
+DROP TABLE group_declaration;
+CREATE TABLE group_declaration (
+  uri TEXT PRIMARY KEY, cid TEXT NOT NULL, did TEXT NOT NULL, indexed_at TEXT NOT NULL,
+  created_at TEXT);
+CREATE INDEX group_declaration_did ON group_declaration (did);
+CREATE INDEX group_submission_gallery ON group_submission (gallery);
+CREATE TABLE group_view (
+  did TEXT PRIMARY KEY, handle TEXT, display_name TEXT, description TEXT, avatar TEXT,
+  url TEXT, join_policy TEXT, galleries TEXT NOT NULL, pool TEXT, member_count INTEGER,
+  roles TEXT NOT NULL, active_at TEXT NOT NULL, synced_at TEXT NOT NULL) WITHOUT ROWID;
+CREATE INDEX group_view_active ON group_view (active_at);
+CREATE TABLE group_rule (
+  group_did TEXT NOT NULL, position INTEGER NOT NULL, uri TEXT NOT NULL, title TEXT NOT NULL,
+  text TEXT, PRIMARY KEY (group_did, position)) WITHOUT ROWID;
+CREATE TABLE group_session (
+  did TEXT PRIMARY KEY, session TEXT NOT NULL, scope TEXT NOT NULL, member TEXT,
+  connected_at TEXT NOT NULL, refreshed_at TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE group_member (
+  group_did TEXT NOT NULL, did TEXT NOT NULL, handle TEXT, roles TEXT NOT NULL,
+  confirmed INTEGER NOT NULL, spaces INTEGER NOT NULL,
+  PRIMARY KEY (group_did, did)) WITHOUT ROWID;
+CREATE INDEX group_member_did ON group_member (did, group_did);
+CREATE TABLE group_request (
+  group_did TEXT NOT NULL, did TEXT NOT NULL, handle TEXT, message TEXT,
+  created_at TEXT NOT NULL, PRIMARY KEY (group_did, did)) WITHOUT ROWID;
+CREATE INDEX group_request_did ON group_request (did, group_did);
+CREATE TABLE group_label (
+  group_did TEXT NOT NULL, uri TEXT NOT NULL, val TEXT NOT NULL,
+  PRIMARY KEY (group_did, uri, val)) WITHOUT ROWID;
+CREATE TABLE pool_record (
+  group_did TEXT NOT NULL, collection TEXT NOT NULL, did TEXT NOT NULL, rkey TEXT NOT NULL,
+  cid TEXT NOT NULL, value TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (group_did, collection, did, rkey)) WITHOUT ROWID;
+CREATE INDEX pool_record_created ON pool_record (group_did, collection, created_at);
+CREATE INDEX pool_record_did ON pool_record (did, collection, rkey);
+CREATE TABLE group_notice (
+  recipient TEXT NOT NULL, uri TEXT NOT NULL, did TEXT NOT NULL, reason TEXT NOT NULL,
+  on_uri TEXT, created_at TEXT NOT NULL, indexed_at TEXT NOT NULL,
+  PRIMARY KEY (recipient, uri)) WITHOUT ROWID;
+CREATE INDEX group_notice_uri ON group_notice (uri);
 ";

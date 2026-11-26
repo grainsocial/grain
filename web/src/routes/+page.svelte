@@ -6,26 +6,19 @@
   import PullToRefresh from '$lib/components/molecules/PullToRefresh.svelte'
   import StoryViewer from '$lib/components/organisms/StoryViewer.svelte'
   import StoryCreate from '$lib/components/molecules/StoryCreate.svelte'
-  import { recentFeedQuery, followingFeedQuery, forYouFeedQuery, groupsFeedQuery } from '$lib/queries'
-  import { pinnedFeeds, SPACES_ONLY_FEEDS } from '$lib/preferences'
-  import { spaceSupportQuery } from '$lib/queries'
+  import { recentFeedQuery, followingFeedQuery, forYouFeedQuery } from '$lib/queries'
+  import { pinnedFeeds, HIDDEN_FEEDS } from '$lib/preferences'
   import { viewer } from '$lib/stores'
   import { goto } from '$app/navigation'
   import OGMeta from '$lib/components/atoms/OGMeta.svelte'
   import { siteJsonLd } from '$lib/seo'
   import { page } from '$app/state'
 
-  const CORE_FEEDS = new Set(['recent', 'following', 'foryou', 'groups'])
+  const CORE_FEEDS = new Set(['recent', 'following', 'foryou'])
 
-  // The home feed is whichever is pinned first, so a feed the viewer's PDS
-  // cannot serve has to be skipped here too — hiding it from the tabs is not
-  // enough when it is also what `/` renders. Reordering pins is the only way
-  // to land here, but landing here would mean a blank home page.
-  const spaces = createQuery(() => ({ ...spaceSupportQuery(), enabled: !!$viewer?.did }))
-  const hasSpaces = $derived(spaces.data?.supported === true)
-  const usableFeeds = $derived(
-    $pinnedFeeds.filter((f) => !SPACES_ONLY_FEEDS.has(f.id) || hasSpaces)
-  )
+  // The home feed is whichever is pinned first, skipping one this web has no
+  // page for.
+  const usableFeeds = $derived($pinnedFeeds.filter((f) => !HIDDEN_FEEDS.has(f.id)))
   const first = $derived(usableFeeds[0])
   const firstFeed = $derived(first?.id ?? 'recent')
   const needsActor = $derived(firstFeed === 'following' || firstFeed === 'foryou')
@@ -42,7 +35,6 @@
   const feed = createQuery(() => {
     if (firstFeed === 'following') return followingFeedQuery(actorDid)
     if (firstFeed === 'foryou') return forYouFeedQuery(actorDid)
-    if (firstFeed === 'groups') return groupsFeedQuery()
     return recentFeedQuery()
   })
 

@@ -10,12 +10,9 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
   import GalleryMedia from './GalleryMedia.svelte'
   import FavoriteButton from './FavoriteButton.svelte'
   import GalleryMenu from './GalleryMenu.svelte'
-  import OverflowMenu from '../atoms/OverflowMenu.svelte'
   import ProfilePopover from './ProfilePopover.svelte'
   import { relativeTime, profilePath, galleryPath } from '$lib/utils'
-  import { MessageCircle, Send, ChevronLeft, ChevronRight, Heart, CircleMinus } from 'lucide-svelte'
-  import { removeFromPool, withdrawFromPool} from '$lib/mutations'
-  import { useQueryClient } from '@tanstack/svelte-query'
+  import { MessageCircle, Send, ChevronLeft, ChevronRight, Heart } from 'lucide-svelte'
   import { share } from '$lib/utils/share'
   import { browser } from '$app/environment'
   import { requireAuth, viewer } from '$lib/stores'
@@ -24,31 +21,15 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
   import { storyAuthorsQuery } from '$lib/queries'
   import { EyeOff, AlertTriangle, Info } from 'lucide-svelte'
 
-  // A gallery in a group's pool strips everything that would write a public
-  // record about it. A report, or the public favorite and comment, is an
-  // ordinary record in the viewer's public repo naming the gallery's URI, so
-  // offering them for a gallery that lives in a permissioned space would
-  // publish its existence to the network. Delete and edit are wrong for a
-  // different reason: they act on the public repo, where a pooled gallery has
-  // no record at all.
   let {
     gallery,
     onCommentClick,
     onStoryTap,
-    pool = undefined,
   }: {
     gallery: GalleryView
     onCommentClick?: () => void
     onStoryTap?: (did: string) => void
-    /**
-     * The group whose pool this gallery is in. Favouriting and commenting
-     * stay on — they simply go into that space, as the viewer's own records,
-     * rather than into their public repo where they would name the gallery
-     * to everyone.
-     */
-    pool?: string
   } = $props()
-  const pooled = $derived(!!pool)
 
   const isOwner = $derived($viewer?.did === gallery.creator?.did)
   const storyAuthors = createQuery(() => storyAuthorsQuery())
@@ -59,34 +40,6 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
   const creatorStoryViewed = $derived(
     !isOwner && !!creatorStoryAuthor && isCaughtUp(creatorStoryAuthor)
   )
-  const queryClient = useQueryClient()
-  // Signed in as the group whose pool this is — the one viewer who may take it out.
-  const actingForPool = $derived(!!gallery.group && $viewer?.did === gallery.group.did)
-  let removing = $state(false)
-  let withdrawing = $state(false)
-  async function handleWithdraw() {
-    if (!gallery.group || withdrawing) return
-    if (!confirm('Take this gallery out of the pool? Your photos stay yours either way.')) return
-    withdrawing = true
-    try {
-      await withdrawFromPool(gallery.group.did, gallery.uri.split('/').pop()!, queryClient)
-    } catch {
-      alert('Could not take it out of the pool. Please try again.')
-    } finally {
-      withdrawing = false
-    }
-  }
-
-  async function handleRemoveFromPool() {
-    if (!gallery.group || removing) return
-    if (!confirm(`Remove this gallery from ${gallery.group.displayName ?? gallery.group.handle}'s pool?`)) return
-    removing = true
-    try {
-      await removeFromPool(gallery.group.item, queryClient)
-    } finally {
-      removing = false
-    }
-  }
   let doFavorite: (() => void) | undefined = $state(undefined)
 
   const displayName = $derived(
@@ -98,19 +51,7 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
   const photos = $derived((gallery.items ?? []) as PhotoView[])
   const favCount = $derived(gallery.favCount ?? 0)
   const commentCount = $derived(gallery.commentCount ?? 0)
-  // A gallery in a group's pool keeps the author's address and adds which
-  // pool to read it from — it is not in the public repo, so the page cannot
-  // find it otherwise.
-  // `galleryPath` prefers the author's handle, which is right for a public
-  // gallery and wrong for a pooled one: getPoolGallery matches the author by
-  // DID against what the space reports, and a handle never equals a DID. So a
-  // pooled link addresses the author the way the pool read will.
-  const galleryHref = $derived(
-    pooled && gallery.group
-      ? `/profile/${gallery.creator?.did}/gallery/${gallery.uri.split('/').pop()}` +
-        `?group=${encodeURIComponent(gallery.group.did)}`
-      : galleryPath(gallery),
-  )
+  const galleryHref = $derived(galleryPath(gallery))
   const favedByFollowing = $derived(gallery.favedByFollowing ?? [])
 
 
@@ -169,35 +110,18 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
             {#if handle}<span class="author-subtext">{handle}</span>{/if}
             <span class="header-time">· {timeStr}</span>
           </span>
-          {#if gallery.group || gallery.location}
+          {#if gallery.location}
             <span class="sub-row">
-              {#if gallery.group}
-                <!-- svelte-ignore node_invalid_placement_ssr -->
-                <a class="group-link" href="/group/{gallery.group.did}" onclick={(e) => e.stopPropagation()}>
-                  in <b>{gallery.group.displayName ?? gallery.group.handle}</b>
-                </a>
-              {/if}
-              {#if gallery.group && gallery.location}<span class="sub-sep">·</span>{/if}
-              {#if gallery.location}
                 <!-- svelte-ignore node_invalid_placement_ssr -->
                 <a class="location-link" href="/location/{encodeURIComponent(gallery.location.value)}?name={encodeURIComponent(gallery.locationDisplay ?? gallery.location.name ?? gallery.location.value)}" onclick={(e) => e.stopPropagation()}>
                   {gallery.locationDisplay ?? gallery.location.name ?? gallery.location.value}
                 </a>
-              {/if}
             </span>
           {/if}
         </div>
       </a>
     </ProfilePopover>
-    {#if !pooled}
-      <GalleryMenu {gallery} extra={actingForPool ? removeFromPoolItem : undefined} />
-    {:else if isOwner && gallery.group}
-      <!-- A pooled gallery is the author's record in the group's space, so
-           the only action the card offers on one is taking it back out. The
-           rest of GalleryMenu reaches for a public-repo record that is not
-           there. -->
-      <OverflowMenu horizontal>{@render withdrawItem()}</OverflowMenu>
-    {/if}
+    <GalleryMenu {gallery} />
   </header>
 
   <GalleryMedia
@@ -215,8 +139,7 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
       galleryUri={gallery.uri}
       viewerFav={gallery.viewer?.fav ?? null}
       {favCount}
-      {pool}
-      countHref={pool ? undefined : `${galleryHref}/favorited-by`}
+      countHref={`${galleryHref}/favorited-by`}
       bind:favorite={doFavorite}
     />
     <button class="stat" type="button" onclick={() => requireAuth() && onCommentClick?.()}>
@@ -228,7 +151,7 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
     </button>
   </div>
 
-  {#if favedByFollowing.length > 0 && !pooled}
+  {#if favedByFollowing.length > 0}
     <div class="faved-by-row">
       <FavedByFollowing people={favedByFollowing} href="{galleryHref}/favorited-by" />
     </div>
@@ -257,20 +180,6 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
   </div>
 </article>
 {/if}
-
-{#snippet withdrawItem()}
-  <button class="menu-item" type="button" onclick={handleWithdraw} disabled={withdrawing}>
-    <CircleMinus size={15} />
-    Take out of the pool
-  </button>
-{/snippet}
-
-{#snippet removeFromPoolItem()}
-  <button class="menu-item" type="button" onclick={handleRemoveFromPool} disabled={removing}>
-    <CircleMinus size={15} />
-    Remove from pool
-  </button>
-{/snippet}
 
 <style>
 .gallery-card {
@@ -332,16 +241,6 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
     font-size: 12px;
     color: var(--text-muted);
   }
-  .sub-sep { flex-shrink: 0; }
-  .group-link {
-    color: var(--text-muted);
-    text-decoration: none;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .group-link b { color: var(--grain); font-weight: 600; }
-  .group-link:hover b { text-decoration: underline; }
 
   .card-header :global(.overflow-menu) {
     margin-left: auto;

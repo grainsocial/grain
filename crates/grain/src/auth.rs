@@ -121,7 +121,7 @@ mod tests {
             oauth: None,
         };
         let aud = "did:web:groups.test";
-        let lxm = "fyi.opensocial.requestJoin";
+        let lxm = "org.atgrp.requestJoin";
         assert_eq!(service_token(&ctx, &me, aud, lxm).await.unwrap(), "signed");
         let exp = 1_700_000_000;
         assert_eq!(
@@ -129,7 +129,7 @@ mod tests {
             "signed"
         );
         let asked = asked.lock().unwrap();
-        let first = "GET /xrpc/com.atproto.server.getServiceAuth?aud=did%3Aweb%3Agroups.test&lxm=fyi.opensocial.requestJoin ";
+        let first = "GET /xrpc/com.atproto.server.getServiceAuth?aud=did%3Aweb%3Agroups.test&lxm=org.atgrp.requestJoin ";
         assert!(asked[0].starts_with(first), "{}", asked[0]);
         assert!(asked[0].contains("authorization: Bearer access"));
         assert!(asked[1].contains("&exp=1700000000 "), "{}", asked[1]);
@@ -242,7 +242,7 @@ mod tests {
     async fn a_delegation_token_names_its_type_and_the_spaces_authority() {
         let ctx = Ctx::new(Env::from_vars(|_| None));
         let claims = |aud: &str| {
-            json!({"iss": "did:plc:member", "sub": "at://did:plc:owner/space/social.grain.group/self",
+            json!({"iss": "did:plc:member", "sub": "at:space/did:plc:owner/social.grain.group.pool/self",
                    "aud": aud, "jti": "1", "exp": 1})
         };
         let typ = |typ: &str| json!({"alg": "ES256", "typ": typ, "kid": "#atproto"});
@@ -252,7 +252,10 @@ mod tests {
         assert!(why.to_string().starts_with("BadJwtType"), "{why}");
         let elsewhere = unsigned(typ(delegation), claims("did:plc:other#atproto_pds"));
         let why = verify_delegation(&ctx, &elsewhere).await.unwrap_err();
-        assert!(why.to_string().contains("not at://did:plc:owner/"), "{why}");
+        assert!(
+            why.to_string().contains("not at:space/did:plc:owner/"),
+            "{why}"
+        );
         let bare = unsigned(typ(delegation), json!({"iss": "did:plc:member"}));
         assert!(verify_delegation(&ctx, &bare).await.is_err());
     }

@@ -1,0 +1,1463 @@
+//! Groups through grain-serve, as a group-host (org.atgrp) runs them: the
+//! host built from the checkout `GRAIN_GROUP_HOST` names
+//! (`target/debug/group-host` and `atgrp`), started per test over the
+//! reference PDS on the spaces alpha, as `harness/groups.mjs` runs it. The
+//! groups are made and run with the host's command and methods, each
+//! called with service auth from the caller's own PDS. An admin connects
+//! Grain to a group as the Atmosphere Groups proposal has it: grain-serve
+//! pushes a request for a session as the group to its host, the admin
+//! approves it there (`org.atgrp.internal.approveAuthorization`, as the
+//! console's page does), and the host sends the browser back to
+//! grain-serve with the code. With that session grain-serve reads the
+//! group's spaces, its members' records at their own PDS, and hears of
+//! each change from the host. Without the spaces alpha or a checkout,
+//! these pass trivially. Every answer goes through `common`, so
+//! `harness/answers.mjs` holds it to its lexicon.
+
+use crate::{common, net};
+
+use grain::env::Ctx;
+use grain::session::{self, Session};
+use grain_serve::App;
+use grain_serve::groups::Groups;
+use grain_serve::groups::sync::{self, RENEW_WITHIN};
+use grain_serve::index::Index;
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// grain-serve's DID, as its views name it.
+const SERVE: &str = "did:web:grain.social";
+/// The host's DID, which service auth for it names.
+const HOST_DID: &str = "did:web:opensocial.fyi";
+const PROFILE: &str = "/xrpc/social.grain.actor.getProfile";
+const RULES: &str = "/xrpc/social.grain.group.getRules";
+const MEMBERS: &str = "/xrpc/social.grain.group.getMembers";
+const LIST: &str = "/xrpc/social.grain.group.listGroups";
+const FEED: &str = "/xrpc/social.grain.feed.getFeed";
+const GALLERY: &str = "/xrpc/social.grain.gallery.getGallery";
+const ACTOR_FEED: &str = "at://did:web:grain.social/social.grain.feed.generator/actor";
+const GROUPS_FEED: &str = "at://did:web:grain.social/social.grain.feed.generator/groups";
+const RECENT_FEED: &str = "at://did:web:grain.social/social.grain.feed.generator/recent";
+const MUTE_GROUP: &str = "/xrpc/social.grain.group.muteGroup";
+const DISMISS_INVITE: &str = "/xrpc/social.grain.group.dismissInvite";
+const PREFERENCES: &str = "/xrpc/social.grain.actor.getPreferences";
+const NOTIFICATIONS: &str = "/xrpc/social.grain.notification.listNotifications";
+const POOL_POLICY: &str = r#"{"grants":[{"role":"member","read":true,"write":true}]}"#;
+
+/// The group-host checkout, where these run.
+fn checkout() -> Option<PathBuf> {
+    if !net::spaces() {
+        return None;
+    }
+    match std::env::var_os("GRAIN_GROUP_HOST") {
+        Some(dir) => Some(PathBuf::from(dir)),
+        None => {
+            eprintln!("skipped: GRAIN_GROUP_HOST names no group-host checkout");
+            None
+        }
+    }
+}
+
+/// A port free a moment ago.
+fn free_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+/// Until `holds` does, asking every quarter second, for at most fifteen.
+async fn eventually(what: &str, holds: impl AsyncFn() -> bool) {
+    for _ in 0..60 {
+        if holds().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    panic!("{what}: not within 15 s");
+}
+
+/// grain-serve as `did:web:grain.social`, reaching group hosts and reached
+/// by them at the address it serves on, and a group host.
+struct World {
+    app: Arc<App>,
+    index: Arc<Index>,
+    served: common::Served,
+    ctx: Ctx,
+    /// The host's URL.
+    host: String,
+    /// The host's checkout.
+    bin: PathBuf,
+    http: reqwest::Client,
+    child: Child,
+    _dir: tempfile::TempDir,
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        self.stop_host();
+    }
+}
+
+impl World {
+    /// The host, gone.
+    fn stop_host(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+async fn world(checkout: PathBuf) -> World {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let net = net::net();
+    let gh = free_port();
+    let host = format!("http://localhost:{gh}");
+    let index = Arc::new(Index::memory().unwrap());
+    let secret = grain::crypto::P256Key::generate().to_bytes();
+    let client = grain::crypto::P256Key::generate();
+    let groups = Arc::new(Groups::new(&base, client, &secret));
+    // Its groups' handles resolve at their host, as their domains would
+    // send a resolver there.
+    let serve = dir.path().join("serve");
+    let app = || App {
+        index: Some(index.clone()),
+        did: Some(SERVE.into()),
+        groups: Some(groups.clone()),
+        cdn: grain_serve::cdn::Cdn::default().with_spaces(&base, &secret),
+        ..App::bare(net::ctx(&serve, &[("GRAIN_HANDLE_RESOLVER", &host)]))
+    };
+    let served = common::served_on(listener, app());
+
+    let data = dir.path().join("host");
+    std::fs::create_dir_all(&data).unwrap();
+    let mut child = Command::new(checkout.join("target/debug/group-host"))
+        .envs([
+            ("PORT", gh.to_string()),
+            ("PUBLIC_URL", host.clone()),
+            ("SERVICE_DID", HOST_DID.into()),
+            ("DATA_DIR", data.to_str().unwrap().into()),
+            ("PLC_URL", net.plc.clone()),
+            ("DID_WEB_SCHEME", "http".into()),
+            ("HANDLE_DOMAIN", ".groups.test".into()),
+            ("HANDLE_RESOLVERS", net.pds.clone()),
+            ("RATE_LIMITS", "off".into()),
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("GRAIN_GROUP_HOST has target/debug/group-host built");
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    loop {
+        match lines.next() {
+            Some(Ok(line)) if line.contains("listening on") => break,
+            Some(Ok(_)) => {}
+            _ => panic!("group-host exited before it was up"),
+        }
+    }
+    std::thread::spawn(move || for _ in lines {});
+    World {
+        app: Arc::new(app()),
+        index,
+        served,
+        ctx: net::ctx(dir.path(), &[]),
+        host,
+        bin: checkout,
+        http: reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap(),
+        child,
+        _dir: dir,
+    }
+}
+
+/// An account on the PDS, signed in.
+struct Person {
+    account: net::Account,
+    me: Session,
+}
+
+impl World {
+    async fn person(&self) -> Person {
+        let account = net::account().await;
+        let me = session::create(&self.ctx, &account.did, &account.password)
+            .await
+            .unwrap();
+        self.index.track(&account.did).unwrap();
+        self.index
+            .set_handle(&account.did, &account.handle)
+            .unwrap();
+        Person { account, me }
+    }
+
+    /// The host's command as `who`, its output.
+    fn atgrp(&self, who: &Person, args: &[&str]) -> String {
+        let out = Command::new(self.bin.join("target/debug/atgrp"))
+            .args(args)
+            .envs([
+                ("ATGRP_HOST", self.host.as_str()),
+                ("ATGRP_HOST_DID", HOST_DID),
+                ("PDS_URL", net::net().pds.as_str()),
+                ("ATGRP_AS", who.account.handle.as_str()),
+                ("ATGRP_PASSWORD", who.account.password.as_str()),
+            ])
+            .output()
+            .expect("GRAIN_GROUP_HOST has target/debug/atgrp built");
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "atgrp {args:?}: {text}{err}");
+        text
+    }
+
+    /// The host's method `nsid` as `who`, by service auth from their PDS:
+    /// a procedure with `input`, or a query, its parameters after `?`.
+    async fn host_call(&self, who: &Person, nsid: &str, input: Option<Value>) -> Value {
+        let lxm = nsid.split('?').next().unwrap();
+        let token = grain::auth::service_token(&self.ctx, &who.me, HOST_DID, lxm)
+            .await
+            .unwrap();
+        let url = format!("{}/xrpc/{nsid}", self.host);
+        let req = match &input {
+            Some(input) => self.http.post(url).json(input),
+            None => self.http.get(url),
+        };
+        let res = req.bearer_auth(token).send().await.unwrap();
+        let status = res.status();
+        let body: Value = res.json().await.unwrap_or(Value::Null);
+        assert!(status.is_success(), "{nsid}: {status} {body}");
+        body
+    }
+
+    /// The procedure `nsid` with `input` at `who`'s PDS, as them.
+    async fn pds_call(&self, who: &Person, nsid: &str, input: &Value) -> Value {
+        let res = self
+            .http
+            .post(format!("{}/xrpc/{nsid}", net::net().pds))
+            .bearer_auth(&who.me.access_jwt)
+            .json(input)
+            .send()
+            .await
+            .unwrap();
+        let status = res.status();
+        let body: Value = res.json().await.unwrap_or(Value::Null);
+        assert!(status.is_success(), "{nsid}: {status} {body}");
+        body
+    }
+
+    /// `bytes`, a PNG, uploaded by `who`: the blob.
+    async fn upload(&self, who: &Person, bytes: Vec<u8>) -> Value {
+        self.upload_as(who, bytes, "image/png").await
+    }
+
+    /// `bytes` of type `mime`, uploaded by `who`: the blob.
+    async fn upload_as(&self, who: &Person, bytes: Vec<u8>, mime: &str) -> Value {
+        let res = self
+            .http
+            .post(format!(
+                "{}/xrpc/com.atproto.repo.uploadBlob",
+                net::net().pds
+            ))
+            .bearer_auth(&who.me.access_jwt)
+            .header("content-type", mime)
+            .body(bytes)
+            .send()
+            .await
+            .unwrap();
+        let body: Value = res.json().await.unwrap();
+        body["blob"].clone()
+    }
+
+    /// A group made by `admin`: its DID.
+    fn group(&self, admin: &Person, name: &str, policy: &str) -> String {
+        let handle = format!("{name}-{}.groups.test", &net::fresh_handle()[..6]);
+        let made = self.atgrp(
+            admin,
+            &[
+                "group",
+                "create",
+                &handle,
+                "--display-name",
+                name,
+                "--description",
+                "Rides out of town.",
+                "--join-policy",
+                policy,
+            ],
+        );
+        let line = made.lines().find(|l| l.starts_with("group")).unwrap();
+        line.split_whitespace().last().unwrap().to_string()
+    }
+
+    /// The group's members-only pool, made by its admin.
+    fn pool(&self, admin: &Person, group: &str) -> String {
+        self.atgrp(
+            admin,
+            &[
+                "space",
+                "create",
+                group,
+                "social.grain.group.pool",
+                "--policy",
+                POOL_POLICY,
+                "--skey",
+                "self",
+            ],
+        );
+        grain::space::pool(group)
+    }
+
+    /// The group's declaration, from its repo at the host, into the index,
+    /// as Jetstream would bring it.
+    async fn declare(&self, group: &str) {
+        let url = format!(
+            "{}/xrpc/com.atproto.repo.listRecords?repo={group}&collection=org.atgrp.declaration",
+            self.host
+        );
+        let listed: Value = self
+            .http
+            .get(url)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let record = &listed["records"][0];
+        let (uri, cid) = (
+            record["uri"].as_str().unwrap(),
+            record["cid"].as_str().unwrap(),
+        );
+        self.index.put(uri, cid, &record["value"]).unwrap();
+    }
+
+    /// `admin` connects Grain to `group`, as the browser does: grain-serve
+    /// sends it to the host with its request, the admin approves it there,
+    /// and the host sends it back to grain-serve, which sends it on to the
+    /// group's page.
+    async fn connect(&self, admin: &Person, group: &str) {
+        let to = self.try_connect(admin, group, true).await;
+        let page = format!("{}/profile/{group}?connect=connected", self.served.base);
+        assert_eq!(to, page);
+    }
+
+    /// A browser starts connecting Grain to `group`: the cookie marking
+    /// it, and where grain-serve sends it, at the host.
+    async fn start(&self, group: &str) -> (String, reqwest::Url) {
+        let base = &self.served.base;
+        let res = self
+            .http
+            .get(format!("{base}/groups/connect?group={group}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 303, "{}", res.text().await.unwrap());
+        let cookie = res.headers()["set-cookie"].to_str().unwrap();
+        let cookie = cookie.split(';').next().unwrap().to_string();
+        let to = res.headers()["location"].to_str().unwrap().to_string();
+        assert!(to.starts_with(&self.host), "{to}");
+        (cookie, reqwest::Url::parse(&to).unwrap())
+    }
+
+    /// The browser holding `cookie` sent back to grain-serve at `url`:
+    /// where grain-serve sends it on.
+    async fn back(&self, url: &str, cookie: &str) -> String {
+        let res = self
+            .http
+            .get(url)
+            .header("cookie", cookie)
+            .send()
+            .await
+            .unwrap();
+        let status = res.status();
+        let location = res.headers().get("location").cloned();
+        assert_eq!(status, 303, "{}", res.text().await.unwrap());
+        location.unwrap().to_str().unwrap().to_string()
+    }
+
+    /// `who` starts connecting Grain to `group` and, at the host, approves
+    /// (`approve`) or declines: where grain-serve sends the browser after.
+    async fn try_connect(&self, who: &Person, group: &str, approve: bool) -> String {
+        let base = &self.served.base;
+        let (cookie, to) = self.start(group).await;
+        let request = to.query_pairs().find(|(k, _)| k == "request_uri");
+        let request = request.unwrap().1.to_string();
+        let res = self.http.get(to).send().await.unwrap();
+        assert!(res.status().is_redirection(), "to the console");
+        let input = json!({"requestUri": request, "group": group});
+        let nsid = match approve {
+            true => "org.atgrp.internal.approveAuthorization",
+            false => "org.atgrp.internal.declineAuthorization",
+        };
+        let answered = self.host_call(who, nsid, Some(input)).await;
+        let back = answered["redirectUrl"].as_str().unwrap();
+        assert!(back.starts_with(&format!("{base}/groups/connect/callback")));
+        self.back(back, &cookie).await
+    }
+
+    /// Reads `group` from its spaces whole now, as the backstop does.
+    async fn sync(&self, group: &str) {
+        sync::group(&self.app, group).await.unwrap();
+    }
+
+    /// The host tells grain-serve of `update` to `space`, as it would one
+    /// it registered for: its answer's status.
+    async fn notice(&self, space: &str, update: Value) -> u16 {
+        let groups = self.app.groups.as_deref().unwrap();
+        let token = grain_serve::groups::notify::token(groups, space);
+        let body = json!({"space": space, "token": token, "update": update});
+        let path = "/xrpc/com.atproto.space.notifySpaceUpdate";
+        self.served.post(path, &body).await.0
+    }
+
+    /// A gallery titled `title` of `who`'s in `pool`, with one photo of
+    /// `blob`: its URI.
+    async fn pool_gallery(&self, who: &Person, pool: &str, title: &str, blob: Value) -> String {
+        let (photo, item, gallery) = (grain::keys::tid(), grain::keys::tid(), grain::keys::tid());
+        let did = who.account.did.as_str();
+        let gallery_uri = format!("at://{did}/social.grain.gallery/{gallery}");
+        let photo_uri = format!("at://{did}/social.grain.photo/{photo}");
+        let writes = [
+            (
+                "social.grain.photo",
+                &photo,
+                json!({"photo": blob, "alt": "", "aspectRatio": {"width": 1, "height": 1}, "createdAt": NOW}),
+            ),
+            (
+                "social.grain.gallery",
+                &gallery,
+                json!({"title": title, "createdAt": NOW}),
+            ),
+            (
+                "social.grain.gallery.item",
+                &item,
+                json!({"gallery": gallery_uri, "item": photo_uri, "position": 0, "createdAt": NOW}),
+            ),
+        ];
+        for (collection, rkey, record) in writes {
+            self.write_pool(who, pool, collection, rkey, record).await;
+        }
+        gallery_uri
+    }
+
+    /// Grain's session as `group`, as `change` leaves it, kept in place of
+    /// the one it keeps.
+    fn change_session(&self, group: &str, change: impl FnOnce(&mut Session)) {
+        let mut kept = self.index.group_session(group).unwrap().unwrap();
+        change(&mut kept.session);
+        let member = kept.member.as_deref();
+        self.index
+            .connect_group(&kept.session, &kept.scope, member)
+            .unwrap();
+    }
+
+    /// A record of `who`'s, written into the index as Jetstream would
+    /// bring it.
+    fn put(&self, who: &Person, collection: &str, rkey: &str, mut record: Value) -> String {
+        let uri = format!("at://{}/{collection}/{rkey}", who.account.did);
+        record["$type"] = collection.into();
+        let cid = atproto::Cid::of_cbor(uri.as_bytes()).to_string();
+        self.index.put(&uri, &cid, &record).unwrap();
+        uri
+    }
+
+    async fn token(&self, who: &Person, path: &str) -> String {
+        let nsid = path["/xrpc/".len()..].split('?').next().unwrap();
+        grain::auth::service_token(&self.ctx, &who.me, SERVE, nsid)
+            .await
+            .unwrap()
+    }
+
+    /// The query `path` as `who`, or signed out.
+    async fn get(&self, who: Option<&Person>, path: &str) -> (u16, Value) {
+        match who {
+            Some(who) => {
+                let token = self.token(who, path).await;
+                self.served.get_with(path, &format!("Bearer {token}")).await
+            }
+            None => self.served.get(path).await,
+        }
+    }
+
+    /// The procedure `path` with `body` as `who`.
+    async fn post(&self, who: &Person, path: &str, body: Value) -> (u16, Value) {
+        let token = self.token(who, path).await;
+        self.served.post_as(path, &token, &body).await
+    }
+
+    /// `who`'s notifications, the latest first.
+    async fn notified(&self, who: &Person) -> Value {
+        let (status, out) = self.get(Some(who), NOTIFICATIONS).await;
+        assert_eq!(status, 200, "{out}");
+        out["notifications"].clone()
+    }
+
+    /// `who` writes `record` of `collection` into `pool` at their PDS.
+    async fn write_pool(
+        &self,
+        who: &Person,
+        pool: &str,
+        collection: &str,
+        rkey: &str,
+        mut record: Value,
+    ) {
+        record["$type"] = collection.into();
+        let did = who.account.did.as_str();
+        let input = json!({"repo": did, "space": pool, "collection": collection, "rkey": rkey, "record": record});
+        self.pds_call(who, "com.atproto.space.putRecord", &input)
+            .await;
+    }
+
+    /// The titles of the galleries in `group`'s pool, as `who` sees them.
+    async fn pool_titles(&self, who: &Person, group: &str) -> Vec<String> {
+        let path = format!("{FEED}?feed={}&actor={group}", q(ACTOR_FEED));
+        let (_, feed) = self.get(Some(who), &path).await;
+        let items = feed["items"].as_array().cloned().unwrap_or_default();
+        items
+            .iter()
+            .filter_map(|i| i["title"].as_str().map(str::to_string))
+            .collect()
+    }
+}
+
+/// `v`, an AT URI, as a query parameter.
+fn q(v: &str) -> String {
+    v.replace(':', "%3A").replace('/', "%2F")
+}
+
+/// A tiny PNG: one red pixel.
+fn png() -> Vec<u8> {
+    let b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .unwrap()
+}
+
+fn handles(list: &Value) -> Vec<&str> {
+    let items = list.as_array().unwrap();
+    items.iter().map(|m| m["did"].as_str().unwrap()).collect()
+}
+
+const NOW: &str = "2026-11-25T12:00:00.000Z";
+
+#[tokio::test]
+async fn a_members_only_group_is_read_through_the_session_its_admin_gave() {
+    let Some(checkout) = checkout() else { return };
+    let w = world(checkout).await;
+    let (alice, bob, carol, dave) = (
+        w.person().await,
+        w.person().await,
+        w.person().await,
+        w.person().await,
+    );
+    let group = w.group(&alice, "rainshadow", "approval");
+    for (n, (title, text)) in [
+        ("Ride ready", "Lights after dusk."),
+        ("Respect closures", "Turn around."),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let order = (n + 1).to_string();
+        w.atgrp(
+            &alice,
+            &[
+                "rule", "set", &group, "--title", title, "--text", text, "--order", &order,
+            ],
+        );
+    }
+    let pool = w.pool(&alice, &group);
+    let join = json!({"group": group});
+    w.host_call(&carol, "org.atgrp.requestJoin", Some(join.clone()))
+        .await;
+    w.atgrp(
+        &alice,
+        &["member", "assign", &group, &carol.account.did, "member"],
+    );
+    let asked = json!({"group": group, "message": "New in town."});
+    w.host_call(&dave, "org.atgrp.requestJoin", Some(asked))
+        .await;
+    w.atgrp(
+        &alice,
+        &[
+            "invite",
+            "send",
+            &group,
+            &bob.account.handle,
+            "--message",
+            "Come ride.",
+        ],
+    );
+    // A gallery of carol's in the pool before Grain is connected, its
+    // photo's camera details with it, as New gallery's Post to writes
+    // them, at her PDS.
+    let blob = w.upload(&carol, png()).await;
+    let (photo, item, gallery) = (grain::keys::tid(), grain::keys::tid(), grain::keys::tid());
+    let exif = grain::keys::tid();
+    let did = carol.account.did.as_str();
+    let gallery_uri = format!("at://{did}/social.grain.gallery/{gallery}");
+    let photo_uri = format!("at://{did}/social.grain.photo/{photo}");
+    let writes = [
+        (
+            "social.grain.photo",
+            &photo,
+            json!({"photo": blob, "alt": "", "aspectRatio": {"width": 1, "height": 1}, "createdAt": NOW}),
+        ),
+        (
+            "social.grain.photo.exif",
+            &exif,
+            json!({"photo": photo_uri, "make": "Fujifilm", "model": "X100V", "createdAt": NOW}),
+        ),
+        (
+            "social.grain.gallery",
+            &gallery,
+            json!({"title": "Ferry day", "createdAt": NOW}),
+        ),
+        (
+            "social.grain.gallery.item",
+            &item,
+            json!({"gallery": gallery_uri, "item": photo_uri, "position": 0, "createdAt": NOW}),
+        ),
+    ];
+    for (collection, rkey, record) in writes {
+        w.write_pool(&carol, &pool, collection, rkey, record).await;
+    }
+    w.declare(&group).await;
+
+    // Not connected: its profile alone, as anyone may read it; its rules
+    // are in its members space, which Grain reads only once connected.
+    w.sync(&group).await;
+    let path = format!("{PROFILE}?actor={group}");
+    let (status, out) = w.get(Some(&alice), &path).await;
+    assert_eq!(status, 200, "{out}");
+    assert_eq!(out["group"]["galleries"], "none", "{out}");
+    assert_eq!(out["group"]["rules"], json!([]), "{out}");
+    // Grain knows no roster to tell its admins by: anyone signed in may
+    // start connecting it, as only its admins finish it.
+    let connect = format!("{}/groups/connect?group={group}", w.served.base);
+    assert_eq!(out["group"]["viewer"]["connectUrl"], connect.as_str());
+    // One who declines at the host is sent back to the group's page told
+    // so, and Grain is no more connected than before.
+    let refused = w.try_connect(&carol, &group, false).await;
+    let told = format!("{}/profile/{group}?connect=refused", w.served.base);
+    assert_eq!(refused, told);
+    assert!(w.index.group_session(&group).unwrap().is_none());
+    // A member the host lets approve, but whose roles don't configure the
+    // group, is refused by Grain: it keeps nothing, and revokes the
+    // session at the host.
+    let refused = w.try_connect(&carol, &group, true).await;
+    assert_eq!(refused, told);
+    assert!(w.index.group_session(&group).unwrap().is_none());
+    let tokens = format!("org.atgrp.internal.listGroupTokens?group={group}");
+    let listed = w.host_call(&alice, &tokens, None).await;
+    let ours = listed["sessions"].as_array().unwrap().iter();
+    let ours = ours.filter(|s| {
+        s["clientId"]
+            .as_str()
+            .is_some_and(|c| c.starts_with(&w.served.base))
+    });
+    assert_eq!(ours.count(), 0, "revoked at the host: {listed}");
+
+    // Its admin connects Grain, which reads it at once.
+    w.connect(&alice, &group).await;
+    let kept = w.index.group_session(&group).unwrap().unwrap();
+    assert_eq!(kept.session.did, group);
+    assert_eq!(kept.member.as_deref(), Some(alice.account.did.as_str()));
+    for scope in [
+        "space:org.atgrp.meta?action=read",
+        "space:org.atgrp.members?action=read",
+        "space:social.grain.group.pool?action=read",
+        "rpc:org.atgrp.listJoinRequests?aud=*",
+    ] {
+        assert!(kept.scope.split(' ').any(|s| s == scope), "{}", kept.scope);
+    }
+
+    // Signed out: its profile, how it is joined and kept, and none of its
+    // rules, which are its members' to read.
+    let (status, out) = w.get(None, &path).await;
+    assert_eq!(status, 200, "{out}");
+    let g = &out["group"];
+    assert_eq!(g["did"], group.as_str());
+    assert_eq!(g["displayName"], "rainshadow");
+    assert_eq!(g["joinPolicy"], "request");
+    assert_eq!(g["galleries"], "members");
+    assert_eq!(g["rules"], json!([]), "{g}");
+    assert!(
+        g.get("memberCount").is_none() && g.get("viewer").is_none(),
+        "{g}"
+    );
+
+    // Its admin: the roster, and how many asked, as the session's rpc:
+    // scope lists them.
+    let (_, out) = w.get(Some(&alice), &path).await;
+    let g = &out["group"];
+    assert_eq!(g["viewer"]["member"], true, "{g}");
+    assert!(g["viewer"]["role"].is_string(), "{g}");
+    assert_eq!(g["rules"][0]["title"], "Ride ready", "{g}");
+    assert_eq!(g["rules"].as_array().unwrap().len(), 2, "{g}");
+    assert_eq!(g["requestCount"], 1, "{g}");
+    assert_eq!(g["memberCount"], 2, "{g}");
+    let manage = format!("https://{}", g["handle"].as_str().unwrap());
+    assert_eq!(g["viewer"]["manageUrl"], manage.as_str(), "{g}");
+    assert!(g["viewer"].get("connectUrl").is_none(), "{g}");
+    let members_path = format!("{MEMBERS}?group={group}");
+    let (status, members) = w.get(Some(&alice), &members_path).await;
+    assert_eq!(status, 200, "{members}");
+    assert_eq!(handles(&members["admins"]), [alice.account.did.as_str()]);
+    assert_eq!(handles(&members["members"]), [carol.account.did.as_str()]);
+    assert_eq!(handles(&members["requests"]), [dave.account.did.as_str()]);
+    assert_eq!(members["requests"][0]["message"], "New in town.");
+    assert_eq!(members["counts"]["requests"], 1);
+    assert_eq!(members["viewer"]["manageUrl"], manage.as_str());
+    assert!(members["admins"][0].get("viewer").is_none(), "{members}");
+
+    // A member: the roster, no requests.
+    let (_, members) = w.get(Some(&carol), &members_path).await;
+    assert_eq!(handles(&members["members"]), [carol.account.did.as_str()]);
+    assert!(members.get("requests").is_none(), "{members}");
+    let (_, out) = w.get(Some(&carol), &path).await;
+    assert_eq!(out["group"]["viewer"]["canPost"], true, "{out}");
+    assert!(out["group"].get("requestCount").is_none(), "{out}");
+    assert!(out["group"]["viewer"].get("manageUrl").is_none(), "{out}");
+
+    // One who asked: where they stand, and nothing of its roster.
+    let (_, out) = w.get(Some(&dave), &path).await;
+    assert_eq!(out["group"]["viewer"]["pending"], true, "{out}");
+    assert!(out["group"].get("members").is_none(), "{out}");
+    assert_eq!(out["group"]["rules"], json!([]), "{out}");
+
+    // Its rules, numbered, to a member, each named in its members space;
+    // none to anyone else.
+    let (status, rules) = w.get(Some(&carol), &format!("{RULES}?group={group}")).await;
+    assert_eq!(status, 200, "{rules}");
+    assert_eq!(rules["rules"][1]["position"], 2);
+    assert_eq!(rules["rules"][1]["title"], "Respect closures");
+    let uri = rules["rules"][1]["uri"].as_str().unwrap();
+    let named = atproto::space::SpaceRecordUri::parse(uri).unwrap();
+    assert_eq!(named.space.to_string(), grain::space::members(&group));
+    assert_eq!(named.collection, "org.atgrp.rule");
+    for outsider in [None, Some(&dave)] {
+        let (status, rules) = w.get(outsider, &format!("{RULES}?group={group}")).await;
+        assert_eq!((status, &rules["rules"]), (200, &json!([])), "{rules}");
+    }
+    let (status, refused) = w.get(None, &format!("{RULES}?group=did:plc:nogroup")).await;
+    assert_eq!((status, refused["error"].as_str()), (400, Some("NotFound")));
+
+    // Browsing, and a new gallery's Post to.
+    let (_, listed) = w.get(None, LIST).await;
+    assert!(
+        handles(&listed["groups"]).contains(&group.as_str()),
+        "{listed}"
+    );
+    let theirs = format!("{LIST}?member={}", carol.account.did);
+    let (_, theirs) = w.get(Some(&carol), &theirs).await;
+    assert_eq!(handles(&theirs["groups"]), [group.as_str()]);
+
+    // Carol's gallery, read at her PDS: to members, in the group's feed and
+    // on its page, its picture at a URL signed for a while, drawn from her
+    // PDS; to anyone else, nothing.
+    let feed_path = format!("{FEED}?feed={}&actor={group}", q(ACTOR_FEED));
+    let (status, feed) = w.get(Some(&carol), &feed_path).await;
+    assert_eq!(status, 200, "{feed}");
+    let items = feed["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{feed}");
+    assert_eq!(items[0]["uri"], gallery_uri.as_str());
+    assert_eq!(items[0]["title"], "Ferry day");
+    let thumb = items[0]["items"][0]["thumb"].as_str().unwrap().to_string();
+    let res = w.http.get(&thumb).send().await.unwrap();
+    assert_eq!(res.status(), 200, "{thumb}");
+    assert_eq!(res.headers()["content-type"], "image/png");
+    assert_eq!(res.bytes().await.unwrap().to_vec(), png());
+    let res = w.http.get(format!("{thumb}x")).send().await.unwrap();
+    assert_eq!(res.status(), 404, "a URL not signed so");
+    let (_, out) = w.get(Some(&dave), &feed_path).await;
+    assert_eq!(out["items"], json!([]), "{out}");
+    let (_, out) = w.get(None, &feed_path).await;
+    assert_eq!(out["items"], json!([]), "{out}");
+
+    let gallery_path = format!("{GALLERY}?gallery={}", q(&gallery_uri));
+    let (status, page) = w.get(Some(&alice), &gallery_path).await;
+    assert_eq!(status, 200, "{page}");
+    assert_eq!(page["gallery"]["inGroup"]["did"], group.as_str(), "{page}");
+    let (status, _) = w.get(Some(&dave), &gallery_path).await;
+    assert_ne!(status, 200, "not to one outside it");
+
+    // A members-only pool's size is its members' to know.
+    let (_, out) = w.get(None, &path).await;
+    assert!(out.get("galleryCount").is_none(), "{out}");
+    let (_, out) = w.get(Some(&carol), &path).await;
+    assert_eq!(out["galleryCount"], 1, "{out}");
+
+    // The Groups feed: carol's gallery, with its group, to its members.
+    let groups = format!("{FEED}?feed={}", q(GROUPS_FEED));
+    let (status, feed) = w.get(Some(&alice), &groups).await;
+    assert_eq!(status, 200, "{feed}");
+    assert_eq!(feed["items"][0]["uri"], gallery_uri.as_str(), "{feed}");
+    assert_eq!(feed["items"][0]["inGroup"]["did"], group.as_str(), "{feed}");
+    let (_, feed) = w.get(Some(&dave), &groups).await;
+    assert_eq!(feed["items"], json!([]), "{feed}");
+    // Muted by carol, the group leaves her Groups feed, not its page.
+    let (status, _) = w.post(&carol, MUTE_GROUP, json!({"group": group})).await;
+    assert_eq!(status, 200);
+    let (_, feed) = w.get(Some(&carol), &groups).await;
+    assert_eq!(feed["items"], json!([]), "{feed}");
+
+    // Carol's next gallery is heard of from the host, with no read but
+    // what its notice sets off.
+    let next = grain::keys::tid();
+    let record = json!({"title": "Night loop", "createdAt": "2026-11-25T13:00:00.000Z"});
+    w.write_pool(&carol, &pool, "social.grain.gallery", &next, record)
+        .await;
+    eventually("carol's new gallery, by its notice", async || {
+        w.pool_titles(&alice, &group)
+            .await
+            .contains(&"Night loop".to_string())
+    })
+    .await;
+
+    // Bob dismisses his invite in Grain: kept among his preferences, and
+    // told on the group's profile, the invite itself left with the group.
+    let dismiss = json!({"group": group});
+    for _ in 0..2 {
+        let (status, out) = w.post(&bob, DISMISS_INVITE, dismiss.clone()).await;
+        assert_eq!(status, 200, "{out}");
+    }
+    let (_, prefs) = w.get(Some(&bob), PREFERENCES).await;
+    let dismissed = json!({
+        "$type": "social.grain.actor.defs#dismissedInvitesPref",
+        "items": [{"group": group}],
+    });
+    assert_eq!(prefs["preferences"], json!([dismissed]), "{prefs}");
+    let (_, out) = w.get(Some(&bob), &path).await;
+    assert_eq!(out["group"]["viewer"]["inviteDismissed"], true, "{out}");
+    let (_, out) = w.get(Some(&dave), &path).await;
+    assert!(out["group"]["viewer"].get("inviteDismissed").is_none());
+    let (status, _) = w
+        .post(&bob, DISMISS_INVITE, json!({"group": "rainshadow"}))
+        .await;
+    assert_eq!(status, 400);
+
+    // Let in: dave, who asked, by its admin; bob, invited, by taking the
+    // invite up. Each hears so once, from the group, as the members
+    // space's notice brings it; carol, in before Grain first read it,
+    // hears nothing.
+    w.atgrp(
+        &alice,
+        &["member", "assign", &group, &dave.account.did, "member"],
+    );
+    w.host_call(&bob, "org.atgrp.requestJoin", Some(join)).await;
+    for who in [&dave, &bob] {
+        eventually("a group-admitted notice", async || {
+            w.notified(who)
+                .await
+                .as_array()
+                .is_some_and(|n| !n.is_empty())
+        })
+        .await;
+    }
+    w.sync(&group).await;
+    for who in [&dave, &bob] {
+        let notified = w.notified(who).await;
+        assert_eq!(notified.as_array().unwrap().len(), 1, "{notified}");
+        let n = &notified[0];
+        assert_eq!(n["reason"], "group-admitted", "{n}");
+        assert_eq!(n["author"]["did"], group.as_str(), "{n}");
+        assert_eq!(n["author"]["displayName"], "rainshadow", "{n}");
+        assert_eq!(n["group"]["did"], group.as_str(), "{n}");
+    }
+    assert_eq!(w.notified(&carol).await, json!([]));
+    let (_, out) = w.get(Some(&alice), &path).await;
+    assert_eq!(out["group"]["requestCount"], 0, "{out}");
+}
+
+#[tokio::test]
+async fn credentials_are_renewed_before_they_lapse_and_a_revoke_disconnects() {
+    let Some(checkout) = checkout() else { return };
+    let w = world(checkout).await;
+    let (alice, carol) = (w.person().await, w.person().await);
+    let group = w.group(&alice, "gravel", "approval");
+    let pool = w.pool(&alice, &group);
+    w.host_call(
+        &carol,
+        "org.atgrp.requestJoin",
+        Some(json!({"group": group})),
+    )
+    .await;
+    w.atgrp(
+        &alice,
+        &["member", "assign", &group, &carol.account.did, "member"],
+    );
+    w.declare(&group).await;
+    w.connect(&alice, &group).await;
+    let groups = w.app.groups.clone().unwrap();
+
+    // Renewed: a credential that would lapse within the hour is bought
+    // again, its registration with it, and notices keep coming.
+    let before = groups.credential_expires(&pool).unwrap();
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    sync::renew(&w.app, 60 * 60).await;
+    let after = groups.credential_expires(&pool).unwrap();
+    assert!(after > before, "{before} then {after}");
+    // One that lasts past the window is kept.
+    sync::renew(&w.app, RENEW_WITHIN).await;
+    assert_eq!(groups.credential_expires(&pool), Some(after));
+    let rkey = grain::keys::tid();
+    let record = json!({"title": "Washboard", "createdAt": NOW});
+    w.write_pool(&carol, &pool, "social.grain.gallery", &rkey, record)
+        .await;
+    eventually("carol's gallery, after the renewal", async || {
+        w.pool_titles(&carol, &group).await == ["Washboard"]
+    })
+    .await;
+    let (_, feed) = w
+        .get(
+            Some(&carol),
+            &format!("{FEED}?feed={}&actor={group}", q(ACTOR_FEED)),
+        )
+        .await;
+    let thumbless = feed["items"][0]["uri"].as_str().unwrap().to_string();
+
+    // Revoked at the host, as the console's Apps page does: the next read
+    // of the group finds it ended, and reads it again, not connected.
+    let tokens = format!("org.atgrp.internal.listGroupTokens?group={group}");
+    let listed = w.host_call(&alice, &tokens, None).await;
+    let ours = listed["sessions"].as_array().unwrap();
+    let ours: Vec<&Value> = ours
+        .iter()
+        .filter(|s| {
+            s["clientId"]
+                .as_str()
+                .is_some_and(|c| c.starts_with(&w.served.base))
+        })
+        .collect();
+    assert_eq!(ours.len(), 1, "{listed}");
+    let revoke = json!({"group": group, "tokenId": ours[0]["tokenId"]});
+    w.host_call(&alice, "org.atgrp.internal.revokeGroupToken", Some(revoke))
+        .await;
+    w.sync(&group).await;
+    assert!(w.index.group_session(&group).unwrap().is_none());
+    assert_eq!(groups.credential_expires(&pool), None);
+    let (_, out) = w
+        .get(Some(&alice), &format!("{PROFILE}?actor={group}"))
+        .await;
+    assert_eq!(out["group"]["galleries"], "none", "{out}");
+    assert_eq!(out["group"]["displayName"], "gravel", "its profile stays");
+    let connect = format!("{}/groups/connect?group={group}", w.served.base);
+    assert_eq!(
+        out["group"]["viewer"]["connectUrl"],
+        connect.as_str(),
+        "{out}"
+    );
+    assert!(w.pool_titles(&carol, &group).await.is_empty());
+    let (status, _) = w
+        .get(
+            Some(&carol),
+            &format!("{GALLERY}?gallery={}", q(&thumbless)),
+        )
+        .await;
+    assert_ne!(status, 200, "nothing of its pool is kept");
+    // A write now is not heard of, nor read.
+    let rkey = grain::keys::tid();
+    let record = json!({"title": "Unheard", "createdAt": NOW});
+    w.write_pool(&carol, &pool, "social.grain.gallery", &rkey, record)
+        .await;
+    w.sync(&group).await;
+    assert!(w.pool_titles(&carol, &group).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_public_group_holds_its_members_submissions_until_it_takes_one_down() {
+    let Some(checkout) = checkout() else { return };
+    let w = world(checkout).await;
+    let (bob, alice, dave) = (w.person().await, w.person().await, w.person().await);
+    let group = w.group(&bob, "desert", "open");
+    w.host_call(
+        &alice,
+        "org.atgrp.requestJoin",
+        Some(json!({"group": group})),
+    )
+    .await;
+    w.declare(&group).await;
+    w.connect(&bob, &group).await;
+    // A notice of a members-only pool, which it keeps none of, reads
+    // nothing.
+    let pool = grain::space::pool(&group);
+    let write = json!({"$type": "com.atproto.space.defs#repoWrite", "repo": alice.account.did});
+    assert_eq!(w.notice(&pool, write).await, 200);
+
+    // A member's gallery and their submission of it; and one by somebody
+    // outside the group, which it does not hold.
+    let mut submissions = Vec::new();
+    for who in [&alice, &dave] {
+        let rkey = grain::keys::tid();
+        let gallery = w.put(
+            who,
+            "social.grain.gallery",
+            &rkey,
+            json!({"title": "Washes", "createdAt": NOW}),
+        );
+        let blob = json!({"$type": "blob", "ref": {"$link": "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy"}, "mimeType": "image/jpeg", "size": 1});
+        let photo = json!({"photo": blob, "alt": "", "aspectRatio": {"width": 1, "height": 1}, "createdAt": NOW});
+        let photo = w.put(who, "social.grain.photo", &rkey, photo);
+        let item = json!({"gallery": gallery, "item": photo, "position": 0, "createdAt": NOW});
+        w.put(who, "social.grain.gallery.item", &rkey, item);
+        let record = json!({"group": group, "gallery": gallery, "createdAt": NOW});
+        let submission = w.put(who, "social.grain.group.submission", &rkey, record);
+        submissions.push((gallery, submission));
+    }
+
+    let (_, out) = w.get(None, &format!("{PROFILE}?actor={group}")).await;
+    assert_eq!(out["group"]["galleries"], "public", "{out}");
+    assert_eq!(out["group"]["joinPolicy"], "open", "{out}");
+    let path = format!("{FEED}?feed={}&actor={group}", q(ACTOR_FEED));
+    let (status, feed) = w.get(None, &path).await;
+    assert_eq!(status, 200, "{feed}");
+    let uris: Vec<&str> = feed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["uri"].as_str().unwrap())
+        .collect();
+    assert_eq!(uris, [submissions[0].0.as_str()], "{feed}");
+    assert!(
+        feed["items"][0].get("inGroup").is_none(),
+        "not on the group's own page"
+    );
+    // The Groups feed: the galleries of the groups the viewer is in.
+    let path = format!("{FEED}?feed={}", q(GROUPS_FEED));
+    let (_, feed) = w.get(Some(&bob), &path).await;
+    assert_eq!(feed["items"][0]["uri"], submissions[0].0.as_str(), "{feed}");
+    assert_eq!(feed["items"][0]["inGroup"]["did"], group.as_str(), "{feed}");
+    let (_, feed) = w.get(Some(&dave), &path).await;
+    assert_eq!(feed["items"], json!([]), "{feed}");
+
+    let path = format!("{GALLERY}?gallery={}", q(&submissions[0].0));
+    let (status, page) = w.get(Some(&alice), &path).await;
+    assert_eq!(status, 200, "{page}");
+    let in_group = &page["gallery"]["inGroup"];
+    assert_eq!(in_group["did"], group.as_str(), "{page}");
+    assert_eq!(in_group["submission"], submissions[0].1.as_str());
+    assert_eq!(in_group["viewer"]["member"], true);
+    let (_, page) = w
+        .get(None, &format!("{GALLERY}?gallery={}", q(&submissions[1].0)))
+        .await;
+    assert!(page["gallery"].get("inGroup").is_none(), "{page}");
+
+    // Muted by bob, the group's galleries leave his feeds, not its page
+    // nor anyone else's feeds; unmuted as any account is, they are back.
+    let (status, out) = w.post(&bob, MUTE_GROUP, json!({"group": group})).await;
+    assert_eq!((status, out), (200, json!({})));
+    let recent = format!("{FEED}?feed={}", q(RECENT_FEED));
+    let (_, feed) = w
+        .get(Some(&bob), &format!("{FEED}?feed={}", q(GROUPS_FEED)))
+        .await;
+    assert_eq!(feed["items"], json!([]), "{feed}");
+    let (_, feed) = w.get(Some(&bob), &recent).await;
+    assert!(!feed.to_string().contains(&submissions[0].0), "{feed}");
+    let (_, feed) = w.get(Some(&dave), &recent).await;
+    assert!(feed.to_string().contains(&submissions[0].0), "{feed}");
+    let own = format!("{FEED}?feed={}&actor={group}", q(ACTOR_FEED));
+    let (_, feed) = w.get(Some(&bob), &own).await;
+    assert_eq!(feed["items"][0]["uri"], submissions[0].0.as_str(), "{feed}");
+    let unmute = "/xrpc/social.grain.graph.unmuteActor";
+    let (status, _) = w.post(&bob, unmute, json!({"actor": group})).await;
+    assert_eq!(status, 200);
+    let (_, feed) = w.get(Some(&bob), &recent).await;
+    assert!(feed.to_string().contains(&submissions[0].0), "{feed}");
+    // Only a group the index keeps is muted so.
+    let (status, out) = w
+        .post(&bob, MUTE_GROUP, json!({"group": dave.account.did}))
+        .await;
+    assert_eq!((status, out["error"].as_str()), (400, Some("NotFound")));
+
+    // Its admin labels the gallery !takedown, as the console does: the
+    // label's notice brings it, the group no longer holds it, and tells
+    // its author so, once.
+    w.atgrp(
+        &bob,
+        &["mod", "label", &group, &submissions[0].0, "!takedown"],
+    );
+    eventually("the takedown, by its notice", async || {
+        let (_, feed) = w.get(None, &own).await;
+        feed["items"] == json!([])
+    })
+    .await;
+    w.sync(&group).await;
+    let (_, page) = w.get(None, &path).await;
+    assert!(page["gallery"].get("inGroup").is_none(), "{page}");
+    let notified = w.notified(&alice).await;
+    assert_eq!(notified.as_array().unwrap().len(), 1, "{notified}");
+    let n = &notified[0];
+    assert_eq!(n["reason"], "group-removed", "{n}");
+    assert_eq!(n["author"]["did"], group.as_str(), "{n}");
+    assert_eq!(n["author"]["displayName"], "desert", "{n}");
+    assert_eq!(n["group"]["did"], group.as_str(), "{n}");
+    assert_eq!(n["galleryUri"], submissions[0].0.as_str(), "{n}");
+    assert_eq!(n["galleryTitle"], "Washes", "{n}");
+    assert_eq!(
+        w.notified(&dave).await,
+        json!([]),
+        "not of another's gallery"
+    );
+}
+
+#[tokio::test]
+async fn a_group_not_connected_shows_its_profile_alone() {
+    let Some(checkout) = checkout() else { return };
+    let w = world(checkout).await;
+    let (carol, dave) = (w.person().await, w.person().await);
+    let group = w.group(&carol, "nightriders", "invite");
+    w.atgrp(
+        &carol,
+        &[
+            "rule",
+            "set",
+            &group,
+            "--title",
+            "Lights on",
+            "--text",
+            "Front and back.",
+            "--order",
+            "1",
+        ],
+    );
+    w.declare(&group).await;
+    w.sync(&group).await;
+
+    let (status, out) = w
+        .get(Some(&dave), &format!("{PROFILE}?actor={group}"))
+        .await;
+    assert_eq!(status, 200, "{out}");
+    let g = &out["group"];
+    assert_eq!(g["galleries"], "none", "{g}");
+    assert_eq!(g["displayName"], "nightriders", "{g}");
+    assert_eq!(g["joinPolicy"], "invite");
+    assert_eq!(
+        g["rules"],
+        json!([]),
+        "its rules are in its members space, which Grain reads once connected"
+    );
+    assert_eq!(g["viewer"]["member"], false);
+    let (_, members) = w
+        .get(Some(&carol), &format!("{MEMBERS}?group={group}"))
+        .await;
+    assert_eq!(
+        members["admins"],
+        json!([]),
+        "Grain reads no roster it was not given"
+    );
+    let path = format!("{FEED}?feed={}&actor={group}", q(ACTOR_FEED));
+    let (_, feed) = w.get(None, &path).await;
+    assert_eq!(feed["items"], json!([]));
+    // Connecting starts only for a group Grain knows of.
+    let res = w
+        .http
+        .get(format!(
+            "{}/groups/connect?group={}",
+            w.served.base, dave.account.did
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 400);
+
+    // Switched off at its host, it is forgotten.
+    w.atgrp(&carol, &["group", "deactivate", &group]);
+    w.sync(&group).await;
+    let (_, out) = w.get(None, &format!("{PROFILE}?actor={group}")).await;
+    assert!(out.get("group").is_none(), "{out}");
+}
+
+#[tokio::test]
+async fn the_only_admin_is_told_so_until_there_is_another() {
+    let Some(checkout) = checkout() else { return };
+    let w = world(checkout).await;
+    let (alice, carol) = (w.person().await, w.person().await);
+    let group = w.group(&alice, "gravel", "approval");
+    w.host_call(
+        &carol,
+        "org.atgrp.requestJoin",
+        Some(json!({"group": group})),
+    )
+    .await;
+    w.atgrp(
+        &alice,
+        &["member", "assign", &group, &carol.account.did, "member"],
+    );
+    w.declare(&group).await;
+    w.connect(&alice, &group).await;
+
+    // As the group's profile and its roster say it to `who`.
+    let (profile, members) = (
+        format!("{PROFILE}?actor={group}"),
+        format!("{MEMBERS}?group={group}"),
+    );
+    let last_admin = async |who: &Person| {
+        let (_, out) = w.get(Some(who), &profile).await;
+        let (_, roster) = w.get(Some(who), &members).await;
+        (
+            out["group"]["viewer"]["lastAdmin"].clone(),
+            roster["viewer"]["lastAdmin"].clone(),
+        )
+    };
+    // Alice runs it alone: she may neither step down nor leave.
+    assert_eq!(last_admin(&alice).await, (json!(true), json!(true)));
+    assert_eq!(last_admin(&carol).await, (json!(false), json!(false)));
+    // With carol an admin too, neither is the last, as the members space's
+    // notice brings it.
+    w.atgrp(
+        &alice,
+        &[
+            "member",
+            "assign",
+            &group,
+            &carol.account.did,
+            "member,admin",
+        ],
+    );
+    eventually("carol an admin", async || {
+        last_admin(&alice).await == (json!(false), json!(false))
+    })
+    .await;
+    assert_eq!(last_admin(&carol).await, (json!(false), json!(false)));
+}
+
+#[tokio::test]
+async fn a_pool_is_read_member_by_member_as_its_notices_say() {
+    let Some(checkout) = checkout() else { return };
+    let w = world(checkout).await;
+    let (alice, carol, dave) = (w.person().await, w.person().await, w.person().await);
+    let group = w.group(&alice, "coast", "approval");
+    // A role for the group's stewards, who let people in, invite them and
+    // moderate, but configure nothing: shown beside them by its name.
+    let permissions = [
+        "space:org.atgrp.members?collection=org.atgrp.membership&action=create",
+        "space:org.atgrp.inbox?collection=org.atgrp.invite",
+        "rpc:org.atgrp.mod.querySubjects?aud=*",
+        "rpc:org.atgrp.mod.querySubjectHistory?aud=*",
+        "rpc:org.atgrp.mod.updateSubject?aud=*",
+        "rpc:org.atgrp.listJoinRequests?aud=*",
+    ]
+    .join(",");
+    w.atgrp(
+        &alice,
+        &[
+            "role",
+            "set",
+            &group,
+            "steward",
+            "--display-name",
+            "Steward",
+            "--permissions",
+            &permissions,
+        ],
+    );
+    let pool = w.pool(&alice, &group);
+    for who in [&carol, &dave] {
+        let join = json!({"group": group});
+        w.host_call(who, "org.atgrp.requestJoin", Some(join)).await;
+    }
+    let roles = [(&carol, "member"), (&dave, "member,steward")];
+    for (who, held) in roles {
+        let did = who.account.did.as_str();
+        w.atgrp(&alice, &["member", "assign", &group, did, held]);
+    }
+    // Carol confirms she is in, in the members space, as a member does.
+    let members = grain::space::members(&group);
+    let confirmation = json!({"createdAt": NOW});
+    w.write_pool(
+        &carol,
+        &members,
+        "org.atgrp.confirmation",
+        "self",
+        confirmation,
+    )
+    .await;
+    // Carol's gallery, which she comments on more than a page of times;
+    // and dave's.
+    let blob = w.upload(&carol, png()).await;
+    let carols = w.pool_gallery(&carol, &pool, "Tide pools", blob).await;
+    for _ in 0..101 {
+        let comment = json!({"subject": carols, "text": "Again.", "createdAt": NOW});
+        let rkey = grain::keys::tid();
+        w.write_pool(&carol, &pool, "social.grain.comment", &rkey, comment)
+            .await;
+    }
+    let blob = w.upload(&dave, png()).await;
+    let daves = w.pool_gallery(&dave, &pool, "Kelp", blob).await;
+    w.declare(&group).await;
+    w.connect(&alice, &group).await;
+
+    // Every record of each member's is read, past the first page of them.
+    let feed_path = format!("{FEED}?feed={}&actor={group}", q(ACTOR_FEED));
+    let (_, feed) = w.get(Some(&alice), &feed_path).await;
+    let item = |uri: &str| {
+        let items = feed["items"].as_array().unwrap();
+        let found = items.iter().find(|i| i["uri"] == uri);
+        found.unwrap_or_else(|| panic!("{uri}: {feed}")).clone()
+    };
+    assert_eq!(item(&carols)["commentCount"], 101);
+    assert_eq!(item(&daves)["commentCount"], 0);
+
+    // Dave is shown by his role's name; the group by its handle, which
+    // the index finds it by now.
+    let (_, roster) = w
+        .get(Some(&alice), &format!("{MEMBERS}?group={group}"))
+        .await;
+    let admins = roster["admins"].as_array().unwrap();
+    let steward = admins
+        .iter()
+        .find(|m| m["did"] == dave.account.did.as_str());
+    assert_eq!(steward.unwrap()["role"], "Steward", "{roster}");
+    let handle = roster["group"]["handle"].as_str().unwrap();
+    assert!(
+        handle.starts_with("coast-") && handle.ends_with(".groups.test"),
+        "{roster}"
+    );
+    let (status, out) = w.get(None, &format!("{PROFILE}?actor={handle}")).await;
+    assert_eq!((status, out["did"].as_str()), (200, Some(group.as_str())));
+    // Carol confirmed she is in; dave did not.
+    let confirmed: Vec<(String, bool)> = w.index.read(|db| {
+        let sql = "SELECT did, confirmed FROM group_member WHERE group_did = ?1";
+        let mut stmt = db.prepare(sql).unwrap();
+        let rows = stmt.query_map([&group], |r| Ok((r.get(0)?, r.get(1)?)));
+        rows.unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    });
+    for (who, is) in [(&carol, true), (&dave, false)] {
+        let did = who.account.did.as_str();
+        assert!(confirmed.contains(&(did.to_string(), is)), "{confirmed:?}");
+    }
+
+    // A file in the pool that is no picture is not drawn.
+    let text = w
+        .upload_as(&carol, b"not a picture".to_vec(), "text/plain")
+        .await;
+    let note = json!({"file": text, "createdAt": NOW});
+    let rkey = grain::keys::tid();
+    w.write_pool(&carol, &pool, "app.example.note", &rkey, note)
+        .await;
+    let cid = grain::space::blob_cid(&text).unwrap();
+    let url = w.app.cdn.space_url(&group, "pool", &carol.account.did, cid);
+    let res = w.http.get(url.unwrap()).send().await.unwrap();
+    assert_eq!(res.status(), 404);
+
+    // Carol put out: her records leave the pool, as its notice says.
+    w.atgrp(&alice, &["member", "eject", &group, &carol.account.did]);
+    eventually("carol's galleries gone, by the pool's notice", async || {
+        w.pool_titles(&alice, &group).await == ["Kelp"]
+    })
+    .await;
+    w.sync(&group).await;
+    assert_eq!(w.pool_titles(&alice, &group).await, ["Kelp"]);
+}
+
+#[tokio::test]
+async fn a_refused_token_is_refreshed_and_a_host_gone_leaves_what_was_read() {
+    let Some(checkout) = checkout() else { return };
+    let mut w = world(checkout).await;
+    let (alice, carol) = (w.person().await, w.person().await);
+    let group = w.group(&alice, "dunes", "approval");
+    w.pool(&alice, &group);
+    let join = json!({"group": group});
+    w.host_call(&carol, "org.atgrp.requestJoin", Some(join))
+        .await;
+    w.atgrp(
+        &alice,
+        &["member", "assign", &group, &carol.account.did, "member"],
+    );
+    w.declare(&group).await;
+
+    // A connection started and left at the host; then one finished.
+    let (left, _) = w.start(&group).await;
+    w.connect(&alice, &group).await;
+    // The first browser back with a code the host never gave: it failed,
+    // and Grain stays connected as it was.
+    let state = left.split_once('=').unwrap().1;
+    let back = format!(
+        "{}/groups/connect/callback?state={state}&code=nonsense&iss={}",
+        w.served.base, w.host
+    );
+    let failed = format!("{}/profile/{group}?connect=failed", w.served.base);
+    assert_eq!(w.back(&back, &left).await, failed);
+    assert!(w.index.group_session(&group).unwrap().is_some());
+
+    // An access token its host refuses is refreshed, and asked again.
+    let before = w.index.group_session(&group).unwrap().unwrap().session;
+    w.change_session(&group, |s| s.access_jwt = "refused".into());
+    sync::renew(&w.app, RENEW_WITHIN).await;
+    let after = w.index.group_session(&group).unwrap().unwrap().session;
+    assert_ne!(after.access_jwt, "refused");
+    assert_ne!(after.refresh_jwt, before.refresh_jwt);
+
+    // A pool gone since it was read is passed over, the rest renewed.
+    let gone = format!("at:space/{group}/social.grain.group.pool/gone");
+    let sql = "UPDATE group_view SET pool = ?2 WHERE did = ?1";
+    let set = w.index.read(|db| db.execute(sql, [group.as_str(), &gone]));
+    assert_eq!(set.unwrap(), 1);
+    sync::renew(&w.app, 24 * 60 * 60).await;
+    assert!(w.index.group_session(&group).unwrap().is_some());
+
+    // A refresh its host refuses ends the session: the group is read
+    // again, not connected.
+    w.change_session(&group, |s| {
+        s.access_jwt = "refused".into();
+        s.refresh_jwt = "refused".into();
+    });
+    sync::renew(&w.app, RENEW_WITHIN).await;
+    assert!(w.index.group_session(&group).unwrap().is_none());
+    let path = format!("{PROFILE}?actor={group}");
+    let (_, out) = w.get(Some(&alice), &path).await;
+    assert_eq!(out["group"]["galleries"], "none", "{out}");
+
+    // Connected again, and then its host gone: what was read stays, and
+    // the group stays connected, a notice and a read failing.
+    w.connect(&alice, &group).await;
+    w.stop_host();
+    let meta = grain::space::meta(&group);
+    let lapsed = json!({"$type": "com.atproto.space.notifySpaceUpdate#registrationExpired"});
+    assert_eq!(w.notice(&meta, lapsed).await, 200);
+    sync::renew(&w.app, RENEW_WITHIN).await;
+    assert!(sync::group(&w.app, &group).await.is_err());
+    // A session about to lapse is refreshed at its host, which fails.
+    w.change_session(&group, |s| s.oauth.as_mut().unwrap().expires_at = 0);
+    let fresh = grain_serve::groups::session::fresh(&w.app, &group, None).await;
+    let failed = format!("{:#}", fresh.unwrap_err());
+    assert!(failed.contains("refreshing a group's session"), "{failed}");
+    assert!(w.index.group_session(&group).unwrap().is_some());
+    let (_, out) = w.get(Some(&alice), &path).await;
+    assert_eq!(out["group"]["galleries"], "members", "{out}");
+}
+
+#[tokio::test]
+async fn groups_are_read_within_the_minute_and_all_again_every_hour() {
+    let Some(checkout) = checkout() else { return };
+    let w = world(checkout).await;
+    let alice = w.person().await;
+    let (east, west) = (
+        w.group(&alice, "east", "open"),
+        w.group(&alice, "west", "open"),
+    );
+    let named = async |group: &str| {
+        let (_, out) = w.get(None, &format!("{PROFILE}?actor={group}")).await;
+        out["group"]["displayName"].as_str().map(str::to_string)
+    };
+    // Declared since the last minute: read for the first time.
+    w.declare(&east).await;
+    sync::minute(&w.app).await;
+    assert_eq!(named(&east).await.as_deref(), Some("east"));
+    // Every group read again: one switched off since is forgotten.
+    w.atgrp(&alice, &["group", "deactivate", &east]);
+    sync::all(&w.app).await;
+    assert_eq!(named(&east).await, None);
+    // As grain-serve starts, every one is read.
+    w.declare(&west).await;
+    sync::start(w.app.clone());
+    eventually("west, read as grain-serve starts", async || {
+        named(&west).await.as_deref() == Some("west")
+    })
+    .await;
+}

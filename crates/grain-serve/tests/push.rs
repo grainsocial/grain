@@ -44,7 +44,7 @@ async fn world() -> World {
         cards: Default::default(),
         rankings: Default::default(),
         pages: None,
-        spaces: Default::default(),
+        groups: None,
     })
     .await;
     let account = net::account().await;

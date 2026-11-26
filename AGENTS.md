@@ -93,8 +93,17 @@ The test binaries named `spaces` run against the reference PDS on the
 permissioned spaces alpha instead, built from the atproto commit
 `test.yml` names, as knotless's are: `GRAIN_DEV_ENV` names its built
 `packages/dev-env`, which `harness/pds.mjs` then runs, and without it they
-pass trivially. For a loop here, build that commit once as `test.yml`
-does and run `just pds` with `GRAIN_DEV_ENV` set.
+pass trivially. Their tests of groups (`crates/grain-serve/tests/groups`)
+run group-host as well, from the checkout `GRAIN_GROUP_HOST` names (its
+`target/debug/group-host` and `atgrp`), and pass trivially without it:
+`test.yml` takes the two from the layer of group-host's released image it
+pins. For a loop here, build that commit once as `test.yml` does and run
+`just pds` with `GRAIN_DEV_ENV` set (`harness/README.md`). What group-host
+never answers, a host naming no approving member, refusing a read, a
+refresh or a revoke, or paging what it lists, is tested in
+`crates/grain-serve/tests/group_hosts.rs`, against a host on loopback that
+answers as each test scripts it, with no PDS; groups as the index keeps
+them, in `read`'s `tests/read/groups.rs`.
 
 `check.yml` runs fmt and clippy. For a loop here, `just setup` once, `just
 pds` in the background, then `just t <cargo test args>` on that PDS. Never
@@ -106,10 +115,10 @@ The `e2e` check (`.knotless/workflows/e2e.yml`) runs grain-serve and the web's
 build together, as the deploy does, and drives them in Chromium with
 Playwright (`harness/e2e/`): `setup.mjs` makes the world (the PDS and PLC from
 `harness/pds.mjs`, grain-serve behind `harness/tls-proxy.mjs`, the pages
-behind it), `flows.spec.mjs` logs in through the PDS's approval page and
-reads each write back on the page and at the PDS, and `spaces.spec.mjs` runs
-over the spaces alpha. A failed flow's screenshot is among the check's
-outputs, and its log prints the page's accessibility snapshot, what the
+behind it), and `flows.spec.mjs` logs in through the PDS's approval page
+and reads each write back on the page and at the PDS. A failed flow's
+screenshot is among the check's outputs, and its log prints the page's
+accessibility snapshot, what the
 browser said, and the servers' logs. `just e2e` runs it; leave it to the
 check, as it builds grain-serve and the web.
 
@@ -197,36 +206,30 @@ The `Justfile` holds the recipes, as knotless's does; `just` lists them.
 - `just test`, `just t <cargo test args>` — the Rust tests; `npm test` the
   web's, which the `web` check runs with `npm run check`
 
-## Permissioned spaces on other servers
+## Groups and permissioned spaces
 
-Groups run on permissioned spaces (proposal 0016). The tests run them on the
-reference PDS's spaces alpha (`GRAIN_DEV_ENV`, above), but it is not the only
-server that serves them: pds.js and [zds](https://tangled.org/zat.dev/zds) do
-too, and zds is the stricter, so it is the one that finds our assumptions:
+Groups run on group hosts (`org.atgrp`, such as group-host), over
+permissioned spaces, as the Atmosphere Groups proposal has them:
+grain-serve reads each group through a session as the group that an admin
+of it gave Grain at its host, and its pool, `social.grain.group.pool`, at
+its members' own PDSes (`docs/groups.md`, `harness/README.md`). The tests
+run them on the reference PDS's spaces alpha (`GRAIN_DEV_ENV`, above), but
+it is not the only server that serves spaces: pds.js and
+[zds](https://tangled.org/zat.dev/zds) do too, and zds is the stricter, so
+it is the one that finds our assumptions:
 
 - It validates the requested OAuth scope against the `scope` in our published
   client metadata document. Scopes asked for only of PDSes that serve spaces
   widen the request past that document unless they are registered on the
   client too: `REGISTERED` in `crates/grain-serve/src/login.rs` holds them all.
-- `com.atproto.simplespace.createSpace` requires `did`, and reads `policy` and
-  `appAccess` from a nested `config` with the policy as a bare string.
-
-The reference `@atproto/pds` alpha has no `simplespace` since
-`0.0.0-spaces-alpha-20261029171913`: a space is created with
-`com.atproto.space.createSpace` (`spaceType`, `skey`, and a `policy` such as
-`{$type: "com.atproto.memberspace.policy"}`), and its member list kept with
-`com.atproto.memberspace.putMember`, `removeMember` and `listMembers`, where
-`read` and `write` are required. `Admin` in `crates/grain/src/space.rs` asks
-for those names first and the `simplespace` ones when the PDS has no such
-method.
-
 - Space reads name the repo `repo`, never `did`. pds.js hosts one account and
   falls back to it, which hides the difference.
 - `com.atproto.space.listRepos` is credential-only. A session does not work
   there even for the account that owns the space.
 
-When touching the space client, check a call against both servers' handlers:
-`packages/spaces/src/handlers/` in pds.js, `src/atproto/space.zig` in zds.
+When touching the space client (`crates/grain-serve/src/groups/space.rs`),
+check a call against both servers' handlers: `packages/spaces/src/handlers/`
+in pds.js, `src/atproto/space.zig` in zds.
 
 ## Photo writes always send `alt`
 
@@ -295,12 +298,18 @@ write small.
 
 The record tables (`gallery`, `photo`, `favorite`, `repo`, ...) are
 re-derivable: backfill fetches them from the network. These are not:
-`oauth_key` (change it and every web session is void), `web_session`,
+`oauth_key` (change it and every web session is void; its `groups` key is
+the groups secret, which signs the URLs of groups' pool pictures and the
+tokens group hosts notify grain-serve with: change it and those out there
+fail until renewed), `web_session`,
 `carried_cookie_key` (the key of the previous server's session cookies, read until
 `--carry-cookies-until`), `push_token`, `preference`, `notification_pref`,
 `notification_seen`, `label`, `mute`, `report`, `story_view`,
-`space_support`, `space_invite`, and `takedown`, which is where an admin
-takedown lives.
+`space_support`, `group_session` (each group's session an admin of it gave
+Grain at its host: lose it and the group is not connected until an admin
+connects it again), `group_notice` (what a read of a group found it did to
+an account, as notifications: not found again), and `takedown`, which is
+where an admin takedown lives.
 
 `takedown` is the trap: it reads as moderation bookkeeping beside tables
 backfill fills again, but each row is administrator intent that nothing

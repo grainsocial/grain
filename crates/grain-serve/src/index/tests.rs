@@ -70,21 +70,10 @@ fn every_record() -> Vec<(&'static str, Value)> {
             "labels": {"$type": "com.atproto.label.defs#selfLabels", "values": [{"val": "spam"}]}}),
         ),
         (
-            "social.grain.group.item",
-            json!({"createdAt": NOW, "gallery": gallery_uri}),
-        ),
-        (
             "social.grain.group.submission",
             json!({"createdAt": NOW, "gallery": gallery_uri, "group": "did:plc:group"}),
         ),
-        (
-            "social.grain.group.decline",
-            json!({"createdAt": NOW, "gallery": gallery_uri, "submission": uri("social.grain.group.submission")}),
-        ),
-        (
-            "fyi.opensocial.declaration",
-            json!({"createdAt": NOW, "meta": "at://did:plc:group/space/fyi.opensocial.about/self"}),
-        ),
+        ("org.atgrp.declaration", json!({})),
         (
             "app.bsky.feed.post",
             json!({"createdAt": NOW, "text": "new gallery https://grain.social/profile/alice/gallery/3l3qo2vuowo2a"}),
@@ -298,13 +287,8 @@ fn every_collection_has_a_row() {
         Some(uri("social.grain.gallery"))
     );
     assert_eq!(held::<Story>(&index).media.0["mimeType"], "video/mp4");
-    assert_eq!(held::<GroupItem>(&index).submission, None);
     assert_eq!(held::<GroupSubmission>(&index).group_did, "did:plc:group");
-    assert_eq!(
-        held::<GroupDecline>(&index).gallery,
-        uri("social.grain.gallery")
-    );
-    assert!(held::<GroupDeclaration>(&index).meta.contains("/space/"));
+    assert_eq!(held::<GroupDeclaration>(&index).created_at, None);
     assert!(
         held::<BskyPost>(&index)
             .text
@@ -696,6 +680,8 @@ fn a_purge_takes_what_grain_keeps_for_the_account_and_leaves_what_admins_hold() 
         "INSERT INTO push_token VALUES (?1, 'token', 'ios', '')",
         "INSERT INTO mute VALUES (?1, 'did:plc:carol', '')",
         "INSERT INTO story_view VALUES (?1, 'at://did:plc:carol/social.grain.story/s', '')",
+        "INSERT INTO group_notice VALUES (?1, 'at://did:plc:g/org.atgrp.membership/m',
+           'did:plc:g', 'group-admitted', NULL, '', '')",
         "INSERT INTO takedown VALUES (?1, '')",
         "INSERT INTO report (subject_uri, subject_did, label, reported_by, created_at)
            VALUES (?1, ?1, 'spam', 'did:plc:carol', '')",
@@ -715,6 +701,7 @@ fn a_purge_takes_what_grain_keeps_for_the_account_and_leaves_what_admins_hold() 
         let column = match table {
             "report" => "subject_did",
             "label" => "uri",
+            "group_notice" => "recipient",
             _ => "did",
         };
         let sql = format!("SELECT count(*) FROM {table} WHERE {column} = ?1");
@@ -727,6 +714,7 @@ fn a_purge_takes_what_grain_keeps_for_the_account_and_leaves_what_admins_hold() 
         "notification_pref",
         "push_token",
         "mute",
+        "group_notice",
         "story_view",
     ] {
         assert_eq!(count(table, DID), 0, "{table}");

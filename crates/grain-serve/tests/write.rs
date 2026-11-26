@@ -434,14 +434,6 @@ async fn what_a_pds_answers_is_taken_only_as_far_as_it_holds() {
         (403, Some("ScopeMissingError"))
     );
     assert!(site.index.web_session(&a.did).unwrap().is_some());
-    // One asked for the space scopes is not behind a PDS found to serve no
-    // spaces, as a probe that failed to reach it finds.
-    let mut more = kept.clone();
-    more.oauth.as_mut().unwrap().scope = Some(grain::oauth::scope(true));
-    site.index.keep_web_session(&more, 1).unwrap();
-    let (status, _) = call(&site, &headers, "createRecord", create.clone()).await;
-    assert_eq!(status, 403);
-    assert!(site.index.web_session(&a.did).unwrap().is_some());
     let mut less = kept.clone();
     less.oauth.as_mut().unwrap().scope = Some("atproto".into());
     site.index.keep_web_session(&less, 1).unwrap();
@@ -468,34 +460,14 @@ async fn what_a_pds_answers_is_taken_only_as_far_as_it_holds() {
 }
 
 #[tokio::test]
-async fn a_pool_waits_for_a_pds_that_serves_spaces() {
+async fn a_pds_is_found_to_serve_spaces_or_not() {
     let site = site().await;
     let (_, headers) = logged_in(&site).await;
-    let group = net::account().await;
-    let g = &group.did;
     let path = "/xrpc/social.grain.server.getSpaceSupport";
     let (status, found) = site.served.get_headed(path, &refs(&headers)).await;
     assert_eq!(
         (status, &found["supported"]),
-        (200, &json!(false)),
+        (200, &json!(net::net().spaces)),
         "{found}"
-    );
-    let body = json!({ "group": g, "rkey": "3lpool", "title": "Only us" });
-    let path = "/xrpc/social.grain.group.createGallery";
-    let refused = site.served.post_headed(path, &refs(&headers), &body).await;
-    assert_eq!(
-        (refused.0, refused.1["error"].as_str()),
-        (400, Some("SpacesUnsupported")),
-        "{}",
-        refused.1
-    );
-    // A reader on such a PDS cannot ask for a credential to read one.
-    let path = format!("/xrpc/social.grain.group.getGallery?group={g}&did={g}&rkey=3lpool");
-    let refused = site.served.get_headed(&path, &refs(&headers)).await;
-    assert_eq!(
-        (refused.0, refused.1["error"].as_str()),
-        (400, Some("SpacesUnsupported")),
-        "{}",
-        refused.1
     );
 }

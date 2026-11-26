@@ -65,5 +65,7 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     tokio::spawn(grain_serve::telemetry::summaries(
         grain_serve::telemetry::SUMMARY,
     ));
-    grain_serve::serve(listener, Arc::new(app)).await
+    let app = Arc::new(app);
+    grain_serve::groups::sync::start(app.clone());
+    grain_serve::serve(listener, app).await
 }

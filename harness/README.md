@@ -1,0 +1,150 @@
+# harness
+
+## Groups' world on this machine
+
+`just groups <HUD checkout> [<group-host checkout>]` runs everything Groups
+needs on this machine, fresh each time, and stops it all on ctrl-c
+(`harness/groups.mjs`). It draws `next/`, so it runs where `next/` is, on
+`feature/hud` until that lands:
+
+- the reference PDS on the spaces alpha and a PLC directory
+  (`harness/pds.mjs`), with `alice.test`, `bob.test`, `carol.test` and
+  `dave.test`, each with the password `password`;
+- group-host 0.4.0, built from its checkout (`~/code/group-host` by default), as
+  `did:web:opensocial.fyi`, its groups' handles under
+  `.grain-groups.localtest.me`;
+- grain-serve as `did:web:grain.social`, fed by a Jetstream of the PDS's and
+  the host's firehoses, its images from a local CDN
+  (`harness/groups-net.mjs`);
+- a HUD server drawing `next/`, and the next shell on its dev server at
+  **https://grain-world.localtest.me**.
+
+It prints every address, account and group. Logs go to `target/groups/logs`,
+and what it made to `target/groups/world.json`.
+
+The services keep the DIDs Grain's views name and listen here: HUD is told
+where (`HUD_SERVICES`), the PDS too (`pds.mjs --services`), and group-host
+takes its DID as `SERVICE_DID`, its console (group-host's `web/` on its dev
+server) at `https://console.grain-groups.localtest.me` (`CONSOLE_URL`). Each
+group's admin connects Grain to it (below): grain-serve, a confidential OAuth
+client of the host, holds a session as the group that the admin approved in
+the host's console, reads the group's spaces with it, and is told of their
+changes at its notify endpoint. The host fetches grain-serve's client
+document and calls that endpoint at `http://127.0.0.1:<port>`
+(`--groups-url`), which it takes while it is on http itself; it trusts only
+the web's CAs, so not portless's names. A browser starts connecting and
+comes back at grain-serve's https name (`--connect-url`), as a view's link
+must be https, and lands on the group's page in the shell (`--site-url`),
+told `?connect=connected`, `refused` or `failed`. HUD trusts the local CA (`HUD_CA_CERTS`) and
+loads grain-serve's pictures from the local CDN and the pictures of groups'
+spaces from grain-serve itself at `https://grain-pictures.localtest.me`
+(`--group-pictures`, `HUD_ORIGINS`), as HUD 0.25.0 does. Every screen is
+drawn from what HUD, grain-serve and group-host answer.
+
+### What it needs
+
+- `GRAIN_DEV_ENV`: a built dev-env of the spaces alpha at
+  `1f510f8`, whose space URIs are `at:space/<did>/<type>/<skey>`
+  (here `~/code/atproto-alpha-1f51/packages/dev-env`; its `packages/lex/lex-space`
+  needs `pnpm run build` too). Grain's CI alpha (`.knotless/workflows/test.yml`)
+  is the same commit.
+- group-host's harness packages (`cd <group-host>/harness && npm install`)
+  for portless, and portless's proxy on 443, started once a boot:
+  `PORTLESS_TLD=localhost,localtest.me PORTLESS_WILDCARD=1 PORTLESS_SYNC_HOSTS=0 npx portless proxy start -p 443`.
+  It gives the shell, the image CDN and every group an https name under
+  `localtest.me`, which public DNS resolves to 127.0.0.1, with a certificate
+  from a CA in the system's trust store.
+- Node at `harness/.node-version`, and next's packages (`cd next && npm ci`).
+
+### Seeded
+
+As Grain's group views were drawn to, written through group-host's command (`atgrp`)
+and its methods with service auth from each person's PDS:
+
+| Group                | Handle                                        | Joining                                | Who                                                          |
+| -------------------- | --------------------------------------------- | -------------------------------------- | ------------------------------------------------------------ |
+| Rainshadow Riders    | `rainshadow-riders.grain-groups.localtest.me` | by request, members-only pool, 3 rules | alice admin, bob moderator, carol member, dave asked to join |
+| Desert Bike Gang     | `desert-bike-gang.grain-groups.localtest.me`  | open, public                           | bob admin, alice member, dave invited                        |
+| Cascade Night Riders | `night-riders.grain-groups.localtest.me`      | invite only, members-only pool         | carol admin                                                  |
+| Gravel Grinders      | `gravel-grinders.grain-groups.localtest.me`   | by request, members-only pool          | alice admin, bob member                                      |
+
+Each group has a picture and a description, in its `org.atgrp.about`
+record (`atgrp profile set`), and Rainshadow Riders a website there too;
+how it is joined is its `org.atgrp.config`. Rules are in the members space,
+so only members read them. bob's moderator role holds
+`include:org.atgrp.authModerate` and `space:*?collection=com.atproto.label.record`.
+alice and bob have Grain profiles and galleries of photos (drawn here,
+nothing fetched) on their PDS. A members-only pool is the space
+`at:space/<group>/social.grain.group.pool/self`, which members read and write.
+
+Each group but Gravel Grinders is connected to Grain by its admin as a
+browser would: `/groups/connect?group=<did>` at grain-serve sends it to the
+host's approval page, which sends it to the console; the admin signs in
+there through their PDS (`harness/authorize.mjs`) and approves, and the host
+sends it back to grain-serve (`connectGrain` in `groups-seed.mjs`). Gravel
+Grinders is left not connected: grain-serve shows its profile
+alone. Only a member whose roles configure the group connects it: one the
+host lets approve without that, as bob in Gravel Grinders, comes back
+`?connect=refused`, and grain-serve revokes the session it was given.
+
+### Signing in
+
+Open https://grain-world.localtest.me, Sign in, give `alice.test`, Continue at
+HUD's page, then at the PDS's own page the password `password`, and
+Authorize. Use a Chromium browser: the PDS is at `http://localhost:<port>`,
+and Safari's WebKit refuses its secure cookies there, so its form says "The
+data you submitted is invalid".
+
+A group's profile (`/profile/<group handle>`) draws once grain-serve has
+read it: at once for a connected group, within a minute for one not. A
+member's write in a pool shows within moments, as the host tells
+grain-serve of it; every group is read whole again hourly.
+
+### grain-serve's tests of groups
+
+`crates/grain-serve/tests/groups/` (in the `spaces` test binary) starts
+group-host from the checkout `GRAIN_GROUP_HOST` names
+(`target/debug/group-host` and `atgrp` built) per test, over the alpha, and
+makes its groups as the seed does. Without `GRAIN_DEV_ENV` and
+`GRAIN_GROUP_HOST` they pass trivially:
+
+```sh
+GRAIN_DEV_ENV=~/code/atproto-alpha-1f51/packages/dev-env GRAIN_GROUP_HOST=~/code/group-host \
+  GRAIN_ANSWERS=/tmp/answers GRAIN_PLANS=/tmp/plans cargo test -p grain-serve --test spaces
+node harness/answers.mjs /tmp/answers && node harness/plans.mjs /tmp/plans
+```
+
+### The network checks
+
+`node harness/groups-checks.mjs` (with the world up) checks what the plan
+stands on and prints each as passing or failing with what the servers said:
+(a) the PDS proxies `org.atgrp` calls to the host with service auth, (b) HUD's
+sign-in asks for and is granted the scope they need, and a call made with
+that session goes through (sign in as alice first), (c) a member writes into
+a group's members-only space and the host hears of it, (d) a photo's blob is
+held by a space record, is not served to anyone by its CID, and the host
+reads it.
+
+`node harness/shared-session-check.mjs` checks Grain's shared session as a
+group: an admin approving it at the console, its reads of the meta (`about`,
+`config`), members (rules, roles, memberships, members' `confirmation`s) and
+pool spaces, its sync, labels and narrowing, and dave reading his `inbox`
+space (`at:space/<dave>/org.atgrp.inbox/self`), made by his app if missing.
+
+### Walking every group screen
+
+`node harness/groups-walk.mjs [--out <dir>]` (with a freshly seeded world up,
+and `npm install` in `harness/` for Playwright) signs in as alice, bob, carol
+and dave in Chromium, and signed out, and walks each group screen at 390 and
+1440 wide: the group's profile in each standing, its ⋯ menus, its rules to
+a member (and none to an outsider or anyone signed out, as rules are
+members-only; joining asks no agreement first), its website from `about`,
+and members; alice approving dave and making carol a moderator; carol posting a
+members-only gallery through New gallery's Post to (its photo carrying camera
+data), seen in the pool, on the gallery's page and in the Groups feed
+(`/feeds/groups`); bob submitting a public gallery; dave's invite, taken up,
+and his `group-admitted` notifications; Explore's groups; a person's group
+pills; alice leaving a group; carol muting one. It shoots each to
+`<screen>-<persona>-<phone|desktop>.png` in `~/Desktop/grain-groups/real`,
+writes `walk.json` (each step, done or why not) and `index.html`, an overview
+of the shots by screen. It acts on the world, so it runs once per seeding.

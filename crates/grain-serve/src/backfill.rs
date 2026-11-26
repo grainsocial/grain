@@ -50,7 +50,7 @@ use tokio::time::{Instant, timeout};
 
 /// The collections whose records make their author an account grain
 /// tracks.
-pub const SIGNALS: [&str; 2] = ["social.grain.actor.profile", "fyi.opensocial.declaration"];
+pub const SIGNALS: [&str; 2] = ["social.grain.actor.profile", "org.atgrp.declaration"];
 
 /// How long a deletion is remembered at most: no repo read is older.
 const DELETIONS_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);

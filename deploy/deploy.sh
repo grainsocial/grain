@@ -34,11 +34,12 @@
 # GRAIN_JETSTREAM, the Jetstream it follows (set empty for none);
 # GRAIN_BACKFILL, the collection directories it backfills from (set empty
 # for none); GRAIN_CDN, grain's imgproxy; GRAIN_BSKY_APPVIEW;
-# GRAIN_SIGN_UP_PDS; GRAIN_GROUP_HOST, the group host groups are
-# started on; GRAIN_CARRY_COOKIES_UNTIL; GRAIN_APNS_KEY_ID,
-# GRAIN_APNS_TEAM_ID, GRAIN_APNS_TOPIC and GRAIN_FCM_PROJECT_ID;
-# GRAIN_ADMIN_DIDS, the accounts that moderate; GRAIN_LOG, what serve
-# logs, as RUST_LOG takes it (info).
+# GRAIN_SIGN_UP_PDS; GRAIN_CARRY_COOKIES_UNTIL; GRAIN_GROUPS_URL,
+# GRAIN_CONNECT_URL and GRAIN_GROUP_PICTURES, each the public URL unless
+# set, and GRAIN_SITE_URL, the pages groups are drawn on (docs/groups.md);
+# GRAIN_APNS_KEY_ID, GRAIN_APNS_TEAM_ID, GRAIN_APNS_TOPIC and
+# GRAIN_FCM_PROJECT_ID; GRAIN_ADMIN_DIDS, the accounts that moderate;
+# GRAIN_LOG, what serve logs, as RUST_LOG takes it (info).
 #
 # The secrets are not sent from here: /etc/grain-serve/serve.env on the
 # host holds them (deploy/README.md), and the push key files are under
@@ -148,8 +149,9 @@ $SSH "
   [ -z "${GRAIN_JETSTREAM+set}" ] || echo "GRAIN_JETSTREAM=$GRAIN_JETSTREAM"
   [ -z "${GRAIN_BACKFILL+set}" ] || echo "GRAIN_BACKFILL=$GRAIN_BACKFILL"
   [ -z "${GRAIN_BSKY_APPVIEW+set}" ] || echo "GRAIN_BSKY_APPVIEW=$GRAIN_BSKY_APPVIEW"
-  for name in GRAIN_CDN GRAIN_SIGN_UP_PDS GRAIN_GROUP_HOST GRAIN_CARRY_COOKIES_UNTIL GRAIN_APNS_KEY_ID \
-    GRAIN_APNS_TEAM_ID GRAIN_APNS_TOPIC GRAIN_FCM_PROJECT_ID GRAIN_ADMIN_DIDS GRAIN_LOG; do
+  for name in GRAIN_CDN GRAIN_SIGN_UP_PDS GRAIN_CARRY_COOKIES_UNTIL GRAIN_GROUPS_URL GRAIN_CONNECT_URL \
+    GRAIN_GROUP_PICTURES GRAIN_SITE_URL GRAIN_APNS_KEY_ID GRAIN_APNS_TEAM_ID GRAIN_APNS_TOPIC \
+    GRAIN_FCM_PROJECT_ID GRAIN_ADMIN_DIDS GRAIN_LOG; do
     [ -z "${!name:-}" ] || echo "$name=${!name}"
   done
 } | $SSH 'cat > /etc/grain-serve/.env'

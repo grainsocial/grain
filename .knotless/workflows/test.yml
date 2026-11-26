@@ -10,7 +10,9 @@
 # The test binaries named `spaces` run against the reference PDS on the
 # permissioned spaces alpha, built from an atproto commit, as knotless's
 # tests are: npm's alpha builds name their dependencies by workspace, so
-# they do not install.
+# they do not install. Their tests of groups run group-host and its
+# command, atgrp, as released: taken from the layer of its image that
+# holds them, by digest (GRAIN_GROUP_HOST).
 #
 # Node, the harness's packages, the alpha's build, cargo-llvm-cov and the
 # build are kept between runs; each is made again only when what it is
@@ -37,14 +39,24 @@ cache:
     /opt/node,
     /opt/tools,
     /opt/atproto,
+    /opt/group-host,
     harness/node_modules,
     /opt/testcache,
   ]
 env:
-  # The spaces alpha the tests of spaces run against, as knotless's do.
-  ATPROTO_COMMIT: 11c5d98cd50261c5e1201fedc5c6c05a7b8d1ccf
+  # The spaces alpha the tests of spaces run against, as group-host's do
+  # (its harness/alpha.sh): the alpha of November 24, at:space/ URIs.
+  ATPROTO_COMMIT: 1f510f8e36a973f6fd055da349b586918805ae66
   # Bumped when the steps that build the alpha change, to build it again.
   ALPHA_BUILD: "1"
+  # group-host as the tests of groups run it: its release's version, and
+  # the digest of the layer of that release's image (linux/amd64) holding
+  # /usr/local/bin/group-host and atgrp, built against bookworm's glibc.
+  # `knotless release read knotless://chadtmiller.com/group-host
+  # group-host <version> index.json` names the manifest, whose last layer
+  # it is. Moved with ATPROTO_COMMIT, as group-host's own tests pin it.
+  GROUP_HOST_VERSION: 0.4.0
+  GROUP_HOST_LAYER: f5b22f98958ee5fbe2ffbd64ecca43d9eebfd10c4eb982f60e8915f3703af6ab
 steps:
   # Node into /opt/node, the harness's packages when their lockfile
   # changes, and cargo-llvm-cov into /opt/tools, each kept in the cache.
@@ -79,9 +91,24 @@ steps:
       cd "$(dirname "$(node -p "require.resolve('better-sqlite3/package.json', { paths: ['/opt/atproto/packages/pds'] })")")"
       [ -f build/Release/better_sqlite3.node ] && exit 0
       npm run install
+  - name: group-host
+    run: |
+      # group-host and atgrp, as the tests of groups find them in a
+      # checkout (target/debug), from the layer of the release's image that
+      # holds them, checked against its digest.
+      [ "$(cat /opt/group-host/.layer 2>/dev/null)" = "$GROUP_HOST_LAYER" ] && exit 0
+      mkdir -p /opt/group-host && find /opt/group-host -mindepth 1 -delete
+      mkdir -p /opt/group-host/target/debug
+      curl -fsSL -o /tmp/group-host.tar.gz \
+        "https://knotless.dev/v2/chadtmiller.com/group-host/blobs/sha256:$GROUP_HOST_LAYER"
+      echo "$GROUP_HOST_LAYER  /tmp/group-host.tar.gz" | sha256sum -c -
+      tar -xzf /tmp/group-host.tar.gz -C /opt/group-host/target/debug --strip-components=3 \
+        usr/local/bin/group-host usr/local/bin/atgrp
+      rm /tmp/group-host.tar.gz
+      echo "$GROUP_HOST_LAYER" > /opt/group-host/.layer
   - name: test
     run: |
-      export PATH=/opt/node/bin:$PATH GRAIN_DEV_ENV=/opt/atproto/packages/dev-env
+      export PATH=/opt/node/bin:$PATH GRAIN_DEV_ENV=/opt/atproto/packages/dev-env GRAIN_GROUP_HOST=/opt/group-host
       # Half the host's cores, as two test runs go side by side, over two
       # stock PDSes, as one PDS is one node process, and the alpha beside
       # them, all at once: each binary against the stock PDS but those
@@ -91,10 +118,11 @@ steps:
   - name: answers
     run: |
       # Every XRPC answer grain-serve's tests received, fresh or kept with
-      # a stored run, as its lexicon says.
+      # a stored run, as its lexicon says, by the alpha's @atproto/lexicon,
+      # which takes a space's URI as an at-uri.
       export PATH=/opt/node/bin:$PATH
       harness/answers-test.sh
-      node harness/answers.mjs target/llvm-cov-target/cov-report/answers
+      GRAIN_DEV_ENV=/opt/atproto/packages/dev-env node harness/answers.mjs target/llvm-cov-target/cov-report/answers
   - name: plans
     run: |
       # No query the tests ran scans a table that grows with the network,

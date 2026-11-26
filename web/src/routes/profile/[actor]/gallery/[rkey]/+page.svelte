@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createQuery, createInfiniteQuery } from '@tanstack/svelte-query'
-  import { galleryQuery, actorFeedQuery, groupQuery, poolGalleryQuery } from '$lib/queries'
+  import { galleryQuery, actorFeedQuery } from '$lib/queries'
   import { page } from '$app/state'
   import GalleryMedia from '$lib/components/molecules/GalleryMedia.svelte'
   import GalleryCard from '$lib/components/molecules/GalleryCard.svelte'
@@ -15,18 +15,13 @@
   import FavedByFollowing from '$lib/components/molecules/FavedByFollowing.svelte'
   import OGMeta from '$lib/components/atoms/OGMeta.svelte'
   import BskyIcon from '$lib/components/atoms/BskyIcon.svelte'
-  import { ArrowLeft, AlertTriangle, Info, MapPin, CircleMinus } from 'lucide-svelte'
-  import OverflowMenu from '$lib/components/atoms/OverflowMenu.svelte'
-  import { viewer } from '$lib/stores'
-  import { removeFromPool, withdrawFromPool} from '$lib/mutations'
-  import { useQueryClient } from '@tanstack/svelte-query'
+  import { ArrowLeft, AlertTriangle, Info, MapPin } from 'lucide-svelte'
   import { goto } from '$app/navigation'
   import { relativeTime, profilePath, galleryPath } from '$lib/utils'
   import { snippet, labelsBlockIndexing, galleryJsonLd, atTags } from '$lib/seo'
   import { resolveLabels, labelDefsQuery } from '$lib/labels'
   import type { GalleryView } from '$lib/lexicons/social/grain/gallery/defs.ts'
 import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.ts'
-  import { spaceBlobViews } from '$lib/spaceBlob'
 
   let { data } = $props()
 
@@ -34,101 +29,11 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
   const rkey = $derived(data.rkey)
   const galleryUri = $derived(data.galleryUri)
 
-  // A gallery in a group's pool has the same address as any other — it is
-  // the author's record, at their DID and rkey — but it is not in the public
-  // repo, so it cannot be read the public way. `?group=` says which pool to
-  // ask, and from there this is the same page: same split, same media, same
-  // author line.
-  const group = $derived(page.url.searchParams.get('group'))
-  const galleryQ = createQuery(() => ({ ...galleryQuery(galleryUri), enabled: !group }))
-  const poolQ = createQuery(() => ({
-    // `actor` is the author's DID on a pooled link — see GalleryCard, which
-    // builds those in DID form precisely because this read matches on it.
-    ...poolGalleryQuery(group ?? '', actor, rkey),
-    enabled: !!group,
-  }))
-  // Which group it is, is public and indexed; what is in its pool is not. So
-  // the name under the author comes from the ordinary group read, and arrives
-  // whether or not the credentialed one does.
-  const groupQ = createQuery(() => ({ ...groupQuery(group ?? ''), enabled: !!group }))
-
-  // Shaped into the view the rest of this page reads. Counts are absent rather
-  // than zero: a favorite or a comment is a public record naming the gallery,
-  // and this gallery is not public, so there is nothing to count and nothing
-  // offered — see `pooled` below.
-  const poolView = $derived.by((): GalleryView | null => {
-    const d = poolQ.data
-    if (!d || !group) return null
-    return {
-      uri: galleryUri,
-      cid: '',
-      title: d.gallery?.title ?? 'Untitled',
-      description: d.gallery?.description,
-      createdAt: d.gallery?.createdAt,
-      creator: { did: actor, handle: d.handle, displayName: d.displayName, avatar: d.avatar },
-      favCount: d.favCount ?? 0,
-      commentCount: d.commentCount ?? 0,
-      viewer: d.viewerFav ? { fav: d.viewerFav } : undefined,
-      group: {
-        did: group,
-        handle: groupQ.data?.handle,
-        displayName: groupQ.data?.displayName,
-      },
-      items: (d.items ?? []).map((item) => ({
-        uri: item.uri,
-        cid: item.cid,
-        ...spaceBlobViews(d.space, item.did, item.cid),
-        alt: item.alt,
-        aspectRatio: item.aspectRatio,
-      })),
-    } as unknown as GalleryView
-  })
-
-  const gallery = $derived(group ? poolView : ((galleryQ.data as GalleryView) ?? null))
-  /**
-   * In a pool, the public-repo actions stay off — a report, an edit or a delete
-   * all act on a record that is not there. Favouriting and commenting are on,
-   * and go into the pool: `pool` is what routes them there.
-   */
-  const pooled = $derived(!!group)
-  const loading = $derived(group ? poolQ.isLoading : galleryQ.isLoading)
-  // Groups: the owner may offer this gallery to a group; whoever is signed in
-  // as the pooling group may take it back out. Same menu the feed card has.
-  const queryClient = useQueryClient()
-  const isOwner = $derived(!!gallery && $viewer?.did === gallery.creator?.did)
-  const actingForPool = $derived(!!gallery?.group && $viewer?.did === gallery.group.did)
-  let removing = $state(false)
-  // Your own gallery, out of somebody else's space. Deletes your records
-  // there; the group keeps everything of its own.
-  let withdrawing = $state(false)
-  async function handleWithdraw() {
-    if (!group || !gallery || withdrawing) return
-    if (!confirm('Take this gallery out of the pool? Your photos stay yours either way.')) return
-    withdrawing = true
-    try {
-      await withdrawFromPool(group, rkey, queryClient)
-      goto(profilePath(gallery.creator))
-    } catch (e) {
-      alert('Could not take it out of the pool. Please try again.')
-    } finally {
-      withdrawing = false
-    }
-  }
-
-  async function handleRemoveFromPool() {
-    if (!gallery?.group || removing) return
-    if (!confirm(`Remove this gallery from ${gallery.group.displayName ?? gallery.group.handle}'s pool?`)) return
-    removing = true
-    try {
-      await removeFromPool(gallery.group.item, queryClient)
-    } finally {
-      removing = false
-    }
-  }
+  const galleryQ = createQuery(() => galleryQuery(galleryUri))
+  const gallery = $derived((galleryQ.data as GalleryView) ?? null)
+  const loading = $derived(galleryQ.isLoading)
   const bskyUrl = $derived((gallery as any)?.crossPost?.url ?? null)
-  // A pooled gallery's favorites live in the space, so nobody's public
-  // favorites name it and there is no facepile to show.
-  const favedByFollowing = $derived(pooled ? [] : (gallery?.favedByFollowing ?? []))
+  const favedByFollowing = $derived(gallery?.favedByFollowing ?? [])
 
   // Same fallback chain the card uses, so a gallery reads the same place name
   // in either layout.
@@ -259,9 +164,9 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
     imageAlt="{gallery.title}, {count} by {by}"
     url="{page.url.origin}{galleryPath(gallery)}"
     type="article"
-    noindex={pooled || labelsBlockIndexing(gallery.labels)}
-    jsonLd={pooled ? undefined : galleryJsonLd(gallery, page.url.origin, galleryPath(gallery), profilePath(gallery.creator))}
-    at={pooled ? undefined : atTags(gallery.uri, gallery.creator.did, photos.map((p) => p.uri))}
+    noindex={labelsBlockIndexing(gallery.labels)}
+    jsonLd={galleryJsonLd(gallery, page.url.origin, galleryPath(gallery), profilePath(gallery.creator))}
+    at={atTags(gallery.uri, gallery.creator.did, photos.map((p) => p.uri))}
   />
 {:else}
   <OGMeta title="Gallery on Grain" noindex />
@@ -295,7 +200,6 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
     </DetailHeader>
     <GalleryCard
       {gallery}
-      pool={group ?? undefined}
       onCommentClick={() => (commentSheetOpen = true)}
     />
   </div>
@@ -346,22 +250,7 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
               <BskyIcon />
             </a>
           {/if}
-          <!-- A pooled gallery gets only the pool action. GalleryMenu offers
-               report, edit and delete, and all three assume a record in the
-               author's public repo: deleteGallery resolves the gallery through
-               grain's index, and a gallery in a space is never indexed, so it
-               answers "not found" and the UI reports a failure the viewer can
-               do nothing about. -->
-          {#if !pooled}
-            <GalleryMenu {gallery} />
-          {:else if actingForPool || isOwner}
-            <span class="menu-slot">
-              <OverflowMenu>
-                {#if actingForPool}{@render removeFromPoolItem()}{/if}
-                {#if isOwner}{@render withdrawItem()}{/if}
-              </OverflowMenu>
-            </span>
-          {/if}
+          <GalleryMenu {gallery} />
         </div>
       </div>
 
@@ -382,10 +271,6 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
               {gallery.creator?.handle ? `@${gallery.creator.handle}` : ''}
               {#if gallery.createdAt}· {relativeTime(gallery.createdAt)}{/if}
             </span>
-            {#if gallery.group}
-              <!-- svelte-ignore node_invalid_placement_ssr -->
-              <a class="group-link" href="/group/{gallery.group.did}" onclick={(e) => e.stopPropagation()}>in <b>{gallery.group.displayName ?? gallery.group.handle}</b></a>
-            {/if}
           </span>
         </a>
         {#if locationHref && locationLabel}
@@ -425,14 +310,10 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
       {/snippet}
 
       <div class="thread">
-        <!-- The same thread either way. In a pool it is read from the members'
-             own repos inside the space and written back into it, so it reaches
-             exactly the people the gallery does. -->
         <CommentSheet
           open={isSplit}
           inline
           subjectUri={gallery.uri}
-          pool={group ?? undefined}
           onClose={() => {}}
         >
           {#snippet before()}
@@ -444,8 +325,7 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
                 galleryUri={gallery.uri}
                 viewerFav={gallery.viewer?.fav ?? null}
                 favCount={gallery.favCount ?? 0}
-                pool={group ?? undefined}
-                countHref={pooled ? undefined : `/profile/${actor}/gallery/${rkey}/favorited-by`}
+                countHref={`/profile/${actor}/gallery/${rkey}/favorited-by`}
                 bind:favorite={doFavorite}
               />
             </div>
@@ -478,24 +358,9 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
   <CommentSheet
     open={commentSheetOpen}
     subjectUri={gallery.uri}
-    pool={group ?? undefined}
     onClose={() => { commentSheetOpen = false }}
   />
 {/if}
-
-{#snippet withdrawItem()}
-  <button class="menu-item" type="button" onclick={handleWithdraw} disabled={withdrawing}>
-    <CircleMinus size={15} />
-    Take out of the pool
-  </button>
-{/snippet}
-
-{#snippet removeFromPoolItem()}
-  <button class="menu-item" type="button" onclick={handleRemoveFromPool} disabled={removing}>
-    <CircleMinus size={15} />
-    Remove from pool
-  </button>
-{/snippet}
 
 <style>
   .state {
@@ -575,16 +440,6 @@ import type { PhotoView, ExifView } from '$lib/lexicons/social/grain/photo/defs.
   }
   .icon-btn:hover { background: var(--bg-hover); }
   .bsky-link { color: var(--text-muted); display: flex; padding: 4px; }
-  .menu-slot { margin-left: auto; display: flex; }
-  .menu-item {
-    display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px;
-    border: none; background: none; color: var(--text-primary); font-size: 13px; font-family: inherit;
-    cursor: pointer; border-radius: 6px; transition: background 0.15s; white-space: nowrap;
-  }
-  .menu-item:hover { background: var(--bg-hover); }
-  .group-link { font-size: 13px; color: var(--text-muted); text-decoration: none; }
-  .group-link b { color: var(--grain); font-weight: 600; }
-  .group-link:hover b { text-decoration: underline; }
   .bsky-link:hover { color: #0085ff; }
 
   .author {

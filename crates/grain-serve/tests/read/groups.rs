@@ -1,0 +1,474 @@
+//! Groups as the index keeps them, read as the apps read them: the
+//! groups are kept here as grain-serve's reads of their spaces keep them
+//! ([`grain_serve::groups::sync`]), so these need no group host; the tests
+//! of `spaces` read them from one.
+
+use super::*;
+use grain_serve::index::groups::{Group, Member, PoolRecord, Request};
+
+const MEMBERS: &str = "social.grain.group.getMembers";
+const LIST: &str = "social.grain.group.listGroups";
+const PROFILE: &str = "social.grain.actor.getProfile";
+const OTHER: &str = "did:plc:othergroup";
+const FRANK: &str = "did:plc:frank";
+const HILLS: &str = "did:plc:hills";
+
+/// A member of a group holding `roles`, with the handle its host gave.
+fn member(did: &str, roles: &[&str], handle: Option<&str>) -> Member {
+    Member {
+        did: did.into(),
+        handle: handle.map(str::to_string),
+        roles: roles.iter().map(|r| r.to_string()).collect(),
+        confirmed: true,
+        spaces: true,
+    }
+}
+
+/// `rkey` of `collection` by `did` in a pool, posted `n` seconds in.
+fn pooled(did: &str, collection: &str, rkey: &str, n: u32, mut value: Value) -> PoolRecord {
+    value["$type"] = collection.into();
+    value["createdAt"] = at(n).into();
+    PoolRecord {
+        collection: collection.into(),
+        did: did.into(),
+        rkey: rkey.into(),
+        cid: cid(&format!("at://{did}/{collection}/{rkey}")),
+        value,
+        created_at: at(n),
+    }
+}
+
+/// A gallery `rkey` by `did` in a pool, with one photo, posted `n`
+/// seconds in.
+fn pooled_gallery(did: &str, rkey: &str, n: u32, about: Option<&str>) -> Vec<PoolRecord> {
+    let gallery = format!("at://{did}/social.grain.gallery/{rkey}");
+    let photo = format!("at://{did}/social.grain.photo/{rkey}");
+    let mut record = json!({"title": rkey});
+    if let Some(about) = about {
+        record["description"] = about.into();
+    }
+    vec![
+        pooled(did, "social.grain.gallery", rkey, n, record),
+        pooled(
+            did,
+            "social.grain.photo",
+            rkey,
+            n,
+            json!({"photo": blob(), "alt": "fog", "aspectRatio": {"width": 3, "height": 2}}),
+        ),
+        pooled(
+            did,
+            "social.grain.gallery.item",
+            rkey,
+            n,
+            json!({"gallery": gallery, "item": photo, "position": 0}),
+        ),
+    ]
+}
+
+/// The members-only group [`GROUP`], the viewer its admin, as its spaces
+/// were read: Carol a moderator, Alice, Bob and Erin members, Dave and
+/// Frank asking to join.
+fn keep_group(w: &World, members: Vec<Member>, labels: Vec<(String, String)>) {
+    let roles = json!({
+        "member": {"name": "member", "default": true, "actions": []},
+        "admin": {"name": "admin", "default": false, "actions": ["admit", "eject", "group.configure"]},
+        "mod": {"name": "moderator", "default": false, "actions": ["eject"]},
+    });
+    let group = Group {
+        did: GROUP.into(),
+        handle: Some("riders.groups.test".into()),
+        display_name: Some("Riders".into()),
+        description: Some("Rides out of town.".into()),
+        avatar: Some(BLOB.into()),
+        join_policy: Some("approval".into()),
+        galleries: "members".into(),
+        pool: Some(grain::space::pool(GROUP)),
+        member_count: Some(members.len() as i64),
+        roles,
+        members,
+        requests: vec![
+            Request {
+                did: DAVE.into(),
+                handle: Some("dave.host.test".into()),
+                message: Some("New in town.".into()),
+                created_at: at(5),
+            },
+            Request {
+                did: FRANK.into(),
+                handle: None,
+                message: None,
+                created_at: at(4),
+            },
+        ],
+        labels,
+        ..Group::default()
+    };
+    w.index.keep_group(&group).unwrap();
+    w.index.track(GROUP).unwrap();
+    w.index.set_handle(GROUP, "riders.groups.test").unwrap();
+}
+
+/// The URIs of `body`'s `key`, in order.
+fn uris(body: &Value, key: &str) -> Vec<String> {
+    let items = body[key].as_array().unwrap_or_else(|| panic!("{body}"));
+    items
+        .iter()
+        .map(|i| i["uri"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn roster(w: &World) -> Vec<Member> {
+    vec![
+        member(&w.did, &["member", "admin", "mod"], None),
+        member(ALICE, &["member"], Some("alice.host.test")),
+        member(BOB, &["member"], None),
+        member(CAROL, &["member", "mod"], None),
+        member(ERIN, &["member"], Some("erin.host.test")),
+    ]
+}
+
+impl World {
+    async fn ok_as(&self, method: &str, query: &str) -> Value {
+        let path = format!("/xrpc/{method}?{query}");
+        let (status, body) = self.get_as(&path).await;
+        assert_eq!(status, 200, "{path}: {body}");
+        body
+    }
+}
+
+#[tokio::test]
+async fn a_groups_roster_is_searched_and_paged() {
+    let w = world().await;
+    w.index.track(&w.did).unwrap();
+    w.index.set_handle(&w.did, "viewer.test").unwrap();
+    w.described(ALICE, "Alice Ride", "Fog");
+    w.described(DAVE, "Dave Rider", "Hills");
+    keep_group(&w, roster(&w), Vec::new());
+    let me = w.did.as_str();
+    let q = |extra: &str| format!("group={GROUP}{extra}");
+
+    // Signed out: the group alone.
+    let body = w.ok(MEMBERS, &q("")).await;
+    assert_eq!(
+        (&body["admins"], &body["members"]),
+        (&json!([]), &json!([]))
+    );
+    assert!(body.get("viewer").is_none(), "{body}");
+    // Its admin first, then each holding a role; the rest by DID.
+    let body = w.ok_as(MEMBERS, &q("")).await;
+    assert_eq!(found(&body, "admins"), [me, CAROL]);
+    assert_eq!(body["admins"][1]["role"], "Moderator");
+    assert_eq!(found(&body, "members"), [ALICE, BOB, ERIN]);
+    assert_eq!(body["members"][0]["displayName"], "Alice Ride");
+    assert_eq!(body["members"][2]["handle"], "erin.host.test", "{body}");
+    assert_eq!(found(&body, "requests"), [DAVE, FRANK]);
+    assert_eq!(body["requests"][0]["handle"], "dave.host.test");
+    assert_eq!(body["requests"][0]["message"], "New in town.");
+    assert_eq!(
+        body["counts"],
+        json!({"all": 5, "admins": 2, "members": 3, "requests": 2})
+    );
+    assert!(body.get("cursor").is_none(), "{body}");
+
+    // A page of members at a time, after the cursor's DID.
+    let body = w.ok_as(MEMBERS, &q("&limit=2")).await;
+    assert_eq!(found(&body, "members"), [ALICE, BOB]);
+    assert_eq!(body["cursor"], BOB);
+    let body = w
+        .ok_as(MEMBERS, &q(&format!("&limit=2&cursor={BOB}")))
+        .await;
+    assert_eq!(found(&body, "members"), [ERIN]);
+    assert!(body.get("cursor").is_none(), "{body}");
+
+    // By what their handle or name holds, members and requests alike.
+    let body = w.ok_as(MEMBERS, &q("&q=%20RIDE%20")).await;
+    assert_eq!(found(&body, "members"), [ALICE]);
+    assert_eq!(body["admins"], json!([]));
+    assert_eq!(found(&body, "requests"), [DAVE]);
+    assert_eq!(body["requests"][0]["displayName"], "Dave Rider");
+    assert!(body["requests"][0]["avatar"].is_string(), "{body}");
+    let body = w.ok_as(MEMBERS, &q("&q=dave.host")).await;
+    assert_eq!(found(&body, "requests"), [DAVE]);
+    assert_eq!(body["members"], json!([]));
+    let body = w.ok_as(MEMBERS, &q("&q=nobody")).await;
+    assert!(body.get("requests").is_none(), "{body}");
+    assert_eq!(body["counts"]["requests"], 0);
+    let body = w.ok_as(MEMBERS, &q("&q=%20")).await;
+    assert_eq!(found(&body, "members"), [ALICE, BOB, ERIN]);
+
+    // Its profile: its first members, and how many asked.
+    let body = w.ok_as(PROFILE, &format!("actor={GROUP}")).await;
+    let g = &body["group"];
+    assert_eq!(g["handle"], "riders.groups.test", "{g}");
+    assert_eq!(g["joinPolicy"], "request");
+    assert_eq!(g["requestCount"], 2, "{g}");
+    assert_eq!(found(g, "members"), [me, CAROL, ALICE, BOB, ERIN]);
+    assert_eq!(g["viewer"]["role"], "Admin");
+    assert_eq!(g["viewer"]["lastAdmin"], true);
+    assert_eq!(g["viewer"]["manageUrl"], "https://riders.groups.test");
+    assert_eq!(body["galleryCount"], 0);
+
+    // The groups a person is in, as they show on their profile: to
+    // another member, and to themselves; not to one signed out.
+    let body = w.ok_as(PROFILE, &format!("actor={ALICE}")).await;
+    assert_eq!(found(&body, "groups"), [GROUP]);
+    assert_eq!(body["groups"][0]["displayName"], "Riders");
+    let body = w.ok_as(PROFILE, &format!("actor={me}")).await;
+    assert_eq!(found(&body, "groups"), [GROUP]);
+    let body = w.ok(PROFILE, &format!("actor={ALICE}")).await;
+    assert!(body.get("groups").is_none(), "{body}");
+}
+
+#[tokio::test]
+async fn a_members_only_pool_is_paged_with_its_favorites_and_comments() {
+    let w = world_with(Cdn::default().with_spaces("https://grain.test", b"k")).await;
+    keep_group(&w, roster(&w), Vec::new());
+    let me = w.did.clone();
+    let alices = format!("at://{ALICE}/social.grain.gallery/g1");
+    let bobs = format!("at://{BOB}/social.grain.gallery/g2");
+    let mut records = pooled_gallery(ALICE, "g1", 1, Some("Fog over the bay"));
+    // A second photo, put before the first.
+    records[2].value["position"] = 1.into();
+    let photo = format!("at://{ALICE}/social.grain.photo/g1b");
+    let first = json!({"photo": blob(), "aspectRatio": {"width": 1, "height": 1}});
+    records.push(pooled(ALICE, "social.grain.photo", "g1b", 1, first));
+    let item = json!({"gallery": alices, "item": photo, "position": 0});
+    records.push(pooled(ALICE, "social.grain.gallery.item", "g1b", 1, item));
+    // An item of a photo the pool holds none of, left out.
+    let lost = format!("at://{ALICE}/social.grain.photo/gone");
+    let item = json!({"gallery": alices, "item": lost, "position": 2});
+    records.push(pooled(ALICE, "social.grain.gallery.item", "g1c", 1, item));
+    w.index.keep_pool_repo(GROUP, ALICE, &records).unwrap();
+    let mut records = pooled_gallery(BOB, "g2", 2, None);
+    let fav = json!({"subject": alices});
+    records.push(pooled(BOB, "social.grain.favorite", "f1", 3, fav.clone()));
+    w.index.keep_pool_repo(GROUP, BOB, &records).unwrap();
+    let mine = [
+        pooled(&me, "social.grain.favorite", "f2", 3, fav.clone()),
+        pooled(&me, "social.grain.favorite", "f3", 3, fav),
+        pooled(
+            &me,
+            "social.grain.comment",
+            "c1",
+            3,
+            json!({"subject": alices, "text": "Lovely."}),
+        ),
+    ];
+    w.index.keep_pool_repo(GROUP, &me, &mine).unwrap();
+
+    // The group's own feed, a gallery a page, the latest first.
+    let query = format!("actor={GROUP}&limit=1");
+    let body = w.feed_as("actor", &query).await;
+    assert_eq!(uris(&body, "items"), [bobs.as_str()]);
+    assert_eq!(body["items"][0]["favCount"], 0);
+    assert!(body["items"][0].get("viewer").is_none(), "{body}");
+    let cursor = body["cursor"].as_str().unwrap().replace(':', "%3A");
+    let body = w
+        .feed_as("actor", &format!("{query}&cursor={cursor}"))
+        .await;
+    assert_eq!(uris(&body, "items"), [alices.as_str()]);
+    let g = &body["items"][0];
+    assert_eq!(g["description"], "Fog over the bay", "{g}");
+    assert_eq!(g["favCount"], 2, "{g}");
+    assert_eq!(g["commentCount"], 1, "{g}");
+    let fav = format!("at://{me}/social.grain.favorite/f2");
+    let fav3 = format!("at://{me}/social.grain.favorite/f3");
+    assert!([fav, fav3].contains(&g["viewer"]["fav"].as_str().unwrap().to_string()));
+    assert_eq!(g["items"][0]["uri"], photo, "{g}");
+    assert_eq!(g["items"][1]["alt"], "fog");
+    assert_eq!(g["items"].as_array().unwrap().len(), 2, "{g}");
+    assert!(
+        g["items"][0]["thumb"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://grain.test/group-picture/"),
+        "{g}"
+    );
+    assert!(body.get("cursor").is_none(), "{body}");
+    // To one signed out, nothing.
+    let body = w.feed("actor", &format!("actor={GROUP}")).await;
+    assert_eq!(body["items"], json!([]));
+
+    // The Groups feed pages through it too, each with its group.
+    let body = w.feed_as("groups", "limit=1").await;
+    assert_eq!(uris(&body, "items"), [bobs.as_str()]);
+    assert_eq!(body["items"][0]["inGroup"]["did"], GROUP);
+    let cursor = body["cursor"].as_str().unwrap().replace(':', "%3A");
+    let body = w
+        .feed_as("groups", &format!("limit=1&cursor={cursor}"))
+        .await;
+    assert_eq!(uris(&body, "items"), [alices.as_str()]);
+
+    // A gallery's page, to a member, with its group; its size, to them.
+    let encoded = alices.replace(':', "%3A").replace('/', "%2F");
+    let path = format!("/xrpc/social.grain.gallery.getGallery?gallery={encoded}");
+    let (status, page) = w.get_as(&path).await;
+    assert_eq!(status, 200, "{page}");
+    assert_eq!(page["gallery"]["inGroup"]["did"], GROUP, "{page}");
+    assert_eq!(page["gallery"]["favCount"], 2, "{page}");
+    let body = w.ok_as(PROFILE, &format!("actor={GROUP}")).await;
+    assert_eq!(body["galleryCount"], 2);
+}
+
+#[tokio::test]
+async fn groups_are_listed_a_page_at_a_time() {
+    let w = world().await;
+    keep_group(&w, roster(&w), Vec::new());
+    let public = Group {
+        did: OTHER.into(),
+        display_name: Some("Gravel".into()),
+        galleries: "public".into(),
+        roles: json!({}),
+        ..Group::default()
+    };
+    w.index.keep_group(&public).unwrap();
+    let hills = Group {
+        did: HILLS.into(),
+        display_name: Some("Hills".into()),
+        galleries: "members".into(),
+        roles: json!({}),
+        members: vec![member(ALICE, &[], None)],
+        ..Group::default()
+    };
+    w.index.keep_group(&hills).unwrap();
+    let records = pooled_gallery(ALICE, "g1", 1, None);
+    w.index.keep_pool_repo(GROUP, ALICE, &records).unwrap();
+
+    let body = w.ok(LIST, "limit=1").await;
+    assert_eq!(found(&body, "groups"), [GROUP]);
+    let cursor = body["cursor"].as_str().unwrap().replace(':', "%3A");
+    let body = w.ok(LIST, &format!("limit=2&cursor={cursor}")).await;
+    assert_eq!(found(&body, "groups"), [OTHER, HILLS]);
+    assert!(body.get("cursor").is_none(), "{body}");
+    // Of an account: only the members-only groups it is in, by name; of
+    // one the index does not know, none.
+    let body = w.ok(LIST, &format!("member={ALICE}")).await;
+    assert_eq!(found(&body, "groups"), [HILLS, GROUP]);
+    let body = w.ok(LIST, "member=nobody.test").await;
+    assert_eq!(body["groups"], json!([]));
+}
+
+#[tokio::test]
+async fn a_takedown_and_a_new_member_are_told_as_notices() {
+    let w = world().await;
+    keep_group(&w, roster(&w), Vec::new());
+    let gallery = w.gallery(ALICE, "g1", "Fog");
+    let submission = w.put(
+        ALICE,
+        "social.grain.group.submission",
+        "s1",
+        json!({"group": GROUP, "gallery": gallery, "createdAt": NOW}),
+    );
+    // Read again: Dave let in, and a takedown of Alice's submission, of a
+    // gallery by Bob, and of what is no gallery nor submission.
+    let mut members = roster(&w);
+    members.push(member(DAVE, &["member"], None));
+    let labels = vec![
+        (submission, "!takedown".to_string()),
+        (
+            format!("at://{BOB}/social.grain.gallery/g9"),
+            "!takedown".to_string(),
+        ),
+        (
+            format!("at://{BOB}/social.grain.photo/p1"),
+            "!takedown".to_string(),
+        ),
+        (ALICE.to_string(), "spam".to_string()),
+    ];
+    keep_group(&w, members, labels);
+    let mut notices: Vec<(String, String, Option<String>)> = w.index.read(|db| {
+        let sql = "SELECT recipient, reason, on_uri FROM group_notice WHERE recipient = ?1";
+        let mut stmt = db.prepare(sql).unwrap();
+        let mut all = Vec::new();
+        for did in [ALICE, BOB, CAROL, DAVE, ERIN] {
+            let rows = stmt.query_map([did], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)));
+            all.extend(rows.unwrap().map(Result::unwrap));
+        }
+        all
+    });
+    notices.sort();
+    assert_eq!(
+        notices,
+        [
+            (ALICE.into(), "group-removed".into(), Some(gallery)),
+            (
+                BOB.into(),
+                "group-removed".into(),
+                Some(format!("at://{BOB}/social.grain.gallery/g9"))
+            ),
+            (DAVE.into(), "group-admitted".into(), None),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn connecting_and_pictures_refuse_what_this_server_cannot_do() {
+    let w = world().await;
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let status = async |url: String| http.get(url).send().await.unwrap().status().as_u16();
+    let ctx = || net::ctx(w._dir.path(), &[]);
+    let index = || Some(Arc::new(Index::memory().unwrap()));
+    let groups = |base: &str| {
+        let key = grain::crypto::P256Key::generate();
+        Some(Arc::new(grain_serve::groups::Groups::new(base, key, b"k")))
+    };
+
+    // A server reading no groups: no connecting, and no pictures, though
+    // signed by it.
+    let cdn = Cdn::default().with_spaces("https://grain.test", b"k");
+    let none = common::served_app(App {
+        index: index(),
+        cdn: cdn.clone(),
+        ..App::bare(ctx())
+    })
+    .await;
+    for path in [
+        "/groups/connect?group=riders.test",
+        "/groups/connect/callback?state=s",
+    ] {
+        assert_eq!(status(format!("{}{path}", none.base)).await, 501, "{path}");
+    }
+    let picture = |kind: &str| {
+        let url = cdn.space_url(GROUP, kind, ALICE, BLOB).unwrap();
+        url.replacen("https://grain.test", &none.base, 1)
+    };
+    for kind in ["meta", "avatar"] {
+        assert_eq!(status(picture(kind)).await, 404, "{kind}");
+    }
+    // One reading groups with no index to keep them in: no connecting.
+    let unindexed = common::served_app(App {
+        groups: groups("https://grain.test"),
+        ..App::bare(ctx())
+    })
+    .await;
+    let path = format!("{}/groups/connect?group=riders.test", unindexed.base);
+    assert_eq!(status(path).await, 501);
+
+    // One that reads groups: none for a name no account answers to, nor
+    // a browser that started nothing; and one whose host refuses Grain's
+    // request says so.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let kept = index();
+    let reads = common::served_on(
+        listener,
+        App {
+            index: kept.clone(),
+            groups: groups(&base),
+            ..App::bare(ctx())
+        },
+    );
+    let path = format!("{}/groups/connect?group=%40nobody.invalid", reads.base);
+    assert_eq!(status(path).await, 400);
+    let path = format!("{}/groups/connect/callback?state=s", reads.base);
+    assert_eq!(status(path).await, 400);
+    let declaration = json!({"$type": "org.atgrp.declaration"});
+    let uri = format!("at://{}/org.atgrp.declaration/self", w.did);
+    kept.unwrap().put(&uri, &cid(&uri), &declaration).unwrap();
+    let path = format!("{}/groups/connect?group={}", reads.base, w.did);
+    assert_eq!(status(path).await, 502);
+}

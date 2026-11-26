@@ -1,0 +1,406 @@
+//! What grain keeps of groups beside their declarations: the session as
+//! each group an admin of it gave Grain (`group_session`), each group as
+//! grain-serve last read its spaces ([`crate::groups::sync`]), replaced
+//! whole on each read or, for its members-only pool, a member's records at
+//! a time (the tables of V13, [`super::schema`]), and what each read finds
+//! it did to an account since the read before, kept as a notice to it
+//! (`group_notice`).
+
+use super::Index;
+use grain::session::Session;
+use rusqlite::{OptionalExtension, Transaction, params};
+use serde_json::Value;
+use std::collections::HashSet;
+
+/// A group, as its spaces say it is.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Group {
+    pub did: String,
+    pub handle: Option<String>,
+    pub display_name: Option<String>,
+    pub description: Option<String>,
+    /// Its avatar's CID, in its meta space.
+    pub avatar: Option<String>,
+    pub url: Option<String>,
+    pub join_policy: Option<String>,
+    /// `public`, `members` or `none`, for a group not connected.
+    pub galleries: String,
+    /// Its members-only pool's space, for `members`.
+    pub pool: Option<String>,
+    pub member_count: Option<i64>,
+    /// Each role's key to `{name, default, actions}`.
+    pub roles: Value,
+    pub rules: Vec<Rule>,
+    pub members: Vec<Member>,
+    pub requests: Vec<Request>,
+    /// What it labelled: `(subject, value)`.
+    pub labels: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Rule {
+    pub uri: String,
+    pub title: String,
+    pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Member {
+    pub did: String,
+    pub handle: Option<String>,
+    /// Its roles' keys.
+    pub roles: Vec<String>,
+    /// Whether it wrote its confirmation in the members space.
+    pub confirmed: bool,
+    /// Whether its PDS serves spaces.
+    pub spaces: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Request {
+    pub did: String,
+    pub handle: Option<String>,
+    pub message: Option<String>,
+    pub created_at: String,
+}
+
+/// A member's record in a group's members-only pool.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PoolRecord {
+    pub collection: String,
+    pub did: String,
+    pub rkey: String,
+    pub cid: String,
+    pub value: Value,
+    pub created_at: String,
+}
+
+/// The session as a group Grain keeps, as its admin approved it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupSession {
+    pub session: Session,
+    /// What its host granted.
+    pub scope: String,
+    /// The member who approved it, where the host says.
+    pub member: Option<String>,
+    pub connected_at: String,
+}
+
+const DROPS: [&str; 5] = [
+    "DELETE FROM group_view WHERE did = ?1",
+    "DELETE FROM group_rule WHERE group_did = ?1",
+    "DELETE FROM group_member WHERE group_did = ?1",
+    "DELETE FROM group_request WHERE group_did = ?1",
+    "DELETE FROM group_label WHERE group_did = ?1",
+];
+
+const DROP_POOL: &str = "DELETE FROM pool_record WHERE group_did = ?1";
+
+const KEEP_POOL_RECORD: &str = "INSERT OR REPLACE INTO pool_record
+      (group_did, collection, did, rkey, cid, value, created_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+
+/// When `?1`'s pool last moved: its newest record, or a submission to it.
+const ACTIVE: &str = "max(coalesce((SELECT max(p.created_at) FROM pool_record p
+      WHERE p.group_did = ?1), ''),
+    coalesce((SELECT max(s.created_at) FROM group_submission s WHERE s.group_did = ?1), ''))";
+
+fn keep_pool_record(tx: &Transaction, group: &str, r: &PoolRecord) -> rusqlite::Result<usize> {
+    let value = r.value.to_string();
+    let row = params![
+        group,
+        r.collection,
+        r.did,
+        r.rkey,
+        r.cid,
+        value,
+        r.created_at
+    ];
+    tx.prepare_cached(KEEP_POOL_RECORD)?.execute(row)
+}
+
+impl Index {
+    /// The DIDs that declared themselves groups, every one.
+    pub fn group_dids(&self) -> rusqlite::Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT DISTINCT did FROM group_declaration
+                   -- scans: group_declaration, as the groups' backstop reads every group, a row each";
+        let mut stmt = db.prepare_cached(sql)?;
+        let dids = stmt.query_map([], |r| r.get(0))?;
+        dids.collect()
+    }
+
+    /// The DIDs that declared themselves groups which grain-serve has not
+    /// read yet.
+    pub fn unread_group_dids(&self) -> rusqlite::Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT DISTINCT d.did FROM group_declaration d
+                   WHERE NOT EXISTS (SELECT 1 FROM group_view v WHERE v.did = d.did)
+                   -- scans: group_declaration, as new groups are looked for every minute, a row each";
+        let mut stmt = db.prepare_cached(sql)?;
+        let dids = stmt.query_map([], |r| r.get(0))?;
+        dids.collect()
+    }
+
+    /// Whether `did` declared itself a group.
+    pub fn declared_group(&self, did: &str) -> rusqlite::Result<bool> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT 1 FROM group_declaration WHERE did = ?1 LIMIT 1";
+        db.prepare_cached(sql)?.exists([did])
+    }
+
+    /// The members-only pool of `did`, as last read.
+    pub fn group_pool(&self, did: &str) -> rusqlite::Result<Option<String>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT pool FROM group_view WHERE did = ?1";
+        let pool = db.prepare_cached(sql)?.query_row([did], |r| r.get(0));
+        Ok(pool.optional()?.flatten())
+    }
+
+    /// Keeps `group` as its spaces now say it is, in place of what was,
+    /// with a notice of what it did since ([`notices`]).
+    pub fn keep_group(&self, group: &Group) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let g = group.did.as_str();
+        let now = grain::keys::now_iso();
+        notices(&tx, group, &now)?;
+        for drop in DROPS {
+            tx.execute(drop, [g])?;
+        }
+        // Its members' records are kept apart ([`Index::keep_pool_repo`]),
+        // while it has a pool Grain reads.
+        if group.pool.is_none() {
+            tx.execute(DROP_POOL, [g])?;
+        }
+        tx.execute(
+            &format!(
+                "INSERT INTO group_view (did, handle, display_name, description, avatar, url,
+                   join_policy, galleries, pool, member_count, roles, active_at, synced_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, {ACTIVE}, ?12)"
+            ),
+            params![
+                g,
+                group.handle,
+                group.display_name,
+                group.description,
+                group.avatar,
+                group.url,
+                group.join_policy,
+                group.galleries,
+                group.pool,
+                group.member_count,
+                group.roles.to_string(),
+                now,
+            ],
+        )?;
+        for (i, r) in group.rules.iter().enumerate() {
+            tx.execute(
+                "INSERT OR REPLACE INTO group_rule (group_did, position, uri, title, text)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![g, i as i64 + 1, r.uri, r.title, r.text],
+            )?;
+        }
+        for m in &group.members {
+            let roles = Value::from(m.roles.clone()).to_string();
+            tx.execute(
+                "INSERT OR REPLACE INTO group_member
+                   (group_did, did, handle, roles, confirmed, spaces)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![g, m.did, m.handle, roles, m.confirmed, m.spaces],
+            )?;
+        }
+        for r in &group.requests {
+            tx.execute(
+                "INSERT OR REPLACE INTO group_request (group_did, did, handle, message, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![g, r.did, r.handle, r.message, r.created_at],
+            )?;
+        }
+        for (uri, val) in &group.labels {
+            tx.execute(
+                "INSERT OR IGNORE INTO group_label (group_did, uri, val) VALUES (?1, ?2, ?3)",
+                params![g, uri, val],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// Keeps `records` as `did`'s in `group`'s pool, in place of what was
+    /// kept of theirs there: none for a member gone from it.
+    pub fn keep_pool_repo(
+        &self,
+        group: &str,
+        did: &str,
+        records: &[PoolRecord],
+    ) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        tx.execute(
+            "DELETE FROM pool_record WHERE did = ?2 AND group_did = ?1",
+            [group, did],
+        )?;
+        for r in records {
+            keep_pool_record(&tx, group, r)?;
+        }
+        tx.execute(
+            &format!("UPDATE group_view SET active_at = {ACTIVE} WHERE did = ?1"),
+            [group],
+        )?;
+        tx.commit()
+    }
+
+    /// The members whose records in `group`'s pool are kept.
+    pub fn pool_repos(&self, group: &str) -> rusqlite::Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT DISTINCT did FROM pool_record WHERE group_did = ?1";
+        let mut stmt = db.prepare_cached(sql)?;
+        let dids = stmt.query_map([group], |r| r.get(0))?;
+        dids.collect()
+    }
+
+    /// Forgets what was kept of `group`, whose host says it is no group,
+    /// or switched off: all but its session.
+    pub fn forget_group(&self, group: &str) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        for drop in DROPS.iter().chain([&DROP_POOL]) {
+            tx.execute(drop, [group])?;
+        }
+        tx.commit()
+    }
+
+    /// Whether the index keeps a group `did`, as its spaces last said.
+    pub fn keeps_group(&self, did: &str) -> rusqlite::Result<bool> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare_cached("SELECT 1 FROM group_view WHERE did = ?1")?;
+        stmt.exists([did])
+    }
+
+    /// The session as `did`, a group, that Grain keeps; none for a group
+    /// not connected, or a row that does not read as a session.
+    pub fn group_session(&self, did: &str) -> rusqlite::Result<Option<GroupSession>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT session, scope, member, connected_at FROM group_session WHERE did = ?1";
+        let mut stmt = db.prepare_cached(sql)?;
+        let found = stmt.query_row([did], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)));
+        let row: Option<(String, String, Option<String>, String)> = found.optional()?;
+        Ok(row.and_then(|(session, scope, member, connected_at)| {
+            Some(GroupSession {
+                session: serde_json::from_str(&session).ok()?,
+                scope,
+                member,
+                connected_at,
+            })
+        }))
+    }
+
+    /// Every group Grain keeps a session as.
+    pub fn connected_groups(&self) -> rusqlite::Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT did FROM group_session
+                   -- scans: group_session, as its sessions are renewed every minute, a row each";
+        let mut stmt = db.prepare_cached(sql)?;
+        let dids = stmt.query_map([], |r| r.get(0))?;
+        dids.collect()
+    }
+
+    /// Keeps `session`, newly approved as its group with `scope` by
+    /// `member`, over any kept before.
+    pub fn connect_group(
+        &self,
+        session: &Session,
+        scope: &str,
+        member: Option<&str>,
+    ) -> rusqlite::Result<()> {
+        let json = serde_json::to_string(session).expect("a session serializes");
+        let now = grain::keys::now_iso();
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT OR REPLACE INTO group_session
+               (did, session, scope, member, connected_at, refreshed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+            params![session.did, json, scope, member, now],
+        )?;
+        Ok(())
+    }
+
+    /// Keeps `session`, refreshed, over the one kept as its group;
+    /// whether there was one to keep it over. One ended while it was
+    /// refreshed stays ended.
+    pub fn refresh_group_session(&self, session: &Session) -> rusqlite::Result<bool> {
+        let json = serde_json::to_string(session).expect("a session serializes");
+        let now = grain::keys::now_iso();
+        let db = self.db.lock().unwrap();
+        let sql = "UPDATE group_session SET session = ?2, refreshed_at = ?3 WHERE did = ?1";
+        Ok(db.execute(sql, params![session.did, json, now])? > 0)
+    }
+
+    /// Forgets the session as `did`: the group is not connected.
+    pub fn disconnect_group(&self, did: &str) -> rusqlite::Result<bool> {
+        let db = self.db.lock().unwrap();
+        Ok(db.execute("DELETE FROM group_session WHERE did = ?1", [did])? > 0)
+    }
+}
+
+/// What `group`, as its spaces now say it is, did to accounts since it was
+/// last kept, each as a notice to the account: it let in one who had asked
+/// to join, or anyone into a group not open to all (by its invite, or its
+/// admin's word) (`group-admitted`), or put a `!takedown` on a gallery in
+/// its pool, or on the submission that put it there (`group-removed`, to
+/// the gallery's author). A group kept for the first time, or connected
+/// now or before no longer, did nothing new: what Grain could not read
+/// before is no news.
+fn notices(tx: &Transaction, group: &Group, now: &str) -> rusqlite::Result<()> {
+    let g = group.did.as_str();
+    let connected = tx
+        .prepare_cached("SELECT 1 FROM group_view WHERE did = ?1 AND galleries != 'none'")?
+        .exists([g])?;
+    if !connected || group.galleries == "none" {
+        return Ok(());
+    }
+    let column = |sql: &str| -> rusqlite::Result<HashSet<String>> {
+        let mut stmt = tx.prepare_cached(sql)?;
+        let rows = stmt.query_map([g], |r| r.get(0))?;
+        rows.collect()
+    };
+    let members = column("SELECT did FROM group_member WHERE group_did = ?1")?;
+    let waiting = column("SELECT did FROM group_request WHERE group_did = ?1")?;
+    let removed = column("SELECT uri FROM group_label WHERE group_did = ?1 AND val = '!takedown'")?;
+    let open = group.join_policy.as_deref() == Some("open");
+    let notice = "INSERT OR REPLACE INTO group_notice
+          (recipient, uri, did, reason, on_uri, created_at, indexed_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)";
+    for m in &group.members {
+        if !members.contains(&m.did) && (waiting.contains(&m.did) || !open) {
+            let space = grain::space::space(g, grain::space::MEMBERS);
+            let uri = grain::space::record(&space, g, "org.atgrp.membership", &m.did);
+            let on: Option<&str> = None;
+            tx.execute(notice, params![m.did, uri, g, "group-admitted", on, now])?;
+        }
+    }
+    for (uri, val) in &group.labels {
+        if val != "!takedown" || removed.contains(uri) {
+            continue;
+        }
+        let submitted = "SELECT gallery FROM group_submission WHERE uri = ?1";
+        let gallery: Option<String> = match super::record_uri(uri) {
+            Some((_, "social.grain.gallery", _)) => Some(uri.clone()),
+            Some((_, "social.grain.group.submission", _)) => {
+                let found = tx.prepare_cached(submitted)?.query_row([uri], |r| r.get(0));
+                found.optional()?
+            }
+            _ => None,
+        };
+        let author = |g: String| Some((super::record_uri(&g)?.0.to_string(), g));
+        let Some((author, gallery)) = gallery.and_then(author) else {
+            continue;
+        };
+        // Named as the label the group wrote, which lives in one of its
+        // spaces under a name no AT URI holds.
+        let uri = format!("at://{g}/com.atproto.label.record/{}", grain::keys::tid());
+        let params = params![author, uri, g, "group-removed", gallery, now];
+        tx.execute(notice, params)?;
+    }
+    Ok(())
+}

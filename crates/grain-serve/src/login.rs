@@ -24,8 +24,7 @@
 //! of this site, by its `Origin`; so does every write the cookie makes
 //! ([`same_site`]).
 //!
-//! A login asks for what grain writes, and, of a PDS that serves spaces,
-//! for what groups do there too ([`asked`]).
+//! A login asks for what grain writes ([`oauth::SCOPE`]).
 //!
 //! A browser can be logged in to several accounts at once: logging in to
 //! another keeps the one before in a second cookie of such signed tokens,
@@ -96,27 +95,15 @@ const TAKES: Duration = Duration::from_secs(15 * 60);
 
 /// What the client's metadata says it may ask for: the scope grain.social
 /// registers, word for word. A PDS that holds a request to it refuses one
-/// that asks past it, and the pool and group scopes are asked for
-/// only of PDSes that serve spaces, so all of them are here; with them, the
-/// create-only Bluesky post scope older apps still ask for.
+/// that asks past it, so with [`oauth::SCOPE`] it holds the create-only
+/// Bluesky post scope older apps still ask for.
 pub const REGISTERED: &str = concat!(
     "atproto blob:image/* repo:social.grain.gallery repo:social.grain.gallery.item ",
     "repo:social.grain.photo repo:social.grain.photo.exif repo:social.grain.actor.profile ",
     "repo:social.grain.graph.follow repo:social.grain.favorite repo:social.grain.comment ",
     "repo:social.grain.story repo:social.grain.graph.block ",
     "repo:app.bsky.feed.post?action=create&action=update ",
-    "repo:app.bsky.feed.post?action=create ",
-    "space:social.grain.group?authority=*&skey=*&collection=social.grain.gallery",
-    "&collection=social.grain.gallery.item&collection=social.grain.photo",
-    "&collection=social.grain.favorite&collection=social.grain.comment",
-    "&action=read&action=create&action=update&action=delete ",
-    "space:social.grain.group?authority=*&skey=*&action=read ",
-    "repo:social.grain.group.submission repo:social.grain.group.item ",
-    "repo:social.grain.group.decline rpc:fyi.opensocial.requestJoin?aud=* ",
-    "rpc:fyi.opensocial.leaveGroup?aud=* rpc:fyi.opensocial.provisionGroup?aud=* ",
-    "rpc:fyi.opensocial.createSpace?aud=* ",
-    "space:fyi.opensocial.members?authority=*&skey=*&collection=fyi.opensocial.acceptance",
-    "&action=read&action=create&action=update&action=delete",
+    "repo:app.bsky.feed.post?action=create",
 );
 
 /// The PDS someone making an account makes it on, unless
@@ -132,8 +119,6 @@ pub struct Web {
     /// What signs the cookies, and nothing else.
     cookie_key: P256Key,
     pub sign_up_pds: String,
-    /// The group host groups are started on, if any: `--group-host`.
-    pub group_host: Option<String>,
     logins: Mutex<HashMap<String, Pending>>,
     /// A lock for each account whose session is being refreshed.
     refreshing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -168,18 +153,10 @@ impl Web {
             client,
             cookie_key,
             sign_up_pds: sign_up_pds.trim_end_matches('/').to_string(),
-            group_host: None,
             logins: Mutex::new(HashMap::new()),
             refreshing: Mutex::new(HashMap::new()),
             carryover: None,
         })
-    }
-
-    /// This web, starting groups on the group host at `url`, if any
-    /// ([`crate::spaces::group::create_group`]).
-    pub fn starting_groups(mut self, url: Option<&str>) -> Web {
-        self.group_host = url.map(|u| u.trim_end_matches('/').to_string());
-        self
     }
 
     /// A session cookie's token for `did`, signed now.
@@ -425,8 +402,7 @@ pub async fn login(
     let ctx = guarded(&app);
     let back = web.callback();
     let request = if start.create {
-        let scope = asked(&app, &web.sign_up_pds).await?;
-        oauth::sign_up(&ctx, &web.client, &web.sign_up_pds, &back, &scope).await
+        oauth::sign_up(&ctx, &web.client, &web.sign_up_pds, &back, oauth::SCOPE).await
     } else {
         let handle = start.handle.trim().trim_start_matches('@').to_lowercase();
         let Ok(id) = identity::resolve(&ctx, &handle).await else {
@@ -436,8 +412,7 @@ pub async fn login(
             let why = format!("{handle} is taken down here.");
             return Err(Failure::new(StatusCode::FORBIDDEN, "AccountTakedown", why));
         }
-        let scope = asked(&app, &id.pds).await?;
-        oauth::authorize(&ctx, &web.client, id, &handle, &back, &scope).await
+        oauth::authorize(&ctx, &web.client, id, &handle, &back, oauth::SCOPE).await
     };
     let request = request.map_err(upstream)?;
     let (url, state) = (request.url.clone(), request.state.clone());
@@ -455,14 +430,6 @@ pub async fn login(
     let started = web.set_cookie(STARTED, &state, TAKES.as_secs());
     res.headers_mut().append(header::SET_COOKIE, started);
     Ok(res)
-}
-
-/// What a login asks of an account on `pds`: [`oauth::SCOPE`], and
-/// [`oauth::SPACE_SCOPE`] with it if `pds` serves spaces
-/// ([`crate::spaces::support`]).
-pub async fn asked(app: &App, pds: &str) -> Result<String, Failure> {
-    let spaces = crate::spaces::support(app, pds, false).await?;
-    Ok(oauth::scope(spaces.supported))
 }
 
 /// A PDS or authorization server failing a login: 502, why told.
@@ -550,25 +517,6 @@ async fn named(app: &App, ctx: &Ctx, did: &str, handle: &str) -> anyhow::Result<
     Ok(())
 }
 
-/// Keeps the session a server hands this client for an account it made,
-/// asked for at `url` with `body` and `authorization`
-/// ([`oauth::provisioned`]), named by `handle`. Returns the account. Its
-/// refusal is [`oauth::Refused`].
-pub async fn provisioned(
-    app: &App,
-    web: &Web,
-    url: &str,
-    body: &Value,
-    authorization: &str,
-    handle: &str,
-) -> anyhow::Result<String> {
-    let ctx = guarded(app);
-    let mut session = oauth::provisioned(&ctx, &web.client, url, body, authorization).await?;
-    session.handle = handle.to_string();
-    index(app).keep_web_session(&session, keys::now_micros())?;
-    Ok(session.did)
-}
-
 #[derive(Deserialize)]
 pub struct Switch {
     did: String,
@@ -604,8 +552,7 @@ pub async fn switch(
 }
 
 /// Ends `did`'s web session: revokes it at its authorization server, as
-/// far as it lets, and forgets it here, with the space credentials it was
-/// reading with.
+/// far as it lets, and forgets it here.
 pub(crate) async fn end_session(app: &App, did: &str) -> Result<(), Failure> {
     if let (Some(web), Some(kept)) = (app.web.as_deref(), index(app).web_session(did)?)
         && let Some(o) = &kept.session.oauth
@@ -614,7 +561,6 @@ pub(crate) async fn end_session(app: &App, did: &str) -> Result<(), Failure> {
         let _ = oauth::revoke(&guarded(app), &web.client, &kept.session, o).await;
     }
     index(app).end_web_session(did)?;
-    app.spaces.log_out(did);
     Ok(())
 }
 
@@ -816,7 +762,7 @@ mod tests {
     #[test]
     fn what_is_asked_is_registered() {
         let registered: Vec<&str> = REGISTERED.split(' ').collect();
-        for scope in oauth::scope(true).split(' ') {
+        for scope in oauth::SCOPE.split(' ') {
             assert!(registered.contains(&scope), "{scope}");
         }
         assert!(!REGISTERED.contains("  ") && !REGISTERED.ends_with(' '));

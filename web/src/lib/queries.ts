@@ -23,13 +23,6 @@ import type * as storyGetArchive from "$lib/lexicons/social/grain/story/getArchi
 import type * as storyGetAuthors from "$lib/lexicons/social/grain/story/getAuthors.ts";
 import type * as storyGetStories from "$lib/lexicons/social/grain/story/getStories.ts";
 import type * as storyGetStory from "$lib/lexicons/social/grain/story/getStory.ts";
-import type * as groupGetGroup from "$lib/lexicons/social/grain/group/getGroup.ts";
-import type * as groupGetGroupHost from "$lib/lexicons/social/grain/group/getGroupHost.ts";
-import type * as groupGetSubmissions from "$lib/lexicons/social/grain/group/getSubmissions.ts";
-import type * as groupListGroups from "$lib/lexicons/social/grain/group/listGroups.ts";
-import type * as groupGetGallery from "$lib/lexicons/social/grain/group/getGallery.ts";
-import type * as groupListFeed from "$lib/lexicons/social/grain/group/listFeed.ts";
-import type * as groupListGalleries from "$lib/lexicons/social/grain/group/listGalleries.ts";
 import type * as serverGetSpaceSupport from "$lib/lexicons/social/grain/server/getSpaceSupport.ts";
 
 type Fetch = typeof globalThis.fetch;
@@ -345,52 +338,6 @@ export const spaceSupportQuery = (f?: Fetch) =>
     staleTime: 5 * 60_000,
   });
 
-/**
- * A group's pool: every member's galleries, read from their repos through
- * the group's space on every call. No index stands behind it — nothing in a
- * space reaches a firehose — and a viewer who is not a member gets an error
- * rather than an empty pool, so this never retries into a refusal.
- */
-export const poolGalleriesQuery = (group: string, f?: Fetch) =>
-  queryOptions({
-    queryKey: ["poolGalleries", group],
-    queryFn: () =>
-      query<typeof groupListGalleries.main>(
-        "social.grain.group.listGalleries",
-        { group: group as DidString },
-        f,
-      ),
-    staleTime: 30_000,
-    retry: false,
-  });
-
-/**
- * Every pool the viewer is in, as one feed. Per viewer, per request — there is
- * no index behind it and no cursor to page with, so it asks for a page's worth
- * and stops.
- */
-export const poolFeedQuery = (f?: Fetch) =>
-  queryOptions({
-    queryKey: ["poolFeed"],
-    queryFn: () => query<typeof groupListFeed.main>("social.grain.group.listFeed", {}, f),
-    staleTime: 30_000,
-    retry: false,
-  });
-
-/** One gallery from a group's pool. */
-export const poolGalleryQuery = (group: string, did: string, rkey: string, f?: Fetch) =>
-  queryOptions({
-    queryKey: ["poolGallery", group, did, rkey],
-    queryFn: () =>
-      query<typeof groupGetGallery.main>(
-        "social.grain.group.getGallery",
-        { group: group as DidString, did: did as DidString, rkey },
-        f,
-      ),
-    staleTime: 30_000,
-    retry: false,
-  });
-
 export const knownFollowersQuery = (did: string, viewer: string, f?: Fetch) =>
   queryOptions({
     queryKey: ["knownFollowers", did, viewer],
@@ -488,67 +435,4 @@ export const unseenNotificationCountQuery = (viewer: string, f?: Fetch) =>
         (r) => r.count ?? 0,
       ),
     staleTime: 60_000,
-  });
-
-// ─── Groups ─────────────────────────────────────────────────────────
-
-export const groupQuery = (actor: string, f?: Fetch) =>
-  queryOptions({
-    queryKey: ["group", actor],
-    queryFn: () => query<typeof groupGetGroup.main>("social.grain.group.getGroup", { actor }, f),
-    staleTime: 30_000,
-  });
-
-/** The group host this Grain starts groups on; empty when it starts none. */
-export const groupHostQuery = (f?: Fetch) =>
-  queryOptions({
-    queryKey: ["groupHost"],
-    queryFn: () => query<typeof groupGetGroupHost.main>("social.grain.group.getGroupHost", {}, f),
-    staleTime: 60 * 60_000,
-  });
-
-/** Every group; with `gallery`, each carries the viewer's standing for it. */
-export const groupsQuery = (gallery?: string, f?: Fetch) =>
-  queryOptions({
-    queryKey: ["groups", gallery ?? ""],
-    queryFn: () =>
-      query<typeof groupListGroups.main>(
-        "social.grain.group.listGroups",
-        gallery ? { gallery: gallery as AtUriString } : {},
-        f,
-      ).then((r) => r?.groups ?? []),
-    staleTime: 30_000,
-  });
-
-export const groupFeedQuery = (did: string, f?: Fetch) =>
-  infiniteQueryOptions({
-    queryKey: ["getFeed", "group", did],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) =>
-      getFeed(
-        "group",
-        { group: did as DidString, limit: 30, ...(pageParam ? { cursor: pageParam } : {}) },
-        f,
-      ),
-    getNextPageParam: (lastPage) => lastPage?.cursor,
-    staleTime: 60_000,
-  });
-
-export const groupsFeedQuery = (limit = FEED_PAGE_SIZE, f?: Fetch) =>
-  queryOptions({
-    queryKey: ["getFeed", "groups"],
-    queryFn: () => getFeed("groups", { limit }, f),
-    staleTime: 60_000,
-  });
-
-export const groupSubmissionsQuery = (group: string, f?: Fetch) =>
-  queryOptions({
-    queryKey: ["groupSubmissions", group],
-    queryFn: () =>
-      query<typeof groupGetSubmissions.main>(
-        "social.grain.group.getSubmissions",
-        { group: group as DidString },
-        f,
-      ).then((r) => r?.submissions ?? []),
-    staleTime: 15_000,
   });

@@ -160,7 +160,7 @@ where
             Err(e) => e,
         };
         if oauth::out_of_scope(&e) {
-            return Err(out_of_scope(app, &session, nsid, &e).await?);
+            return Err(out_of_scope(app, &session, nsid, &e)?);
         }
         let token = XrpcError::of(&e).is_some_and(|x| {
             ["InvalidToken", "ExpiredToken", "invalid_token"].contains(&x.error.as_str())
@@ -181,10 +181,8 @@ where
 }
 
 /// The PDS refusing `nsid` for want of scope: the session ended if it was
-/// asked for less than a login asks of its PDS now ([`login::asked`]),
-/// else refused. One asked for the space scopes is never behind, as a PDS
-/// found to serve no spaces may only have failed to answer.
-async fn out_of_scope(
+/// asked for less than a login asks now ([`oauth::SCOPE`]), else refused.
+fn out_of_scope(
     app: &App,
     session: &Session,
     nsid: &str,
@@ -192,8 +190,7 @@ async fn out_of_scope(
 ) -> Result<Failure, Failure> {
     let did = &session.did;
     tracing::info!(%did, %nsid, error = %format!("{e:#}"), "a PDS refused for want of scope");
-    let asked = login::asked(app, &session.service).await?;
-    if oauth::behind(session, &asked) && oauth::behind(session, &oauth::scope(true)) {
+    if oauth::behind(session, oauth::SCOPE) {
         index(app).end_web_session(did)?;
         let why = "the login was granted before grain asked for what this needs: log in again";
         return Ok(Failure::new(
