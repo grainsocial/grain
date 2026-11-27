@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The notification small icon.
+
+  It has to be a white-on-transparent glyph, not artwork: the system throws
+  away a small icon's colour and uses only its alpha as a mask, then fills that
+  mask with the accent tint. The launcher icon was being passed here, and it is
+  a full-bleed opaque photograph — every pixel alpha 255 — so the mask was the
+  whole square and it posted as a solid block.
+
+  The "g" of the wordmark rather than the wordmark itself: at the 24dp the
+  status bar gives a small icon, five letters of Syne are a smudge, while one
+  is still a letter. Same outlines as ic_launcher_monochrome.xml, from
+  res/font/syne_extrabold.ttf.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M11.11 13.58Q8.15 13.58 6.24 13.09Q4.33 12.60 3.41 11.62Q2.50 10.63 2.50 9.13Q2.50 7.74 3.39 6.71Q4.29 5.68 6.19 5.10Q8.09 4.52 11.11 4.52Q11.71 4.52 12.33 4.52Q12.96 4.52 13.56 4.52H21.50V7.14Q20.15 7.20 18.77 7.00Q17.38 6.80 16.22 6.47L15.99 6.16Q16.93 6.45 17.77 6.91Q18.61 7.36 19.13 8.01Q19.65 8.65 19.65 9.55Q19.65 10.84 18.77 11.74Q17.88 12.64 16.00 13.11Q14.12 13.58 11.11 13.58ZM15.53 19.48V18.92Q15.53 18.30 14.98 18.18Q14.43 18.07 13.25 18.07H7.45Q5.97 18.07 5.07 17.86Q4.16 17.65 3.70 17.30Q3.23 16.95 3.07 16.52Q2.92 16.10 2.92 15.68Q2.92 14.79 3.58 14.28Q4.25 13.77 5.62 13.56Q6.99 13.35 9.11 13.35L11.11 13.58Q9.36 13.58 8.67 13.76Q7.99 13.93 7.99 14.45Q7.99 14.74 8.26 14.88Q8.53 15.01 8.99 15.01H15.12Q17.18 15.01 18.36 15.32Q19.55 15.62 20.03 16.33Q20.52 17.05 20.52 18.30V19.48ZM11.11 10.86Q12.48 10.86 13.32 10.64Q14.16 10.42 14.54 10.05Q14.91 9.67 14.91 9.21Q14.91 8.69 14.54 8.32Q14.16 7.95 13.33 7.74Q12.50 7.53 11.11 7.53Q9.73 7.53 8.88 7.74Q8.03 7.95 7.63 8.32Q7.24 8.69 7.24 9.21Q7.24 9.67 7.62 10.05Q8.01 10.42 8.86 10.64Q9.71 10.86 11.11 10.86Z" />
+</vector>

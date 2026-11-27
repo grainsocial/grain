@@ -1,0 +1,100 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.group.getRules",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "A group's rules, numbered, as its members read them, opened as a sheet from its profile (params: { group: a group's DID or handle })",
+	"origins": [
+		"https://cdn.grain.social",
+		"https://grain.social"
+	],
+	"query": {
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": ["Rules"]
+					}
+				},
+				{
+					"component": "Text",
+					"props": {
+						"value": "Members agree to these when they join.",
+						"style": "muted"
+					}
+				},
+				{
+					"component": "List",
+					"props": {
+						"items": {
+							"$": "response.rules"
+						},
+						"style": "rows",
+						"empty": "No rules yet",
+						"open": false
+					},
+					"children": [
+						{
+							"component": "Row",
+							"props": {
+								"gap": "sm"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$join": [
+												{
+													"$": "position"
+												},
+												"."
+											]
+										},
+										"style": "strong"
+									}
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"gap": "xs"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": "title"
+												},
+												"style": "strong"
+											}
+										},
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": "text"
+												},
+												"style": "muted"
+											}
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": "Rules on Grain",
+			"noindex": true
+		}
+	}
+}

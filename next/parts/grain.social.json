@@ -1,0 +1,811 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/parts.json",
+	"$type": "place.hud.parts",
+	"parts": {
+		"comment": {
+			"description": "A comment as a thread lists it: its author's face and name, when, its text, Favorite, and More to delete or report it; reply, its Reply",
+			"layout": {
+				"component": "Row",
+				"props": {
+					"gap": "sm",
+					"align": "start"
+				},
+				"children": [
+					{
+						"component": "Image",
+						"props": {
+							"src": {
+								"$": [
+									"author.avatarThumb",
+									"author.avatar"
+								]
+							},
+							"alt": {
+								"$": "author.handle"
+							},
+							"size": "avatar",
+							"href": {
+								"$": "author.did"
+							}
+						}
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"gap": "sm"
+						},
+						"children": [
+							{
+								"component": "Row",
+								"props": {
+									"gap": "xs",
+									"align": "center",
+									"wrap": "cut"
+								},
+								"children": [
+									{
+										"component": "Link",
+										"props": {
+											"href": {
+												"$": "author.did"
+											},
+											"label": {
+												"$": [
+													"author.displayName",
+													"author.handle"
+												]
+											},
+											"style": "name"
+										}
+									},
+									{
+										"component": "Text",
+										"props": {
+											"value": "·",
+											"style": "muted"
+										}
+									},
+									{
+										"component": "Time",
+										"props": {
+											"value": {
+												"$": "createdAt"
+											}
+										}
+									}
+								]
+							},
+							{
+								"component": "RichText",
+								"props": {
+									"value": {
+										"$": "text"
+									},
+									"format": "facets",
+									"facets": {
+										"$": "facets"
+									}
+								}
+							},
+							{
+								"component": "Row",
+								"props": {
+									"gap": "lg",
+									"align": "center"
+								},
+								"children": [
+									{
+										"component": "Slot",
+										"props": {
+											"name": "reply"
+										}
+									},
+									{
+										"component": "Action",
+										"props": {
+											"label": "Favorite",
+											"icon": "heart",
+											"count": {
+												"$": "favCount"
+											},
+											"done": "Favorited",
+											"create": {
+												"collection": "social.grain.favorite",
+												"record": {
+													"subject": {
+														"$": "uri"
+													},
+													"createdAt": {
+														"$now": true
+													}
+												}
+											},
+											"existing": {
+												"$": "viewer.fav"
+											}
+										}
+									}
+								]
+							}
+						]
+					},
+					{
+						"component": "Menu",
+						"props": {
+							"label": "More"
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"mine": "author.did"
+								},
+								"children": [
+									{
+										"component": "Action",
+										"props": {
+											"label": "Delete comment",
+											"tone": "danger",
+											"reload": true,
+											"confirm": "Delete this comment?",
+											"delete": {
+												"uri": {
+													"$": "uri"
+												}
+											}
+										}
+									}
+								]
+							},
+							{
+								"component": "Stack",
+								"props": {
+									"others": "author.did"
+								},
+								"children": [
+									{
+										"component": "Compose",
+										"props": {
+											"label": "Report",
+											"title": "Report this comment",
+											"send": "Report",
+											"fields": [
+												{
+													"name": "reasonType",
+													"kind": "choice",
+													"label": "Why",
+													"required": true,
+													"options": [
+														{
+															"label": "Spam",
+															"value": "com.atproto.moderation.defs#reasonSpam"
+														},
+														{
+															"label": "Nudity",
+															"value": "social.grain.moderation.defs#reasonNudity"
+														},
+														{
+															"label": "Sexual content",
+															"value": "com.atproto.moderation.defs#reasonSexual"
+														},
+														{
+															"label": "Harassment",
+															"value": "com.atproto.moderation.defs#reasonRude"
+														},
+														{
+															"label": "Misleading",
+															"value": "com.atproto.moderation.defs#reasonMisleading"
+														},
+														{
+															"label": "Copyright",
+															"value": "social.grain.moderation.defs#reasonCopyright"
+														},
+														{
+															"label": "Something else",
+															"value": "com.atproto.moderation.defs#reasonOther"
+														}
+													]
+												},
+												{
+													"name": "reason",
+													"kind": "text",
+													"label": "Anything else",
+													"placeholder": "What should the moderators know?",
+													"max": 2000
+												}
+											],
+											"call": {
+												"method": "com.atproto.moderation.createReport",
+												"service": "did:web:grain.social#grain_appview",
+												"input": {
+													"reasonType": "com.atproto.moderation.defs#reasonOther",
+													"subject": {
+														"$type": "com.atproto.repo.strongRef",
+														"uri": {
+															"$": "uri"
+														},
+														"cid": {
+															"$": "cid"
+														}
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		},
+		"storyMenu": {
+			"description": "A story's More: Delete story for its author, Report for everyone else",
+			"layout": {
+				"component": "Menu",
+				"props": {
+					"label": "More"
+				},
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"mine": "creator.did"
+						},
+						"children": [
+							{
+								"component": "Action",
+								"props": {
+									"label": "Delete story",
+									"tone": "danger",
+									"reload": true,
+									"confirm": "Delete this story?",
+									"delete": {
+										"uri": {
+											"$": "uri"
+										}
+									}
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"others": "creator.did"
+						},
+						"children": [
+							{
+								"component": "Compose",
+								"props": {
+									"label": "Report",
+									"title": "Report this story",
+									"send": "Report",
+									"fields": [
+										{
+											"name": "reasonType",
+											"kind": "choice",
+											"label": "Why",
+											"required": true,
+											"options": [
+												{
+													"label": "Spam",
+													"value": "com.atproto.moderation.defs#reasonSpam"
+												},
+												{
+													"label": "Nudity",
+													"value": "social.grain.moderation.defs#reasonNudity"
+												},
+												{
+													"label": "Sexual content",
+													"value": "com.atproto.moderation.defs#reasonSexual"
+												},
+												{
+													"label": "Harassment",
+													"value": "com.atproto.moderation.defs#reasonRude"
+												},
+												{
+													"label": "Misleading",
+													"value": "com.atproto.moderation.defs#reasonMisleading"
+												},
+												{
+													"label": "Copyright",
+													"value": "social.grain.moderation.defs#reasonCopyright"
+												},
+												{
+													"label": "Something else",
+													"value": "com.atproto.moderation.defs#reasonOther"
+												}
+											]
+										},
+										{
+											"name": "reason",
+											"kind": "text",
+											"label": "Anything else",
+											"placeholder": "What should the moderators know?",
+											"max": 2000
+										}
+									],
+									"call": {
+										"method": "com.atproto.moderation.createReport",
+										"service": "did:web:grain.social#grain_appview",
+										"input": {
+											"reasonType": "com.atproto.moderation.defs#reasonOther",
+											"subject": {
+												"$type": "com.atproto.repo.strongRef",
+												"uri": {
+													"$": "uri"
+												},
+												"cid": {
+													"$": "cid"
+												}
+											}
+										}
+									}
+								}
+							}
+						]
+					}
+				]
+			}
+		},
+		"actor": {
+			"description": "An account as a list of people shows it: its face, then its name, handle and bio",
+			"layout": {
+				"component": "Row",
+				"props": {
+					"gap": "sm",
+					"align": "start"
+				},
+				"children": [
+					{
+						"component": "Image",
+						"props": {
+							"src": {
+								"$": [
+									"avatarThumb",
+									"avatar"
+								]
+							},
+							"alt": {
+								"$": "handle"
+							},
+							"size": "face"
+						}
+					},
+					{
+						"component": "Use",
+						"props": {
+							"part": "#actorAbout"
+						}
+					}
+				]
+			}
+		},
+		"actorAbout": {
+			"description": "An account's name, opening its page, its handle and its bio",
+			"layout": {
+				"component": "Stack",
+				"props": {
+					"gap": "xs"
+				},
+				"children": [
+					{
+						"component": "Link",
+						"props": {
+							"href": {
+								"$": "did"
+							},
+							"label": {
+								"$": [
+									"displayName",
+									"handle"
+								]
+							},
+							"style": "name"
+						}
+					},
+					{
+						"component": "Text",
+						"props": {
+							"value": {
+								"$": "handle"
+							},
+							"prefix": "@",
+							"style": "muted"
+						}
+					},
+					{
+						"component": "Text",
+						"props": {
+							"value": {
+								"$": "description"
+							},
+							"clamp": 2
+						}
+					}
+				]
+			}
+		},
+		"role": {
+			"description": "A group member's role (Admin, Moderator) as a tag beside their name; nothing for a plain member",
+			"layout": {
+				"component": "Box",
+				"props": {
+					"style": "tag"
+				},
+				"children": [
+					{
+						"component": "Text",
+						"props": {
+							"value": {
+								"$": "role"
+							},
+							"style": "label"
+						}
+					}
+				]
+			}
+		},
+		"galleryTiles": {
+			"description": "Galleries as tiles, three across, each its first photo, title and count, opening the gallery",
+			"layout": {
+				"component": "Covers",
+				"props": {
+					"style": "tiles",
+					"min": "sm",
+					"columns": 3,
+					"items": {
+						"$": "items"
+					},
+					"src": {
+						"$": [
+							"items.0.small",
+							"items.0.thumb"
+						]
+					},
+					"srcset": [
+						{
+							"src": {
+								"$": "items.0.small"
+							},
+							"width": 640
+						},
+						{
+							"src": {
+								"$": "items.0.thumb"
+							},
+							"width": 1000
+						}
+					],
+					"title": {
+						"$": "title"
+					},
+					"count": {
+						"$": "items"
+					},
+					"labels": {
+						"$": "labels"
+					},
+					"open": {
+						"query": "social.grain.gallery.getGallery",
+						"params": {
+							"gallery": {
+								"$": "uri"
+							}
+						}
+					}
+				}
+			}
+		},
+		"galleryByline": {
+			"description": "Who made a gallery and when (in a group: \"Jake and Rainshadow Riders · 4h\"), and the place it names, opening that place's feed",
+			"layout": {
+				"component": "Stack",
+				"props": {
+					"gap": "xs"
+				},
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"unless": "inGroup"
+						},
+						"children": [
+							{
+								"component": "Row",
+								"props": {
+									"gap": "xs",
+									"align": "center",
+									"wrap": "cut"
+								},
+								"children": [
+									{
+										"component": "Link",
+										"props": {
+											"href": {
+												"$": "creator.did"
+											},
+											"label": {
+												"$": [
+													"creator.displayName",
+													"creator.handle"
+												]
+											},
+											"style": "name"
+										}
+									},
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$": "creator.handle"
+											},
+											"style": "muted",
+											"prefix": "@"
+										}
+									},
+									{
+										"component": "Text",
+										"props": {
+											"value": "·",
+											"style": "muted"
+										}
+									},
+									{
+										"component": "Time",
+										"props": {
+											"value": {
+												"$": "createdAt"
+											}
+										}
+									}
+								]
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": "inGroup"
+						},
+						"children": [
+							{
+								"component": "Row",
+								"props": {
+									"gap": "xs",
+									"align": "center",
+									"wrap": "cut"
+								},
+								"children": [
+									{
+										"component": "Link",
+										"props": {
+											"href": {
+												"$": "creator.did"
+											},
+											"label": {
+												"$": [
+													"creator.displayName",
+													"creator.handle"
+												]
+											},
+											"style": "name"
+										}
+									},
+									{
+										"component": "Text",
+										"props": {
+											"value": "and",
+											"style": "muted"
+										}
+									},
+									{
+										"component": "Link",
+										"props": {
+											"href": {
+												"$": "inGroup.did"
+											},
+											"label": {
+												"$": [
+													"inGroup.displayName",
+													"inGroup.handle"
+												]
+											},
+											"style": "name",
+											"cut": true
+										}
+									},
+									{
+										"component": "Text",
+										"props": {
+											"value": "·",
+											"style": "muted"
+										}
+									},
+									{
+										"component": "Time",
+										"props": {
+											"value": {
+												"$": "createdAt"
+											}
+										}
+									}
+								]
+							}
+						]
+					},
+					{
+						"component": "Link",
+						"props": {
+							"label": {
+								"$": "locationDisplay"
+							},
+							"style": "muted",
+							"open": {
+								"query": "social.grain.feed.getFeed",
+								"params": {
+									"feed": "at://did:web:grain.social/social.grain.feed.generator/location",
+									"location": {
+										"$": "location.value"
+									},
+									"name": {
+										"$": [
+											"locationDisplay",
+											"location.name",
+											"location.value"
+										]
+									}
+								}
+							}
+						}
+					}
+				]
+			}
+		},
+		"galleryReport": {
+			"description": "Report this gallery, to grain.social's moderators",
+			"layout": {
+				"component": "Compose",
+				"props": {
+					"label": "Report",
+					"title": "Report this gallery",
+					"send": "Report",
+					"fields": [
+						{
+							"name": "reasonType",
+							"kind": "choice",
+							"label": "Why",
+							"required": true,
+							"options": [
+								{
+									"label": "Spam",
+									"value": "com.atproto.moderation.defs#reasonSpam"
+								},
+								{
+									"label": "Nudity",
+									"value": "social.grain.moderation.defs#reasonNudity"
+								},
+								{
+									"label": "Sexual content",
+									"value": "com.atproto.moderation.defs#reasonSexual"
+								},
+								{
+									"label": "Harassment",
+									"value": "com.atproto.moderation.defs#reasonRude"
+								},
+								{
+									"label": "Misleading",
+									"value": "com.atproto.moderation.defs#reasonMisleading"
+								},
+								{
+									"label": "Copyright",
+									"value": "social.grain.moderation.defs#reasonCopyright"
+								},
+								{
+									"label": "Something else",
+									"value": "com.atproto.moderation.defs#reasonOther"
+								}
+							]
+						},
+						{
+							"name": "reason",
+							"kind": "text",
+							"label": "Anything else",
+							"placeholder": "What should the moderators know?",
+							"max": 2000
+						}
+					],
+					"call": {
+						"method": "com.atproto.moderation.createReport",
+						"service": "did:web:grain.social#grain_appview",
+						"input": {
+							"reasonType": "com.atproto.moderation.defs#reasonOther",
+							"subject": {
+								"$type": "com.atproto.repo.strongRef",
+								"uri": {
+									"$": "uri"
+								},
+								"cid": {
+									"$": "cid"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"galleryReportToGrain": {
+			"description": "Report a gallery that is in a group to grain.social's moderators: it breaks Grain's rules (the group's own admins are reported to beside it)",
+			"layout": {
+				"component": "Compose",
+				"props": {
+					"label": "Report to Grain",
+					"title": "Report to Grain: breaks Grain's rules",
+					"send": "Report",
+					"fields": [
+						{
+							"name": "reasonType",
+							"kind": "choice",
+							"label": "Why",
+							"required": true,
+							"options": [
+								{
+									"label": "Spam",
+									"value": "com.atproto.moderation.defs#reasonSpam"
+								},
+								{
+									"label": "Nudity",
+									"value": "social.grain.moderation.defs#reasonNudity"
+								},
+								{
+									"label": "Sexual content",
+									"value": "com.atproto.moderation.defs#reasonSexual"
+								},
+								{
+									"label": "Harassment",
+									"value": "com.atproto.moderation.defs#reasonRude"
+								},
+								{
+									"label": "Misleading",
+									"value": "com.atproto.moderation.defs#reasonMisleading"
+								},
+								{
+									"label": "Copyright",
+									"value": "social.grain.moderation.defs#reasonCopyright"
+								},
+								{
+									"label": "Something else",
+									"value": "com.atproto.moderation.defs#reasonOther"
+								}
+							]
+						},
+						{
+							"name": "reason",
+							"kind": "text",
+							"label": "Anything else",
+							"placeholder": "What should the moderators know?",
+							"max": 2000
+						}
+					],
+					"call": {
+						"method": "com.atproto.moderation.createReport",
+						"service": "did:web:grain.social#grain_appview",
+						"input": {
+							"reasonType": "com.atproto.moderation.defs#reasonOther",
+							"subject": {
+								"$type": "com.atproto.repo.strongRef",
+								"uri": {
+									"$": "uri"
+								},
+								"cid": {
+									"$": "cid"
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

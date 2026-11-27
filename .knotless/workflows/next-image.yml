@@ -1,0 +1,45 @@
+# The next grain.social's image, next/Dockerfile, built from what
+# deploy/next-deploy.sh sends grain's box to build it from, next/ alone
+# (its npm ci fetching HUD's packages from HUD's registry), so a pull that
+# breaks the image fails here and not at main's deploy of it. A run's
+# container has no docker daemon to ask, so kaniko builds it, in the run's
+# container itself, laying the image's files over the container's own: it
+# must be the last step. Pushed nowhere.
+#
+# kaniko ships only as an image, whose entry point is the build itself, not
+# something a run's container can idle in, so its executor is taken out of
+# that image with crane. The run's container is Debian, as the image's base
+# is: its /sbin is already the link to usr/sbin that the base lays down, so
+# kaniko need not replace the directory holding docker's /sbin/docker-init,
+# which it cannot (alpine's /sbin is a directory).
+image: debian:bookworm-slim
+runners: [runner.knotless.dev]
+on:
+  push: { refs: [refs/heads/main] }
+  pull:
+    base: [refs/heads/main, refs/heads/feature/*]
+    paths: [next/**, .knotless/workflows/next-image.yml]
+env:
+  CRANE: v0.22.1
+  KANIKO: gcr.io/kaniko-project/executor:v1.24.0
+steps:
+  - name: kaniko
+    run: |
+      apt-get update -qq
+      apt-get install -y -qq --no-install-recommends ca-certificates curl >/dev/null
+      # crane's releases name arm64 so, not aarch64.
+      arch=$(uname -m | sed 's/^aarch64$/arm64/')
+      curl -fsSL "https://github.com/google/go-containerregistry/releases/download/$CRANE/go-containerregistry_Linux_$arch.tar.gz" \
+        | tar -xz -C /usr/local/bin crane
+      crane export "$KANIKO" - | tar -x -C / kaniko
+      /kaniko/executor version
+  - name: image
+    timeout: 25
+    run: |
+      # Inside the checkout, a mount kaniko leaves alone as it lays the
+      # image's files over the container's.
+      ctx=$PWD/.image-context
+      mkdir -p "$ctx"
+      cp -a next "$ctx/"
+      /kaniko/executor --context "dir://$ctx" --dockerfile "$ctx/next/Dockerfile" \
+        --no-push --snapshot-mode=redo --force

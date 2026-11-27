@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A story's photo taken with the camera; a device without one posts from its library. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- Push's notifications, asked for once someone signs in (Android 13 on). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- MapLibre's manifest asks for these for a show-my-location the app never
+         uses: struck out, as grain-android does. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
+
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="${appLabel}"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Grain">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- grain.social's pages the app has screens for: its routes
+                 (next/grain.social.json), opened as their screens. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="grain.social" />
+                <data android:pathPrefix="/profile/" />
+                <data android:pathPrefix="/hashtags/" />
+                <data android:pathPrefix="/camera/" />
+                <data android:pathPrefix="/location/" />
+                <data android:pathPrefix="/feeds" />
+                <data android:pathPrefix="/settings" />
+                <data android:path="/locations" />
+                <data android:path="/cameras" />
+                <data android:path="/explore" />
+                <data android:path="/notifications" />
+                <data android:path="/search" />
+            </intent-filter>
+
+            <!-- grain-android's own links, grain://profile/…, as the same paths. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="grain" android:host="profile" />
+            </intent-filter>
+        </activity>
+
+        <!-- Push: FCM's messages drawn as notifications (Push.kt). -->
+        <service
+            android:name=".GrainMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- The channel FCM posts to itself, as GrainMessagingService does. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="social_activity" />
+    </application>
+</manifest>

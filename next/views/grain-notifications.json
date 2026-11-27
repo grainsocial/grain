@@ -1,0 +1,448 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.notification.listNotifications",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "Your Grain notifications, the latest first, a gallery's favorites and follows grouped, each with its gallery or story; signed in only (params: { limit?: 1 to 100 })",
+	"launch": [
+		{
+			"title": "Notifications"
+		}
+	],
+	"signIn": "Sign in to see your notifications",
+	"origins": [
+		"https://cdn.grain.social",
+		"https://grain.social"
+	],
+	"query": {
+		"items": "notifications",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				"notification",
+				"notifications"
+			],
+			"label": {
+				"$": "reason"
+			}
+		},
+		"join": [
+			{
+				"as": "invites",
+				"query": "org.atgrp.internal.getActorInvites",
+				"service": "did:web:groups.grain.social#atgrp",
+				"params": {},
+				"fresh": true
+			},
+			{
+				"as": "prefs",
+				"query": "social.grain.actor.getPreferences",
+				"params": {},
+				"fresh": true
+			}
+		],
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Stack",
+					"props": {
+						"when": "joins.invites.invites",
+						"gap": "sm"
+					},
+					"children": [
+						{
+							"component": "List",
+							"props": {
+								"title": "Invites",
+								"style": "rows",
+								"items": {
+									"$": "joins.invites.invites"
+								},
+								"where": {
+									"group.did": {
+										"$not": {
+											"$in": [
+												"joins.prefs.preferences.@dismissedInvitesPref.items",
+												"group"
+											]
+										}
+									}
+								},
+								"open": {
+									"$": "group.did"
+								}
+							},
+							"children": [
+								{
+									"component": "Row",
+									"props": {
+										"gap": "sm",
+										"align": "center"
+									},
+									"children": [
+										{
+											"component": "Image",
+											"props": {
+												"src": {
+													"$": "group.avatar"
+												},
+												"alt": {
+													"$": "group.handle"
+												},
+												"size": "face"
+											}
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"gap": "xs"
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$join": [
+																{
+																	"$": [
+																		"group.displayName",
+																		"group.handle"
+																	]
+																},
+																" invited you to join"
+															]
+														},
+														"style": "strong"
+													}
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "message"
+														},
+														"style": "quote"
+													}
+												},
+												{
+													"component": "Row",
+													"props": {
+														"gap": "sm"
+													},
+													"children": [
+														{
+															"component": "Action",
+															"props": {
+																"label": "Accept",
+																"style": "button",
+																"reload": true,
+																"call": {
+																	"method": "org.atgrp.requestJoin",
+																	"service": "did:web:groups.grain.social#atgrp",
+																	"input": {
+																		"group": {
+																			"$": "group.did"
+																		}
+																	}
+																}
+															}
+														},
+														{
+															"component": "Action",
+															"props": {
+																"label": "Dismiss",
+																"reload": true,
+																"call": {
+																	"method": "social.grain.group.dismissInvite",
+																	"service": "did:web:grain.social#grain_appview",
+																	"input": {
+																		"group": {
+																			"$": "group.did"
+																		}
+																	}
+																}
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				{
+			"component": "List",
+			"props": {
+				"items": {
+					"$": "items"
+				},
+				"style": "rows",
+				"empty": "No notifications yet",
+				"open": {
+					"$": [
+						"galleryUri",
+						"storyUri",
+						"author.did"
+					]
+				},
+				"group": {
+					"as": "group",
+					"by": [
+						"reason",
+						"galleryUri",
+						"storyUri"
+					],
+					"time": "createdAt",
+					"hours": 48,
+					"only": {
+						"reason": [
+							"gallery-favorite",
+							"story-favorite",
+							"comment-favorite",
+							"follow"
+						]
+					},
+					"distinct": "author.did"
+				},
+				"shown": {
+					"method": "social.grain.notification.updateSeen",
+					"service": "did:web:grain.social#grain_appview",
+					"input": {
+						"seenAt": {
+							"$now": true
+						}
+					}
+				}
+			},
+			"children": [
+				{
+					"component": "Row",
+					"props": {
+						"gap": "sm",
+						"align": "center"
+					},
+					"children": [
+						{
+							"component": "Stack",
+							"props": {
+								"gap": "xs"
+							},
+							"children": [
+								{
+									"component": "Row",
+									"props": {
+										"gap": "sm",
+										"align": "start"
+									},
+									"children": [
+										{
+											"component": "Icon",
+											"props": {
+												"style": "glyph",
+												"name": {
+													"$": "reason"
+												},
+												"names": {
+													"gallery-favorite": "heart",
+													"story-favorite": "heart",
+													"comment-favorite": "heart",
+													"follow": "follow",
+													"group-admitted": "people",
+													"group-removed": "shield",
+													"gallery-comment": "comment",
+													"story-comment": "comment",
+													"reply": "reply",
+													"gallery-comment-mention": "mention",
+													"gallery-mention": "mention"
+												},
+												"tint": {
+													"$": "reason"
+												},
+												"tints": {
+													"gallery-favorite": "red",
+													"story-favorite": "red",
+													"comment-favorite": "red",
+													"follow": "blue",
+													"group-admitted": "blue",
+													"group-removed": "red",
+													"gallery-comment": "blue",
+													"story-comment": "blue",
+													"reply": "blue",
+													"gallery-comment-mention": "blue",
+													"gallery-mention": "blue"
+												}
+											}
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"gap": "xs"
+											},
+											"children": [
+												{
+													"component": "Faces",
+													"props": {
+														"style": "pile",
+														"items": {
+															"$": "group.items"
+														},
+														"src": {
+															"$": ["author.avatarThumb", "author.avatar"]
+														},
+														"name": {
+															"$": [
+																"author.displayName",
+																"author.handle"
+															]
+														},
+														"handle": {
+															"$": "author.handle"
+														},
+														"href": {
+															"$": "author.did"
+														},
+														"max": 5,
+														"expand": true
+													}
+												},
+												{
+													"component": "Row",
+													"props": {
+														"gap": "xs",
+														"wrap": "inline"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": [
+																		"author.displayName",
+																		"author.handle"
+																	]
+																},
+																"style": "strong"
+															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "group.others"
+																},
+																"prefix": "and ",
+																"countNoun": [
+																	"other",
+																	"others"
+																]
+															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "reason"
+																},
+																"words": {
+																	"gallery-favorite": "favorited your gallery",
+																	"gallery-comment": "commented on your gallery",
+																	"gallery-comment-mention": "mentioned you in a comment",
+																	"gallery-mention": "mentioned you in a gallery",
+																	"comment-favorite": "favorited your comment",
+																	"story-favorite": "favorited your story",
+																	"story-comment": "commented on your story",
+																	"reply": "replied to your comment",
+																	"follow": "followed you",
+																	"group-admitted": "let you in",
+																	"group-removed": "took your gallery out of the group"
+																}
+															}
+														},
+														{
+															"component": "Time",
+															"props": {
+																"value": {
+																	"$": "createdAt"
+																}
+															}
+														}
+													]
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"gap": "xs",
+														"unless": "group.others"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "commentText"
+																},
+																"style": "muted",
+																"clamp": 3
+															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "replyToText"
+																},
+																"style": "quote"
+															}
+														}
+													]
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "galleryTitle"
+														},
+														"style": "muted"
+													}
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Image",
+							"props": {
+								"src": {
+									"$": [
+										"galleryThumb",
+										"storyThumb"
+									]
+								},
+								"alt": {
+									"$": "galleryTitle"
+								},
+								"size": "thumb"
+							}
+						}
+					]
+				}
+			]
+				}
+			]
+		},
+		"head": {
+			"title": "Notifications on Grain",
+			"noindex": true
+		}
+	}
+}

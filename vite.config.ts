@@ -24,10 +24,12 @@ export default defineConfig({
   server: { port: Number(process.env.PORT ?? 3000), proxy },
   preview: { proxy },
   test: { include: ["test/**/*.test.ts"] },
+  // next/ is checked by its own svelte-check (next.yml), in HUD's style,
+  // and an asset catalog's JSON is Xcode's, written as it writes it.
   lint: {
-    ignorePatterns: ["web/src/lib/lexicons/**", ".lexicons/**"],
+    ignorePatterns: ["web/src/lib/lexicons/**", ".lexicons/**", "next/**"],
   },
   fmt: {
-    ignorePatterns: ["web/src/lib/lexicons/**", ".lexicons/**"],
+    ignorePatterns: ["web/src/lib/lexicons/**", ".lexicons/**", "next/**", "ios/**/*.xcassets/**"],
   },
 });

@@ -30,7 +30,8 @@ opened or pushed there.
   collaborator, at each head pushed. Read its review with `knotless show`
   and answer it by pushing, or in a comment saying why not.
 - Nothing lands on main until the owner says so for that pull: main
-  deploys to production once its checks pass. Open the pull and stop.
+  deploys to production once its checks pass, and `next/` to
+  next.grain.social (below). Open the pull and stop.
 - Work that should not reach main yet goes on a feature branch,
   `feature/<name>`, cut from main. Its parts are pulls into it, which
   `check` and `test` run on as they do on pulls into main, and which are
@@ -172,6 +173,9 @@ valid against what those servers ship until they upgrade.
 | `harness/`           | The reference PDS the Rust tests run against, the checks' scripts, and e2e     |
 | `deploy/`            | The production deploy: compose project, `deploy.sh`, `logs.sh`                 |
 | `docs/`              | Notes on grain-serve, such as its observability                                |
+| `next/`              | The next grain.social: a client of HUD drawing `next/grain.social.json`        |
+| `ios/`               | The iOS app, grain-ios's next version, drawing the same with HUDKit            |
+| `android/`           | The Android app, grain-android's next version, drawing the same with hudkit    |
 
 The web is built from the root's `package.json`, `svelte.config.js`,
 `vite.config.ts` and `tsconfig.json`; `npm run lex` generates its lexicon
@@ -205,6 +209,139 @@ The `Justfile` holds the recipes, as knotless's does; `just` lists them.
   into `build/`, and `just pages` runs them against `just serve`
 - `just test`, `just t <cargo test args>` — the Rust tests; `npm test` the
   web's, which the `web` check runs with `npm run check`
+- `just next <HUD url>`, `just next-build` — the next grain.social, below;
+  `just hud <HUD checkout>` — a HUD server drawing it; `just ios` — the iOS
+  app's Xcode project; `just android-build`, `just android-run` — the
+  Android app built, and installed and started
+
+## The next grain.social and the iOS and Android apps
+
+The next grain.social is drawn by HUD, a server that answers each screen
+as a tool call over MCP with a view resolved against the network's
+records, and a renderer that draws it. `next/` is its pages, a SvelteKit
+app (adapter-node) that renders every screen on the server, signed in or
+out, and hydrates it: `next/grain.social.json` says Grain's tabs, routes,
+look, page head's defaults and frame (its sidebar's Create, account and
+links), HUD's shell (`@hud/shell`, a package of HUD's) draws the frame
+and screens from it, one catch-all route turns a URL into its screen's call by those
+routes, and the server calls HUD's `/mcp` at `HUD_INTERNAL_URL` for it.
+`next/src` keeps only Grain's own: its routes, its session
+(`next/src/lib/server`) and the shell's config (`next/src/lib/app.ts`).
+HUD is the front door: it answers its own
+paths (`/mcp`, `/oauth`, `/.well-known`, `/xrpc`, `/blob`, `/icon`, ...)
+and hands every other request to the app (its `HUD_WEB`), compressed; `just
+next <url>` runs the app under `vite dev`, proxying those paths to the HUD
+server named. The browser holds only a session cookie (`__Host-grain-session`,
+HUD's tokens sealed in it with `SESSION_SECRET`); its calls and uploads go
+through the app's `/api/mcp` and `/api/upload`, and signing in and out are
+the app's `/auth/*`. Once hydrated, the shell opens screens itself (SvelteKit
+shallow history entries, each tab its own stack), reading a link's screen
+ahead as it is hovered, pressed or shown.
+A view's `head` (title, description, image, canonical, JSON-LD) is the
+page's; signed-out pages are kept at the edge 30 seconds, an account's
+never. A deploy leaves pages cached at the edge or open in tabs that name
+the last build's `/_app/immutable` files: the image's entry, `next/serve.js`,
+keeps each build's files in `ASSET_ARCHIVE` (a volume) for a week after a
+newer build replaces it and answers them from there, and a tab that learns
+of a deploy (SvelteKit's version check) loads its next screen anew. `ios/` is the same app on iOS, drawn by
+HUDKit from the same file, the next version of grain-ios: its bundle id is
+grain-ios's, its marketing version past grain-ios's. `just ios` writes its
+Xcode project with XcodeGen, and `ios/README.md` says how to build and run
+it. `android/` is the same app on Android, drawn by HUD's Android kit
+(`hudkit`, Jetpack Compose) from the same file, the next version of
+grain-android: its application id is grain-android's (`social.grain`), its
+versionCode past grain-android's. `just android-build` builds it with
+Gradle, `just android-run` installs and starts it, and `android/README.md`
+says more. None of them touches grain-serve. Work on them is pulls into
+main, as for the rest; `next/` deploys from main, below.
+
+Grain's views, the screens HUD resolves for it, live in `next/views/`
+(`grain-*.json`, one per screen) and are edited here, not in HUD. Layout
+repeated across views is written once as a part, in
+`next/parts/grain.social.json` and used as `grain.social#<name>`, or, when
+one view repeats it, in that view's own `parts` and used as `#<name>`
+(HUD's `docs/views.md`, "Parts"). HUD loads `next/grain.social.json`,
+`next/views/`, `next/parts/` and `next/lexicons/` as an operator's app
+through `HUD_APPS`, once, at startup, refusing to start on a bad one;
+`HUD_WORKSPACE=off hud check next` runs that same load and names every
+problem. So `just next` locally needs a HUD server started on them: `just
+hud <HUD checkout>` runs `HUD_APPS=$PWD/next HUD_PORT=8787 cargo run -p
+hud -- serve` in that checkout; restart it after editing a view or a part.
+
+The app file says the HUD it needs (`"hud": ">=0.3.0"`): an older HUD
+refuses it with that message alone. So hud-grain is deployed with a HUD
+that has what a change here uses before the change deploys; a view using
+a prop the deployed HUD may lack writes it `?prop`, which an older HUD
+drops with a warning. `next/lexicons/social/grain` is a copy of
+`lexicons/social/grain`, which HUD checks the views and push against and
+serves them with in place of any it bundles, so a HUD that drops or
+changes a bundled Grain lexicon cannot refuse the app; `check-apps.mjs`
+fails when the copy differs: copy it over after changing a lexicon. The
+app file, views and parts name HUD's JSON Schemas (`$schema`) at the tag
+of that version (`v0.3.0`), for an editor's completion.
+
+The app file's `"kits": {"oldest": …}` is the oldest HUD kit an app build
+Grain still serves carries (builds that send no version count as 0.2.0):
+`hud check` warns where a view uses a component or prop newer than it with
+no `{"$kit": …}` gate or `fallback` around it. Raise it as old builds age
+out, beside `web/static/app-version.json`'s minimums.
+
+A push to main touching `next/` deploys it to
+`https://next.grain.social` (`next-deploy.yml`, through
+`deploy/next-deploy.sh`): `next/` goes to grain's box, which builds
+`next/Dockerfile` there as a candidate image (its `npm ci` fetching HUD's
+packages from knotless.dev), then serves
+its app (`next/grain.social.json`, `next/views/`, `next/parts/`,
+`next/pages/`, `next/lexicons/`) to the HUD in front of it, `hud-grain`, once that HUD's
+own `hud check` passes them, restarted on them, and rolls the app over to
+the new image with no gap. If hud-grain refuses the views or the new app
+is not healthy,
+both go back to what ran before and the deploy fails. hud-grain and the
+app's container, `grain-web`, are hetzner-infra's (`services/hud`, `services/grain-web`).
+
+The apps take HUD's published packages, of one version, from HUD's
+registries on knotless (`knotless://chadtmiller.com/hud`, its
+`docs/sdk.md`), which reading needs no login: `next/` the npm packages
+`@hud/renderer`, `@hud/shell` and `@hud/shared` (`next/.npmrc` names the
+registry for the `@hud` scope), `ios/` the Swift package `hud.HUDKit`
+(through the local package `ios/HUD`, as XcodeGen names no registry
+package; `ios/HUD/.swiftpm/configuration/registries.json` names the
+registry, and `just ios` copies it and the pins, `ios/Package.resolved`,
+into the project's workspace, where Xcode reads them), and `android/`
+`place.hud:hudkit` from the Maven registry (`settings.gradle.kts`). A
+change to them is made in HUD and released there. To take a new version,
+bump it in the three places at once, `next/package.json` (with its
+lock), `ios/HUD/Package.swift` (with `ios/Package.resolved`) and
+`android/gradle/libs.versions.toml`'s `hud`, and the app file's `hud`
+with them, and the `$schema` of the app file, each view and the parts (HUD's JSON
+Schemas at that tag): `just hud-version <x.y.z>` does it all, in a pull of its own
+that the checks build. Every package of `next/` is a devDependency, so
+the build bundles them all and the image needs no `node_modules`.
+
+The `next` check (`.knotless/workflows/next.yml`) runs `HUD_WORKSPACE=off
+hud check next`, with a `hud` built from HUD's tag of the version the app
+file names (`"hud": ">=0.3.0"`: `v0.3.0`) and kept between runs, then
+`next/check-apps.mjs` (Grain's own rules: view names, links, permission
+sets, the lexicons' copy), then svelte-check, its unit tests (`npm run
+unit`, `node:test` over `next/src/**/*.test.ts`) and the SvelteKit build, on a
+pull touching `next/` or `lexicons/social/grain`; the `next-image` check
+builds `next/Dockerfile` as the deploy does, with kaniko, the runners
+having no docker daemon to ask. The deploy runs hud-grain's own `hud check`
+on the apps before it swaps them. The iOS app builds only on a Mac, so no
+check builds it: build it there before a pull that changes `ios/` or
+HUDKit's version. The `android` check (`.knotless/workflows/android.yml`)
+builds the Android app's debug build, as `just android-build` does, on a
+pull touching `android/` or the app file.
+
+Once grain.social is next/, browsers still send grain-serve's old login
+cookies, `grain_session` and `grain_accounts`, for up to 90 days:
+`next/src/lib/server/old-session.ts` reads them so the sign-in screen
+offers "Continue as @handle" for each account they name, and takes an
+account out of them once it signs in here. It is a one-off of the switch:
+on the day grain.social switches, write that day plus 90 days in its
+header; on that later day, delete it and its test, and their uses in
+`next/src/routes/auth/signin/+page.server.ts` and
+`next/src/routes/auth/callback/+server.ts`.
 
 ## Groups and permissioned spaces
 
@@ -246,16 +383,26 @@ A write has to stay valid against the copy they ship until they upgrade.
 
 `web/static/app-version.json`, served at `https://grain.social/app-version.json`,
 is the oldest build of each app this server still serves. grain-serve hands the
-path to the pages, which answer it from `web/static`. The iOS and Android apps
-read it on launch and on returning to the foreground, and a build below its
+path to the pages, which answer it from `web/static`. The next grain.social
+serves the same file from `next/static/app-version.json`, so it is still there
+once next replaces grain.social: change both alike. grain-ios, grain-android
+and the new Android app (`android/`'s `UpdateGate.kt`) read it from grain.social
+on launch and on returning to the foreground (the new iOS app has no update
+gate yet), and a build below its
 minimum shows a full-screen "Update Grain" that cannot be dismissed. Each app
 remembers the last minimum it read, so a blocked build stays blocked offline.
 
 The numbers are build numbers, not marketing versions: `ios.minimumBuild` is
-`CFBundleVersion` (`CURRENT_PROJECT_VERSION` in grain-ios's `project.yml`),
-`android.minimumVersionCode` is `versionCode`. `0` blocks nothing. Raise one
+`CFBundleVersion` (`CURRENT_PROJECT_VERSION` in `ios/project.yml`, as it was in
+grain-ios's), `android.minimumVersionCode` is `versionCode`
+(`android/app/build.gradle.kts`). `0` blocks nothing. Raise one
 only once the build it names is live in its store, or people are told to
-install an update they cannot get.
+install an update they cannot get. The new apps are grain-ios's and
+grain-android's own (`social.grain.grain`, `social.grain`), numbered past
+them: iOS from build 100 (grain-ios's Xcode Cloud builds reached 72 and more;
+`ios/README.md`, "Build numbers"), Android from `versionCode` 16 (grain-android
+shipped 15). Once a new build is live in its store, raise its minimum to it in
+both files, and every grain-ios or grain-android build is asked to update.
 
 ## Production debugging
 

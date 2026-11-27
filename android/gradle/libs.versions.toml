@@ -1,0 +1,33 @@
+# The app's versions, as HUD's own catalog (its android/gradle/libs.versions.toml)
+# has them at the version of hudkit the app takes: the Android Gradle plugin
+# and Kotlin hudkit is built with, and the libraries it brings, which the
+# app calls too. Compose's versions are hudkit's BOM's.
+[versions]
+agp = "9.3.1"
+kotlin = "2.3.21"
+coreKtx = "1.19.0"
+lifecycle = "2.11.0"
+activityCompose = "1.13.0"
+coroutines = "1.10.2"
+okhttp = "5.5.0"
+coil = "3.5.0"
+# HUD's Android kit, place.hud:hudkit, from HUD's Maven registry
+# (settings.gradle.kts): the version next/package.json's @hud packages and
+# ios/HUDKit/Package.swift's hud.HUDKit are (`just hud-version`).
+hud = "0.26.2"
+
+[libraries]
+hudkit = { group = "place.hud", name = "hudkit", version.ref = "hud" }
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+androidx-browser = { group = "androidx.browser", name = "browser", version = "1.10.0" }
+coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

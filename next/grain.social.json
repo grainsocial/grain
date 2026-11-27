@@ -1,0 +1,619 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/app.json",
+	"hud": ">=0.26.2",
+	"domain": "grain.social",
+	"name": "Grain",
+	"head": {
+		"siteName": "Grain",
+		"title": "Grain: share your photography",
+		"description": "Grain is a photo sharing app for photographers. Share galleries and stories, follow photographers, and own your data.",
+		"image": "https://grain.social/og-default.jpg",
+		"imageAlt": "Grain: share your photography",
+		"imageWidth": 1200,
+		"imageHeight": 630
+	},
+	"look": {
+		"fonts": {
+			"faces": [
+				{ "family": "Plus Jakarta Sans", "src": "/fonts/plus-jakarta-sans-latin.cd8db90c.woff2", "weight": "200 800", "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD", "preload": true },
+				{ "family": "Syne", "src": "/fonts/syne-latin.cfff4120.woff2", "weight": "400 800", "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD", "preload": true },
+				{ "family": "Plus Jakarta Sans Fallback", "local": ["Arial", "ArialMT"], "weight": "200 500", "sizeAdjust": "105%", "ascentOverride": "98.86%", "descentOverride": "21.14%", "lineGapOverride": "0%" },
+				{ "family": "Plus Jakarta Sans Fallback", "local": ["Arial Bold", "Arial-BoldMT"], "weight": "600 800", "sizeAdjust": "100.4%", "ascentOverride": "103.39%", "descentOverride": "22.11%", "lineGapOverride": "0%" },
+				{ "family": "Syne Fallback", "local": ["Arial Bold", "Arial-BoldMT"], "weight": "400 700", "sizeAdjust": "113.22%", "ascentOverride": "81.7%", "descentOverride": "24.29%", "lineGapOverride": "0%" },
+				{ "family": "Syne Fallback", "local": ["Arial Bold", "Arial-BoldMT"], "weight": "800", "sizeAdjust": "162.79%", "ascentOverride": "56.82%", "descentOverride": "16.89%", "lineGapOverride": "0%" }
+			],
+			"sans": "\"Plus Jakarta Sans\", \"Plus Jakarta Sans Fallback\", -apple-system, system-ui, sans-serif",
+			"display": "\"Syne\", \"Syne Fallback\", \"Plus Jakarta Sans\", sans-serif"
+		},
+		"light": {
+			"canvas": "#eef0f5",
+			"background": "#ffffff",
+			"panel": "#f6f7fa",
+			"soft": "#f0f2f7",
+			"border": "#e2e6ef",
+			"borderStrong": "#ccd3e0",
+			"text": "#0d1424",
+			"textMuted": "#4a5568",
+			"textFaint": "#5f6a79",
+			"primary": "#4a5df9",
+			"onPrimary": "#ffffff",
+			"accent": "#3b4ddb",
+			"accentSoft": "#eef0fe",
+			"danger": "#aa2318",
+			"notice": "#fdf3e1",
+			"onNotice": "#7d5200"
+		},
+		"dark": {
+			"canvas": "#04060a",
+			"background": "#080b12",
+			"panel": "#0f1419",
+			"soft": "#161d27",
+			"border": "#1e293b",
+			"borderStrong": "#2a3a4e",
+			"text": "#e2e8f0",
+			"textMuted": "#94a3b8",
+			"textFaint": "#7c8ba1",
+			"primary": "#4a5df9",
+			"onPrimary": "#ffffff",
+			"accent": "#85a1ff",
+			"accentSoft": "#1a2340",
+			"danger": "#f39a90",
+			"notice": "#392e18",
+			"onNotice": "#ecc274"
+		}
+	},
+	"scheme": {
+		"call": {
+			"name": "query",
+			"args": {
+				"method": "social.grain.actor.getPreferences",
+				"service": "did:web:grain.social#grain_appview",
+				"params": {}
+			}
+		},
+		"at": "preferences.@themePref.theme",
+		"after": "social.grain.actor.setPreference"
+	},
+	"search": {
+		"typeahead": {
+			"name": "query",
+			"args": {
+				"method": "social.grain.actor.searchActorsTypeahead",
+				"service": "did:web:grain.social#grain_appview",
+				"params": { "limit": 8 }
+			}
+		},
+		"results": "/search?q={q}",
+		"person": "/profile/{actor}"
+	},
+	"signIn": {
+		"title": "Log in with your atmosphere account",
+		"text": "[What is an atmosphere account?](https://atmosphereaccount.com/)",
+		"placeholder": "e.g. user.bsky.social",
+		"legal": "By signing in you agree to our [Terms](/support/terms), [Privacy Policy](/support/privacy), and [Community Guidelines](/support/community-guidelines).",
+		"create": { "text": "Don't have an account?", "label": "Create one" },
+		"typeahead": {
+			"url": "https://typeahead.waow.tech",
+			"method": "tech.waow.typeahead.searchActors",
+			"param": "q",
+			"params": { "limit": 5 },
+			"items": "actors",
+			"did": "did",
+			"handle": "handle",
+			"name": "displayName",
+			"avatar": "avatar",
+			"avatarFallback": "avatarFallback"
+		}
+	},
+	"tabs": [
+		{
+			"label": "Home",
+			"wordmark": "grain",
+			"path": "/",
+			"icon": "feed",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/recent"
+					}
+				}
+			},
+			"guest": "call",
+			"first": {
+				"call": {
+					"name": "query",
+					"args": {
+						"method": "social.grain.actor.getPreferences",
+						"service": "did:web:grain.social#grain_appview",
+						"params": {}
+					}
+				},
+				"at": "preferences.@pinnedFeedsPref.items",
+				"path": "path",
+				"after": "social.grain.actor.setPreference"
+			}
+		},
+		{
+			"label": "Explore",
+			"icon": "compass",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.gallery.getLocations",
+					"params": {}
+				}
+			},
+			"guest": "call"
+		},
+		{
+			"label": "Notifications",
+			"icon": "notification",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.notification.listNotifications"
+				}
+			},
+			"badge": {
+				"call": {
+					"name": "query",
+					"args": {
+						"method": "social.grain.notification.getUnreadCount",
+						"params": {},
+						"service": "did:web:grain.social#grain_appview"
+					}
+				},
+				"count": "count"
+			}
+		},
+		{
+			"label": "Profile",
+			"icon": "people",
+			"call": {
+				"name": "describe_app",
+				"args": {
+					"domain": "grain.social",
+					"actor": "me"
+				}
+			}
+		}
+	],
+	"routes": [
+		{
+			"path": "/feeds/recent",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/recent"
+					}
+				}
+			}
+		},
+		{
+			"path": "/feeds/following",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/following"
+					}
+				}
+			}
+		},
+		{
+			"path": "/feeds/for-you",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/foryou"
+					}
+				}
+			}
+		},
+		{
+			"path": "/feeds/groups",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/groups"
+					}
+				}
+			}
+		},
+		{
+			"path": "/hashtags/{tag}",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/hashtag",
+						"tag": "{tag}"
+					}
+				}
+			}
+		},
+		{
+			"path": "/camera/{name}",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/camera",
+						"camera": "{name}"
+					}
+				}
+			}
+		},
+		{
+			"path": "/location/{h3}?name={name}",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/location",
+						"location": "{h3}",
+						"name": "{name}"
+					}
+				}
+			}
+		},
+		{
+			"path": "/locations",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.gallery.getLocations", "params": { "pins": true } }
+			}
+		},
+		{
+			"path": "/cameras",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.gallery.getCameras", "params": {} }
+			}
+		},
+		{
+			"path": "/explore",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.gallery.getLocations", "params": {} }
+			}
+		},
+		{
+			"path": "/notifications",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.notification.listNotifications" }
+			}
+		},
+		{
+			"path": "/search?q={q}&tab=people",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.actor.searchActors",
+					"params": { "q": "{q}" }
+				}
+			}
+		},
+		{
+			"path": "/search?q={q}",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.gallery.searchGalleries",
+					"params": { "q": "{q}" }
+				}
+			}
+		},
+		{
+			"path": "/feeds",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.actor.getPreferences", "at": "feeds" }
+			}
+		},
+		{
+			"path": "/settings/appearance",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.actor.getPreferences", "at": "appearance" }
+			}
+		},
+		{
+			"path": "/settings/account",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.actor.getPreferences", "at": "account" }
+			}
+		},
+		{
+			"path": "/settings/notifications",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.actor.getPreferences", "at": "notifications" }
+			}
+		},
+		{
+			"path": "/settings/moderation",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.actor.getPreferences", "at": "moderation" }
+			}
+		},
+		{
+			"path": "/settings/privacy",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.actor.getPreferences", "at": "privacy" }
+			}
+		},
+		{
+			"path": "/settings",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.actor.getPreferences" }
+			}
+		},
+		{
+			"path": "/settings/moderation/muted",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.graph.getMutes" }
+			}
+		},
+		{
+			"path": "/settings/moderation/blocked",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.graph.getBlocks" }
+			}
+		},
+		{
+			"path": "/profile/{actor}/members",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.group.getMembers",
+					"params": { "group": "{actor}" }
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/rules",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.group.getRules",
+					"params": { "group": "{actor}" }
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/followers",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.graph.getFollowers",
+					"params": { "actor": "{actor}" }
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/following",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.graph.getFollowing",
+					"params": { "actor": "{actor}" }
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/known-followers",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.graph.getKnownFollowers",
+					"params": { "actor": "{actor}" }
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/gallery/{rkey}/favorited-by",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.gallery.getFavorites",
+					"params": { "gallery": "at://{actor}/social.grain.gallery/{rkey}" }
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/gallery/{rkey}",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.gallery.getGallery",
+					"params": { "gallery": "at://{actor}/social.grain.gallery/{rkey}" }
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/gallery/{rkey}",
+			"call": {
+				"name": "get_record",
+				"args": { "uri": "at://{actor}/social.grain.gallery/{rkey}" }
+			}
+		},
+		{
+			"path": "/profile/{actor}/story/{rkey}",
+			"pager": true,
+			"under": "/profile/{actor}",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.story.getArchive",
+					"params": { "actor": "{actor:did}" },
+					"at": "at://{actor:did}/social.grain.story/{rkey}"
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}",
+			"call": {
+				"name": "describe_app",
+				"args": { "domain": "grain.social", "actor": "{actor}" }
+			}
+		}
+	],
+	"frame": {
+		"destinations": "tabs",
+		"action": {
+			"label": "Create",
+			"icon": "imagePlus",
+			"call": { "name": "query", "args": { "method": "social.grain.feed.getFeed", "params": { "feed": "at://did:web:grain.social/social.grain.feed.generator/foryou" }, "compose": "New gallery" } }
+		},
+		"account": {
+			"picture": {
+				"tab": "Profile",
+				"call": { "name": "query", "args": { "method": "social.grain.actor.getProfile", "service": "did:web:grain.social#grain_appview", "params": { "actor": "me" } } },
+				"at": "avatar",
+				"name": "displayName",
+				"handle": "handle"
+			},
+			"items": [
+				{ "label": "Settings", "icon": "settings", "call": { "name": "query", "args": { "method": "social.grain.actor.getPreferences" } } },
+				{ "host": "signOut", "label": "Log out", "icon": "logOut" },
+				{ "host": "signIn", "label": "Sign in", "icon": "logIn", "about": "Share your photography" }
+			]
+		},
+		"links": [
+			{ "label": "Terms", "href": "/support/terms" },
+			{ "label": "Privacy", "href": "/support/privacy" },
+			{ "label": "Copyright", "href": "/support/copyright" },
+			{ "label": "Guidelines", "href": "/support/community-guidelines" },
+			{ "label": "Child Safety", "href": "/support/child-safety" },
+			{ "label": "AT Protocol", "href": "https://atproto.com" }
+		],
+		"sizes": { "content": 600, "wide": 935 }
+	},
+	"pages": [
+		{ "path": "/support/terms", "title": "Terms and Conditions", "description": "The terms of using Grain, the photo sharing app built on the AT Protocol.", "markdown": "pages/terms.md" },
+		{ "path": "/support/privacy", "title": "Privacy Policy", "description": "What Grain stores, what is public on the AT Protocol, and how location and EXIF data are handled.", "markdown": "pages/privacy.md" },
+		{ "path": "/support/copyright", "title": "Copyright Policy", "description": "How to report content on Grain that infringes your copyright, and how Grain responds.", "markdown": "pages/copyright.md" },
+		{ "path": "/support/community-guidelines", "title": "Community Guidelines", "description": "What Grain is for, what's not allowed on it, and how to report violations.", "markdown": "pages/community-guidelines.md" },
+		{ "path": "/support/child-safety", "title": "Child Safety Standards", "description": "Grain's zero tolerance for child sexual abuse and exploitation: what's prohibited, how to report it and how Grain responds.", "markdown": "pages/child-safety.md" }
+	],
+	"permissions": [
+		{
+			"include": "social.grain.authFull",
+			"service": "did:web:grain.social#grain_appview"
+		}
+	],
+	"refresh": {
+		"method": "social.grain.sync.refreshRecords",
+		"service": "did:web:grain.social#grain_appview"
+	},
+	"setup": [
+		{
+			"id": "profile",
+			"run": "sign-in",
+			"joins": [
+				{ "as": "grain", "record": { "collection": "social.grain.actor.profile", "rkey": "self" } },
+				{ "as": "bsky", "record": { "collection": "app.bsky.actor.profile", "rkey": "self" } },
+				{ "as": "group", "record": { "collection": "org.atgrp.declaration", "rkey": "self" } }
+			],
+			"unless": "joins.grain.value.displayName",
+			"writes": [
+				{
+					"collection": "social.grain.actor.profile",
+					"update": "self",
+					"when": ["joins.bsky"],
+					"unless": ["joins.group"],
+					"record": {
+						"displayName": { "$when": ["joins.bsky.value.displayName"], "value": { "$value": "joins.bsky.value.displayName" } },
+						"description": { "$when": ["joins.bsky.value.description"], "value": { "$value": "joins.bsky.value.description" } },
+						"avatar": { "$value": "joins.bsky.value.avatar" },
+						"createdAt": { "$first": [{ "$stored": "createdAt" }, { "$now": true }] }
+					}
+				},
+				{
+					"collection": "social.grain.actor.profile",
+					"update": "self",
+					"unless": ["joins.bsky", "joins.grain", "joins.group"],
+					"record": { "createdAt": { "$now": true } }
+				}
+			]
+		}
+	],
+	"labels": {
+		"copyright": { "name": "Copyright Violation", "blurs": "content", "defaultSetting": "hide" },
+		"csae": { "name": "Child Safety", "blurs": "content", "defaultSetting": "hide" },
+		"gore": { "name": "Graphic Media", "blurs": "media", "defaultSetting": "hide" },
+		"graphic-media": { "name": "Graphic Media", "blurs": "media", "defaultSetting": "hide" },
+		"harassment": { "name": "Harassment", "blurs": "none", "defaultSetting": "warn" },
+		"misleading": { "name": "Misleading", "blurs": "none", "defaultSetting": "warn" },
+		"nudity": { "name": "Nudity", "blurs": "media", "defaultSetting": "warn" },
+		"other": { "name": "Other", "blurs": "none", "defaultSetting": "ignore" },
+		"sexual": { "name": "Sexual Content", "blurs": "media", "defaultSetting": "warn" },
+		"spam": { "name": "Spam", "blurs": "content", "defaultSetting": "hide" },
+		"porn": { "name": "Adult Content", "blurs": "media", "defaultSetting": "warn" },
+		"nsfl": { "name": "NSFL", "blurs": "media", "defaultSetting": "hide" },
+		"dmca-violation": { "name": "DMCA Violation", "blurs": "content", "defaultSetting": "hide" },
+		"doxxing": { "name": "Doxxing", "blurs": "content", "defaultSetting": "hide" },
+		"!hide": { "name": "Hidden", "blurs": "content", "defaultSetting": "hide" },
+		"!warn": { "name": "Warning", "blurs": "content", "defaultSetting": "warn" }
+	},
+	"push": {
+		"register": {
+			"method": "social.grain.notification.registerPush",
+			"service": "did:web:grain.social#grain_appview",
+			"input": {
+				"serviceDid": "did:web:grain.social",
+				"token": { "$token": true },
+				"platform": { "$platform": true },
+				"appId": { "$appId": true }
+			}
+		},
+		"unregister": {
+			"method": "social.grain.notification.unregisterPush",
+			"service": "did:web:grain.social#grain_appview",
+			"input": {
+				"serviceDid": "did:web:grain.social",
+				"token": { "$token": true },
+				"platform": { "$platform": true },
+				"appId": { "$appId": true }
+			}
+		},
+		"open": [
+			{
+				"when": { "uri": "at://{actor}/social.grain.gallery/{rkey}" },
+				"path": "/profile/{actor}/gallery/{rkey}"
+			},
+			{
+				"when": { "uri": "at://{actor}/social.grain.story/{rkey}" },
+				"path": "/profile/{actor}/story/{rkey}"
+			},
+			{ "when": { "did": "{actor}" }, "path": "/profile/{actor}" }
+		]
+	}
+}

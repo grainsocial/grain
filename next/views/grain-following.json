@@ -1,0 +1,76 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.graph.getFollowing",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "The accounts an account follows on Grain, each opening its Grain page (params: { actor: a DID or handle })",
+	"origins": [
+		"https://cdn.grain.social"
+	],
+	"query": {
+		"items": "items",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				"account followed",
+				"accounts followed"
+			],
+			"label": {
+				"$": [
+					"displayName",
+					"handle"
+				]
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							"Following"
+						]
+					}
+				},
+				{
+					"component": "List",
+					"props": {
+						"items": {
+							"$": "items"
+						},
+						"style": "rows",
+						"empty": "Follows no one yet",
+						"open": {
+							"$": "did"
+						}
+					},
+					"children": [
+						{
+							"component": "Use",
+							"props": {
+								"part": "grain.social#actor"
+							}
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": {
+				"$join": [
+					"Followed by ",
+					{
+						"$": "params.actor"
+					},
+					" on Grain"
+				]
+			},
+			"noindex": true
+		}
+	}
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="color-scheme" content="light dark" />
+		<!-- The browser's bar in the look's background, light or dark (grain.social.json's look), as grain.social's. -->
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#080b12" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<link rel="icon" type="image/png" href="%sveltekit.assets%/favicon.png" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/icon-192.png" />
+		<link rel="manifest" href="%sveltekit.assets%/manifest.json" />
+		%sveltekit.head%
+		%grain.look%
+	</head>
+	<!--
+		SvelteKit's preloading is off: once the app is running it draws each
+		screen from a call of its own, which it reads ahead itself
+		(src/lib/prefetch.ts), not from the page's load.
+	-->
+	<body data-sveltekit-preload-data="false" data-sveltekit-preload-code="false">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug: a HUD server on this machine (`hud serve`, plain http) as the
+     emulator reaches it, and HUD's harness in front of its own PDS
+     (https at hud.harness.internal), whose authority (HUD's
+     .local/tls/ca.pem) is installed as a user certificate, or put in the
+     system's store of a rooted emulator. -->
+<network-security-config>
+    <base-config>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

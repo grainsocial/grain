@@ -9,3 +9,4 @@ build/
 /.lexicons
 deploy/local.env
 *.db
+/next/dist

@@ -1,0 +1,129 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.actor.searchActors",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "Grain accounts matching a search, with the field to search again and Galleries beside them (params: { q })",
+	"origins": [
+		"https://cdn.grain.social"
+	],
+	"measure": "wide",
+	"query": {
+		"items": "items",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				"account",
+				"accounts"
+			],
+			"label": {
+				"$": [
+					"displayName",
+					"handle"
+				]
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							"\"",
+							{
+								"$": "params.q"
+							},
+							"\""
+						]
+					}
+				},
+				{
+					"component": "Search",
+					"props": {
+						"open": {
+							"query": "social.grain.actor.searchActors",
+							"params": {}
+						},
+						"param": "q",
+						"placeholder": "Search galleries and people",
+						"value": {
+							"$": "params.q"
+						}
+					}
+				},
+				{
+					"component": "Tabs",
+					"props": {
+						"items": [
+							{
+								"label": "Galleries",
+								"open": {
+									"query": "social.grain.gallery.searchGalleries",
+									"params": {
+										"q": {
+											"$": "params.q"
+										}
+									}
+								}
+							},
+							{
+								"label": "People",
+								"open": {
+									"query": "social.grain.actor.searchActors",
+									"params": {
+										"q": {
+											"$": "params.q"
+										}
+									}
+								}
+							}
+						]
+					}
+				},
+				{
+					"component": "List",
+					"props": {
+						"items": {
+							"$": "items"
+						},
+						"style": "rows",
+						"empty": "No one found",
+						"open": {
+							"$": "did"
+						}
+					},
+					"children": [
+						{
+							"component": "Use",
+							"props": {
+								"part": "grain.social#actor"
+							}
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": {
+				"$first": [
+					{
+						"$join": [
+							"People matching “",
+							{
+								"$": "params.q"
+							},
+							"” on Grain"
+						]
+					},
+					"Search Grain"
+				]
+			},
+			"noindex": true
+		}
+	}
+}

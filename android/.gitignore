@@ -1,0 +1,6 @@
+/.gradle
+/.kotlin
+/build
+/*/build
+/local.properties
+/app/src/release/google-services.json

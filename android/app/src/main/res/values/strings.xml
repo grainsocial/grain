@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Grain</string>
+    <!-- grain-android's notification channel, so its settings carry over. -->
+    <string name="notification_channel_social">Social activity</string>
+    <string name="notification_channel_social_description">Favorites, comments, replies and new followers.</string>
+</resources>

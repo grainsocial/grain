@@ -10,3 +10,7 @@ build
 *.p8
 deploy/local.env
 *.db
+# The next grain.social and the iOS app: none of it is in grain-serve's
+# image.
+next
+ios

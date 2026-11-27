@@ -4,8 +4,7 @@
 
 `just groups <HUD checkout> [<group-host checkout>]` runs everything Groups
 needs on this machine, fresh each time, and stops it all on ctrl-c
-(`harness/groups.mjs`). It draws `next/`, so it runs where `next/` is, on
-`feature/hud` until that lands:
+(`harness/groups.mjs`). It draws `next/`:
 
 - the reference PDS on the spaces alpha and a PLC directory
   (`harness/pds.mjs`), with `alice.test`, `bob.test`, `carol.test` and

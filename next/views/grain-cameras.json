@@ -1,0 +1,75 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.gallery.getCameras",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "Grain's Cameras: its top cameras by photos, each with its photos' count, opening its galleries (no params)",
+	"origins": [
+		"https://cdn.grain.social"
+	],
+	"query": {
+		"items": "cameras",
+		"summary": {
+			"noun": [
+				"camera",
+				"cameras"
+			],
+			"label": {
+				"$": "camera"
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							"Cameras"
+						]
+					}
+				},
+				{
+					"component": "Covers",
+					"props": {
+						"items": {
+							"$": "items"
+						},
+						"src": {
+							"$": "thumbs.0"
+						},
+						"title": {
+							"$": "camera"
+						},
+						"count": {
+							"$": "photoCount"
+						},
+						"countNoun": [
+							"photo",
+							"photos"
+						],
+						"open": {
+							"query": "social.grain.feed.getFeed",
+							"params": {
+								"feed": "at://did:web:grain.social/social.grain.feed.generator/camera",
+								"camera": {
+									"$": "camera"
+								}
+							}
+						}
+					}
+				}
+			]
+		},
+		"head": {
+			"title": "Cameras on Grain",
+			"description": "The cameras Grain's photographers shoot with, and their galleries.",
+			"type": "website",
+			"canonical": "/cameras"
+		}
+	}
+}

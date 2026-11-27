@@ -1,0 +1,190 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.comment.getThread",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "The comments on a Grain gallery or story, oldest first, with a way to add one and reply (params: { subject: its at-uri })",
+	"origins": [
+		"https://cdn.grain.social"
+	],
+	"query": {
+		"items": "comments",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				"comment",
+				"comments"
+			]
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							"Comments"
+						]
+					}
+				},
+				{
+					"component": "List",
+					"props": {
+						"items": {
+							"$": "items"
+						},
+						"style": "rows",
+						"empty": "No comments yet",
+						"open": false
+					},
+					"children": [
+						{
+							"component": "Use",
+							"props": {
+								"part": "grain.social#comment"
+							},
+							"slots": {
+								"reply": {
+									"component": "Compose",
+									"props": {
+										"label": "Reply",
+										"icon": "reply",
+										"send": "Post",
+										"given": {
+											"subject": {
+												"$root": "params.subject"
+											},
+											"replyTo": {
+												"$": "uri"
+											}
+										},
+										"fields": [
+											{
+												"name": "text",
+												"kind": "text",
+												"placeholder": "Write your reply",
+												"value": {
+													"$join": [
+														"@",
+														{
+															"$": "author.handle"
+														},
+														" "
+													]
+												},
+												"facets": true,
+												"suggest": {
+													"method": "social.grain.actor.searchActorsTypeahead",
+													"service": "did:web:grain.social#grain_appview",
+													"param": "q",
+													"params": {
+														"limit": 8
+													},
+													"items": "actors",
+													"did": "did",
+													"handle": "handle",
+													"name": "displayName",
+													"avatar": "avatar"
+												},
+												"required": true
+											}
+										],
+										"writes": [
+											{
+												"collection": "social.grain.comment",
+												"record": {
+													"subject": {
+														"$value": "subject"
+													},
+													"replyTo": {
+														"$value": "replyTo"
+													},
+													"text": {
+														"$value": "text"
+													},
+													"facets": {
+														"$facets": "text"
+													},
+													"createdAt": {
+														"$now": true
+													}
+												}
+											}
+										],
+										"about": {
+											"$": "text"
+										}
+									}
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Compose",
+					"props": {
+						"label": "Add a comment",
+						"icon": "comment",
+						"send": "Post",
+						"given": {
+							"subject": {
+								"$": "params.subject"
+							}
+						},
+						"fields": [
+							{
+								"name": "text",
+								"kind": "text",
+								"placeholder": "Add a comment…",
+								"facets": true,
+								"suggest": {
+									"method": "social.grain.actor.searchActorsTypeahead",
+									"service": "did:web:grain.social#grain_appview",
+									"param": "q",
+									"params": {
+										"limit": 8
+									},
+									"items": "actors",
+									"did": "did",
+									"handle": "handle",
+									"name": "displayName",
+									"avatar": "avatar"
+								},
+								"required": true
+							}
+						],
+						"writes": [
+							{
+								"collection": "social.grain.comment",
+								"record": {
+									"subject": {
+										"$value": "subject"
+									},
+									"text": {
+										"$value": "text"
+									},
+									"facets": {
+										"$facets": "text"
+									},
+									"createdAt": {
+										"$now": true
+									}
+								}
+							}
+						],
+						"style": "field",
+						"signIn": "Sign in to comment"
+					}
+				}
+			]
+		},
+		"head": {
+			"title": "Comments on Grain",
+			"noindex": true
+		}
+	}
+}

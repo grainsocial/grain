@@ -1,0 +1,101 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.graph.getBlocks",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "The accounts you blocked on Grain, each unblocked in place (no params; signed in)",
+	"origins": [
+		"https://cdn.grain.social"
+	],
+	"query": {
+		"items": "items",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				"blocked account",
+				"blocked accounts"
+			],
+			"label": {
+				"$": [
+					"displayName",
+					"handle"
+				]
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							"Blocked users"
+						]
+					}
+				},
+				{
+					"component": "List",
+					"props": {
+						"items": {
+							"$": "items"
+						},
+						"style": "rows",
+						"empty": "You've blocked no one",
+						"open": {
+							"$": "did"
+						}
+					},
+					"children": [
+						{
+							"component": "Row",
+							"props": {
+								"gap": "sm",
+								"align": "start"
+							},
+							"children": [
+								{
+									"component": "Image",
+									"props": {
+										"src": {
+											"$": ["avatarThumb", "avatar"]
+										},
+										"alt": {
+											"$": "handle"
+										},
+										"size": "face"
+									}
+								},
+								{
+									"component": "Use",
+									"props": {
+										"part": "grain.social#actorAbout"
+									}
+								},
+								{
+									"component": "Action",
+									"props": {
+										"label": "Unblock",
+										"done": "Unblocked",
+										"delete": {
+											"uri": {
+												"$": "blockUri"
+											}
+										}
+									}
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": "Blocked accounts on Grain",
+			"noindex": true
+		}
+	}
+}

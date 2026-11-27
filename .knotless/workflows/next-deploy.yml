@@ -1,0 +1,51 @@
+# Deploys the next grain.social, next/, to next.grain.social on each push to
+# main touching it, with deploy/next-deploy.sh: its server-rendered
+# app is built on grain's box as an image from next/Dockerfile, as a
+# candidate beside what serves, then put up by grain-web-deploy
+# (hetzner-infra's services/grain-web) with Grain's app for HUD from the
+# same commit. hud-grain, the HUD in front of next.grain.social that answers
+# its own paths and hands the pages to the app, is restarted on those
+# apps; then the app rolls over to the candidate with no gap, a new
+# container beside the old. If either does not come up healthy, both go
+# back to what ran before and the run fails. hud-grain itself is deployed
+# from hetzner-infra's services/hud.
+#
+# It runs on ci.knotless.dev alone, the runner on knotless.dev's own host,
+# so the key never reaches the hosted runner that checks pulls. There
+# GRAIN_NEXT_DEPLOY_KEY is sealed to pushes to main alone
+# (`knotless secret set knotless://grain.social/grain GRAIN_NEXT_DEPLOY_KEY
+# --runner ci.knotless.dev --ref refs/heads/main < <key>`). The box
+# takes it only for grain-web-deploy's forced command: it builds and puts
+# up the next grain.social and does nothing else. Once a deploy starts it
+# finishes; a newer one waits for it, so the newest push is the one served.
+on:
+  push:
+    refs: [refs/heads/main]
+    paths: [next/**, deploy/next-deploy.sh, .knotless/workflows/next-deploy.yml]
+superseded: finish
+image: alpine:3.22
+runners: [ci.knotless.dev]
+secrets: [GRAIN_NEXT_DEPLOY_KEY]
+env:
+  GRAIN_HOST: root@167.233.237.163
+  GRAIN_NEXT_URL: https://next.grain.social
+steps:
+  - name: tools
+    run: |
+      apk add --no-cache curl git openssh-client >/dev/null
+      git config --global --add safe.directory "$PWD"
+  - name: build
+    timeout: 20
+    run: deploy/next-deploy.sh build
+  - name: deploy
+    timeout: 10
+    run: |
+      deploy/next-deploy.sh up
+      # As visitors reach it, through Cloudflare, Caddy and hud-grain: the
+      # app's own file, which no edge keeps.
+      for _ in $(seq 30); do
+        curl -sf -o /dev/null "$GRAIN_NEXT_URL/_app/version.json" && exit 0
+        sleep 2
+      done
+      echo "$GRAIN_NEXT_URL/_app/version.json does not answer" >&2
+      exit 1

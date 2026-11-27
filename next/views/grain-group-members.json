@@ -1,0 +1,859 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.group.getMembers",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "A group's members, admins and moderators apart, and for one who admits people, the requests waiting, to read: admins run them on the group's host (params: { group: DID or handle, q?: words })",
+	"origins": [
+		"https://cdn.grain.social",
+		"https://grain.social"
+	],
+	"query": {
+		"items": "members",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				"member",
+				"members"
+			]
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							{
+								"$": "response.group.displayName"
+							}
+						]
+					},
+					"children": [
+						{
+							"component": "Stack",
+							"props": {
+								"when": "response.viewer.manageUrl"
+							},
+							"children": [
+								{
+									"component": "Menu",
+									"props": {
+										"label": "More"
+									},
+									"children": [
+										{
+											"component": "Link",
+											"props": {
+												"label": "Manage on group host",
+												"href": {
+													"$": "response.viewer.manageUrl"
+												}
+											}
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"unless": "response.viewer.member"
+					},
+					"children": [
+						{
+							"component": "Text",
+							"props": {
+								"value": "Only members see who's in this group.",
+								"style": "muted"
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"when": "response.viewer.member",
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Row",
+							"props": {
+								"gap": "sm",
+								"align": "center"
+							},
+							"children": [
+								{
+									"component": "Icon",
+									"props": {
+										"name": "people",
+										"tint": "gray",
+										"style": "glyph"
+									}
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"gap": "none"
+									},
+									"children": [
+										{
+											"component": "Row",
+											"props": {
+												"gap": "xs",
+												"align": "center"
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": "Members",
+														"style": "strong"
+													}
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "response.counts.all"
+														},
+														"style": "muted"
+													}
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "response.members.10"
+							},
+							"children": [
+								{
+									"component": "Search",
+									"props": {
+										"open": {
+											"query": "social.grain.group.getMembers",
+											"params": {
+												"group": {
+													"$": "params.group"
+												}
+											}
+										},
+										"param": "q",
+										"placeholder": "Search members",
+										"value": {
+											"$": "params.q"
+										}
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "params.q",
+								"unless": "response.members.10"
+							},
+							"children": [
+								{
+									"component": "Search",
+									"props": {
+										"open": {
+											"query": "social.grain.group.getMembers",
+											"params": {
+												"group": {
+													"$": "params.group"
+												}
+											}
+										},
+										"param": "q",
+										"placeholder": "Search members",
+										"value": {
+											"$": "params.q"
+										}
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "params.q",
+								"unless": "response.members"
+							},
+							"children": [
+								{
+									"component": "Stack",
+									"props": {
+										"unless": "response.admins"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": "No members match.",
+												"style": "muted"
+											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "response.requests",
+								"gap": "xs"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$join": [
+												"Requests (",
+												{
+													"$": "response.counts.requests"
+												},
+												")"
+											]
+										},
+										"style": "strong"
+									}
+								},
+								{
+									"component": "List",
+									"props": {
+										"items": {
+											"$": "response.requests"
+										},
+										"style": "rows",
+										"divided": false,
+										"open": {
+											"$": "did"
+										}
+									},
+									"children": [
+										{
+											"component": "Row",
+											"props": {
+												"gap": "sm",
+												"align": "start"
+											},
+											"children": [
+												{
+													"component": "Image",
+													"props": {
+														"src": {
+															"$": "avatar"
+														},
+														"alt": {
+															"$": "handle"
+														},
+														"size": "face"
+													}
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"gap": "none"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": [
+																		"displayName",
+																		"handle"
+																	]
+																},
+																"style": "strong"
+															}
+														},
+														{
+															"component": "Row",
+															"props": {
+																"gap": "xs",
+																"wrap": "cut"
+															},
+															"children": [
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$": "handle"
+																		},
+																		"prefix": "@",
+																		"style": "muted"
+																	}
+																},
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": "·",
+																		"style": "muted"
+																	}
+																},
+																{
+																	"component": "Time",
+																	"props": {
+																		"value": {
+																			"$": "createdAt"
+																		}
+																	}
+																}
+															]
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "message"
+																},
+																"style": "muted",
+																"clamp": 2
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "response.admins",
+								"gap": "xs"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$join": [
+												"Admins · ",
+												{
+													"$": "response.counts.admins"
+												}
+											]
+										},
+										"style": "strong"
+									}
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"gap": "none"
+									},
+									"children": [
+										{
+											"component": "List",
+											"props": {
+												"items": {
+													"$": "response.admins"
+												},
+												"mine": "did",
+												"style": "rows",
+												"divided": false,
+												"open": {
+													"$": "did"
+												}
+											},
+											"children": [
+												{
+													"component": "Row",
+													"props": {
+														"gap": "sm",
+														"align": "center"
+													},
+													"children": [
+														{
+															"component": "Image",
+															"props": {
+																"src": {
+																	"$": "avatar"
+																},
+																"alt": {
+																	"$": "handle"
+																},
+																"size": "face"
+															}
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"gap": "none"
+															},
+															"children": [
+																{
+																	"component": "Row",
+																	"props": {
+																		"gap": "xs",
+																		"align": "center",
+																		"wrap": "cut"
+																	},
+																	"children": [
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": [
+																						"displayName",
+																						"handle"
+																					]
+																				},
+																				"style": "strong"
+																			}
+																		},
+																		{
+																			"component": "Box",
+																			"props": {
+																				"style": "tag"
+																			},
+																			"children": [
+																				{
+																					"component": "Text",
+																					"props": {
+																						"value": {
+																							"$": "role"
+																						},
+																						"prefix": "You · ",
+																						"style": "label"
+																					}
+																				}
+																			]
+																		}
+																	]
+																},
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$": "handle"
+																		},
+																		"prefix": "@",
+																		"style": "muted"
+																	}
+																}
+															]
+														},
+														{
+															"component": "Menu",
+															"props": {
+																"label": "Your membership"
+															},
+															"children": [
+																{
+																	"component": "Stack",
+																	"props": {
+																		"unless": {
+																			"$root": "response.viewer.lastAdmin"
+																		}
+																	},
+																	"children": [
+																		{
+																			"component": "Action",
+																			"props": {
+																				"label": "Leave group",
+																				"tone": "danger",
+																				"confirm": {
+																					"$join": [
+																						"Leave ",
+																						{
+																							"$root": "response.group.displayName"
+																						},
+																						"? Your galleries stay on your profile."
+																					]
+																				},
+																				"leave": true,
+																				"call": {
+																					"method": "org.atgrp.leaveGroup",
+																					"service": "did:web:groups.grain.social#atgrp",
+																					"input": {
+																						"group": {
+																							"$root": "response.group.did"
+																						}
+																					}
+																				}
+																			}
+																		}
+																	]
+																},
+																{
+																	"component": "Stack",
+																	"props": {
+																		"when": {
+																			"$root": "response.viewer.lastAdmin"
+																		}
+																	},
+																	"children": [
+																		{
+																			"component": "Action",
+																			"props": {
+																				"label": "Leave group",
+																				"disabled": true,
+																				"reason": "You're the only admin. Make someone else an admin on the group host first.",
+																				"tone": "danger",
+																				"call": {
+																					"method": "org.atgrp.leaveGroup",
+																					"service": "did:web:groups.grain.social#atgrp",
+																					"input": {
+																						"group": {
+																							"$root": "response.group.did"
+																						}
+																					}
+																				}
+																			}
+																		}
+																	]
+																}
+															]
+														}
+													]
+												}
+											]
+										},
+										{
+											"component": "List",
+											"props": {
+												"items": {
+													"$": "response.admins"
+												},
+												"others": "did",
+												"style": "rows",
+												"divided": false,
+												"open": {
+													"$": "did"
+												}
+											},
+											"children": [
+												{
+													"component": "Row",
+													"props": {
+														"gap": "sm",
+														"align": "center"
+													},
+													"children": [
+														{
+															"component": "Image",
+															"props": {
+																"src": {
+																	"$": "avatar"
+																},
+																"alt": {
+																	"$": "handle"
+																},
+																"size": "face"
+															}
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"gap": "none"
+															},
+															"children": [
+																{
+																	"component": "Row",
+																	"props": {
+																		"gap": "xs",
+																		"align": "center",
+																		"wrap": "cut"
+																	},
+																	"children": [
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": [
+																						"displayName",
+																						"handle"
+																					]
+																				},
+																				"style": "strong"
+																			}
+																		},
+																		{
+																			"component": "Use",
+																			"props": {
+																				"part": "grain.social#role"
+																			}
+																		}
+																	]
+																},
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$": "handle"
+																		},
+																		"prefix": "@",
+																		"style": "muted"
+																	}
+																}
+															]
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "response.members",
+								"gap": "xs"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$join": [
+												"Members · ",
+												{
+													"$": "response.counts.members"
+												}
+											]
+										},
+										"style": "strong"
+									}
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"gap": "none"
+									},
+									"children": [
+										{
+											"component": "List",
+											"props": {
+												"items": {
+													"$": "items"
+												},
+												"mine": "did",
+												"style": "rows",
+												"divided": false,
+												"open": {
+													"$": "did"
+												}
+											},
+											"children": [
+												{
+													"component": "Row",
+													"props": {
+														"gap": "sm",
+														"align": "center"
+													},
+													"children": [
+														{
+															"component": "Image",
+															"props": {
+																"src": {
+																	"$": "avatar"
+																},
+																"alt": {
+																	"$": "handle"
+																},
+																"size": "face"
+															}
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"gap": "none"
+															},
+															"children": [
+																{
+																	"component": "Row",
+																	"props": {
+																		"gap": "xs",
+																		"align": "center",
+																		"wrap": "cut"
+																	},
+																	"children": [
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": [
+																						"displayName",
+																						"handle"
+																					]
+																				},
+																				"style": "strong"
+																			}
+																		},
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": "You · Member",
+																				"style": "muted"
+																			}
+																		}
+																	]
+																},
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$": "handle"
+																		},
+																		"prefix": "@",
+																		"style": "muted"
+																	}
+																}
+															]
+														},
+														{
+															"component": "Menu",
+															"props": {
+																"label": "Your membership"
+															},
+															"children": [
+																{
+																	"component": "Action",
+																	"props": {
+																		"label": "Leave group",
+																		"tone": "danger",
+																		"confirm": {
+																			"$join": [
+																				"Leave ",
+																				{
+																					"$root": "response.group.displayName"
+																				},
+																				"? Your galleries stay on your profile."
+																			]
+																		},
+																		"leave": true,
+																		"call": {
+																			"method": "org.atgrp.leaveGroup",
+																			"service": "did:web:groups.grain.social#atgrp",
+																			"input": {
+																				"group": {
+																					"$root": "response.group.did"
+																				}
+																			}
+																		}
+																	}
+																}
+															]
+														}
+													]
+												}
+											]
+										},
+										{
+											"component": "List",
+											"props": {
+												"items": {
+													"$": "items"
+												},
+												"others": "did",
+												"style": "rows",
+												"divided": false,
+												"open": {
+													"$": "did"
+												}
+											},
+											"children": [
+												{
+													"component": "Row",
+													"props": {
+														"gap": "sm",
+														"align": "center"
+													},
+													"children": [
+														{
+															"component": "Image",
+															"props": {
+																"src": {
+																	"$": "avatar"
+																},
+																"alt": {
+																	"$": "handle"
+																},
+																"size": "face"
+															}
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"gap": "none"
+															},
+															"children": [
+																{
+																	"component": "Row",
+																	"props": {
+																		"gap": "xs",
+																		"align": "center",
+																		"wrap": "cut"
+																	},
+																	"children": [
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": [
+																						"displayName",
+																						"handle"
+																					]
+																				},
+																				"style": "strong"
+																			}
+																		},
+																		{
+																			"component": "Use",
+																			"props": {
+																				"part": "grain.social#role"
+																			}
+																		}
+																	]
+																},
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$": "handle"
+																		},
+																		"prefix": "@",
+																		"style": "muted"
+																	}
+																}
+															]
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": "Members on Grain",
+			"noindex": true
+		}
+	}
+}

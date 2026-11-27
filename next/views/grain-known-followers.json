@@ -1,0 +1,68 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.graph.getKnownFollowers",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "Accounts you follow who follow an account on Grain (actor)",
+	"origins": [
+		"https://cdn.grain.social"
+	],
+	"query": {
+		"items": "items",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				"follower",
+				"followers"
+			],
+			"label": {
+				"$": [
+					"displayName",
+					"handle"
+				]
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							"Followers you know"
+						]
+					}
+				},
+				{
+					"component": "List",
+					"props": {
+						"items": {
+							"$": "items"
+						},
+						"style": "rows",
+						"empty": "No followers yet",
+						"open": {
+							"$": "did"
+						}
+					},
+					"children": [
+						{
+							"component": "Use",
+							"props": {
+								"part": "grain.social#actor"
+							}
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": "Followers you know on Grain",
+			"noindex": true
+		}
+	}
+}

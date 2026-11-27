@@ -1,0 +1,10 @@
+{
+  "authentication": {},
+  "registries": {
+    "hud": {
+      "supportsAvailability": false,
+      "url": "https://knotless.dev/swift/did:plc:bcgltzqazw5tb6k2g3ttenbj/3n2kdckpvmnlo/"
+    }
+  },
+  "version": 1
+}

@@ -1,0 +1,58 @@
+# The Android app, android/: its debug build, with HUD's Android kit
+# (place.hud:hudkit) from HUD's Maven registry, as `just android-build`
+# makes it. The SDK setup, the image and the memory settings are
+# grain-android's own workflows' (its .knotless/workflows), which run on
+# these runners:
+#
+# - x86_64 alone: AGP publishes no linux-arm64 AAPT2, so on an arm64 runner
+#   the build dies in `processDebugResources`.
+# - A run has 3 GB, and android/gradle.properties asks for a 4 GB heap, so
+#   Gradle gets less here and compiles Kotlin in its own process.
+# - The SDK (cmdline-tools pinned, so an SDK moving under the pipeline turns
+#   no unrelated push red) and Gradle's caches are kept between runs.
+#
+# The debug build is signed with the SDK's debug key, so it needs no
+# keystore and no secret. The release build is not here: R8 is slow.
+image: eclipse-temurin:17-jdk
+runners: [runner.knotless.dev]
+on:
+  push: { refs: [refs/heads/main, refs/heads/feature/*] }
+  pull:
+    base: [refs/heads/main, refs/heads/feature/*]
+    paths:
+      - android/**
+      - next/grain.social.json
+      - .knotless/workflows/android.yml
+cache: [/opt/android-sdk, /root/.gradle/caches, /root/.gradle/wrapper]
+env:
+  CMDLINE_TOOLS: commandlinetools-linux-16111833_latest.zip
+  # Both track android/app/build.gradle.kts: compileSdk 37 is packaged as
+  # `android-37.0` under the newer SDK versioning.
+  ANDROID_PLATFORM: platforms;android-37.0
+  ANDROID_BUILD_TOOLS: build-tools;36.0.0
+  ANDROID_HOME: /opt/android-sdk
+  GRADLE_FLAGS: >-
+    --no-daemon
+    -Dorg.gradle.jvmargs=-Xmx1536m
+    -Pkotlin.compiler.execution.strategy=in-process
+    -Dorg.gradle.workers.max=2
+steps:
+  - name: android sdk
+    run: |
+      apt-get update -qq
+      apt-get install -y -qq git unzip curl >/dev/null
+      have="$CMDLINE_TOOLS $ANDROID_PLATFORM $ANDROID_BUILD_TOOLS"
+      [ "$(cat "$ANDROID_HOME/.installed" 2>/dev/null)" = "$have" ] && exit 0
+      find "$ANDROID_HOME" -mindepth 1 -delete 2>/dev/null || true
+      mkdir -p "$ANDROID_HOME/cmdline-tools"
+      curl -fsSL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/$CMDLINE_TOOLS"
+      unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
+      mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+      sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+      # sdkmanager reads yes once per licence and closes the pipe.
+      yes 2>/dev/null | "$sdk" --licenses >/dev/null 2>&1 || true
+      "$sdk" "platform-tools" "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" >/dev/null
+      echo "$have" > "$ANDROID_HOME/.installed"
+  - name: assemble debug
+    timeout: 30
+    run: cd android && ./gradlew $GRADLE_FLAGS :app:assembleDebug :app:testDebugUnitTest

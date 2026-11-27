@@ -18,7 +18,7 @@ const UPLOAD_SHA256 =
 /**
  * Android's App Links for Grain's app (`social.grain`): the keys whose
  * builds may open grain.social's links, as the next grain.social answers
- * them too (next/src/routes/.well-known/assetlinks.json on feature/hud).
+ * them too (next/src/routes/.well-known/assetlinks.json).
  * The debug build (`social.grain.debug`) is signed with each machine's own
  * debug key and has none.
  */

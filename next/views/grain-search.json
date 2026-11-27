@@ -1,0 +1,111 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.gallery.searchGalleries",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "Grain galleries matching a search, with the field to search again and People beside them (params: { q })",
+	"origins": [
+		"https://cdn.grain.social"
+	],
+	"measure": "wide",
+	"query": {
+		"items": "items",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				"gallery",
+				"galleries"
+			],
+			"label": {
+				"$": "title"
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							"\"",
+							{
+								"$": "params.q"
+							},
+							"\""
+						]
+					}
+				},
+				{
+					"component": "Search",
+					"props": {
+						"open": {
+							"query": "social.grain.gallery.searchGalleries",
+							"params": {}
+						},
+						"param": "q",
+						"placeholder": "Search galleries and people",
+						"value": {
+							"$": "params.q"
+						}
+					}
+				},
+				{
+					"component": "Tabs",
+					"props": {
+						"items": [
+							{
+								"label": "Galleries",
+								"open": {
+									"query": "social.grain.gallery.searchGalleries",
+									"params": {
+										"q": {
+											"$": "params.q"
+										}
+									}
+								}
+							},
+							{
+								"label": "People",
+								"open": {
+									"query": "social.grain.actor.searchActors",
+									"params": {
+										"q": {
+											"$": "params.q"
+										}
+									}
+								}
+							}
+						]
+					}
+				},
+				{
+					"component": "Use",
+					"props": {
+						"part": "grain.social#galleryTiles"
+					}
+				}
+			]
+		},
+		"head": {
+			"title": {
+				"$first": [
+					{
+						"$join": [
+							"“",
+							{
+								"$": "params.q"
+							},
+							"” on Grain"
+						]
+					},
+					"Search Grain"
+				]
+			},
+			"noindex": true
+		}
+	}
+}

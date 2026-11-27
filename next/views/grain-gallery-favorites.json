@@ -1,0 +1,89 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.gallery.getFavorites",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "The accounts that favorited a Grain gallery, the latest first, each opening its Grain page (params: { gallery: its at-uri })",
+	"origins": [
+		"https://cdn.grain.social"
+	],
+	"query": {
+		"items": "items",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				"favorite",
+				"favorites"
+			],
+			"label": {
+				"$": [
+					"displayName",
+					"handle"
+				]
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							"Favorited by"
+						]
+					}
+				},
+				{
+					"component": "List",
+					"props": {
+						"items": {
+							"$": "items"
+						},
+						"style": "rows",
+						"empty": "No favorites yet",
+						"open": {
+							"$": "did"
+						}
+					},
+					"children": [
+						{
+							"component": "Row",
+							"props": {
+								"gap": "sm",
+								"align": "start"
+							},
+							"children": [
+								{
+									"component": "Image",
+									"props": {
+										"src": {
+											"$": "avatar"
+										},
+										"alt": {
+											"$": "handle"
+										},
+										"size": "face"
+									}
+								},
+								{
+									"component": "Use",
+									"props": {
+										"part": "grain.social#actorAbout"
+									}
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": "Favorited by, on Grain",
+			"noindex": true
+		}
+	}
+}

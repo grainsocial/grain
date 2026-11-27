@@ -1,0 +1,2038 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.actor.getPreferences",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "Your Grain settings: your accounts, a row for each page, policies, Sign out; at appearance, account, notifications, moderation, feeds or privacy, that page alone (no params; signed in)",
+	"origins": [
+		"https://cdn.grain.social"
+	],
+	"parts": {
+		"pinnedFeed": {
+			"description": "A pinned feed's row: its name and kind, Move up, Move down and Unpin",
+			"layout": {
+				"component": "Row",
+				"props": {
+					"gap": "sm",
+					"align": "center"
+				},
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"gap": "xs"
+						},
+						"children": [
+							{
+								"component": "Text",
+								"props": {
+									"value": {
+										"$": "label"
+									},
+									"style": "strong"
+								}
+							},
+							{
+								"component": "Text",
+								"props": {
+									"value": {
+										"$": "type"
+									},
+									"style": "muted",
+									"words": {
+										"feed": "Feed",
+										"camera": "Camera",
+										"location": "Place",
+										"hashtag": "Hashtag"
+									}
+								}
+							}
+						]
+					},
+					{
+						"component": "Action",
+						"props": {
+							"label": "Move up",
+							"icon": "up",
+							"reload": true,
+							"call": {
+								"method": "social.grain.actor.setPreference",
+								"service": "did:web:grain.social#grain_appview",
+								"input": {
+									"preference": {
+										"$type": "social.grain.actor.defs#pinnedFeedsPref",
+										"items": {
+											"$move": [
+												{
+													"$first": [
+														{
+															"$root": "response.preferences.@pinnedFeedsPref.items"
+														},
+														[
+															{
+																"id": "recent",
+																"label": "Recent",
+																"type": "feed",
+																"path": "/feeds/recent"
+															},
+															{
+																"id": "following",
+																"label": "Following",
+																"type": "feed",
+																"path": "/feeds/following"
+															},
+															{
+																"id": "foryou",
+																"label": "For You",
+																"type": "feed",
+																"path": "/feeds/for-you"
+															}
+														]
+													]
+												},
+												"id",
+												{
+													"$": "id"
+												},
+												-1
+											]
+										}
+									}
+								}
+							}
+						}
+					},
+					{
+						"component": "Action",
+						"props": {
+							"label": "Move down",
+							"icon": "down",
+							"reload": true,
+							"call": {
+								"method": "social.grain.actor.setPreference",
+								"service": "did:web:grain.social#grain_appview",
+								"input": {
+									"preference": {
+										"$type": "social.grain.actor.defs#pinnedFeedsPref",
+										"items": {
+											"$move": [
+												{
+													"$first": [
+														{
+															"$root": "response.preferences.@pinnedFeedsPref.items"
+														},
+														[
+															{
+																"id": "recent",
+																"label": "Recent",
+																"type": "feed",
+																"path": "/feeds/recent"
+															},
+															{
+																"id": "following",
+																"label": "Following",
+																"type": "feed",
+																"path": "/feeds/following"
+															},
+															{
+																"id": "foryou",
+																"label": "For You",
+																"type": "feed",
+																"path": "/feeds/for-you"
+															}
+														]
+													]
+												},
+												"id",
+												{
+													"$": "id"
+												},
+												1
+											]
+										}
+									}
+								}
+							}
+						}
+					},
+					{
+						"component": "Action",
+						"props": {
+							"label": "Unpin",
+							"reload": true,
+							"call": {
+								"method": "social.grain.actor.setPreference",
+								"service": "did:web:grain.social#grain_appview",
+								"input": {
+									"preference": {
+										"$type": "social.grain.actor.defs#pinnedFeedsPref",
+										"items": {
+											"$without": [
+												{
+													"$first": [
+														{
+															"$root": "response.preferences.@pinnedFeedsPref.items"
+														},
+														[
+															{
+																"id": "recent",
+																"label": "Recent",
+																"type": "feed",
+																"path": "/feeds/recent"
+															},
+															{
+																"id": "following",
+																"label": "Following",
+																"type": "feed",
+																"path": "/feeds/following"
+															},
+															{
+																"id": "foryou",
+																"label": "For You",
+																"type": "feed",
+																"path": "/feeds/for-you"
+															}
+														]
+													]
+												},
+												"id",
+												{
+													"$": "id"
+												}
+											]
+										}
+									}
+								}
+							}
+						}
+					}
+				]
+			}
+		}
+	},
+	"query": {
+		"summary": {
+			"noun": [
+				"setting",
+				"settings"
+			]
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Stack",
+					"props": {
+						"where": {
+							"at": {
+								"$is": "feeds"
+							}
+						},
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									"My feeds"
+								]
+							}
+						},
+						{
+							"component": "Text",
+							"props": {
+								"value": "Over your home feed, in this order",
+								"style": "muted"
+							}
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "response.preferences.@pinnedFeedsPref.items"
+							},
+							"children": [
+								{
+									"component": "List",
+									"props": {
+										"style": "rows",
+										"items": {
+											"$": "response.preferences.@pinnedFeedsPref.items"
+										},
+										"empty": "You've pinned no feeds",
+										"opens": [
+											{
+												"where": {
+													"type": {
+														"$is": "feed"
+													}
+												},
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": {
+															"$atUri": [
+																"did:web:grain.social",
+																"social.grain.feed.generator",
+																{
+																	"$": "id"
+																}
+															]
+														}
+													},
+													"root": true
+												}
+											},
+											{
+												"where": {
+													"type": {
+														"$is": "camera"
+													}
+												},
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/camera",
+														"camera": {
+															"$after": [
+																{
+																	"$": "id"
+																},
+																"camera:"
+															]
+														}
+													},
+													"root": true
+												}
+											},
+											{
+												"where": {
+													"type": {
+														"$is": "location"
+													}
+												},
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/location",
+														"location": {
+															"$after": [
+																{
+																	"$": "id"
+																},
+																"location:"
+															]
+														},
+														"name": {
+															"$": "label"
+														}
+													},
+													"root": true
+												}
+											},
+											{
+												"where": {
+													"type": {
+														"$is": "hashtag"
+													}
+												},
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/hashtag",
+														"tag": {
+															"$after": [
+																{
+																	"$": "id"
+																},
+																"hashtag:"
+															]
+														}
+													},
+													"root": true
+												}
+											}
+										]
+									},
+									"children": [
+										{
+											"component": "Use",
+											"props": {
+												"part": "#pinnedFeed"
+											}
+										}
+									]
+								},
+								{
+									"component": "List",
+									"props": {
+										"title": "Feeds",
+										"style": "rows",
+										"items": [
+											{
+												"id": "recent",
+												"label": "Recent",
+												"type": "feed",
+												"path": "/feeds/recent",
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/recent"
+													},
+													"root": true
+												}
+											},
+											{
+												"id": "following",
+												"label": "Following",
+												"type": "feed",
+												"path": "/feeds/following",
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/following"
+													},
+													"root": true
+												}
+											},
+											{
+												"id": "foryou",
+												"label": "For You",
+												"type": "feed",
+												"path": "/feeds/for-you",
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/foryou"
+													},
+													"root": true
+												}
+											}
+										],
+										"where": {
+											"id": {
+												"$not": {
+													"$in": [
+														"response.preferences.@pinnedFeedsPref.items",
+														"id"
+													]
+												}
+											}
+										}
+									},
+									"children": [
+										{
+											"component": "Row",
+											"props": {
+												"gap": "sm",
+												"align": "center"
+											},
+											"children": [
+												{
+													"component": "Stack",
+													"props": {
+														"gap": "xs"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "label"
+																},
+																"style": "strong"
+															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": "Feed",
+																"style": "muted"
+															}
+														}
+													]
+												},
+												{
+													"component": "Action",
+													"props": {
+														"label": "Pin",
+														"icon": "pin",
+														"reload": true,
+														"call": {
+															"method": "social.grain.actor.setPreference",
+															"service": "did:web:grain.social#grain_appview",
+															"input": {
+																"preference": {
+																	"$type": "social.grain.actor.defs#pinnedFeedsPref",
+																	"items": {
+																		"$with": [
+																			{
+																				"$root": "response.preferences.@pinnedFeedsPref.items"
+																			},
+																			"id",
+																			{
+																				"id": {
+																					"$": "id"
+																				},
+																				"label": {
+																					"$": "label"
+																				},
+																				"type": {
+																					"$": "type"
+																				},
+																				"path": {
+																					"$": "path"
+																				}
+																			}
+																		]
+																	}
+																}
+															}
+														}
+													}
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"unless": "response.preferences.@pinnedFeedsPref.items"
+							},
+							"children": [
+								{
+									"component": "List",
+									"props": {
+										"style": "rows",
+										"items": [
+											{
+												"id": "recent",
+												"label": "Recent",
+												"type": "feed",
+												"path": "/feeds/recent"
+											},
+											{
+												"id": "following",
+												"label": "Following",
+												"type": "feed",
+												"path": "/feeds/following"
+											},
+											{
+												"id": "foryou",
+												"label": "For You",
+												"type": "feed",
+												"path": "/feeds/for-you"
+											}
+										]
+									},
+									"children": [
+										{
+											"component": "Use",
+											"props": {
+												"part": "#pinnedFeed"
+											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Text",
+							"props": {
+								"value": "Pin a camera, a place or a hashtag from its page to add it here.",
+								"style": "muted"
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"unless": "at",
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									"Settings"
+								]
+							}
+						},
+						{
+							"component": "Text",
+							"props": {
+								"value": "Accounts",
+								"style": "heading"
+							}
+						},
+						{
+							"component": "Accounts",
+							"children": [
+								{
+									"component": "List",
+									"props": {
+										"style": "rows",
+										"items": [
+											{
+												"avatar": {
+													"$root": "joins.me.avatar"
+												},
+												"name": {
+													"$root": "joins.me.displayName"
+												},
+												"handle": {
+													"$root": "me.handle"
+												},
+												"did": {
+													"$root": "me.did"
+												},
+												"open": {
+													"$": "did"
+												}
+											}
+										]
+									},
+									"children": [
+										{
+											"component": "Row",
+											"props": {
+												"gap": "sm",
+												"align": "center"
+											},
+											"children": [
+												{
+													"component": "Image",
+													"props": {
+														"src": {
+															"$": ["avatarThumb", "avatar"]
+														},
+														"alt": {
+															"$": "handle"
+														},
+														"size": "face"
+													}
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"gap": "xs"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": [
+																		"name",
+																		"handle"
+																	]
+																},
+																"style": "strong"
+															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "handle"
+																},
+																"prefix": "@",
+																"style": "muted"
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "List",
+							"props": {
+								"style": "rows",
+								"chevrons": true,
+								"items": [
+									{
+										"label": "Appearance",
+										"value": {
+											"$root": "response.preferences.@themePref.theme"
+										},
+										"unset": "system",
+										"open": {
+											"query": "social.grain.actor.getPreferences",
+											"at": "appearance"
+										}
+									},
+									{
+										"label": "Account",
+										"open": {
+											"query": "social.grain.actor.getPreferences",
+											"at": "account"
+										}
+									},
+									{
+										"label": "Notifications",
+										"open": {
+											"query": "social.grain.actor.getPreferences",
+											"at": "notifications"
+										}
+									},
+									{
+										"label": "Moderation",
+										"open": {
+											"query": "social.grain.actor.getPreferences",
+											"at": "moderation"
+										}
+									},
+									{
+										"label": "Feeds",
+										"open": {
+											"query": "social.grain.actor.getPreferences",
+											"at": "feeds"
+										}
+									},
+									{
+										"label": "Privacy",
+										"open": {
+											"query": "social.grain.actor.getPreferences",
+											"at": "privacy"
+										}
+									}
+								]
+							},
+							"children": [
+								{
+									"component": "Row",
+									"props": {
+										"gap": "sm",
+										"align": "center"
+									},
+									"children": [
+										{
+											"component": "Stack",
+											"props": {
+												"gap": "xs"
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "label"
+														}
+													}
+												}
+											]
+										},
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": [
+														"value",
+														"unset"
+													]
+												},
+												"style": "muted",
+												"words": {
+													"system": "System",
+													"light": "Light",
+													"dark": "Dark"
+												}
+											}
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"where": {
+							"at": {
+								"$is": "account"
+							}
+						},
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									"Account"
+								]
+							},
+							"children": [
+								{
+									"component": "Menu",
+									"props": {
+										"label": "More"
+									},
+									"children": [
+										{
+											"component": "Link",
+											"props": {
+												"label": "Copy handle",
+												"href": {
+													"$": "me.handle"
+												},
+												"copy": "@"
+											}
+										},
+										{
+											"component": "Link",
+											"props": {
+												"label": "Copy DID",
+												"href": {
+													"$": "me.did"
+												},
+												"copy": ""
+											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "List",
+							"props": {
+								"style": "rows",
+								"open": false,
+								"items": [
+									{
+										"label": "Handle",
+										"handle": {
+											"$root": "me.handle"
+										}
+									},
+									{
+										"label": "DID",
+										"did": {
+											"$root": "me.did"
+										}
+									}
+								]
+							},
+							"children": [
+								{
+									"component": "Row",
+									"props": {
+										"gap": "sm",
+										"align": "center"
+									},
+									"children": [
+										{
+											"component": "Stack",
+											"props": {
+												"gap": "xs"
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "label"
+														}
+													}
+												}
+											]
+										},
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": "handle"
+												},
+												"prefix": "@",
+												"style": "muted"
+											}
+										},
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": "did"
+												},
+												"style": "muted"
+											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Action",
+							"props": {
+								"style": "row",
+								"label": "Delete account",
+								"tone": "danger",
+								"confirm": "Delete your Grain account?\n\nThis removes all your Grain galleries, stories, photos, favorites, comments, follows, blocks, and profile. Your atproto identity is separate and is not affected. This cannot be undone.",
+								"handle": {
+									"$": "me.handle"
+								},
+								"deletes": {
+									"method": "social.grain.server.getAccountDeletionPlan",
+									"service": "did:web:grain.social#grain_appview",
+									"repeat": true,
+									"collections": [
+										"social.grain.actor.profile",
+										"social.grain.comment",
+										"social.grain.favorite",
+										"social.grain.gallery",
+										"social.grain.gallery.item",
+										"social.grain.graph.block",
+										"social.grain.graph.follow",
+										"social.grain.photo",
+										"social.grain.photo.exif",
+										"social.grain.story"
+									],
+									"then": {
+										"method": "social.grain.server.deleteAccount",
+										"service": "did:web:grain.social#grain_appview",
+										"input": {
+											"did": {
+												"$did": true
+											}
+										}
+									}
+								},
+								"signOut": true
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"where": {
+							"at": {
+								"$is": "appearance"
+							}
+						},
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									"Appearance"
+								]
+							}
+						},
+						{
+							"component": "Choice",
+							"props": {
+								"label": "Theme",
+								"options": [
+									{
+										"label": "System",
+										"value": "system"
+									},
+									{
+										"label": "Light",
+										"value": "light"
+									},
+									{
+										"label": "Dark",
+										"value": "dark"
+									}
+								],
+								"on": {
+									"$": "response.preferences.@themePref.theme"
+								},
+								"default": "system",
+								"call": {
+									"method": "social.grain.actor.setPreference",
+									"service": "did:web:grain.social#grain_appview",
+									"input": {
+										"preference": {
+											"$type": "social.grain.actor.defs#themePref",
+											"theme": {
+												"$on": true
+											}
+										}
+									}
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"where": {
+							"at": {
+								"$is": "notifications"
+							}
+						},
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									"Notifications"
+								]
+							}
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"gap": "xs"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": "Favorites",
+										"style": "strong"
+									}
+								},
+								{
+									"component": "Text",
+									"props": {
+										"value": "When someone favorites your gallery or story",
+										"style": "muted"
+									}
+								},
+								{
+									"component": "Toggle",
+									"props": {
+										"label": "Push",
+										"on": {
+											"$": "response.preferences.@notificationsPref.favorites.push"
+										},
+										"default": true,
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"favorites",
+														{
+															"push": {
+																"$on": true
+															},
+															"inApp": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.favorites.inApp"
+																	},
+																	true
+																]
+															},
+															"from": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.favorites.from"
+																	},
+																	"all"
+																]
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								},
+								{
+									"component": "Toggle",
+									"props": {
+										"label": "In the app",
+										"on": {
+											"$": "response.preferences.@notificationsPref.favorites.inApp"
+										},
+										"default": true,
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"favorites",
+														{
+															"push": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.favorites.push"
+																	},
+																	true
+																]
+															},
+															"inApp": {
+																"$on": true
+															},
+															"from": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.favorites.from"
+																	},
+																	"all"
+																]
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								},
+								{
+									"component": "Choice",
+									"props": {
+										"label": "From",
+										"options": [
+											{
+												"label": "Everyone",
+												"value": "all"
+											},
+											{
+												"label": "People I follow",
+												"value": "follows"
+											}
+										],
+										"on": {
+											"$": "response.preferences.@notificationsPref.favorites.from"
+										},
+										"default": "all",
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"favorites",
+														{
+															"push": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.favorites.push"
+																	},
+																	true
+																]
+															},
+															"inApp": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.favorites.inApp"
+																	},
+																	true
+																]
+															},
+															"from": {
+																"$on": true
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"gap": "xs"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": "New followers",
+										"style": "strong"
+									}
+								},
+								{
+									"component": "Text",
+									"props": {
+										"value": "When someone follows you",
+										"style": "muted"
+									}
+								},
+								{
+									"component": "Toggle",
+									"props": {
+										"label": "Push",
+										"on": {
+											"$": "response.preferences.@notificationsPref.follows.push"
+										},
+										"default": true,
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"follows",
+														{
+															"push": {
+																"$on": true
+															},
+															"inApp": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.follows.inApp"
+																	},
+																	true
+																]
+															},
+															"from": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.follows.from"
+																	},
+																	"all"
+																]
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								},
+								{
+									"component": "Toggle",
+									"props": {
+										"label": "In the app",
+										"on": {
+											"$": "response.preferences.@notificationsPref.follows.inApp"
+										},
+										"default": true,
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"follows",
+														{
+															"push": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.follows.push"
+																	},
+																	true
+																]
+															},
+															"inApp": {
+																"$on": true
+															},
+															"from": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.follows.from"
+																	},
+																	"all"
+																]
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								},
+								{
+									"component": "Choice",
+									"props": {
+										"label": "From",
+										"options": [
+											{
+												"label": "Everyone",
+												"value": "all"
+											},
+											{
+												"label": "People I follow",
+												"value": "follows"
+											}
+										],
+										"on": {
+											"$": "response.preferences.@notificationsPref.follows.from"
+										},
+										"default": "all",
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"follows",
+														{
+															"push": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.follows.push"
+																	},
+																	true
+																]
+															},
+															"inApp": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.follows.inApp"
+																	},
+																	true
+																]
+															},
+															"from": {
+																"$on": true
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"gap": "xs"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": "Comments",
+										"style": "strong"
+									}
+								},
+								{
+									"component": "Text",
+									"props": {
+										"value": "When someone comments on your gallery or story",
+										"style": "muted"
+									}
+								},
+								{
+									"component": "Toggle",
+									"props": {
+										"label": "Push",
+										"on": {
+											"$": "response.preferences.@notificationsPref.comments.push"
+										},
+										"default": true,
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"comments",
+														{
+															"push": {
+																"$on": true
+															},
+															"inApp": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.comments.inApp"
+																	},
+																	true
+																]
+															},
+															"from": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.comments.from"
+																	},
+																	"all"
+																]
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								},
+								{
+									"component": "Toggle",
+									"props": {
+										"label": "In the app",
+										"on": {
+											"$": "response.preferences.@notificationsPref.comments.inApp"
+										},
+										"default": true,
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"comments",
+														{
+															"push": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.comments.push"
+																	},
+																	true
+																]
+															},
+															"inApp": {
+																"$on": true
+															},
+															"from": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.comments.from"
+																	},
+																	"all"
+																]
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								},
+								{
+									"component": "Choice",
+									"props": {
+										"label": "From",
+										"options": [
+											{
+												"label": "Everyone",
+												"value": "all"
+											},
+											{
+												"label": "People I follow",
+												"value": "follows"
+											}
+										],
+										"on": {
+											"$": "response.preferences.@notificationsPref.comments.from"
+										},
+										"default": "all",
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"comments",
+														{
+															"push": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.comments.push"
+																	},
+																	true
+																]
+															},
+															"inApp": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.comments.inApp"
+																	},
+																	true
+																]
+															},
+															"from": {
+																"$on": true
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"gap": "xs"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": "Mentions",
+										"style": "strong"
+									}
+								},
+								{
+									"component": "Text",
+									"props": {
+										"value": "When someone mentions you",
+										"style": "muted"
+									}
+								},
+								{
+									"component": "Toggle",
+									"props": {
+										"label": "Push",
+										"on": {
+											"$": "response.preferences.@notificationsPref.mentions.push"
+										},
+										"default": true,
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"mentions",
+														{
+															"push": {
+																"$on": true
+															},
+															"inApp": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.mentions.inApp"
+																	},
+																	true
+																]
+															},
+															"from": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.mentions.from"
+																	},
+																	"all"
+																]
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								},
+								{
+									"component": "Toggle",
+									"props": {
+										"label": "In the app",
+										"on": {
+											"$": "response.preferences.@notificationsPref.mentions.inApp"
+										},
+										"default": true,
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"mentions",
+														{
+															"push": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.mentions.push"
+																	},
+																	true
+																]
+															},
+															"inApp": {
+																"$on": true
+															},
+															"from": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.mentions.from"
+																	},
+																	"all"
+																]
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								},
+								{
+									"component": "Choice",
+									"props": {
+										"label": "From",
+										"options": [
+											{
+												"label": "Everyone",
+												"value": "all"
+											},
+											{
+												"label": "People I follow",
+												"value": "follows"
+											}
+										],
+										"on": {
+											"$": "response.preferences.@notificationsPref.mentions.from"
+										},
+										"default": "all",
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"mentions",
+														{
+															"push": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.mentions.push"
+																	},
+																	true
+																]
+															},
+															"inApp": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.mentions.inApp"
+																	},
+																	true
+																]
+															},
+															"from": {
+																"$on": true
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"where": {
+							"at": {
+								"$is": "moderation"
+							}
+						},
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									"Moderation"
+								]
+							}
+						},
+						{
+							"component": "List",
+							"props": {
+								"style": "rows",
+								"chevrons": true,
+								"items": [
+									{
+										"label": "Muted accounts",
+										"open": {
+											"query": "social.grain.graph.getMutes"
+										}
+									},
+									{
+										"label": "Blocked accounts",
+										"open": {
+											"query": "social.grain.graph.getBlocks"
+										}
+									}
+								]
+							},
+							"children": [
+								{
+									"component": "Stack",
+									"props": {
+										"gap": "xs"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": "label"
+												}
+											}
+										},
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": "about"
+												},
+												"style": "muted"
+											}
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"where": {
+							"at": {
+								"$is": "privacy"
+							}
+						},
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									"Privacy"
+								]
+							}
+						},
+						{
+							"component": "Text",
+							"props": {
+								"value": "Defaults for new uploads",
+								"style": "heading"
+							}
+						},
+						{
+							"component": "Toggle",
+							"props": {
+								"label": "Include location",
+								"about": "Auto-detected from photo metadata",
+								"on": {
+									"$": "response.preferences.@photoMetadataPref.includeLocation"
+								},
+								"default": true,
+								"call": {
+									"method": "social.grain.actor.setPreference",
+									"service": "did:web:grain.social#grain_appview",
+									"input": {
+										"preference": {
+											"$set": [
+												{
+													"$first": [
+														{
+															"$": "response.preferences.@photoMetadataPref"
+														},
+														{
+															"$type": "social.grain.actor.defs#photoMetadataPref"
+														}
+													]
+												},
+												"includeLocation",
+												{
+													"$on": true
+												}
+											]
+										}
+									}
+								}
+							}
+						},
+						{
+							"component": "Toggle",
+							"props": {
+								"label": "Include camera data",
+								"about": "Make, model, and exposure info",
+								"on": {
+									"$": "response.preferences.@photoMetadataPref.includeExif"
+								},
+								"default": true,
+								"call": {
+									"method": "social.grain.actor.setPreference",
+									"service": "did:web:grain.social#grain_appview",
+									"input": {
+										"preference": {
+											"$set": [
+												{
+													"$first": [
+														{
+															"$": "response.preferences.@photoMetadataPref"
+														},
+														{
+															"$type": "social.grain.actor.defs#photoMetadataPref"
+														}
+													]
+												},
+												"includeExif",
+												{
+													"$on": true
+												}
+											]
+										}
+									}
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"unless": "at",
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "List",
+							"props": {
+								"style": "rows",
+								"chevrons": true,
+								"items": [
+									{
+										"label": "Privacy Policy",
+										"open": {
+											"url": "https://grain.social/support/privacy"
+										}
+									},
+									{
+										"label": "Terms of Service",
+										"open": {
+											"url": "https://grain.social/support/terms"
+										}
+									},
+									{
+										"label": "Copyright Policy",
+										"open": {
+											"url": "https://grain.social/support/copyright"
+										}
+									},
+									{
+										"label": "Community Guidelines",
+										"open": {
+											"url": "https://grain.social/support/community-guidelines"
+										}
+									},
+									{
+										"label": "Child Safety Standards",
+										"open": {
+											"url": "https://grain.social/support/child-safety"
+										}
+									},
+									{
+										"label": "AT Protocol",
+										"open": {
+											"url": "https://atproto.com"
+										}
+									}
+								]
+							},
+							"children": [
+								{
+									"component": "Stack",
+									"props": {
+										"gap": "xs"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": "label"
+												}
+											}
+										},
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": "about"
+												},
+												"style": "muted"
+											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "List",
+							"props": {
+								"style": "rows",
+								"items": [
+									{
+										"label": "Sign out",
+										"open": {
+											"host": "signOut"
+										}
+									}
+								]
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$": "label"
+										}
+									}
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"join": [
+			{
+				"as": "me",
+				"query": "social.grain.actor.getProfile",
+				"params": {
+					"actor": {
+						"$": "me.did"
+					}
+				}
+			}
+		],
+		"head": {
+			"title": "Settings on Grain",
+			"noindex": true
+		}
+	}
+}

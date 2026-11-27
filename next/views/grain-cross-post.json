@@ -1,0 +1,161 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.gallery.getCrossPost",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "The Bluesky post that shares one of your Grain galleries, to post it (params: { subject: the gallery's at-uri })",
+	"origins": [
+		"https://cdn.grain.social"
+	],
+	"query": {
+		"fresh": true,
+		"join": [
+			{
+				"as": "gallery",
+				"query": "social.grain.gallery.getGallery",
+				"params": {
+					"gallery": {
+						"$": "params.subject"
+					}
+				},
+				"fresh": true
+			}
+		],
+		"summary": {
+			"noun": [
+				"post",
+				"posts"
+			],
+			"label": {
+				"$": "response.post.text"
+			}
+		},
+		"head": {
+			"title": "Post to Bluesky",
+			"noindex": true
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							"Post to Bluesky"
+						]
+					}
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"mine": "joins.gallery.gallery.creator.did",
+						"unless": "joins.gallery.gallery.crossPost",
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "RichText",
+							"props": {
+								"value": {
+									"$": "response.post.text"
+								},
+								"format": "facets",
+								"facets": {
+									"$": "response.post.facets"
+								}
+							}
+						},
+						{
+							"component": "Gallery",
+							"props": {
+								"items": {
+									"$": "joins.gallery.gallery.items"
+								},
+								"src": {
+									"$": "thumb"
+								},
+								"alt": {
+									"$": "alt"
+								},
+								"aspectRatio": {
+									"$": "aspectRatio"
+								},
+								"style": "rows"
+							}
+						},
+						{
+							"component": "Action",
+							"props": {
+								"label": "Post to Bluesky",
+								"done": "Posted to Bluesky",
+								"style": "button",
+								"leave": true,
+								"create": {
+									"collection": "app.bsky.feed.post",
+									"record": {
+										"$merge": [
+											{
+												"$": "response.post"
+											},
+											{
+												"createdAt": {
+													"$now": true
+												}
+											}
+										]
+									}
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"mine": "joins.gallery.gallery.creator.did",
+						"when": "joins.gallery.gallery.crossPost",
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Text",
+							"props": {
+								"value": "This gallery is on Bluesky already.",
+								"style": "muted"
+							}
+						},
+						{
+							"component": "Link",
+							"props": {
+								"label": "View on Bluesky",
+								"style": "button",
+								"href": {
+									"$": "joins.gallery.gallery.crossPost.url"
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"others": "joins.gallery.gallery.creator.did"
+					},
+					"children": [
+						{
+							"component": "Text",
+							"props": {
+								"value": "Only a gallery's photographer can post it to Bluesky.",
+								"style": "muted"
+							}
+						}
+					]
+				}
+			]
+		}
+	}
+}

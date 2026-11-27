@@ -1,0 +1,264 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.story.getArchive",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "Every Grain story an account posted, the expired too, oldest first, one at a time, each marked watched as it shows (params: { actor })",
+	"records": [
+		{
+			"collection": "social.grain.story",
+			"params": {
+				"actor": {
+					"$": "did"
+				}
+			},
+			"at": {
+				"$": "uri"
+			}
+		}
+	],
+	"origins": [
+		"https://cdn.grain.social",
+		"https://grain.social"
+	],
+	"query": {
+		"items": "stories",
+		"summary": {
+			"noun": [
+				"story",
+				"stories"
+			],
+			"by": {
+				"$": "items.0.creator.handle"
+			},
+			"label": {
+				"$": "items.0.locationDisplay"
+			}
+		},
+		"join": [
+			{
+				"as": "story",
+				"query": "social.grain.story.getStory",
+				"params": {
+					"story": {
+						"$": "at"
+					}
+				},
+				"when": "at"
+			}
+		],
+		"layout": {
+			"component": "Slides",
+			"props": {
+				"items": {
+					"$": "items"
+				},
+				"src": {
+					"$": "fullsize"
+				},
+				"srcset": [{ "src": { "$": "thumb" }, "width": 1000 }, { "src": { "$": "fullsize" }, "width": 1440 }],
+				"aspectRatio": {
+					"$": "aspectRatio"
+				},
+				"time": {
+					"$": "createdAt"
+				},
+				"place": {
+					"$": "locationDisplay"
+				},
+				"labels": {
+					"$": "labels"
+				},
+				"call": {
+					"method": "social.grain.story.markViewed",
+					"service": "did:web:grain.social#grain_appview",
+					"input": {
+						"stories": [
+							{
+								"$": "uri"
+							}
+						]
+					}
+				},
+				"href": {
+					"$": "uri"
+				},
+				"face": {
+					"$": ["items.0.creator.avatarThumb", "items.0.creator.avatar"]
+				},
+				"name": {
+					"$": [
+						"items.0.creator.displayName",
+						"items.0.creator.handle"
+					]
+				},
+				"start": "uri",
+				"reverse": true,
+				"empty": "No stories yet",
+				"like": "Favorite"
+			},
+			"children": [
+				{
+					"component": "Stack",
+					"props": {
+						"when": "uri"
+					},
+					"children": [
+						{
+							"component": "Link",
+							"props": {
+								"label": "Comments",
+								"icon": "comment",
+								"open": {
+									"query": "social.grain.comment.getThread",
+									"params": {
+										"subject": {
+											"$": "uri"
+										}
+									},
+									"sheet": true
+								}
+							}
+						},
+						{
+							"component": "Action",
+							"props": {
+								"label": "Favorite",
+								"icon": "heart",
+								"done": "Favorited",
+								"create": {
+									"collection": "social.grain.favorite",
+									"record": {
+										"subject": {
+											"$": "uri"
+										},
+										"createdAt": {
+											"$now": true
+										}
+									}
+								},
+								"existing": {
+									"$": "viewer.fav"
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"when": {
+							"$kit": ">=0.22.0"
+						}
+					},
+					"children": [
+						{
+							"component": "Link",
+							"props": {
+								"label": "Share",
+								"icon": "send",
+								"style": "icon",
+								"share": {
+									"$join": [
+										"https://grain.social/profile/",
+										{
+											"$": ["creator.handle", "creator.did"]
+										},
+										"/story/",
+										{
+											"$rkey": "uri"
+										}
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Use",
+					"props": {
+						"part": "grain.social#storyMenu"
+					}
+				}
+			]
+		},
+		"cursor": "cursor",
+		"head": {
+			"title": {
+				"$first": [
+					{
+						"$join": [
+							"Story by @",
+							{
+								"$": "joins.story.story.creator.handle"
+							},
+							" on Grain"
+						]
+					},
+					{
+						"$join": [
+							"Stories by @",
+							{
+								"$": "items.0.creator.handle"
+							},
+							" on Grain"
+						]
+					},
+					"Stories on Grain"
+				]
+			},
+			"description": "Photo story on Grain",
+			"image": {
+				"$first": [
+					{
+						"$join": [
+							"https://grain.social/og/profile/",
+							{
+								"$": "joins.story.story.creator.handle"
+							},
+							"/story/",
+							{
+								"$rkey": "joins.story.story.uri"
+							}
+						]
+					},
+					{
+						"$join": [
+							"https://grain.social/og/profile/",
+							{
+								"$": "items.0.creator.handle"
+							},
+							"/story/",
+							{
+								"$rkey": "items.0.uri"
+							}
+						]
+					}
+				]
+			},
+			"imageWidth": 1200,
+			"imageHeight": 630,
+			"noindex": true,
+			"at": {
+				"canonical": {
+					"$": [
+						"joins.story.story.uri",
+						"items.0.uri"
+					]
+				},
+				"author": {
+					"$join": [
+						"at://",
+						{
+							"$": [
+								"joins.story.story.creator.did",
+								"items.0.creator.did"
+							]
+						}
+					]
+				}
+			}
+		}
+	}
+}

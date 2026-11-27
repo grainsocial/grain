@@ -1,0 +1,458 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.story.getStories",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "An account's Grain stories of the last day, one at a time, each marked watched as it shows (params: { actor })",
+	"origins": [
+		"https://cdn.grain.social",
+		"https://grain.social"
+	],
+	"query": {
+		"items": "stories",
+		"summary": {
+			"noun": [
+				"story",
+				"stories"
+			],
+			"by": {
+				"$": "items.0.creator.handle"
+			},
+			"label": {
+				"$": "items.0.locationDisplay"
+			}
+		},
+		"join": [
+			{
+				"as": "who",
+				"query": "social.grain.actor.getProfile",
+				"params": {
+					"actor": {
+						"$": "params.actor"
+					}
+				}
+			},
+			{
+				"as": "prefs",
+				"query": "social.grain.actor.getPreferences",
+				"params": {},
+				"when": "me"
+			}
+		],
+		"layout": {
+			"component": "Slides",
+			"props": {
+				"items": {
+					"$": "items"
+				},
+				"src": {
+					"$": "fullsize"
+				},
+				"srcset": [{ "src": { "$": "thumb" }, "width": 1000 }, { "src": { "$": "fullsize" }, "width": 1440 }],
+				"aspectRatio": {
+					"$": "aspectRatio"
+				},
+				"time": {
+					"$": "createdAt"
+				},
+				"place": {
+					"$": "locationDisplay"
+				},
+				"labels": {
+					"$": "labels"
+				},
+				"href": {
+					"$": "uri"
+				},
+				"call": {
+					"method": "social.grain.story.markViewed",
+					"service": "did:web:grain.social#grain_appview",
+					"input": {
+						"stories": [
+							{
+								"$": "uri"
+							}
+						]
+					}
+				},
+				"face": {
+					"$": [
+						"items.0.creator.avatarThumb",
+						"items.0.creator.avatar",
+						"joins.who.avatarThumb",
+						"joins.who.avatar"
+					]
+				},
+				"name": {
+					"$": [
+						"items.0.creator.displayName",
+						"items.0.creator.handle",
+						"joins.who.displayName",
+						"joins.who.handle"
+					]
+				},
+				"empty": "No stories right now",
+				"like": "Favorite"
+			},
+			"children": [
+				{
+					"component": "Stack",
+					"props": {
+						"when": "uri"
+					},
+					"children": [
+						{
+							"component": "Stack",
+							"props": {
+								"mine": "creator.did"
+							},
+							"children": [
+								{
+									"component": "Compose",
+									"props": {
+										"label": "Add to your story",
+										"icon": "plus",
+										"form": "photo",
+										"title": "New story",
+										"send": "Share",
+										"fields": [
+											{
+												"name": "photos",
+												"kind": "photos",
+												"label": "Photo",
+												"required": true,
+												"min": 1,
+												"max": 1,
+												"maxBytes": 1000000,
+												"maxSide": 2000,
+												"camera": true
+											},
+											{
+												"name": "place",
+												"kind": "place",
+												"label": "Location",
+												"from": "photos",
+												"locate": false
+											},
+											{
+												"name": "labels",
+												"kind": "choice",
+												"label": "Content warning",
+												"multiple": true,
+												"style": "select",
+												"options": [
+													{
+														"label": "None",
+														"value": null,
+														"only": true
+													},
+													{
+														"label": "Nudity",
+														"value": [
+															{
+																"val": "nudity"
+															}
+														]
+													},
+													{
+														"label": "Sexual Content",
+														"value": [
+															{
+																"val": "sexual"
+															}
+														]
+													},
+													{
+														"label": "Graphic Media",
+														"value": [
+															{
+																"val": "gore"
+															}
+														]
+													}
+												]
+											}
+										],
+										"writes": [
+											{
+												"each": "photos",
+												"collection": "social.grain.story",
+												"record": {
+													"media": {
+														"$item": "blob"
+													},
+													"aspectRatio": {
+														"$item": "aspectRatio"
+													},
+													"location": {
+														"$when": [
+															"place"
+														],
+														"value": {
+															"name": {
+																"$value": "place.name"
+															},
+															"value": {
+																"$value": "place.value"
+															}
+														}
+													},
+													"address": {
+														"$value": "place.address"
+													},
+													"labels": {
+														"$when": [
+															"labels"
+														],
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": {
+																"$value": "labels"
+															}
+														}
+													},
+													"createdAt": {
+														"$now": true
+													}
+												}
+											}
+										]
+									}
+								}
+							]
+						},
+						{
+							"component": "Link",
+							"props": {
+								"label": "Comments",
+								"icon": "comment",
+								"open": {
+									"query": "social.grain.comment.getThread",
+									"params": {
+										"subject": {
+											"$": "uri"
+										}
+									},
+									"sheet": true
+								}
+							}
+						},
+						{
+							"component": "Action",
+							"props": {
+								"label": "Favorite",
+								"icon": "heart",
+								"done": "Favorited",
+								"create": {
+									"collection": "social.grain.favorite",
+									"record": {
+										"subject": {
+											"$": "uri"
+										},
+										"createdAt": {
+											"$now": true
+										}
+									}
+								},
+								"existing": {
+									"$": "viewer.fav"
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"when": {
+							"$kit": ">=0.22.0"
+						}
+					},
+					"children": [
+						{
+							"component": "Link",
+							"props": {
+								"label": "Share",
+								"icon": "send",
+								"style": "icon",
+								"share": {
+									"$join": [
+										"https://grain.social/profile/",
+										{
+											"$": ["creator.handle", "creator.did"]
+										},
+										"/story/",
+										{
+											"$rkey": "uri"
+										}
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Use",
+					"props": {
+						"part": "grain.social#storyMenu"
+					}
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"mine": "params.actor"
+					},
+					"children": [
+						{
+							"component": "Compose",
+							"props": {
+								"label": "Add to your story",
+								"icon": "plus",
+								"style": "button",
+								"form": "photo",
+								"title": "New story",
+								"send": "Share",
+								"fields": [
+									{
+										"name": "photos",
+										"kind": "photos",
+										"label": "Photo",
+										"required": true,
+										"min": 1,
+										"max": 1,
+										"maxBytes": 1000000,
+										"maxSide": 2000,
+										"camera": true
+									},
+									{
+										"name": "place",
+										"kind": "place",
+										"label": "Location",
+										"from": "photos",
+										"locate": {
+											"$": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
+										}
+									},
+									{
+										"name": "labels",
+										"kind": "choice",
+										"label": "Content warning",
+										"multiple": true,
+										"style": "select",
+										"options": [
+											{
+												"label": "None",
+												"value": null,
+												"only": true
+											},
+											{
+												"label": "Nudity",
+												"value": [
+													{
+														"val": "nudity"
+													}
+												]
+											},
+											{
+												"label": "Sexual Content",
+												"value": [
+													{
+														"val": "sexual"
+													}
+												]
+											},
+											{
+												"label": "Graphic Media",
+												"value": [
+													{
+														"val": "gore"
+													}
+												]
+											}
+										]
+									}
+								],
+								"writes": [
+									{
+										"each": "photos",
+										"collection": "social.grain.story",
+										"record": {
+											"media": {
+												"$item": "blob"
+											},
+											"aspectRatio": {
+												"$item": "aspectRatio"
+											},
+											"location": {
+												"$when": [
+													"place"
+												],
+												"value": {
+													"name": {
+														"$value": "place.name"
+													},
+													"value": {
+														"$value": "place.value"
+													}
+												}
+											},
+											"address": {
+												"$value": "place.address"
+											},
+											"labels": {
+												"$when": [
+													"labels"
+												],
+												"value": {
+													"$type": "com.atproto.label.defs#selfLabels",
+													"values": {
+														"$value": "labels"
+													}
+												}
+											},
+											"createdAt": {
+												"$now": true
+											}
+										}
+									}
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": {
+				"$first": [
+					{
+						"$join": [
+							"Stories by @",
+							{
+								"$": "items.0.creator.handle"
+							},
+							" on Grain"
+						]
+					},
+					"Stories on Grain"
+				]
+			},
+			"image": {
+				"$join": [
+					"https://grain.social/og/profile/",
+					{
+						"$": "items.0.creator.handle"
+					},
+					"/story/",
+					{
+						"$rkey": "items.0.uri"
+					}
+				]
+			},
+			"imageWidth": 1200,
+			"imageHeight": 630,
+			"noindex": true
+		}
+	}
+}

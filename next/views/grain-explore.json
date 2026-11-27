@@ -1,0 +1,352 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.26.2/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.gallery.getLocations",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "Grain's Explore: its top cameras and places, each opening its galleries, over the newest galleries (no params); with pins, Grain's Locations: every place on a map, over the top places",
+	"launch": [
+		{
+			"title": "Explore",
+			"params": {}
+		}
+	],
+	"origins": [
+		"https://cdn.grain.social",
+		"https://grain.social"
+	],
+	"measure": "wide",
+	"query": {
+		"items": "locations",
+		"join": [
+			{
+				"as": "cameras",
+				"query": "social.grain.gallery.getCameras",
+				"params": {},
+				"unless": "params.pins"
+			},
+			{
+				"as": "recent",
+				"query": "social.grain.feed.getFeed",
+				"params": {
+					"feed": "at://did:web:grain.social/social.grain.feed.generator/recent",
+					"limit": 18
+				},
+				"unless": "params.pins"
+			},
+			{
+				"as": "groups",
+				"query": "social.grain.group.listGroups",
+				"params": {
+					"limit": 12
+				},
+				"unless": "params.pins"
+			},
+			{
+				"as": "places",
+				"query": "social.grain.gallery.getLocations",
+				"params": {},
+				"when": "params.pins"
+			}
+		],
+		"summary": {
+			"noun": [
+				"place",
+				"places"
+			],
+			"label": {
+				"$": "name"
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "lg"
+			},
+			"children": [
+				{
+					"component": "Stack",
+					"props": {
+						"unless": "params.pins",
+						"gap": "lg"
+					},
+					"children": [
+						{
+							"component": "Search",
+							"props": {
+								"open": {
+									"query": "social.grain.gallery.searchGalleries",
+									"params": {}
+								},
+								"param": "q",
+								"placeholder": "Search galleries and people"
+							}
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "joins.groups.groups",
+								"gap": "sm"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": "Groups",
+										"style": "strong"
+									}
+								},
+								{
+									"component": "List",
+									"props": {
+										"style": "shelf",
+										"items": {
+											"$": "joins.groups.groups"
+										},
+										"open": {
+											"$": "did"
+										}
+									},
+									"children": [
+										{
+											"component": "Image",
+											"props": {
+												"src": {
+													"$": "avatar"
+												},
+												"alt": {
+													"$": "handle"
+												},
+												"size": "large"
+											}
+										},
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": [
+														"displayName",
+														"handle"
+													]
+												},
+												"style": "strong"
+											}
+										},
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$": "description"
+												},
+												"style": "muted",
+												"clamp": 2
+											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "List",
+							"props": {
+								"title": "Cameras",
+								"style": "chips",
+								"items": {
+									"$": "joins.cameras.cameras"
+								},
+								"limit": 10,
+								"open": {
+									"query": "social.grain.feed.getFeed",
+									"params": {
+										"feed": "at://did:web:grain.social/social.grain.feed.generator/camera",
+										"camera": {
+											"$": "camera"
+										}
+									}
+								},
+								"more": {
+									"label": "See all →",
+									"open": {
+										"query": "social.grain.gallery.getCameras",
+										"params": {}
+									}
+								}
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$": "camera"
+										}
+									}
+								}
+							]
+						},
+						{
+							"component": "List",
+							"props": {
+								"title": "Places",
+								"style": "chips",
+								"items": {
+									"$": "items"
+								},
+								"limit": 10,
+								"open": {
+									"query": "social.grain.feed.getFeed",
+									"params": {
+										"feed": "at://did:web:grain.social/social.grain.feed.generator/location",
+										"location": {
+											"$": "h3Index"
+										},
+										"name": {
+											"$": "name"
+										}
+									}
+								},
+								"more": {
+									"label": "See all →",
+									"open": {
+										"query": "social.grain.gallery.getLocations",
+										"params": {
+											"pins": true
+										}
+									}
+								}
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$": "name"
+										}
+									}
+								}
+							]
+						},
+						{
+							"component": "Covers",
+							"props": {
+								"style": "tiles",
+								"min": "sm",
+								"columns": 3,
+								"items": {
+									"$": "joins.recent.items"
+								},
+								"src": {
+									"$": ["items.0.small", "items.0.thumb"]
+								},
+								"srcset": [{ "src": { "$": "items.0.small" }, "width": 640 }, { "src": { "$": "items.0.thumb" }, "width": 1000 }],
+								"title": {
+									"$": "title"
+								},
+								"count": {
+									"$": "items"
+								},
+								"labels": {
+									"$": "labels"
+								},
+								"open": {
+									"query": "social.grain.gallery.getGallery",
+									"params": {
+										"gallery": {
+											"$": "uri"
+										}
+									}
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"when": "params.pins",
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									"Locations"
+								]
+							}
+						},
+						{
+							"component": "Map",
+							"props": {
+								"items": {
+									"$": "items"
+								},
+								"cell": {
+									"$": "h3Index"
+								},
+								"label": {
+									"$": "name"
+								},
+								"count": {
+									"$": "galleryCount"
+								},
+								"height": "tall",
+								"bleed": true,
+								"open": {
+									"query": "social.grain.feed.getFeed",
+									"params": {
+										"feed": "at://did:web:grain.social/social.grain.feed.generator/location",
+										"location": {
+											"$": "h3Index"
+										},
+										"name": {
+											"$": "name"
+										}
+									}
+								}
+							}
+						},
+						{
+							"component": "Covers",
+							"props": {
+								"columns": 3,
+								"items": {
+									"$": "joins.places.locations"
+								},
+								"src": {
+									"$": "thumbs.0"
+								},
+								"title": {
+									"$": "name"
+								},
+								"count": {
+									"$": "galleryCount"
+								},
+								"countNoun": [
+									"gallery",
+									"galleries"
+								],
+								"open": {
+									"query": "social.grain.feed.getFeed",
+									"params": {
+										"feed": "at://did:web:grain.social/social.grain.feed.generator/location",
+										"location": {
+											"$": "h3Index"
+										},
+										"name": {
+											"$": "name"
+										}
+									}
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": "Explore Grain",
+			"description": "Browse Grain's photo galleries by camera and place.",
+			"type": "website"
+		}
+	}
+}

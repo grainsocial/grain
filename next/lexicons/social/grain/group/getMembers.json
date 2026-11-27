@@ -1,0 +1,81 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.group.getMembers",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "A group's members, from the roster grain-serve keeps as an app the group installed, for a viewer who may read it: admins and moderators apart from the rest, each with what the viewer may do to them; with the join requests waiting, for a viewer holding admit. With q, only those whose handle or name holds it.",
+      "parameters": {
+        "type": "params",
+        "required": ["group"],
+        "properties": {
+          "group": {
+            "type": "string",
+            "format": "at-identifier"
+          },
+          "q": {
+            "type": "string",
+            "description": "Words a handle or display name holds."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "cursor": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["group", "admins", "members"],
+          "properties": {
+            "group": {
+              "type": "ref",
+              "ref": "social.grain.group.defs#groupViewBasic"
+            },
+            "viewer": {
+              "type": "ref",
+              "ref": "social.grain.group.defs#viewerState"
+            },
+            "counts": {
+              "type": "ref",
+              "ref": "social.grain.group.defs#memberCounts"
+            },
+            "requests": {
+              "type": "array",
+              "description": "Only for a viewer holding admit.",
+              "items": {
+                "type": "ref",
+                "ref": "social.grain.group.defs#joinRequestView"
+              }
+            },
+            "admins": {
+              "type": "array",
+              "description": "The admins and moderators, all of them (never paged).",
+              "items": {
+                "type": "ref",
+                "ref": "social.grain.group.defs#memberView"
+              }
+            },
+            "members": {
+              "type": "array",
+              "description": "The members holding no role, a page of them.",
+              "items": {
+                "type": "ref",
+                "ref": "social.grain.group.defs#memberView"
+              }
+            },
+            "cursor": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}
