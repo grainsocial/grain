@@ -131,7 +131,7 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
     if let Some(group) = r.group_kept(&did)? {
         let shown = r.group_view(&group, true)?;
         let member = shown["viewer"]["member"] == true;
-        let face = group.public || member;
+        let face = r.sees_face(&group)?;
         let v = view.as_object_mut().expect("a profile is an object");
         v.insert("handle".into(), shown["handle"].clone());
         // A group's face is its host's, set in its console: a Grain profile

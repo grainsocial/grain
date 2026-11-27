@@ -364,10 +364,12 @@ impl Reader<'_> {
     }
 
     /// Whether the viewer sees `g`'s face: anyone where it is public, its
-    /// members alone where it is not.
+    /// members and the group itself (an app signed in as it) where it is
+    /// not.
     pub fn sees_face(&self, g: &Kept) -> rusqlite::Result<bool> {
         match self.viewer {
             _ if g.public => Ok(true),
+            Some(viewer) if viewer == g.did => Ok(true),
             Some(viewer) => Ok(self.standing(&g.did, viewer)?.member),
             None => Ok(false),
         }
@@ -481,7 +483,7 @@ impl Reader<'_> {
             "url": format!("https://{handle}"),
         });
         let state = self.viewer_state(g)?;
-        if g.public || state.as_ref().is_some_and(|(_, s)| s.member) {
+        if self.sees_face(g)? {
             view["galleries"] = g.galleries.as_str().into();
             view["rules"] = self.rules(&g.did, false)?.into();
             // group-host's `approval` is what Grain's published groupView

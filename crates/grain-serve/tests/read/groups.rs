@@ -633,3 +633,38 @@ async fn one_asking_to_join_a_members_only_group_sees_its_handle_and_where_they_
     assert_eq!(w.ok_as(LIST, "").await["groups"], json!([]));
     assert_eq!(w.ok(LIST, "").await["groups"], json!([]));
 }
+
+#[tokio::test]
+async fn a_members_only_group_signed_in_as_itself_sees_its_own_face() {
+    let w = world().await;
+    // The viewer is the group: an app signed in as it, as a member signs
+    // one in. Never declared, so its face is its members' alone, and it is
+    // no member of itself.
+    let own = Group {
+        did: w.did.clone(),
+        handle: Some("night.groups.test".into()),
+        display_name: Some("Night shift".into()),
+        description: Some("After dark.".into()),
+        join_policy: Some("invite".into()),
+        galleries: "public".into(),
+        member_count: Some(1),
+        roles: json!({"member": {"name": "member", "default": true, "actions": []}}),
+        members: vec![member(ALICE, &["member"], None)],
+        ..Group::default()
+    };
+    w.index.keep_group(&own).unwrap();
+
+    let mine = format!("actor={}", w.did);
+    let body = w.ok_as(PROFILE, &mine).await;
+    assert_eq!(body["displayName"], "Night shift", "{body}");
+    assert_eq!(body["group"]["displayName"], "Night shift", "{body}");
+    assert_eq!(body["group"]["description"], "After dark.", "{body}");
+    assert_eq!(body["group"]["joinPolicy"], "invite", "{body}");
+    // To anyone else, signed out, its handle alone.
+    let body = w.ok(PROFILE, &mine).await;
+    assert_eq!(
+        face(&body["group"]),
+        json!({"did": w.did, "handle": "night.groups.test", "url": "https://night.groups.test"}),
+        "{body}"
+    );
+}
