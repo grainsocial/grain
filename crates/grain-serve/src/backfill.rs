@@ -29,7 +29,7 @@
 //! asks to be left alone a while (429) is.
 //!
 //! A DID document names whatever PDS it likes, so one is asked only as
-//! [`grain::guard`] allows: on https, at a public address, its hostname
+//! [`atproto_client::guard`] allows: on https, at a public address, its hostname
 //! resolved to public addresses only, and no redirect followed
 //! (`GRAIN_ALLOW_PRIVATE=1` lifts this for tests and dev).
 
@@ -240,7 +240,7 @@ impl Backfill {
         let http = reqwest::Client::builder()
             .user_agent(concat!("grain/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(10));
-        let http = grain::guard::client(http, ctx.env.allow_private)
+        let http = grain::env::held(http, ctx.env.guard())
             .build()
             .expect("the HTTP client configuration is static");
         let hosts = Hosts {

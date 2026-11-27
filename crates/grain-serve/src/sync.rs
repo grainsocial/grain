@@ -22,7 +22,7 @@
 //! at a later revision, is not taken as gone.
 //!
 //! Whoever holds a service token names the PDS asked, by their DID
-//! document, so it is asked only as [`grain::guard`] allows: on https, at
+//! document, so it is asked only as [`atproto_client::guard`] allows: on https, at
 //! a public address, following no redirect.
 
 use crate::App;
@@ -101,8 +101,8 @@ pub enum ReadBackError {
     NotYours(String),
     /// A record of a collection the index does not keep, to `indexRecords`.
     UnknownCollection(String),
-    /// The repo's PDS is not one grain asks ([`grain::guard`]).
-    Unaskable(grain::guard::Refused),
+    /// The repo's PDS is not one grain asks ([`atproto_client::guard`]).
+    Unaskable(atproto_client::guard::Refused),
     /// The PDS failed to answer for the record, or to prove what it
     /// answered.
     Unreachable {
@@ -178,7 +178,7 @@ pub struct Repo {
 
 impl Repo {
     /// `did`'s repo, as its DID document names it now. A PDS grain does
-    /// not ask is a [`grain::guard::Refused`].
+    /// not ask is a [`atproto_client::guard::Refused`].
     pub async fn of(ctx: &Ctx, did: &str) -> anyhow::Result<Repo> {
         let doc = grain::identity::document(ctx, did).await?;
         Ok(Repo {
@@ -483,7 +483,7 @@ fn input(body: &[u8]) -> Result<Input, Failure> {
 /// fix if their DID document names a PDS grain does not ask, else the
 /// network's.
 fn unresolved(e: anyhow::Error, method: Method) -> Failure {
-    match e.downcast::<grain::guard::Refused>() {
+    match e.downcast::<atproto_client::guard::Refused>() {
         Ok(refused) => ReadBackError::Unaskable(refused).answer(method),
         Err(e) if method == Method::Refresh => {
             Failure::new(StatusCode::BAD_GATEWAY, "Unreachable", format!("{e:#}"))
@@ -500,8 +500,8 @@ mod tests {
         "at://did:plc:a/social.grain.gallery/3l3qo2vuowo2a".into()
     }
 
-    fn refused() -> grain::guard::Refused {
-        grain::guard::Refused("http://pds is not on https".into())
+    fn refused() -> atproto_client::guard::Refused {
+        atproto_client::guard::Refused("http://pds is not on https".into())
     }
 
     #[test]

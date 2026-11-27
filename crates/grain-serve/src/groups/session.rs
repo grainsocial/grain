@@ -34,7 +34,7 @@ impl Ended {
     }
 }
 
-/// `app`'s context, asking every host only as [`grain::guard`] allows.
+/// `app`'s context, asking every host only as [`atproto_client::guard`] allows.
 pub fn guarded(app: &App) -> Ctx {
     Ctx {
         http: app.ctx.guarded.clone(),

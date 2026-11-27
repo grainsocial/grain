@@ -211,7 +211,7 @@ struct Claims {
     exp: u64,
 }
 
-/// `app`'s context, asking every host only as [`grain::guard`] allows: a
+/// `app`'s context, asking every host only as [`atproto_client::guard`] allows: a
 /// login names its PDS and authorization server by what anyone's DID
 /// document says.
 fn guarded(app: &App) -> Ctx {

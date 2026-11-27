@@ -2,7 +2,7 @@
 //! trip on it. What a DID document names is read by `atproto::did`.
 //!
 //! The hosts identity data names, a handle's, a `did:web`'s and the PDS a
-//! DID document names, are held to [`crate::guard`]; the PLC directory and
+//! DID document names, are held to [`crate::env::Env::guard`]; the PLC directory and
 //! the handle resolvers set are asked as they are set.
 
 use crate::env::{Ctx, HandleResolver};
@@ -291,7 +291,7 @@ pub async fn resolve_pds(ctx: &Ctx, did: &str) -> Result<String> {
 }
 
 /// The PDS `doc`, `did`'s DID document, names, if it may be asked
-/// ([`Ctx::may_ask`]); a refusal is a [`crate::guard::Refused`].
+/// ([`Ctx::may_ask`]); a refusal is a [`atproto_client::guard::Refused`].
 pub fn pds(ctx: &Ctx, did: &str, doc: &Value) -> Result<String> {
     let pds = atproto::did::pds(doc);
     let pds = pds.ok_or_else(|| anyhow!("{did} names no #atproto_pds service"))?;
@@ -577,7 +577,7 @@ mod tests {
             }))
         };
         let refused = |err: anyhow::Error| {
-            let refused = err.downcast_ref::<crate::guard::Refused>();
+            let refused = err.downcast_ref::<atproto_client::guard::Refused>();
             refused
                 .map(|r| r.0.clone())
                 .unwrap_or_else(|| panic!("{err:#}"))

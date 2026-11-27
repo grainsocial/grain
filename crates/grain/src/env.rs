@@ -1,6 +1,8 @@
 //! Process configuration, read once from the environment.
 
+use atproto_client::guard::{Guard, PublicOnly, Refused};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How a handle becomes a DID, tried in order.
@@ -48,7 +50,7 @@ pub struct Env {
     /// Whether hosts identity data names may be asked at loopback, private
     /// and other addresses that are not the public internet's, and not on
     /// https (`GRAIN_ALLOW_PRIVATE=1`): for tests and dev only, as a local
-    /// PDS is. See [`crate::guard`].
+    /// PDS is. See [`Env::guard`].
     pub allow_private: bool,
 }
 
@@ -123,7 +125,7 @@ pub struct Ctx {
     pub env: Env,
     /// For the hosts this process is set to ask, and its own account's.
     pub http: reqwest::Client,
-    /// For the hosts identity data names, held to [`crate::guard`]: a
+    /// For the hosts identity data names, held to [`Env::guard`] ([`held`]): a
     /// `did:web` host, a handle's, the PDS a DID document names.
     pub guarded: reqwest::Client,
 }
@@ -147,18 +149,36 @@ impl Ctx {
         };
         let built = "the HTTP client configuration is static";
         let http = base().build().expect(built);
-        let guarded = crate::guard::client(base(), env.allow_private);
-        let guarded = guarded.build().expect(built);
+        let guarded = held(base(), env.guard()).build().expect(built);
         Ctx { env, http, guarded }
     }
 
-    /// Whether `url`, as identity data names it, may be asked
-    /// ([`crate::guard::may_ask`]): any may when private hosts are allowed.
-    pub fn may_ask(&self, url: &str) -> Result<(), crate::guard::Refused> {
-        if self.env.allow_private {
-            return Ok(());
+    /// `url`, as identity data names it, if [`Env::guard`] lets it be asked.
+    pub fn may_ask(&self, url: &str) -> Result<(), Refused> {
+        self.env.guard().may_ask(url).map(drop)
+    }
+}
+
+impl Env {
+    /// Which hosts identity data names may be asked: strictly, unless
+    /// [`Env::allow_private`].
+    pub fn guard(&self) -> Guard {
+        match self.allow_private {
+            true => Guard::allowing_private(),
+            false => Guard::strict(),
         }
-        crate::guard::may_ask(url)
+    }
+}
+
+/// `http`, held to `guard` as [`atproto_client::guard`] holds a client: no
+/// redirect followed, since one could lead anywhere the name could not, no
+/// proxy, and, when strict, hostnames resolved to public addresses only
+/// ([`PublicOnly`]). Each URL is held to [`Guard::may_ask`] by its caller.
+pub fn held(http: reqwest::ClientBuilder, guard: Guard) -> reqwest::ClientBuilder {
+    let http = http.redirect(reqwest::redirect::Policy::none()).no_proxy();
+    match guard == Guard::strict() {
+        true => http.dns_resolver(Arc::new(PublicOnly)),
+        false => http,
     }
 }
 
@@ -273,6 +293,22 @@ mod tests {
             PathBuf::from("/k")
         );
         assert_eq!(Ctx::new(e).may_ask("http://127.0.0.1:2583"), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_strictly_held_client_asks_no_name_that_points_inward() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let http = held(reqwest::Client::builder(), Guard::strict());
+        let err = http
+            .build()
+            .unwrap()
+            .get(format!("http://localhost:{port}/"))
+            .send()
+            .await
+            .unwrap_err();
+        let chain = format!("{:?}", anyhow::Error::from(err));
+        assert!(chain.contains("localhost has no public address"), "{chain}");
     }
 
     /// A throwaway self-signed CA, only for reading back.
