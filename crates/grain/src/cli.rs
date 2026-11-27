@@ -41,6 +41,10 @@ as an admin, an account grain's appview names in GRAIN_ADMIN_DIDS:
   admin account <handle or DID>        its moderation whole: status, labels,
                                         reports and its newest records
   admin labels                         the labels grain gives out
+  admin add-repos <handle or DID>...   have the appview track accounts and read
+                                        their repos, as for one the relays missed
+  admin resync <handle or DID>...      have the appview read accounts' repos
+                                        again, whatever it made of them before
 
 GRAIN_APPVIEW names the appview, https://grain.social unless it is set.";
 
@@ -166,8 +170,9 @@ pub async fn run(
 }
 
 async fn admin(ctx: &Ctx, args: &mut Args<'_>, out: &mut dyn Write) -> Result<()> {
-    let what =
-        args.next("reports, resolve, dismiss, takedown, status, label, account or labels")?;
+    let what = args.next(
+        "reports, resolve, dismiss, takedown, status, label, account, labels, add-repos or resync",
+    )?;
     let appview = Appview::new(ctx).await?;
     match what {
         "reports" => {
@@ -249,6 +254,23 @@ async fn admin(ctx: &Ctx, args: &mut Args<'_>, out: &mut dyn Write) -> Result<()
                 let locale = &d["locales"][0];
                 let (name, about) = (text(&locale["name"]), text(&locale["description"]));
                 writeln!(out, "{}\t{name}: {about}", text(&d["identifier"]))?;
+            }
+        }
+        verb @ ("add-repos" | "resync") => {
+            let accounts: Vec<&str> = args.rest.by_ref().map(String::as_str).collect();
+            if accounts.is_empty() {
+                bail!("missing <handle or DID>\n{USAGE}");
+            }
+            let (dids, counted) = match verb {
+                "add-repos" => appview.add_repos(&accounts).await?,
+                _ => appview.resync(&accounts).await?,
+            };
+            for did in &dids {
+                writeln!(out, "queued {did}")?;
+            }
+            match verb {
+                "add-repos" => writeln!(out, "{counted} not tracked before")?,
+                _ => writeln!(out, "{counted} resyncing")?,
             }
         }
         other => bail!("admin {other}: no such command\n{USAGE}"),

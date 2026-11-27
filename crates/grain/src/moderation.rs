@@ -29,6 +29,8 @@ pub const NEGATE_LABEL: &str = "social.grain.admin.negateLabel";
 pub const LIST_DEFINITIONS: &str = "social.grain.admin.listLabelDefinitions";
 pub const GET_SUBJECT: &str = "social.grain.admin.getReviewSubject";
 pub const DESCRIBE_LABELS: &str = "social.grain.moderation.describeLabels";
+pub const ADD_REPOS: &str = "social.grain.admin.addRepos";
+pub const RESYNC_REPOS: &str = "social.grain.admin.resyncRepos";
 
 /// The methods the command line and MCP call with a service token, which
 /// an OAuth login asks to be let call ([`crate::oauth::loopback_scope`]).
@@ -43,6 +45,8 @@ pub const CALLED: &[&str] = &[
     NEGATE_LABEL,
     LIST_DEFINITIONS,
     GET_SUBJECT,
+    ADD_REPOS,
+    RESYNC_REPOS,
 ];
 
 /// The reasons a report gives by a short name, and the `reasonType` each
@@ -251,6 +255,31 @@ impl Appview {
     pub async fn account(&self, who: &str) -> Result<Value> {
         let did = account(&self.ctx, who).await?;
         self.query(GET_SUBJECT, &[("did", &did)]).await
+    }
+
+    /// The DIDs of `accounts`, each a handle or DID.
+    async fn dids(&self, accounts: &[&str]) -> Result<Vec<String>> {
+        let mut dids = Vec::with_capacity(accounts.len());
+        for who in accounts {
+            dids.push(account(&self.ctx, who).await?);
+        }
+        Ok(dids)
+    }
+
+    /// Has the appview track `accounts`, each a handle or DID, and read
+    /// their repos: their DIDs, and how many it did not track before.
+    pub async fn add_repos(&self, accounts: &[&str]) -> Result<(Vec<String>, i64)> {
+        let dids = self.dids(accounts).await?;
+        let out = self.procedure(ADD_REPOS, json!({"dids": dids})).await?;
+        Ok((dids, out["added"].as_i64().unwrap_or_default()))
+    }
+
+    /// Has the appview read `accounts`' repos again, each a handle or
+    /// DID: their DIDs, and how many it queued.
+    pub async fn resync(&self, accounts: &[&str]) -> Result<(Vec<String>, i64)> {
+        let dids = self.dids(accounts).await?;
+        let out = self.procedure(RESYNC_REPOS, json!({"dids": dids})).await?;
+        Ok((dids, out["resyncing"].as_i64().unwrap_or_default()))
     }
 
     /// The labels standing on `patterns`, each a subject or a prefix

@@ -37,6 +37,8 @@ const QUERY: &str = "/xrpc/com.atproto.label.queryLabels";
 const DEFINITIONS: &str = "/xrpc/social.grain.admin.listLabelDefinitions";
 const DESCRIBE: &str = "/xrpc/social.grain.moderation.describeLabels";
 const SUBJECT: &str = "/xrpc/social.grain.admin.getReviewSubject";
+const ADD_REPOS: &str = "/xrpc/social.grain.admin.addRepos";
+const RESYNC_REPOS: &str = "/xrpc/social.grain.admin.resyncRepos";
 
 struct World {
     ctx: Ctx,
@@ -267,6 +269,8 @@ async fn only_an_admin_with_a_token_for_the_method_moderates() {
         (SUBJECT, None),
         (RESOLVE, Some(json!({"id": 1, "action": "dismiss"}))),
         (UPDATE, Some(json!({"subject": repo_ref(BOB)}))),
+        (ADD_REPOS, Some(json!({"dids": [BOB]}))),
+        (RESYNC_REPOS, Some(json!({"dids": [BOB]}))),
         (APPLY, Some(json!({"uri": BOB, "val": "spam"}))),
         (NEGATE, Some(json!({"uri": BOB, "val": "spam"}))),
     ];
@@ -747,12 +751,62 @@ async fn a_server_with_no_index_moderates_nothing() {
             "{path}"
         );
     }
-    for path in [REPORT, RESOLVE, UPDATE, APPLY, NEGATE] {
+    for path in [
+        REPORT,
+        RESOLVE,
+        UPDATE,
+        APPLY,
+        NEGATE,
+        ADD_REPOS,
+        RESYNC_REPOS,
+    ] {
         let (code, out) = served.post(path, &json!({})).await;
         assert_eq!(
             (code, out["error"].as_str()),
             (501, Some("MethodNotImplemented")),
             "{path}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_admin_has_repos_tracked_and_read_again() {
+    let w = world().await;
+    let dave = "did:plc:dave";
+    assert!(!w.index.tracks(dave));
+    let (status, out) = w
+        .post(&w.admin, ADD_REPOS, json!({"dids": [dave, BOB]}))
+        .await;
+    assert_eq!(status, 200, "{out}");
+    assert_eq!(out, json!({"added": 1}), "bob was tracked already");
+    assert!(w.index.tracks(dave));
+    assert_eq!(w.index.queued(dave).unwrap().unwrap().state, "pending");
+
+    // Read again: queued now, whatever came of it before.
+    w.index.backfill_failed(dave, "unreachable", None).unwrap();
+    assert_eq!(w.index.queued(dave).unwrap().unwrap().state, "failed");
+    let (status, out) = w
+        .post(&w.admin, RESYNC_REPOS, json!({"dids": [dave]}))
+        .await;
+    assert_eq!(status, 200, "{out}");
+    assert_eq!(out, json!({"resyncing": 1}));
+    let queued = w.index.queued(dave).unwrap().unwrap();
+    assert_eq!((queued.state.as_str(), queued.retry_count), ("pending", 0));
+
+    // Repos are named, valid DIDs, a hundred at most.
+    let many: Vec<String> = (0..101).map(|i| format!("did:plc:a{i}")).collect();
+    for (path, body) in [
+        (ADD_REPOS, json!({"dids": []})),
+        (ADD_REPOS, json!({"dids": many})),
+        (ADD_REPOS, json!({"dids": ["bob.test"]})),
+        (RESYNC_REPOS, json!({})),
+        (RESYNC_REPOS, json!({"dids": "did:plc:dave"})),
+    ] {
+        let (status, out) = w.post(&w.admin, path, body.clone()).await;
+        assert_eq!(
+            (status, out["error"].as_str()),
+            (400, Some("InvalidRequest")),
+            "{path} {body}"
         );
     }
 }

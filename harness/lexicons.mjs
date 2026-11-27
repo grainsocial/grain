@@ -30,13 +30,11 @@ const dir = join(root, "lexicons", "social", "grain");
 const UNSERVED = [
   "unspecced/",
   "admin/actOnReview.json",
-  "admin/addRepos.json",
   "admin/getInfo.json",
   "admin/getReviewQueue.json",
   "admin/getReviewStats.json",
   "admin/listRepos.json",
   "admin/removeRepos.json",
-  "admin/resyncRepos.json",
   "admin/searchRecords.json",
   "admin/startScan.json",
 ];

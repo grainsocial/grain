@@ -25,7 +25,10 @@
 //! - see what an account's moderation stands at
 //!   (`social.grain.admin.getReviewSubject`): its labels and its records',
 //!   the reports against them, a sample of its records, and whether any of
-//!   it touches the safety of children.
+//!   it touches the safety of children;
+//! - have accounts tracked and their repos read, as for one the relays
+//!   never told us of (`social.grain.admin.addRepos`), or read again
+//!   (`resyncRepos`): the backfill reads what the index queues.
 
 use crate::App;
 use crate::index::moderation::{Filter, NewReport, Report, TAKEDOWN};
@@ -44,9 +47,13 @@ use std::sync::Arc;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub use grain::moderation::{
-    APPLY_LABEL, CREATE_REPORT, DESCRIBE_LABELS, GET_REPORT, GET_STATUS, GET_SUBJECT,
-    LIST_DEFINITIONS, LIST_REPORTS, NEGATE_LABEL, QUERY_LABELS, RESOLVE_REPORT, UPDATE_STATUS,
+    ADD_REPOS, APPLY_LABEL, CREATE_REPORT, DESCRIBE_LABELS, GET_REPORT, GET_STATUS, GET_SUBJECT,
+    LIST_DEFINITIONS, LIST_REPORTS, NEGATE_LABEL, QUERY_LABELS, RESOLVE_REPORT, RESYNC_REPOS,
+    UPDATE_STATUS,
 };
+
+/// The most repos `addRepos` and `resyncRepos` take at once.
+const REPOS_AT_ONCE: usize = 100;
 
 const REPO_REF: &str = "com.atproto.admin.defs#repoRef";
 const STRONG_REF: &str = "com.atproto.repo.strongRef";
@@ -73,6 +80,8 @@ pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
         .route(&at(APPLY_LABEL), post(apply_label))
         .route(&at(NEGATE_LABEL), post(negate_label))
         .route(&at(LIST_DEFINITIONS), get(list_definitions))
+        .route(&at(ADD_REPOS), post(add_repos))
+        .route(&at(RESYNC_REPOS), post(resync_repos))
         .route(&at(GET_SUBJECT), get(get_review_subject))
 }
 
@@ -608,6 +617,58 @@ pub async fn get_review_subject(
         out["status"] = "takendown".into();
     }
     Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+struct Repos {
+    dids: Option<Vec<String>>,
+}
+
+/// The DIDs `body` names, one to [`REPOS_AT_ONCE`] of them, each valid.
+fn repos(body: &[u8]) -> Result<Vec<String>, Failure> {
+    let dids = parse::<Repos>(body)?.dids.unwrap_or_default();
+    if dids.is_empty() || dids.len() > REPOS_AT_ONCE {
+        let why = format!("dids names 1 to {REPOS_AT_ONCE} repos");
+        return Err(Failure::invalid(why));
+    }
+    if let Some(bad) = dids.iter().find(|d| !atproto::syntax::is_did(d)) {
+        return Err(Failure::invalid(format!("{bad} is not a did")));
+    }
+    Ok(dids)
+}
+
+/// `social.grain.admin.addRepos`: each of `dids` tracked, for the
+/// backfill to read; how many were not tracked before.
+pub async fn add_repos(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, Failure> {
+    let index = index(&app)?;
+    admin(&app, &headers, ADD_REPOS).await?;
+    let mut added = 0;
+    for did in repos(&body)? {
+        added += usize::from(index.track(&did)?);
+    }
+    Ok(Json(json!({ "added": added })))
+}
+
+/// `social.grain.admin.resyncRepos`: each of `dids` queued for the
+/// backfill to read again now, tracked if it was not; how many. Every
+/// active repo at once, as the lexicon lets a call leave `dids` out, is
+/// refused: name them.
+pub async fn resync_repos(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, Failure> {
+    let index = index(&app)?;
+    admin(&app, &headers, RESYNC_REPOS).await?;
+    let dids = repos(&body)?;
+    for did in &dids {
+        index.resync(did)?;
+    }
+    Ok(Json(json!({ "resyncing": dids.len() })))
 }
 
 #[cfg(test)]

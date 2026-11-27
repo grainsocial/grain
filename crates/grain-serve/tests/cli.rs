@@ -234,6 +234,23 @@ async fn an_account_reports_and_an_admin_moderates() {
     assert_eq!(account["did"], BOB);
     assert_eq!(account["childSafety"], false);
 
+    // Repos tracked, an account by its handle, and read again. Someone is
+    // tracked already; dave is not.
+    let dave = "did:plc:dave";
+    let added = ok(&theirs, &["admin", "add-repos", &someone.handle, dave]).await;
+    assert_eq!(
+        added,
+        format!(
+            "queued {}\nqueued {dave}\n1 not tracked before\n",
+            someone.did
+        )
+    );
+    assert!(w.index.tracks(dave));
+    w.index.backfill_failed(BOB, "unreachable", None).unwrap();
+    let resynced = ok(&theirs, &["admin", "resync", BOB]).await;
+    assert_eq!(resynced, format!("queued {BOB}\n1 resyncing\n"));
+    assert_eq!(w.index.queued(BOB).unwrap().unwrap().state, "pending");
+
     // Wrong words say so.
     for (argv, why) in [
         (&["admin", "reports", "--nope"][..], "unexpected --nope"),
@@ -250,6 +267,8 @@ async fn an_account_reports_and_an_admin_moderates() {
         ),
         (&["admin", "account", BOB, "more"], "unexpected more"),
         (&["admin", "labels", "more"], "unexpected more"),
+        (&["admin", "add-repos"], "missing <handle or DID>"),
+        (&["admin", "resync"], "missing <handle or DID>"),
         (&["admin", "nonsense"], "admin nonsense: no such command"),
     ] {
         let said = failed(&theirs, argv).await;

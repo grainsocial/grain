@@ -894,7 +894,8 @@ pub(crate) mod tests {
         // web's client, which asks SCOPE alone, may not.
         let loopback = loopback_scope();
         assert!(loopback.starts_with(SCOPE));
-        assert!(loopback.ends_with(" rpc:social.grain.admin.getReviewSubject?aud=*"));
+        assert!(loopback.ends_with(" rpc:social.grain.admin.resyncRepos?aud=*"));
+        assert!(loopback.contains(" rpc:social.grain.admin.addRepos?aud=*"));
         assert!(loopback.contains(" rpc:com.atproto.moderation.createReport?aud=*"));
         assert!(
             id.contains("rpc%3Asocial.grain.admin.listReports%3Faud%3D*"),
