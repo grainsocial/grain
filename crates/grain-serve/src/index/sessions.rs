@@ -108,11 +108,51 @@ mod tests {
         Session {
             did: did.into(),
             handle: "alice.test".into(),
-            service: "https://pds.test".into(),
-            access_jwt: access.into(),
-            refresh_jwt: "refresh".into(),
-            oauth: None,
+            grant: grain::session::Grant::Password {
+                service: "https://pds.test".into(),
+                access_jwt: access.into(),
+                refresh_jwt: "refresh".into(),
+            },
         }
+    }
+
+    #[test]
+    fn sessions_kept_before_atproto_client_still_read() {
+        let index = Index::memory().unwrap();
+        let before = serde_json::json!({
+            "did": "did:plc:a",
+            "handle": "alice.test",
+            "service": "https://pds.test",
+            "accessJwt": "access",
+            "refreshJwt": "refresh",
+            "oauth": {
+                "key": "AAAA",
+                "issuer": "https://auth.test",
+                "tokenEndpoint": "https://auth.test/oauth/token",
+                "revocationEndpoint": "https://auth.test/oauth/revoke",
+                "clientId": "https://grain.social/oauth-client-metadata.json",
+                "scope": "atproto",
+                "expiresAt": 5,
+            },
+        });
+        let insert = "INSERT INTO web_session VALUES (?1, ?2, ?3, ?3)";
+        let row = params!["did:plc:a", before.to_string(), 7];
+        index.db.lock().unwrap().execute(insert, row).unwrap();
+        let kept = index.web_session("did:plc:a").unwrap().unwrap();
+        assert_eq!(kept.since, 7);
+        let o = kept.session.oauth().unwrap();
+        assert_eq!(
+            (o.issuer.as_str(), o.access_token.as_str(), o.expires_at),
+            ("https://auth.test", "access", Some(5))
+        );
+        assert_eq!(
+            o.client_id,
+            "https://grain.social/oauth-client-metadata.json"
+        );
+        // Kept again, as it is kept now.
+        assert!(index.refresh_web_session(&kept.session, 8).unwrap());
+        let again = index.web_session("did:plc:a").unwrap().unwrap();
+        assert_eq!(again.session, kept.session);
     }
 
     #[test]
@@ -167,7 +207,7 @@ mod tests {
             10
         );
         let kept = index.web_session("did:plc:a").unwrap().unwrap();
-        assert_eq!((kept.session.access_jwt.as_str(), kept.since), ("2", 10));
+        assert_eq!((kept.session.access_jwt(), kept.since), ("2", 10));
         assert!(index.end_web_session("did:plc:a").unwrap());
         assert!(!index.end_web_session("did:plc:a").unwrap());
         assert_eq!(

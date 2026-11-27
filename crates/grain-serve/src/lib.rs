@@ -362,7 +362,7 @@ impl Settings {
                 let url = self.groups_url.as_deref().unwrap_or(public);
                 let site = self.site_url.as_deref().unwrap_or(public);
                 let browser = self.connect_url.as_deref().unwrap_or(url);
-                let groups = groups::Groups::new(url, key, &secret.to_bytes())
+                let groups = groups::Groups::new(&ctx, url, key, &secret.to_bytes())
                     .with_site(site)
                     .with_browser(browser);
                 Some(Arc::new(groups))
@@ -374,7 +374,7 @@ impl Settings {
                 let pds = self.sign_up_pds.as_deref().unwrap_or(login::SIGN_UP_PDS);
                 let until = self.carry_cookies_until.as_deref();
                 let until = until.map(|t| index.epoch_secs(t)).transpose()?;
-                let web = login::Web::new(url, index, pds)?.carrying(index, until)?;
+                let web = login::Web::new(&ctx, url, index, pds)?.carrying(index, until)?;
                 Some(Arc::new(web))
             }
             _ => None,
@@ -792,7 +792,7 @@ mod tests {
         assert_eq!(app.did.as_deref(), Some("did:web:grain.social"));
         let web = app.web.as_ref().expect("a public URL and an index log in");
         assert_eq!(
-            web.client.id,
+            web.client.id(),
             "https://grain.social/oauth-client-metadata.json"
         );
         assert_eq!(web.sign_up_pds, login::SIGN_UP_PDS);

@@ -163,9 +163,9 @@ async fn every_method_the_web_calls_is_served() {
     // web's does: one without them answers 501 for the methods that need
     // them.
     let ctx = grain::env::Ctx::new(grain::env::Env::from_vars(|_| None));
-    let mut app = grain_serve::App::bare(ctx);
     let index = std::sync::Arc::new(grain_serve::index::Index::memory().unwrap());
-    let web = grain_serve::login::Web::new("https://grain.test", &index, "https://pds.test");
+    let web = grain_serve::login::Web::new(&ctx, "https://grain.test", &index, "https://pds.test");
+    let mut app = grain_serve::App::bare(ctx);
     app.web = Some(std::sync::Arc::new(web.unwrap()));
     app.index = Some(index);
     app.did = Some("did:web:grain.test".into());

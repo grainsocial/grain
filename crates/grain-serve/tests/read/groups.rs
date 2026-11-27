@@ -445,7 +445,12 @@ async fn connecting_and_pictures_refuse_what_this_server_cannot_do() {
     let index = || Some(Arc::new(Index::memory().unwrap()));
     let groups = |base: &str| {
         let key = grain::crypto::P256Key::generate();
-        Some(Arc::new(grain_serve::groups::Groups::new(base, key, b"k")))
+        Some(Arc::new(grain_serve::groups::Groups::new(
+            &ctx(),
+            base,
+            key,
+            b"k",
+        )))
     };
 
     // A server reading no groups: no connecting, and no pictures, though

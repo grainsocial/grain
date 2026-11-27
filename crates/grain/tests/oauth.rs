@@ -8,17 +8,18 @@
 mod common;
 use common::*;
 
+use atproto::oauth::{ClientKeys, WebClient, client_jwk};
+use atproto_client::oauth::{Authorize, Client, Credentials, MemorySessions, SessionStore};
 use atproto_client::xrpc::Auth;
 use axum::Router;
-use axum::extract::Query;
+use axum::extract::RawQuery;
 use axum::routing::get;
 use grain::crypto::P256Key;
 use grain::env::Ctx;
-use grain::oauth::{self, Client};
-use grain::session::{self, Session};
+use grain::oauth;
+use grain::session::{self, Grant, Session};
 use grain::{identity, keys};
 use serde_json::{Value, json};
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 /// A 1x1 PNG.
@@ -32,7 +33,7 @@ const PNG: &[u8] = &[
 
 /// Creates a record of `collection` in `me`'s repo.
 async fn create(ctx: &Ctx, me: &Session, collection: &str, record: Value) -> anyhow::Result<Value> {
-    let pds = grain::telemetry::xrpc(ctx.http.clone(), &me.service);
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), me.service());
     let body = json!({ "repo": me.did, "collection": collection, "record": record });
     let auth = me.auth();
     Ok(pds
@@ -61,7 +62,7 @@ async fn scoped(ctx: &Ctx, me: &Session) {
         .unwrap_err();
     assert!(oauth::out_of_scope(&why), "{why:#}");
 
-    let pds = grain::telemetry::xrpc(ctx.http.clone(), &me.service);
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), me.service());
     let blob = pds
         .upload_blob(PNG.to_vec(), "image/png", &me.auth())
         .await
@@ -89,10 +90,9 @@ async fn a_command_line_login_refreshes_and_logs_out() {
         (first.did.as_str(), first.handle.as_str()),
         (a.did.as_str(), a.handle.as_str())
     );
-    let o = first.oauth.clone().unwrap();
-    assert_eq!(o.loopback_id, Some(oauth::client_id()));
-    assert_eq!(o.client_id, None);
-    assert!(o.expires_at > keys::now_secs());
+    let o = first.oauth().unwrap().clone();
+    assert_eq!(o.client_id, oauth::client_id());
+    assert!(o.expires_at.unwrap() > keys::now_secs());
     assert!(!oauth::behind(&first, &oauth::loopback_scope()));
     assert_eq!(session::load(&ctx, &a.did), Some(first.clone()));
     scoped(&ctx, &first).await;
@@ -100,23 +100,34 @@ async fn a_command_line_login_refreshes_and_logs_out() {
     // About to expire, it is refreshed in place, under the client it was
     // granted to.
     let mut expiring = first.clone();
-    expiring.oauth.as_mut().unwrap().expires_at = 0;
+    expiring.oauth_mut().unwrap().expires_at = Some(0);
     session::save(&ctx, &expiring).unwrap();
     let id = identity::resolve(&ctx, &a.handle).await.unwrap();
     let fresh = session::ensure(&ctx, &id).await.unwrap();
-    assert_ne!(fresh.refresh_jwt, first.refresh_jwt);
-    assert_ne!(fresh.access_jwt, first.access_jwt);
+    let f = fresh.oauth().unwrap();
+    assert_ne!(f.refresh_token, o.refresh_token);
+    assert_ne!(f.access_token, o.access_token);
+    assert_eq!(fresh.handle, a.handle, "kept in place, named");
     create(&ctx, &fresh, "app.bsky.feed.post", post())
         .await
         .unwrap();
-    // The refresh token it held is spent.
-    let client = Client::granted(&o).unwrap();
-    assert!(oauth::refresh(&ctx, &client, &first, &o).await.is_err());
+    // The refresh token it held is spent: put back, it is refused, and
+    // the session forgotten.
+    session::save(&ctx, &first).unwrap();
+    let why = oauth::loopback(&ctx).refresh(&a.did).await.unwrap_err();
+    assert_eq!(
+        why.refusal().map(|r| r.error.as_str()),
+        Some("invalid_grant")
+    );
+    assert!(session::load(&ctx, &a.did).is_none());
 
     // Logging out revokes the tokens: put back, they no longer refresh.
+    session::save(&ctx, &fresh).unwrap();
     assert!(session::logout(&ctx, &a.handle).await.unwrap());
+    assert!(session::load(&ctx, &a.did).is_none());
+    assert!(!session::logout(&ctx, &a.handle).await.unwrap());
     let mut revoked = fresh;
-    revoked.oauth.as_mut().unwrap().expires_at = 0;
+    revoked.oauth_mut().unwrap().expires_at = Some(0);
     session::save(&ctx, &revoked).unwrap();
     let why = session::ensure(&ctx, &id).await.unwrap_err();
     assert!(why.to_string().contains("set GRAIN_PASSWORD"), "{why:#}");
@@ -131,7 +142,7 @@ async fn a_refused_login_says_so() {
     let url = pending.url.clone();
     let (finished, ()) = tokio::join!(pending.finish(&ctx), approve(&a, "--reject", &url));
     let why = finished.unwrap_err();
-    assert!(why.to_string().contains("the login was refused"), "{why:#}");
+    assert!(why.to_string().contains("refused"), "{why:#}");
     assert!(session::load(&ctx, &a.did).is_none());
 }
 
@@ -139,18 +150,32 @@ async fn a_refused_login_says_so() {
 /// its metadata document and keeps the query the browser comes back with.
 struct Confidential {
     client: Client,
+    sessions: Arc<MemorySessions>,
     redirect_uri: String,
-    back: Arc<Mutex<Option<HashMap<String, String>>>>,
+    back: Arc<Mutex<Option<String>>>,
     _proxy: TlsProxy,
 }
 
-async fn confidential() -> Confidential {
+async fn confidential(ctx: &Ctx) -> Confidential {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let proxy = tls_proxy(listener.local_addr().unwrap().port());
     let id = format!("{}/oauth-client-metadata.json", proxy.url);
     let redirect_uri = format!("{}/callback", proxy.url);
-    let client = Client::confidential(&id, P256Key::generate());
-    let metadata = client.metadata("grain tests", &[&redirect_uri], oauth::SCOPE);
+    let key = P256Key::generate();
+    let jwks = [client_jwk(&key.public(), oauth::KID)];
+    let metadata = WebClient {
+        client_id: &id,
+        client_name: Some("grain tests"),
+        client_uri: None,
+        redirect_uris: &[&redirect_uri],
+        scope: oauth::SCOPE,
+        keys: ClientKeys::Jwks(&jwks),
+    }
+    .metadata()
+    .unwrap();
+    let credentials = Credentials::private_key_jwt(key.keypair().clone(), oauth::KID).unwrap();
+    let sessions = Arc::new(MemorySessions::default());
+    let client = oauth::client(ctx, &id, credentials).sessions(sessions.clone());
     let back = Arc::new(Mutex::new(None));
     let kept = back.clone();
     let app = Router::new()
@@ -160,14 +185,15 @@ async fn confidential() -> Confidential {
         )
         .route(
             "/callback",
-            get(move |Query(q): Query<HashMap<String, String>>| async move {
-                *kept.lock().unwrap() = Some(q);
+            get(move |RawQuery(q): RawQuery| async move {
+                *kept.lock().unwrap() = q;
                 "back"
             }),
         );
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     Confidential {
         client,
+        sessions,
         redirect_uri,
         back,
         _proxy: proxy,
@@ -175,12 +201,26 @@ async fn confidential() -> Confidential {
 }
 
 impl Confidential {
-    fn came_back(&self) -> HashMap<String, String> {
+    fn came_back(&self) -> String {
         self.back
             .lock()
             .unwrap()
             .take()
             .expect("the browser came back")
+    }
+
+    /// The session the browser's return grants, named.
+    async fn redeemed(&self, ctx: &Ctx) -> Session {
+        let (granted, _) = self.client.callback(&self.came_back()).await.unwrap();
+        let did = granted.did.clone();
+        let grant = Grant::OAuth {
+            session: granted,
+            asked: Some(oauth::SCOPE.into()),
+        };
+        let handle = String::new();
+        oauth::named(ctx, Session { did, handle, grant })
+            .await
+            .unwrap()
     }
 }
 
@@ -189,49 +229,46 @@ async fn a_confidential_client_logs_in_refreshes_and_revokes() {
     let a = account().await;
     let dir = tempfile::tempdir().unwrap();
     let ctx = ctx(dir.path(), &[]);
-    let c = confidential().await;
+    let c = confidential(&ctx).await;
 
-    let id = identity::resolve(&ctx, &a.handle).await.unwrap();
-    let request = oauth::authorize(
-        &ctx,
-        &c.client,
-        id,
-        &a.handle,
-        &c.redirect_uri,
-        oauth::SCOPE,
-    )
-    .await
-    .unwrap();
-    approve(&a, "", &request.url).await;
-    let params = c.came_back();
-    let session = request.redeem(&ctx, &c.client, &params).await.unwrap();
-    assert_eq!(session.did, a.did);
-    assert_eq!(session.handle, "");
-    let session = oauth::named(&ctx, session).await.unwrap();
-    assert_eq!(session.handle, a.handle);
-    let o = session.oauth.clone().unwrap();
-    assert_eq!(o.client_id.as_deref(), Some(c.client.id.as_str()));
-    assert_eq!(o.loopback_id, None);
-    // Only the client that holds the key refreshes it.
-    assert!(Client::granted(&o).is_err());
+    let ask = Authorize {
+        redirect_uri: &c.redirect_uri,
+        scope: oauth::SCOPE,
+        ..Authorize::default()
+    };
+    let url = c.client.authorize(&a.handle, &ask).await.unwrap();
+    approve(&a, "", &url).await;
+    let session = c.redeemed(&ctx).await;
+    assert_eq!(
+        (session.did.as_str(), session.handle.as_str()),
+        (a.did.as_str(), a.handle.as_str())
+    );
+    let o = session.oauth().unwrap().clone();
+    assert_eq!(o.client_id, c.client.id());
+    assert!(!oauth::behind(&session, oauth::SCOPE));
     scoped(&ctx, &session).await;
 
-    let fresh = oauth::refresh(&ctx, &c.client, &session, &o).await.unwrap();
-    assert_ne!(fresh.refresh_jwt, session.refresh_jwt);
-    create(&ctx, &fresh, "app.bsky.feed.post", post())
+    let fresh = c.client.refresh(&a.did).await.unwrap();
+    assert_ne!(fresh.refresh_token, o.refresh_token);
+    let mut session = session;
+    *session.oauth_mut().unwrap() = fresh.clone();
+    create(&ctx, &session, "app.bsky.feed.post", post())
         .await
         .unwrap();
 
-    let fo = fresh.oauth.clone().unwrap();
-    oauth::revoke(&ctx, &c.client, &fresh, &fo).await.unwrap();
-    assert!(oauth::refresh(&ctx, &c.client, &fresh, &fo).await.is_err());
+    // Revoked, it is forgotten; put back, it no longer refreshes.
+    c.client.revoke(&a.did).await.unwrap();
+    assert_eq!(c.sessions.get(&a.did).unwrap(), None);
+    c.sessions.put(&fresh).unwrap();
+    let why = c.client.refresh(&a.did).await.unwrap_err();
+    assert!(why.refusal().is_some(), "{why}");
 }
 
 #[tokio::test]
 async fn an_account_made_at_sign_up_logs_in() {
     let dir = tempfile::tempdir().unwrap();
     let ctx = ctx(dir.path(), &[]);
-    let c = confidential().await;
+    let c = confidential(&ctx).await;
     let handle = fresh_handle();
     let newcomer = Account {
         password: format!("{handle}-password"),
@@ -239,13 +276,15 @@ async fn an_account_made_at_sign_up_logs_in() {
         did: String::new(),
     };
 
-    let request = oauth::sign_up(&ctx, &c.client, &net().pds, &c.redirect_uri, oauth::SCOPE)
-        .await
-        .unwrap();
-    approve(&newcomer, "--create", &request.url).await;
-    let params = c.came_back();
-    let session = request.redeem(&ctx, &c.client, &params).await.unwrap();
-    let session = oauth::named(&ctx, session).await.unwrap();
+    let ask = Authorize {
+        redirect_uri: &c.redirect_uri,
+        scope: oauth::SCOPE,
+        prompt: Some("create"),
+        ..Authorize::default()
+    };
+    let url = c.client.authorize(&net().pds, &ask).await.unwrap();
+    approve(&newcomer, "--create", &url).await;
+    let session = c.redeemed(&ctx).await;
     assert_eq!(session.handle, newcomer.handle);
     assert_eq!(
         identity::resolve(&ctx, &newcomer.handle).await.unwrap().did,

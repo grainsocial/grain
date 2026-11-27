@@ -120,7 +120,7 @@ enum Input<'a> {
 /// Calls `nsid` at `did`'s PDS with its web session ([`with_session`]).
 async fn call(app: &App, did: &str, nsid: &str, input: Input<'_>) -> Result<Value, Failure> {
     let sent = with_session(app, did, nsid, |session| {
-        let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), &session.service);
+        let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), session.service());
         let input = &input;
         async move {
             let auth = session.auth();
@@ -167,7 +167,7 @@ where
         });
         if token && again {
             again = false;
-            session = login::refreshed(app, did, &session.access_jwt).await?;
+            session = login::refreshed(app, did, session.access_jwt()).await?;
             continue;
         }
         if token {
@@ -622,6 +622,58 @@ pub async fn upload_blob(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A web session by app password, `did`'s, its access token lasting.
+    fn lasting(did: &str, access: &str) -> Session {
+        use base64::Engine;
+        let exp = grain::keys::now_secs() + 3600;
+        let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(json!({ "exp": exp, "access": access }).to_string());
+        Session {
+            did: did.into(),
+            handle: "a.test".into(),
+            grant: grain::session::Grant::Password {
+                service: "http://127.0.0.1:1".into(),
+                access_jwt: format!("e30.{claims}.sig"),
+                refresh_jwt: "refresh".into(),
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn a_fresh_token_refused_ends_the_session() {
+        let ctx = grain::env::Ctx::new(grain::env::Env::from_vars(|_| None));
+        let index = Arc::new(crate::index::Index::memory().unwrap());
+        let web = login::Web::new(&ctx, "https://grain.test", &index, "https://pds.test");
+        let app = App {
+            index: Some(index.clone()),
+            web: Some(Arc::new(web.unwrap())),
+            ..App::bare(ctx)
+        };
+        let did = "did:plc:a";
+        index.keep_web_session(&lasting(did, "one"), 1).unwrap();
+        let calls = std::sync::atomic::AtomicU32::new(0);
+        let refused = || {
+            anyhow::Error::from(atproto_client::xrpc::XrpcError {
+                status: 401,
+                error: "InvalidToken".into(),
+                message: "no".into(),
+                reset: None,
+            })
+        };
+        // Refused, and refreshed meanwhile by another call: the fresh one
+        // is refused too.
+        let sent = with_session(&app, did, "x.y.z", |_| {
+            if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                index.keep_web_session(&lasting(did, "two"), 2).unwrap();
+            }
+            async { Err::<(), _>(refused()) }
+        });
+        let failure = sent.await.unwrap_err();
+        assert_eq!(failure.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert!(index.web_session(did).unwrap().is_none());
+    }
 
     #[test]
     fn a_pds_refusing_is_answered_by_name_or_not() {

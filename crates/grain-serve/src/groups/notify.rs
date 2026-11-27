@@ -123,7 +123,9 @@ mod tests {
 
     #[test]
     fn tokens_are_of_one_space() {
+        let ctx = grain::env::Ctx::new(grain::env::Env::from_vars(|_| None));
         let groups = Groups::new(
+            &ctx,
             "https://grain.test",
             grain::crypto::P256Key::generate(),
             b"s",

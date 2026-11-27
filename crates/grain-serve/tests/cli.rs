@@ -80,11 +80,11 @@ async fn gallery(ctx: &Ctx, account: &net::Account) -> String {
     let record = json!({"$type": "social.grain.gallery", "title": "Rocks",
         "createdAt": "2026-10-31T12:00:00.000Z"});
     let input = json!({"repo": me.did, "collection": "social.grain.gallery", "record": record});
-    let made: Value = grain::telemetry::xrpc(ctx.http.clone(), &me.service)
+    let made: Value = grain::telemetry::xrpc(ctx.http.clone(), me.service())
         .procedure(
             "com.atproto.repo.createRecord",
             Some(&input),
-            Some(&Auth::Bearer(me.access_jwt.clone())),
+            Some(&Auth::Bearer(me.access_jwt().into())),
         )
         .await
         .unwrap();

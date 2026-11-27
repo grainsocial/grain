@@ -1,83 +1,99 @@
 //! Sessions, from an OAuth login or an app password: what lets calls to an
 //! account's PDS in, and, for the command line, kept per DID under the
 //! config directory and refreshed in place.
+//!
+//! An OAuth session is atproto-client's ([`login::Session`]), held here
+//! beside its account's handle; the command line's files are its loopback
+//! client's store of them ([`Files`]). A session grain kept before it moved
+//! onto atproto-client still reads as one ([`Before`]).
 
-use crate::crypto::P256Key;
 use crate::env::Ctx;
 use crate::identity;
 use crate::oauth;
 use crate::store::{self, Lock};
 use crate::telemetry::xrpc;
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
+use atproto::jose;
 use atproto_client::identity::Identity;
+use atproto_client::oauth::{self as login, SessionStore, StoreError};
 use atproto_client::service_auth;
 use atproto_client::xrpc::Auth;
 use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
 
+/// A session, and the account it is of.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[serde(from = "Stored")]
 pub struct Session {
     pub did: String,
     pub handle: String,
-    #[serde(default)]
-    pub service: String,
-    pub access_jwt: String,
-    pub refresh_jwt: String,
-    /// Set for an OAuth session, whose tokens are bound to a DPoP key.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub oauth: Option<OAuth>,
+    pub grant: Grant,
 }
 
-/// What an OAuth session needs beyond its tokens.
+/// What a session calls its account's PDS with.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct OAuth {
-    /// The DPoP key's secret scalar, base64.
-    pub key: String,
-    /// The authorization server, which a confidential client's assertions
-    /// are addressed to.
-    pub issuer: String,
-    pub token_endpoint: String,
-    pub revocation_endpoint: Option<String>,
-    /// The confidential client the session was granted to, grain-serve's;
-    /// none for the command line's loopback client.
-    pub client_id: Option<String>,
-    /// The loopback client ID the session was granted to, its scope and
-    /// all: a grain that asks for more scope since still refreshes it
-    /// under the ID it was granted to, which the server holds it to. None
-    /// for a confidential client's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub loopback_id: Option<String>,
-    /// The scope the session was asked for, which its server may have
-    /// granted less of: one asked for less than grain asks for now is
-    /// behind ([`oauth::behind`]), and logging in again brings it up.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scope: Option<String>,
-    /// When the access token expires, in seconds since the epoch.
-    pub expires_at: u64,
-}
-
-impl OAuth {
-    pub fn key(&self) -> Result<P256Key> {
-        P256Key::from_bytes(&STANDARD.decode(&self.key)?)
-    }
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Grant {
+    /// An app password's tokens, from the PDS `service`.
+    Password {
+        service: String,
+        access_jwt: String,
+        refresh_jwt: String,
+    },
+    /// An OAuth login's, and the scope grain asked for, where the client
+    /// ID it was granted to does not name it ([`oauth::behind`]).
+    #[serde(rename = "oauth")]
+    OAuth {
+        session: login::Session,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asked: Option<String>,
+    },
 }
 
 impl Session {
-    /// What lets this session's requests in.
+    /// The OAuth session it is, if it is one.
+    pub fn oauth(&self) -> Option<&login::Session> {
+        match &self.grant {
+            Grant::OAuth { session, .. } => Some(session),
+            Grant::Password { .. } => None,
+        }
+    }
+
+    /// The OAuth session it is, to change, if it is one.
+    pub fn oauth_mut(&mut self) -> Option<&mut login::Session> {
+        match &mut self.grant {
+            Grant::OAuth { session, .. } => Some(session),
+            Grant::Password { .. } => None,
+        }
+    }
+
+    /// The account's PDS, which its tokens are for.
+    pub fn service(&self) -> &str {
+        match &self.grant {
+            Grant::Password { service, .. } => service,
+            Grant::OAuth { session, .. } => &session.pds,
+        }
+    }
+
+    /// Its access token.
+    pub fn access_jwt(&self) -> &str {
+        match &self.grant {
+            Grant::Password { access_jwt, .. } => access_jwt,
+            Grant::OAuth { session, .. } => &session.access_token,
+        }
+    }
+
+    /// What lets this session's requests in: an OAuth session's access
+    /// token proved with its DPoP key, with the nonces PDSes last sent
+    /// ([`oauth::NONCES`]); else the bare token, as an app password's, or
+    /// an OAuth one's whose key does not read.
     pub fn auth(&self) -> Auth {
-        match self.oauth.as_ref().map(OAuth::key) {
-            Some(Ok(key)) => Auth::Dpop {
-                token: self.access_jwt.clone(),
-                key: Arc::new(key.keypair().clone()),
-                nonces: oauth::NONCES.clone(),
-            },
-            _ => Auth::bearer(&self.access_jwt),
+        match self.oauth().map(|s| s.auth(&oauth::NONCES)) {
+            Some(Ok(auth)) => auth,
+            _ => Auth::bearer(self.access_jwt()),
         }
     }
 
@@ -91,24 +107,177 @@ impl Session {
         lxm: &str,
         exp: Option<u64>,
     ) -> Result<String> {
-        let pds = xrpc(ctx.http.clone(), &self.service);
+        let pds = xrpc(ctx.http.clone(), self.service());
         Ok(service_auth::token(&pds, &self.auth(), aud, Some(lxm), exp).await?)
     }
 
     /// Whether the access token expires within a minute.
     pub fn expiring(&self) -> bool {
-        match &self.oauth {
-            Some(oauth) => oauth.expires_at < crate::keys::now_secs() + 60,
-            None => expiring(&self.access_jwt),
+        match &self.grant {
+            Grant::OAuth { session, .. } => session
+                .expires_at
+                .is_some_and(|at| at < crate::keys::now_secs() + 60),
+            Grant::Password { access_jwt, .. } => expiring(access_jwt),
         }
     }
 }
 
-fn path(ctx: &Ctx, did: &str) -> PathBuf {
-    ctx.env
-        .config_dir
-        .join("sessions")
+/// A session as it is read: as kept now, or as kept before.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    Now {
+        did: String,
+        handle: String,
+        grant: Grant,
+    },
+    Before(Before),
+}
+
+impl From<Stored> for Session {
+    fn from(stored: Stored) -> Session {
+        match stored {
+            Stored::Now { did, handle, grant } => Session { did, handle, grant },
+            Stored::Before(before) => before.into(),
+        }
+    }
+}
+
+/// A session as grain kept one before it moved onto atproto-client, in
+/// the command line's files and grain-serve's index: its tokens beside its
+/// PDS, and an OAuth one's key and server under `oauth`. The endpoints it
+/// kept are left, as the client finds them again from the account.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Before {
+    did: String,
+    handle: String,
+    #[serde(default)]
+    service: String,
+    access_jwt: String,
+    refresh_jwt: String,
+    oauth: Option<BeforeOAuth>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BeforeOAuth {
+    /// The DPoP key's secret, in standard base64.
+    key: String,
+    issuer: String,
+    /// The confidential client it was granted to, grain-serve's.
+    client_id: Option<String>,
+    /// The loopback client ID it was granted to.
+    #[serde(default)]
+    loopback_id: Option<String>,
+    /// The scope it was asked for.
+    #[serde(default)]
+    scope: Option<String>,
+    expires_at: u64,
+}
+
+impl From<Before> for Session {
+    fn from(before: Before) -> Session {
+        let Before {
+            did,
+            handle,
+            service,
+            access_jwt,
+            refresh_jwt,
+            oauth: kept,
+        } = before;
+        let grant = match kept {
+            None => Grant::Password {
+                service,
+                access_jwt,
+                refresh_jwt,
+            },
+            Some(o) => {
+                // A key that does not read is kept as it was, to fail as
+                // it would have.
+                let key = STANDARD.decode(&o.key).map_or(o.key, jose::b64);
+                let named = o.loopback_id.as_deref().and_then(oauth::scope_named);
+                let scope = o.scope.clone().or(named);
+                let client_id = o.client_id.or(o.loopback_id);
+                let session = login::Session {
+                    did: did.clone(),
+                    pds: service,
+                    issuer: o.issuer,
+                    client_id: client_id.unwrap_or_else(oauth::client_id),
+                    key,
+                    access_token: access_jwt,
+                    refresh_token: Some(refresh_jwt),
+                    scope: scope.unwrap_or_else(|| atproto::oauth::ATPROTO.into()),
+                    expires_at: Some(o.expires_at),
+                };
+                Grant::OAuth {
+                    session,
+                    asked: o.scope,
+                }
+            }
+        };
+        Session { did, handle, grant }
+    }
+}
+
+/// The file `did`'s session is kept in under the config directory `dir`.
+fn file(dir: &Path, did: &str) -> PathBuf {
+    dir.join("sessions")
         .join(format!("{}.json", did.replace(':', "_")))
+}
+
+fn path(ctx: &Ctx, did: &str) -> PathBuf {
+    file(&ctx.env.config_dir, did)
+}
+
+/// The command line's sessions, a file each under the config directory:
+/// as the loopback client's store, its OAuth ones. One kept in place of
+/// another keeps its handle and the scope it was asked for.
+pub struct Files(PathBuf);
+
+impl Files {
+    pub fn new(ctx: &Ctx) -> Files {
+        Files(ctx.env.config_dir.clone())
+    }
+}
+
+fn store_error(e: impl std::fmt::Display) -> StoreError {
+    StoreError(format!("{e:#}"))
+}
+
+impl SessionStore for Files {
+    fn get(&self, did: &str) -> Result<Option<login::Session>, StoreError> {
+        let kept: Option<Session> = store::read(&file(&self.0, did));
+        Ok(kept.and_then(|s| s.oauth().cloned()))
+    }
+
+    fn put(&self, session: &login::Session) -> Result<(), StoreError> {
+        let path = file(&self.0, &session.did);
+        let kept: Option<Session> = store::read(&path);
+        let (handle, asked) = match kept {
+            Some(Session {
+                handle,
+                grant: Grant::OAuth { asked, .. },
+                ..
+            }) => (handle, asked),
+            Some(kept) => (kept.handle, None),
+            None => (String::new(), None),
+        };
+        let grant = Grant::OAuth {
+            session: session.clone(),
+            asked,
+        };
+        let did = session.did.clone();
+        let session = Session { did, handle, grant };
+        store::write(&path, &session, true).map_err(store_error)
+    }
+
+    fn delete(&self, did: &str) -> Result<(), StoreError> {
+        match std::fs::remove_file(file(&self.0, did)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(store_error(e)),
+            _ => Ok(()),
+        }
+    }
 }
 
 pub fn load(ctx: &Ctx, did: &str) -> Option<Session> {
@@ -131,32 +300,56 @@ pub async fn login(ctx: &Ctx, identifier: &str, password: &str) -> Result<Sessio
     Ok(session)
 }
 
+/// What a PDS answers `createSession` and `refreshSession` with.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Tokens {
+    did: String,
+    handle: String,
+    access_jwt: String,
+    refresh_jwt: String,
+}
+
+impl Tokens {
+    /// The session they are, from the PDS `service`.
+    fn at(self, service: &str) -> Session {
+        let grant = Grant::Password {
+            service: service.to_string(),
+            access_jwt: self.access_jwt,
+            refresh_jwt: self.refresh_jwt,
+        };
+        Session {
+            did: self.did,
+            handle: self.handle,
+            grant,
+        }
+    }
+}
+
 /// A session for `identifier` from its password, kept nowhere.
 pub async fn create(ctx: &Ctx, identifier: &str, password: &str) -> Result<Session> {
     let id = identity::resolve(ctx, identifier).await?;
-    let mut session: Session = xrpc(ctx.http.clone(), &id.pds)
+    let tokens: Tokens = xrpc(ctx.http.clone(), &id.pds)
         .procedure(
             "com.atproto.server.createSession",
             Some(&json!({ "identifier": identifier, "password": password })),
             None,
         )
         .await?;
-    session.service = id.pds;
-    Ok(session)
+    Ok(tokens.at(&id.pds))
 }
 
 /// Removes the stored session, revoking an OAuth one's tokens. Returns
 /// whether there was one.
 pub async fn logout(ctx: &Ctx, identifier: &str) -> Result<bool> {
     let id = identity::resolve(ctx, identifier).await?;
-    if let Some(session) = load(ctx, &id.did)
-        && let Some(oauth) = &session.oauth
-        && let Ok(client) = oauth::Client::granted(oauth)
-    {
-        // A token the server cannot revoke now expires on its own.
-        let _ = oauth::revoke(ctx, &client, &session, oauth).await;
-    }
-    Ok(std::fs::remove_file(path(ctx, &id.did)).is_ok())
+    let had = path(ctx, &id.did).exists();
+    // Revoked as far as its server lets: a token it cannot revoke now
+    // expires on its own, and the session is forgotten here whatever came
+    // of it.
+    let _ = oauth::loopback(ctx).revoke(&id.did).await;
+    remove(ctx, &id.did);
+    Ok(had)
 }
 
 /// A session for `id` with an access token that will last the call: the
@@ -207,33 +400,36 @@ pub async fn me(ctx: &Ctx) -> Result<Session> {
 
 /// `stored` with new tokens, kept in its place. Refresh tokens are used
 /// once, so processes refresh one at a time, and one that finds the
-/// session already refreshed takes that.
+/// session changed since it was read takes that.
 async fn refresh(ctx: &Ctx, stored: &Session) -> Result<Session> {
     let _lock = Lock::acquire(path(ctx, &stored.did).with_extension("lock")).await?;
     if let Some(now) = load(ctx, &stored.did)
-        && now.refresh_jwt != stored.refresh_jwt
+        && now.grant != stored.grant
     {
         return Ok(now);
     }
-    let session = match &stored.oauth {
-        Some(oauth) => {
-            let client = oauth::Client::granted(oauth)?;
-            oauth::refresh(ctx, &client, stored, oauth).await?
+    match &stored.grant {
+        Grant::OAuth { .. } => {
+            oauth::loopback(ctx).refresh(&stored.did).await?;
+            load(ctx, &stored.did).context("the session refreshed was not kept")
         }
-        None => {
-            let mut session: Session = xrpc(ctx.http.clone(), &stored.service)
+        Grant::Password {
+            service,
+            refresh_jwt,
+            ..
+        } => {
+            let tokens: Tokens = xrpc(ctx.http.clone(), service)
                 .procedure(
                     "com.atproto.server.refreshSession",
                     None,
-                    Some(&Auth::bearer(&stored.refresh_jwt)),
+                    Some(&Auth::bearer(refresh_jwt)),
                 )
                 .await?;
-            session.service = stored.service.clone();
-            session
+            let session = tokens.at(service);
+            save(ctx, &session)?;
+            Ok(session)
         }
-    };
-    save(ctx, &session)?;
-    Ok(session)
+    }
 }
 
 /// Whether a JWT expires within a minute, or cannot be read.
@@ -245,11 +441,7 @@ pub fn expiring(jwt: &str) -> bool {
     let claims = jwt
         .split('.')
         .nth(1)
-        .and_then(|p| {
-            base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .decode(p)
-                .ok()
-        })
+        .and_then(|p| URL_SAFE_NO_PAD.decode(p).ok())
         .and_then(|b| serde_json::from_slice::<Claims>(&b).ok());
     match claims {
         Some(c) => c.exp < crate::keys::now_secs() + 60,
@@ -260,11 +452,12 @@ pub fn expiring(jwt: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oauth::tests::{authorization_server, ctx_on};
+    use crate::crypto::P256Key;
+    use crate::env::Env;
+    use serde_json::Value;
 
     fn jwt(exp: u64) -> String {
-        let body =
-            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{{\"exp\":{exp}}}"));
+        let body = URL_SAFE_NO_PAD.encode(format!("{{\"exp\":{exp}}}"));
         format!("h.{body}.s")
     }
 
@@ -277,26 +470,51 @@ mod tests {
         assert!(expiring("a.!!.b"));
     }
 
-    /// An OAuth session for `did:plc:alice` on `pds`, logged in at its
-    /// stand-in server, whose access token expires at `expires_at`.
+    /// An OAuth session for `did:plc:alice` on `pds`, granted to the
+    /// loopback client, whose access token expires at `expires_at`.
     fn oauth_session(pds: &str, expires_at: u64) -> Session {
+        let session = login::Session {
+            did: "did:plc:alice".into(),
+            pds: pds.into(),
+            issuer: pds.into(),
+            client_id: oauth::client_id(),
+            key: jose::b64(P256Key::generate().to_bytes()),
+            access_token: "old".into(),
+            refresh_token: Some("refresh-old".into()),
+            scope: oauth::loopback_scope(),
+            expires_at: Some(expires_at),
+        };
         Session {
             did: "did:plc:alice".into(),
             handle: "alice.test".into(),
-            service: pds.into(),
-            access_jwt: "old".into(),
-            refresh_jwt: "refresh-old".into(),
-            oauth: Some(OAuth {
-                key: STANDARD.encode(P256Key::generate().to_bytes()),
-                issuer: pds.into(),
-                token_endpoint: format!("{pds}/oauth/token"),
-                revocation_endpoint: Some(format!("{pds}/oauth/revoke")),
-                client_id: None,
-                loopback_id: Some(oauth::client_id()),
-                scope: Some(oauth::SCOPE.into()),
-                expires_at,
-            }),
+            grant: Grant::OAuth {
+                session,
+                asked: None,
+            },
         }
+    }
+
+    fn password_session(pds: &str, access: &str) -> Session {
+        Session {
+            did: "did:plc:alice".into(),
+            handle: "alice.test".into(),
+            grant: Grant::Password {
+                service: pds.into(),
+                access_jwt: access.into(),
+                refresh_jwt: "refresh".into(),
+            },
+        }
+    }
+
+    fn ctx_in(dir: &Path) -> Ctx {
+        let dir = dir.to_str().unwrap().to_string();
+        Ctx::new(Env::from_vars(|k| match k {
+            "GRAIN_CONFIG_DIR" => Some(format!("{dir}/config")),
+            "GRAIN_CACHE_DIR" => Some(format!("{dir}/cache")),
+            // Nothing here is to be asked of the network.
+            "GRAIN_PLC_URL" => Some("http://127.0.0.1:1".into()),
+            _ => None,
+        }))
     }
 
     #[test]
@@ -305,83 +523,231 @@ mod tests {
         let session = oauth_session("http://pds.test", now + 3600);
         assert!(matches!(session.auth(), Auth::Dpop { .. }));
         assert!(!session.expiring());
+        assert_eq!(
+            (session.service(), session.access_jwt()),
+            ("http://pds.test", "old")
+        );
         assert!(oauth_session("http://pds.test", now).expiring());
-        let password = Session {
-            oauth: None,
-            access_jwt: jwt(now + 3600),
-            ..session.clone()
-        };
+        let mut lasting = session.clone();
+        lasting.oauth_mut().unwrap().expires_at = None;
+        assert!(!lasting.expiring(), "a server that says no expiry");
+        let password = password_session("http://pds.test", &jwt(now + 3600));
         assert!(matches!(password.auth(), Auth::Bearer(_)));
         assert!(!password.expiring());
+        assert_eq!(password.service(), "http://pds.test");
+        assert!(password.oauth().is_none());
+        assert!(password.clone().oauth_mut().is_none());
         // A key that cannot be read leaves only the bare token.
         let mut broken = session.clone();
-        broken.oauth.as_mut().unwrap().key = "!!".into();
+        broken.oauth_mut().unwrap().key = "!!".into();
         assert!(matches!(broken.auth(), Auth::Bearer(_)));
-        assert!(broken.oauth.unwrap().key().is_err());
 
-        // Kept as camelCase, as knotless's sessions are.
+        // Kept as atproto-client keeps it, beside the handle.
         let kept = serde_json::to_value(&session).unwrap();
-        assert_eq!(kept["accessJwt"], "old");
-        assert!(kept["oauth"]["expiresAt"].is_u64());
-        assert!(kept["oauth"].get("loopbackId").is_some());
-        assert!(
-            serde_json::to_value(&password)
-                .unwrap()
-                .get("oauth")
-                .is_none()
+        assert_eq!(kept["grant"]["oauth"]["session"]["access_token"], "old");
+        assert!(kept["grant"]["oauth"].get("asked").is_none());
+        let kept = serde_json::to_value(&password).unwrap();
+        assert_eq!(kept["grant"]["password"]["refreshJwt"], "refresh");
+        for session in [session, password] {
+            let json = serde_json::to_string(&session).unwrap();
+            assert_eq!(serde_json::from_str::<Session>(&json).unwrap(), session);
+        }
+    }
+
+    /// A session as grain kept them before atproto-client, with an OAuth
+    /// part as `oauth` says.
+    fn before(oauth: Value) -> Value {
+        let mut kept = json!({
+            "did": "did:plc:alice",
+            "handle": "alice.test",
+            "service": "https://pds.test",
+            "accessJwt": "access",
+            "refreshJwt": "refresh",
+        });
+        if !oauth.is_null() {
+            kept["oauth"] = oauth;
+        }
+        kept
+    }
+
+    #[test]
+    fn sessions_kept_before_still_read() {
+        let read = |v: Value| serde_json::from_value::<Session>(v).unwrap();
+        // An app password's.
+        assert_eq!(
+            read(before(Value::Null)),
+            Session {
+                grant: Grant::Password {
+                    service: "https://pds.test".into(),
+                    access_jwt: "access".into(),
+                    refresh_jwt: "refresh".into(),
+                },
+                ..password_session("", "")
+            }
         );
+
+        // The command line's, granted to a loopback client ID as it was
+        // written then, scope after redirect.
+        let key = P256Key::generate();
+        let old_id = "http://localhost?redirect_uri=http%3A%2F%2F127.0.0.1%2Fcallback&scope=atproto+blob%3Aimage%2F*";
+        let loopback = read(before(json!({
+            "key": STANDARD.encode(key.to_bytes()),
+            "issuer": "https://auth.test",
+            "tokenEndpoint": "https://auth.test/oauth/token",
+            "revocationEndpoint": "https://auth.test/oauth/revoke",
+            "clientId": null,
+            "loopbackId": old_id,
+            "expiresAt": 1234,
+        })));
+        let o = loopback.oauth().unwrap();
+        assert_eq!(
+            o.client_id, old_id,
+            "refreshed under the ID it was granted to"
+        );
+        assert_eq!(o.key().unwrap().to_bytes().to_vec(), key.to_bytes());
+        assert_eq!(
+            (o.pds.as_str(), o.issuer.as_str()),
+            ("https://pds.test", "https://auth.test")
+        );
+        assert_eq!(
+            (o.access_token.as_str(), o.refresh_token.as_deref()),
+            ("access", Some("refresh"))
+        );
+        assert_eq!(o.expires_at, Some(1234));
+        assert_eq!(o.scope, "atproto blob:image/*");
+        assert!(matches!(loopback.grant, Grant::OAuth { asked: None, .. }));
+        assert!(!oauth::behind(&loopback, "atproto blob:image/*"));
+        assert!(oauth::behind(&loopback, oauth::SCOPE));
+        assert!(matches!(loopback.auth(), Auth::Dpop { .. }));
+
+        // grain-serve's, granted to its confidential client, with the
+        // scope it asked for.
+        let web = read(before(json!({
+            "key": STANDARD.encode(key.to_bytes()),
+            "issuer": "https://auth.test",
+            "tokenEndpoint": "https://auth.test/oauth/token",
+            "revocationEndpoint": null,
+            "clientId": "https://grain.social/oauth-client-metadata.json",
+            "scope": oauth::SCOPE,
+            "expiresAt": 1234,
+        })));
+        let o = web.oauth().unwrap();
+        assert_eq!(
+            o.client_id,
+            "https://grain.social/oauth-client-metadata.json"
+        );
+        assert_eq!(o.scope, oauth::SCOPE);
+        assert!(!oauth::behind(&web, oauth::SCOPE));
+        // Kept before its scope was, it is behind; and with a key that
+        // does not read, it keeps it as it was.
+        let older = read(before(json!({
+            "key": "!!",
+            "issuer": "https://auth.test",
+            "tokenEndpoint": "https://auth.test/oauth/token",
+            "clientId": "https://grain.social/oauth-client-metadata.json",
+            "expiresAt": 1,
+        })));
+        assert!(oauth::behind(&older, oauth::SCOPE));
+        let o = older.oauth().unwrap();
+        assert_eq!((o.key.as_str(), o.scope.as_str()), ("!!", "atproto"));
+        // The oldest, granted to the loopback client before its ID was
+        // kept: refreshed under the one it is now.
+        let oldest = read(before(json!({
+            "key": STANDARD.encode(key.to_bytes()),
+            "issuer": "https://auth.test",
+            "tokenEndpoint": "https://auth.test/oauth/token",
+            "clientId": null,
+            "expiresAt": 1,
+        })));
+        assert_eq!(oldest.oauth().unwrap().client_id, oauth::client_id());
+
+        // Kept again, it is kept as now.
+        let again = serde_json::to_value(&web).unwrap();
+        assert!(again.get("accessJwt").is_none());
+        assert_eq!(read(again), web);
+        assert!(serde_json::from_value::<Session>(json!({"did": "x"})).is_err());
     }
 
     #[tokio::test]
-    async fn kept_refreshed_and_forgotten() {
-        let (base, seen) = authorization_server().await;
+    async fn files_keep_the_loopback_clients_sessions() {
         let dir = tempfile::tempdir().unwrap();
-        let ctx = ctx_on(&base, dir.path());
-        let alice = identity::resolve(&ctx, "did:plc:alice").await.unwrap();
+        let ctx = ctx_in(dir.path());
+        let files = Files::new(&ctx);
+        let did = "did:plc:alice";
+        assert_eq!(files.get(did).unwrap(), None);
+        files.delete(did).unwrap();
+
+        // A login's, kept with no handle until it is named.
+        let session = oauth_session("http://pds.test", 1);
+        let granted = session.oauth().unwrap().clone();
+        files.put(&granted).unwrap();
+        assert_eq!(files.get(did).unwrap(), Some(granted.clone()));
+        assert_eq!(load(&ctx, did).unwrap().handle, "");
+        // Refreshed in place, it keeps its handle and what was asked.
+        let named = Session {
+            grant: Grant::OAuth {
+                session: granted.clone(),
+                asked: Some("atproto".into()),
+            },
+            ..session.clone()
+        };
+        save(&ctx, &named).unwrap();
+        let fresh = login::Session {
+            access_token: "new".into(),
+            ..granted.clone()
+        };
+        files.put(&fresh).unwrap();
+        let kept = load(&ctx, did).unwrap();
+        assert_eq!(kept.handle, "alice.test");
+        assert!(matches!(&kept.grant, Grant::OAuth { asked: Some(a), .. } if a == "atproto"));
+        assert_eq!(kept.access_jwt(), "new");
+        // Over an app password's, it keeps the handle; an app password's
+        // is no OAuth session.
+        save(&ctx, &password_session("http://pds.test", "x")).unwrap();
+        assert_eq!(files.get(did).unwrap(), None);
+        files.put(&granted).unwrap();
+        assert_eq!(load(&ctx, did).unwrap().handle, "alice.test");
+        files.delete(did).unwrap();
+        assert!(load(&ctx, did).is_none());
+
+        // Not deleted for want of a directory it can be written in.
+        std::fs::create_dir_all(path(&ctx, did)).unwrap();
+        std::fs::write(path(&ctx, did).join("x"), "").unwrap();
+        assert!(files.delete(did).is_err());
+        assert!(files.put(&granted).is_err());
+    }
+
+    #[tokio::test]
+    async fn a_session_another_process_refreshed_is_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = ctx_in(dir.path());
+        let alice = Identity {
+            did: "did:plc:alice".into(),
+            pds: "http://127.0.0.1:1".into(),
+        };
         assert!(load(&ctx, &alice.did).is_none());
         assert!(me(&ctx).await.is_err(), "no one logged in yet");
         let why = ensure(&ctx, &alice).await.unwrap_err();
         assert!(why.to_string().contains("set GRAIN_PASSWORD"), "{why}");
 
         // Lasting, it is the session kept.
-        let lasting = oauth_session(&base, crate::keys::now_secs() + 3600);
+        let now = crate::keys::now_secs();
+        let lasting = oauth_session("http://127.0.0.1:1", now + 3600);
         save(&ctx, &lasting).unwrap();
-        remember(&ctx, &lasting).unwrap();
-        assert_eq!(me(&ctx).await.unwrap(), lasting);
-        assert_eq!(seen.lock().unwrap().refreshes, 0);
+        assert_eq!(ensure(&ctx, &alice).await.unwrap(), lasting);
 
-        // About to expire, it is refreshed in place.
-        let expiring = oauth_session(&base, 0);
+        // Asked to refresh one that is no longer the one kept, it takes
+        // the one kept, with no word to any server.
+        let expiring = oauth_session("http://127.0.0.1:1", 0);
+        assert_eq!(refresh(&ctx, &expiring).await.unwrap(), lasting);
+        // One that does not refresh leaves a login to do.
         save(&ctx, &expiring).unwrap();
-        let fresh = ensure(&ctx, &alice).await.unwrap();
-        assert_eq!(fresh.refresh_jwt, "refresh-0");
-        assert_eq!(load(&ctx, &alice.did), Some(fresh.clone()));
-        // Asked again with the token it held, another process already
-        // refreshed it: that one is taken.
-        assert_eq!(refresh(&ctx, &expiring).await.unwrap(), fresh);
-        assert_eq!(seen.lock().unwrap().refreshes, 1);
-
-        // A refresh the server refuses leaves a login to do.
-        let spent = Session {
-            refresh_jwt: "spent".into(),
-            ..oauth_session(&base, 0)
-        };
-        save(&ctx, &spent).unwrap();
         assert!(ensure(&ctx, &alice).await.is_err());
-        // A confidential client's session is that client's to refresh.
-        let mut theirs = oauth_session(&base, 0);
-        theirs.oauth.as_mut().unwrap().client_id = Some("https://grain.test/client".into());
-        theirs.refresh_jwt = "refresh-theirs".into();
-        save(&ctx, &theirs).unwrap();
-        let why = refresh(&ctx, &theirs).await.unwrap_err();
-        assert!(why.to_string().contains("only that client"), "{why}");
+        let ended = password_session("http://127.0.0.1:1", "x");
+        save(&ctx, &ended).unwrap();
+        assert!(ensure(&ctx, &alice).await.is_err());
 
-        save(&ctx, &fresh).unwrap();
-        assert!(logout(&ctx, "did:plc:alice").await.unwrap());
-        assert_eq!(seen.lock().unwrap().revoked, ["refresh-0"]);
-        assert!(load(&ctx, &alice.did).is_none());
-        assert!(!logout(&ctx, "did:plc:alice").await.unwrap());
-        save(&ctx, &fresh).unwrap();
+        save(&ctx, &lasting).unwrap();
         remove(&ctx, &alice.did);
         assert!(load(&ctx, &alice.did).is_none());
     }

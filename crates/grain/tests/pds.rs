@@ -8,7 +8,7 @@ use common::*;
 use atproto_client::service_auth;
 use atproto_client::xrpc::Auth;
 use grain::identity;
-use grain::session::{self, Session};
+use grain::session::{self, Grant, Session};
 use grain::{crypto, keys};
 use serde_json::{Value, json};
 
@@ -64,6 +64,24 @@ async fn an_account_resolves_through_plc() {
     assert!(why.is_err());
 }
 
+/// `session`, an app password's, with the access token `access`.
+fn with_access(session: &Session, access: &str) -> Session {
+    let mut session = session.clone();
+    let Grant::Password { access_jwt, .. } = &mut session.grant else {
+        panic!("an app password's session")
+    };
+    *access_jwt = access.into();
+    session
+}
+
+/// The refresh token of `session`, an app password's.
+fn refresh_jwt(session: &Session) -> &str {
+    match &session.grant {
+        Grant::Password { refresh_jwt, .. } => refresh_jwt,
+        Grant::OAuth { .. } => panic!("an app password's session"),
+    }
+}
+
 /// The account's own password, then an app password, as the apps log in.
 async fn sessions(ctx: &grain::env::Ctx, a: &Account) -> (Session, Session) {
     let main = session::create(ctx, &a.handle, &a.password).await.unwrap();
@@ -71,7 +89,7 @@ async fn sessions(ctx: &grain::env::Ctx, a: &Account) -> (Session, Session) {
     struct Made {
         password: String,
     }
-    let made: Made = grain::telemetry::xrpc(ctx.http.clone(), &main.service)
+    let made: Made = grain::telemetry::xrpc(ctx.http.clone(), main.service())
         .procedure(
             "com.atproto.server.createAppPassword",
             Some(&json!({ "name": "grain-tests" })),
@@ -96,7 +114,7 @@ async fn service_tokens_from_an_app_password() {
         (a.did.as_str(), a.handle.as_str())
     );
     assert_eq!(app.did, a.did);
-    assert_eq!(app.service, net().pds);
+    assert_eq!(app.service(), net().pds);
     assert!(matches!(app.auth(), Auth::Bearer(_)));
     assert!(!app.expiring());
     // The account's password is wrong for anyone else.
@@ -151,17 +169,14 @@ async fn password_sessions_are_kept_refreshed_and_forgotten() {
 
     // An access token about to expire is refreshed with the refresh token.
     let id = identity::resolve(&ctx, &a.handle).await.unwrap();
-    let stale = Session {
-        access_jwt: "expired".into(),
-        ..first.clone()
-    };
+    let stale = with_access(&first, "expired");
     session::save(&ctx, &stale).unwrap();
     let fresh = session::ensure(&ctx, &id).await.unwrap();
-    assert_ne!(fresh.refresh_jwt, first.refresh_jwt);
+    assert_ne!(refresh_jwt(&fresh), refresh_jwt(&first));
     assert!(!fresh.expiring());
     assert_eq!(session::load(&ctx, &a.did), Some(fresh.clone()));
     // The refreshed session lets calls in.
-    let who: Value = grain::telemetry::xrpc(ctx.http.clone(), &fresh.service)
+    let who: Value = grain::telemetry::xrpc(ctx.http.clone(), fresh.service())
         .query("com.atproto.server.getSession", &[], Some(&fresh.auth()))
         .await
         .unwrap();
@@ -169,18 +184,15 @@ async fn password_sessions_are_kept_refreshed_and_forgotten() {
 
     // A refresh token the PDS was told to forget, and no password: there
     // is no session to be had.
-    let _: Value = grain::telemetry::xrpc(ctx.http.clone(), &fresh.service)
+    let _: Value = grain::telemetry::xrpc(ctx.http.clone(), fresh.service())
         .procedure(
             "com.atproto.server.deleteSession",
             None,
-            Some(&Auth::bearer(&fresh.refresh_jwt)),
+            Some(&Auth::bearer(refresh_jwt(&fresh))),
         )
         .await
         .unwrap();
-    let ended = Session {
-        access_jwt: "expired".into(),
-        ..fresh
-    };
+    let ended = with_access(&fresh, "expired");
     session::save(&ctx, &ended).unwrap();
     let alone = common::ctx(dir.path(), &[("GRAIN_IDENTIFIER", a.handle.as_str())]);
     let why = session::ensure(&alone, &id).await.unwrap_err();
@@ -196,7 +208,7 @@ async fn blobs_go_up_and_come_back() {
     let dir = tempfile::tempdir().unwrap();
     let ctx = ctx(dir.path(), &[]);
     let me = session::create(&ctx, &a.handle, &a.password).await.unwrap();
-    let pds = grain::telemetry::xrpc(ctx.http.clone(), &me.service);
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), me.service());
 
     let blob = pds
         .upload_blob(PNG.to_vec(), "image/png", &me.auth())

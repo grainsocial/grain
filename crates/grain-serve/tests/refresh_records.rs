@@ -84,7 +84,7 @@ struct Wrote {
 
 impl Caller {
     fn pds(&self) -> Xrpc {
-        grain::telemetry::xrpc(self.ctx.http.clone(), &self.me.service)
+        grain::telemetry::xrpc(self.ctx.http.clone(), self.me.service())
     }
 
     async fn call(&self, nsid: &str, input: Value) -> Value {

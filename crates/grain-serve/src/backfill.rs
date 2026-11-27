@@ -35,6 +35,7 @@
 
 use crate::index::{Applied, Index, PutError, records};
 use anyhow::{Context, anyhow};
+use atproto_client::guard::Guarded;
 use bytes::Bytes;
 use grain::crypto::PublicKey;
 use grain::env::Ctx;
@@ -230,7 +231,7 @@ pub struct Backfill {
     ctx: Ctx,
     config: Config,
     /// Downloads take as long as they take, so not the context's client.
-    http: reqwest::Client,
+    http: Guarded,
     hosts: Hosts,
     wake: Notify,
 }
@@ -240,9 +241,8 @@ impl Backfill {
         let http = reqwest::Client::builder()
             .user_agent(concat!("grain/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(10));
-        let http = grain::env::held(http, ctx.env.guard())
-            .build()
-            .expect("the HTTP client configuration is static");
+        let http =
+            Guarded::new(ctx.env.guard(), http).expect("the HTTP client configuration is static");
         let hosts = Hosts {
             per_host: config.per_host.max(1),
             hosts: Mutex::default(),
@@ -313,7 +313,8 @@ impl Backfill {
             let params = [("collection", collection), ("limit", "2000")];
             let from = cursor.iter().map(|c| ("cursor", c.as_str()));
             let url = reqwest::Url::parse_with_params(&base, params.into_iter().chain(from))?;
-            let res = timeout(self.config.idle, self.http.get(url).send()).await??;
+            let req = self.http.get(url.as_str())?;
+            let res = timeout(self.config.idle, req.send()).await??;
             let page: Page = res.error_for_status()?.json().await?;
             let more = !page.repos.is_empty();
             dids.extend(page.repos.into_iter().map(|r| r.did));
@@ -392,7 +393,7 @@ impl Backfill {
         let host = host_of(base);
         let _slot = self.hosts.enter(&host).await;
         let url = format!("{base}/xrpc/com.atproto.sync.getRepo?did={did}");
-        let mut req = self.http.get(url);
+        let mut req = self.http.get(&url).map_err(give_up)?;
         if lite {
             let accept = format!(
                 "{}, application/vnd.ipld.car;q=0.5",

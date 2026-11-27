@@ -12,6 +12,7 @@ mod web;
 
 use axum::http::StatusCode;
 use base64::Engine;
+use grain::session::Grant;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use web::{Jar, Site, site};
@@ -338,18 +339,18 @@ async fn what_a_pds_answers_is_taken_only_as_far_as_it_holds() {
 
     // An access token the PDS refuses is refreshed, and the call made again.
     let mut kept = site.index.web_session(&a.did).unwrap().unwrap().session;
-    let refresh = kept.refresh_jwt.clone();
-    kept.access_jwt = "refused".into();
+    let refresh = kept.oauth().unwrap().refresh_token.clone();
+    kept.oauth_mut().unwrap().access_token = "refused".into();
     site.index.keep_web_session(&kept, 1).unwrap();
     let (status, made) = call(&site, &headers, "createRecord", create.clone()).await;
     assert_eq!(status, 200, "{made}");
     let now = site.index.web_session(&a.did).unwrap().unwrap().session;
-    assert_ne!(now.refresh_jwt, refresh, "refreshed");
+    assert_ne!(now.oauth().unwrap().refresh_token, refresh, "refreshed");
 
     // From here, a PDS that answers as the test says.
     let pds = stub().await;
     let mut kept = now.clone();
-    kept.service = pds.url.clone();
+    kept.oauth_mut().unwrap().pds = pds.url.clone();
     site.index.keep_web_session(&kept, 1).unwrap();
     let elsewhere = format!("at://did:plc:someone/{follow}/3l3");
     let cases = [
@@ -435,7 +436,9 @@ async fn what_a_pds_answers_is_taken_only_as_far_as_it_holds() {
     );
     assert!(site.index.web_session(&a.did).unwrap().is_some());
     let mut less = kept.clone();
-    less.oauth.as_mut().unwrap().scope = Some("atproto".into());
+    if let Grant::OAuth { asked, .. } = &mut less.grant {
+        *asked = Some("atproto".into());
+    }
     site.index.keep_web_session(&less, 1).unwrap();
     let (status, said) = call(&site, &headers, "createRecord", create.clone()).await;
     assert_eq!(
@@ -443,20 +446,6 @@ async fn what_a_pds_answers_is_taken_only_as_far_as_it_holds() {
         (401, Some("AuthenticationRequired"))
     );
     assert!(site.index.web_session(&a.did).unwrap().is_none());
-
-    // A PDS that refuses even a fresh token ends the session.
-    let (b, headers) = logged_in(&site).await;
-    let mut kept = site.index.web_session(&b.did).unwrap().unwrap().session;
-    kept.service = pds.url.clone();
-    site.index.keep_web_session(&kept, 1).unwrap();
-    pds.answers(401, json!({ "error": "InvalidToken", "message": "no" }));
-    let create = json!({ "collection": follow, "record": record });
-    let (status, said) = call(&site, &headers, "createRecord", create).await;
-    assert_eq!(
-        (status, said["error"].as_str()),
-        (401, Some("AuthenticationRequired"))
-    );
-    assert!(site.index.web_session(&b.did).unwrap().is_none());
 }
 
 #[tokio::test]

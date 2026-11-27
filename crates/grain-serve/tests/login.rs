@@ -7,7 +7,9 @@ mod net;
 mod common;
 mod web;
 
+use atproto_client::oauth::{Authorize, Credentials};
 use grain::keys;
+use grain::session::{Grant, Session};
 use grain_serve::index::Index;
 use grain_serve::login::{self, Web, carryover};
 use reqwest::header::ORIGIN;
@@ -56,8 +58,8 @@ async fn the_client_says_who_it_is() {
     );
 
     // The key is the index's, kept: another server on it signs as this one.
-    let again = Web::new(&site.url, &site.index, "https://pds.test").unwrap();
-    assert_eq!(again.client.jwks(), jwks);
+    let again = Web::new(&site.app.ctx, &site.url, &site.index, "https://pds.test").unwrap();
+    assert_eq!(again.jwks(), jwks);
 }
 
 #[tokio::test]
@@ -316,7 +318,7 @@ async fn sessions_refresh_one_at_a_time_and_end_when_refused() {
 
     // About to expire, it is refreshed once, however many ask at once.
     let mut expiring = kept.session.clone();
-    expiring.oauth.as_mut().unwrap().expires_at = 0;
+    expiring.oauth_mut().unwrap().expires_at = Some(0);
     site.index
         .keep_web_session(&expiring, keys::now_micros())
         .unwrap();
@@ -326,7 +328,8 @@ async fn sessions_refresh_one_at_a_time_and_end_when_refused() {
     );
     let (one, two) = (one.unwrap(), two.unwrap());
     assert_eq!(one, two);
-    assert_ne!(one.refresh_jwt, kept.session.refresh_jwt);
+    let refresh_token = |s: &Session| s.oauth().unwrap().refresh_token.clone();
+    assert_ne!(refresh_token(&one), refresh_token(&kept.session));
     assert!(!one.expiring());
     let now = site.index.web_session(&a.did).unwrap().unwrap();
     assert_eq!((now.session, now.since), (one.clone(), kept.since));
@@ -337,14 +340,27 @@ async fn sessions_refresh_one_at_a_time_and_end_when_refused() {
     assert_eq!(named.handle, a.handle);
     assert_eq!(site.whoami(&mut jar).await["account"]["did"], a.did);
 
-    // A refresh token already spent is refused, which ends the session.
-    let spent = grain::session::Session {
-        access_jwt: "x".into(),
-        ..expiring
+    // A refresh that fails on the way, its account's server not found,
+    // keeps the session, to try again.
+    let dir = tempfile::tempdir().unwrap();
+    let lost = net::ctx(dir.path(), &[("GRAIN_PLC_URL", "http://127.0.0.1:9")]);
+    let web = Web::new(&lost, &site.url, &site.index, "https://pds.test").unwrap();
+    let astray = grain_serve::App {
+        index: Some(site.index.clone()),
+        web: Some(std::sync::Arc::new(web)),
+        ..grain_serve::App::bare(lost)
     };
     site.index
-        .keep_web_session(&spent, keys::now_micros())
+        .keep_web_session(&expiring, keys::now_micros())
         .unwrap();
+    let failure = login::session(&astray, &a.did).await.unwrap_err();
+    assert_eq!(
+        (failure.status.as_u16(), failure.error),
+        (502, "UpstreamFailure")
+    );
+    assert!(site.index.web_session(&a.did).unwrap().is_some());
+
+    // A refresh token already spent is refused, which ends the session.
     let failure = login::session(&site.app, &a.did).await.unwrap_err();
     assert_eq!(
         (failure.status.as_u16(), failure.error),
@@ -355,9 +371,13 @@ async fn sessions_refresh_one_at_a_time_and_end_when_refused() {
     assert!(login::session(&site.app, &a.did).await.is_err());
 
     // One by app password has nothing to refresh with: it ends too.
-    let password = grain::session::Session {
-        oauth: None,
-        ..spent.clone()
+    let password = Session {
+        grant: Grant::Password {
+            service: net::net().pds.clone(),
+            access_jwt: "x".into(),
+            refresh_jwt: "x".into(),
+        },
+        ..expiring
     };
     site.index
         .keep_web_session(&password, keys::now_micros())
@@ -365,19 +385,6 @@ async fn sessions_refresh_one_at_a_time_and_end_when_refused() {
     let failure = login::session(&site.app, &a.did).await.unwrap_err();
     assert_eq!(failure.status.as_u16(), 401);
     assert!(site.index.web_session(&a.did).unwrap().is_none());
-
-    // A refresh that fails on the way keeps the session, to try again.
-    let mut unreachable = spent;
-    unreachable.oauth.as_mut().unwrap().token_endpoint = "http://127.0.0.1:9/token".into();
-    site.index
-        .keep_web_session(&unreachable, keys::now_micros())
-        .unwrap();
-    let failure = login::session(&site.app, &a.did).await.unwrap_err();
-    assert_eq!(
-        (failure.status.as_u16(), failure.error),
-        (502, "UpstreamFailure")
-    );
-    assert!(site.index.web_session(&a.did).unwrap().is_some());
 }
 
 #[tokio::test]
@@ -439,24 +446,24 @@ async fn an_app_logs_in_at_its_pds_and_calls_through_it() {
     let account = net::account().await;
     let did = site.app.did.clone().unwrap();
     let ctx = &site.app.ctx;
-    let client = grain::oauth::Client::public(&format!("{}{}", site.url, login::APP_METADATA));
+    let id = format!("{}{}", site.url, login::APP_METADATA);
+    let client = grain::oauth::client(ctx, &id, Credentials::None);
     let redirect = format!("{}:{}", login::app_scheme(&site.url), login::APP_CALLBACK);
-    let id = grain::identity::resolve(ctx, &account.handle)
-        .await
-        .unwrap();
     let scope = login::app_scope(&did);
-    let request = grain::oauth::authorize(ctx, &client, id, &account.handle, &redirect, &scope)
-        .await
-        .unwrap();
-    let back = approve(&account, "", &request.url).await;
+    let ask = Authorize {
+        redirect_uri: &redirect,
+        scope: &scope,
+        ..Authorize::default()
+    };
+    let url = client.authorize(&account.handle, &ask).await.unwrap();
+    let back = approve(&account, "", &url).await;
     let back = reqwest::Url::parse(&back).unwrap();
     assert_eq!(
         format!("{}:{}", back.scheme(), back.path()),
         redirect,
         "{back}"
     );
-    let params = back.query_pairs().into_owned().collect();
-    let me = request.redeem(ctx, &client, &params).await.unwrap();
+    let (me, _) = client.callback(back.query().unwrap()).await.unwrap();
     assert_eq!(me.did, account.did);
 
     let mut proxied = reqwest::header::HeaderMap::new();
@@ -466,9 +473,9 @@ async fn an_app_logs_in_at_its_pds_and_calls_through_it() {
         .default_headers(proxied)
         .build()
         .unwrap();
-    let pds = grain::telemetry::xrpc(ctx.http.clone(), &me.service);
-    let through = grain::telemetry::xrpc(http, &me.service);
-    let auth = me.auth();
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), &me.pds);
+    let through = grain::telemetry::xrpc(http, &me.pds);
+    let auth = client.auth(&me).unwrap();
 
     let follow = json!({
         "$type": "social.grain.graph.follow",

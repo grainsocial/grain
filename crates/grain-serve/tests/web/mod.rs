@@ -55,8 +55,6 @@ async fn site_of(index: Index, sign_up_pds: &str, until: Option<u64>, local: boo
     let port = listener.local_addr().unwrap().port();
     let proxy = net::tls_proxy(port);
     let index = Arc::new(index);
-    let web = Web::new(&proxy.url, &index, sign_up_pds).unwrap();
-    let web = web.carrying(&index, until).unwrap();
     let (did, extra) = match local {
         true => (
             format!("did:web:localhost%3A{port}"),
@@ -64,8 +62,11 @@ async fn site_of(index: Index, sign_up_pds: &str, until: Option<u64>, local: boo
         ),
         false => (service_did(&proxy.url).unwrap(), &[][..]),
     };
+    let ctx = net::ctx(dir.path(), extra);
+    let web = Web::new(&ctx, &proxy.url, &index, sign_up_pds).unwrap();
+    let web = web.carrying(&index, until).unwrap();
     let app = Arc::new(App {
-        ctx: net::ctx(dir.path(), extra),
+        ctx,
         index: Some(index.clone()),
         did: Some(did),
         groups: None,

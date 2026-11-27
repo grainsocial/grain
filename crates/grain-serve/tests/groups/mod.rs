@@ -119,16 +119,17 @@ async fn world(checkout: PathBuf) -> World {
     let index = Arc::new(Index::memory().unwrap());
     let secret = grain::crypto::P256Key::generate().to_bytes();
     let client = grain::crypto::P256Key::generate();
-    let groups = Arc::new(Groups::new(&base, client, &secret));
     // Its groups' handles resolve at their host, as their domains would
     // send a resolver there.
     let serve = dir.path().join("serve");
+    let ctx = net::ctx(&serve, &[("GRAIN_HANDLE_RESOLVER", &host)]);
+    let groups = Arc::new(Groups::new(&ctx, &base, client, &secret));
     let app = || App {
         index: Some(index.clone()),
         did: Some(SERVE.into()),
         groups: Some(groups.clone()),
         cdn: grain_serve::cdn::Cdn::default().with_spaces(&base, &secret),
-        ..App::bare(net::ctx(&serve, &[("GRAIN_HANDLE_RESOLVER", &host)]))
+        ..App::bare(ctx.clone())
     };
     let served = common::served_on(listener, app());
 
@@ -239,7 +240,7 @@ impl World {
         let res = self
             .http
             .post(format!("{}/xrpc/{nsid}", net::net().pds))
-            .bearer_auth(&who.me.access_jwt)
+            .bearer_auth(who.me.access_jwt())
             .json(input)
             .send()
             .await
@@ -263,7 +264,7 @@ impl World {
                 "{}/xrpc/com.atproto.repo.uploadBlob",
                 net::net().pds
             ))
-            .bearer_auth(&who.me.access_jwt)
+            .bearer_auth(who.me.access_jwt())
             .header("content-type", mime)
             .body(bytes)
             .send()
@@ -1390,11 +1391,14 @@ async fn a_refused_token_is_refreshed_and_a_host_gone_leaves_what_was_read() {
 
     // An access token its host refuses is refreshed, and asked again.
     let before = w.index.group_session(&group).unwrap().unwrap().session;
-    w.change_session(&group, |s| s.access_jwt = "refused".into());
+    w.change_session(&group, |s| {
+        s.oauth_mut().unwrap().access_token = "refused".into()
+    });
     sync::renew(&w.app, RENEW_WITHIN).await;
     let after = w.index.group_session(&group).unwrap().unwrap().session;
-    assert_ne!(after.access_jwt, "refused");
-    assert_ne!(after.refresh_jwt, before.refresh_jwt);
+    assert_ne!(after.access_jwt(), "refused");
+    let refresh = |s: &Session| s.oauth().unwrap().refresh_token.clone();
+    assert_ne!(refresh(&after), refresh(&before));
 
     // A pool gone since it was read is passed over, the rest renewed.
     let gone = format!("at:space/{group}/social.grain.group.pool/gone");
@@ -1407,8 +1411,9 @@ async fn a_refused_token_is_refreshed_and_a_host_gone_leaves_what_was_read() {
     // A refresh its host refuses ends the session: the group is read
     // again, not connected.
     w.change_session(&group, |s| {
-        s.access_jwt = "refused".into();
-        s.refresh_jwt = "refused".into();
+        let o = s.oauth_mut().unwrap();
+        o.access_token = "refused".into();
+        o.refresh_token = Some("refused".into());
     });
     sync::renew(&w.app, RENEW_WITHIN).await;
     assert!(w.index.group_session(&group).unwrap().is_none());
@@ -1426,7 +1431,7 @@ async fn a_refused_token_is_refreshed_and_a_host_gone_leaves_what_was_read() {
     sync::renew(&w.app, RENEW_WITHIN).await;
     assert!(sync::group(&w.app, &group).await.is_err());
     // A session about to lapse is refreshed at its host, which fails.
-    w.change_session(&group, |s| s.oauth.as_mut().unwrap().expires_at = 0);
+    w.change_session(&group, |s| s.oauth_mut().unwrap().expires_at = Some(0));
     let fresh = grain_serve::groups::session::fresh(&w.app, &group, None).await;
     let failed = format!("{:#}", fresh.unwrap_err());
     assert!(failed.contains("refreshing a group's session"), "{failed}");

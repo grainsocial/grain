@@ -9,10 +9,12 @@
 //! is not connected, and is read again as such ([`end`]).
 
 use crate::App;
-use anyhow::{Result, anyhow};
-use grain::env::Ctx;
-use grain::oauth;
+use crate::index::Index;
+use crate::login::{ENDED, ends, store_error};
+use anyhow::{Result, bail};
+use atproto_client::oauth::{self, SessionStore, StoreError};
 use grain::session::Session;
+use std::sync::Arc;
 
 /// A group's session ended: its host refused it, as one revoked or whose
 /// approving member is gone. The group is no longer connected.
@@ -34,11 +36,34 @@ impl Ended {
     }
 }
 
-/// `app`'s context, asking every host only as [`atproto_client::guard`] allows.
-pub fn guarded(app: &App) -> Ctx {
-    Ctx {
-        http: app.ctx.guarded_http.clone(),
-        ..app.ctx.clone()
+/// The sessions as groups Grain keeps (`group_session`), as the client
+/// refreshes and revokes them: a session refreshed once its group is no
+/// longer connected is not kept again, but refused [`ENDED`].
+pub(crate) struct Connected(pub(crate) Arc<Index>);
+
+impl SessionStore for Connected {
+    fn get(&self, did: &str) -> Result<Option<oauth::Session>, StoreError> {
+        let kept = self.0.group_session(did).map_err(store_error)?;
+        Ok(kept.and_then(|k| k.session.oauth().cloned()))
+    }
+
+    fn put(&self, session: &oauth::Session) -> Result<(), StoreError> {
+        let kept = self.0.group_session(&session.did).map_err(store_error)?;
+        let Some(mut kept) = kept.map(|k| k.session) else {
+            return Err(StoreError(ENDED.into()));
+        };
+        let Some(granted) = kept.oauth_mut() else {
+            return Err(StoreError(ENDED.into()));
+        };
+        *granted = session.clone();
+        match self.0.refresh_group_session(&kept).map_err(store_error)? {
+            true => Ok(()),
+            false => Err(StoreError(ENDED.into())),
+        }
+    }
+
+    fn delete(&self, did: &str) -> Result<(), StoreError> {
+        self.0.disconnect_group(did).map(drop).map_err(store_error)
     }
 }
 
@@ -58,22 +83,25 @@ pub async fn fresh(app: &App, group: &str, refused: Option<&str>) -> Result<Opti
     let Some(stored) = index.group_session(group)?.map(|k| k.session) else {
         return Ok(None);
     };
-    if !stored.expiring() && refused != Some(stored.access_jwt.as_str()) {
+    if !stored.expiring() && refused != Some(stored.access_jwt()) {
         return Ok(Some(stored));
     }
-    let o = stored
-        .oauth
-        .as_ref()
-        .ok_or_else(|| anyhow!("a group session not by OAuth"))?;
-    match oauth::refresh(&guarded(app), &groups.client, &stored, o).await {
+    if stored.oauth().is_none() {
+        bail!("a group session not by OAuth");
+    }
+    let client = groups.client.clone();
+    let client = client.sessions(Arc::new(Connected(index.clone())));
+    match client.refresh(group).await {
+        Ok(_) => Ok(index.group_session(group)?.map(|k| k.session)),
         // Disconnected while it was refreshed, it stays so.
-        Ok(fresh) => Ok(index.refresh_group_session(&fresh)?.then_some(fresh)),
-        Err(e) if oauth::Refused::of(&e).is_some() => {
-            tracing::info!(%group, error = %format!("{e:#}"), "a group's session refused");
+        Err(oauth::Error::Store(StoreError(why))) if why == ENDED => Ok(None),
+        Err(oauth::Error::NoSession(_)) => Ok(None),
+        Err(e) if ends(&e) => {
+            tracing::info!(%group, error = %e, "a group's session refused");
             end(app, group)?;
             Err(Ended.into())
         }
-        Err(e) => Err(e.context("refreshing a group's session")),
+        Err(e) => Err(anyhow::Error::from(e).context("refreshing a group's session")),
     }
 }
 
@@ -94,18 +122,31 @@ pub fn end(app: &App, group: &str) -> Result<()> {
 pub(crate) mod tests {
     use super::*;
     use crate::groups::Groups;
-    use crate::index::Index;
     use base64::Engine;
-    use std::sync::Arc;
+    use grain::env::Ctx;
+    use grain::session::Grant;
 
     /// A server reading groups, with an index, or without either.
     pub(crate) fn app(groups: bool, index: bool) -> App {
-        let env = grain::env::Env::from_vars(|k| (k == "GRAIN_ALLOW_PRIVATE").then(|| "1".into()));
+        // Nothing here is to be asked of the network.
+        let env = grain::env::Env::from_vars(|k| match k {
+            "GRAIN_ALLOW_PRIVATE" => Some("1".into()),
+            "GRAIN_PLC_URL" => Some("http://127.0.0.1:1".into()),
+            "GRAIN_CACHE_DIR" => Some(
+                std::env::temp_dir()
+                    .join("grain-serve-tests")
+                    .display()
+                    .to_string(),
+            ),
+            _ => None,
+        });
         let key = grain::crypto::P256Key::generate();
+        let ctx = Ctx::new(env);
+        let made = Groups::new(&ctx, "http://127.0.0.1:1", key, b"s");
         App {
             index: index.then(|| Arc::new(Index::memory().unwrap())),
-            groups: groups.then(|| Arc::new(Groups::new("http://127.0.0.1:1", key, b"s"))),
-            ..App::bare(Ctx::new(env))
+            groups: groups.then_some(Arc::new(made)),
+            ..App::bare(ctx)
         }
     }
 
@@ -116,11 +157,63 @@ pub(crate) mod tests {
         Session {
             did: did.into(),
             handle: "g.test".into(),
-            service: String::new(),
-            access_jwt: format!("e30.{claims}.sig"),
-            refresh_jwt: "refresh".into(),
-            oauth: None,
+            grant: Grant::Password {
+                service: String::new(),
+                access_jwt: format!("e30.{claims}.sig"),
+                refresh_jwt: "refresh".into(),
+            },
         }
+    }
+
+    /// A session as `did` by OAuth, its access token `access`.
+    fn by_oauth(did: &str, access: &str) -> Session {
+        let session = oauth::Session {
+            did: did.into(),
+            pds: "http://127.0.0.1:1".into(),
+            issuer: "http://127.0.0.1:1".into(),
+            client_id: "https://grain.test/client.json".into(),
+            key: atproto::jose::b64(grain::crypto::P256Key::generate().to_bytes()),
+            access_token: access.into(),
+            refresh_token: Some("refresh".into()),
+            scope: "atproto".into(),
+            expires_at: Some(0),
+        };
+        let grant = Grant::OAuth {
+            session,
+            asked: None,
+        };
+        Session {
+            did: did.into(),
+            handle: "g.test".into(),
+            grant,
+        }
+    }
+
+    #[test]
+    fn sessions_are_refreshed_only_while_connected() {
+        let index = Arc::new(Index::memory().unwrap());
+        let kept = Connected(index.clone());
+        let first = by_oauth("did:plc:g", "1");
+        let refreshed = by_oauth("did:plc:g", "2").oauth().unwrap().clone();
+        assert_eq!(kept.get("did:plc:g").unwrap(), None);
+        let ended = kept.put(&refreshed).unwrap_err();
+        assert_eq!(ended.0, ENDED, "not connected");
+        index.connect_group(&first, "atproto", None).unwrap();
+        assert_eq!(kept.get("did:plc:g").unwrap().as_ref(), first.oauth());
+        kept.put(&refreshed).unwrap();
+        let now = index.group_session("did:plc:g").unwrap().unwrap();
+        assert_eq!(
+            (now.session.access_jwt(), now.scope.as_str()),
+            ("2", "atproto")
+        );
+        kept.delete("did:plc:g").unwrap();
+        assert!(index.group_session("did:plc:g").unwrap().is_none());
+        // One not by OAuth is no session of the client's to keep over.
+        index
+            .connect_group(&session("did:plc:g", 0), "atproto", None)
+            .unwrap();
+        assert_eq!(kept.get("did:plc:g").unwrap(), None);
+        assert_eq!(kept.put(&refreshed).unwrap_err().0, ENDED);
     }
 
     #[test]
@@ -149,8 +242,15 @@ pub(crate) mod tests {
         let got = fresh(&app, "did:plc:g", None).await.unwrap();
         assert_eq!(got, Some(lasting.clone()));
         // Refused by its host, it is refreshed, which only OAuth's may be.
-        let refused = fresh(&app, "did:plc:g", Some(&lasting.access_jwt)).await;
+        let refused = fresh(&app, "did:plc:g", Some(lasting.access_jwt())).await;
         assert!(refused.unwrap_err().to_string().contains("not by OAuth"));
+        // One its host cannot be found for is kept, to try again.
+        index
+            .connect_group(&by_oauth("did:plc:g", "x"), "atproto", None)
+            .unwrap();
+        let failed = fresh(&app, "did:plc:g", None).await.unwrap_err();
+        assert!(!Ended::of(&failed), "{failed:#}");
+        assert!(index.group_session("did:plc:g").unwrap().is_some());
         // Ending a group not connected ends nothing.
         end(&app, "did:plc:other").unwrap();
         end(&app, "did:plc:g").unwrap();

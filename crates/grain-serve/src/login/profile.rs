@@ -56,7 +56,7 @@ pub fn seed(app: &Arc<App>, did: &str) -> tokio::task::JoinHandle<()> {
 /// session, as the module says.
 pub async fn seeded(app: &App, did: &str) -> anyhow::Result<Seeded> {
     let session = super::session(app, did).await.map_err(failed)?;
-    let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), &session.service);
+    let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), session.service());
     let grain = get_record(&pds, did, GRAIN, SELF).await?;
     let named = |g: &Value| g["displayName"].as_str().is_some_and(|n| !n.is_empty());
     if grain.as_ref().is_some_and(|(_, g)| named(g)) {

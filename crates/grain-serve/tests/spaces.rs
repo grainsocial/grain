@@ -11,6 +11,7 @@ mod groups;
 mod web;
 
 use grain::oauth;
+use grain::session::Grant;
 use reqwest::header::COOKIE;
 use web::{Jar, site};
 
@@ -26,7 +27,10 @@ async fn a_pds_is_found_to_serve_spaces() {
     let mut jar = Jar::default();
     site.log_in(&mut jar, &account).await;
     let kept = site.index.web_session(&account.did).unwrap().unwrap();
-    let asked = kept.session.oauth.as_ref().unwrap().scope.clone();
+    let asked = match &kept.session.grant {
+        Grant::OAuth { asked, .. } => asked.clone(),
+        Grant::Password { .. } => None,
+    };
     assert_eq!(asked.as_deref(), Some(oauth::SCOPE));
 
     let cookie = jar.header();

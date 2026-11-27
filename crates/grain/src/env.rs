@@ -1,7 +1,7 @@
 //! Process configuration, read once from the environment.
 
 use crate::identity::Disk;
-use atproto_client::guard::{Guard, Guarded, PublicOnly, Refused};
+use atproto_client::guard::{Guard, Guarded, Refused};
 use atproto_client::identity::{self, Resolver};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -130,9 +130,6 @@ pub struct Ctx {
     /// For the hosts identity data names, held to [`Env::guard`]: a
     /// `did:web` host, a handle's, the PDS a DID document names.
     pub guarded: Guarded,
-    /// The same, as a plain client ([`held`]), for the OAuth client, which
-    /// asks the hosts a login names through [`Ctx::http`].
-    pub guarded_http: reqwest::Client,
     /// Handles, DIDs and their documents, kept under
     /// [`Env::cache_dir`] ([`crate::identity::Disk`]), each request sent
     /// through [`crate::telemetry::sender`].
@@ -159,7 +156,6 @@ impl Ctx {
         let built = "the HTTP client configuration is static";
         let http = base().build().expect(built);
         let guarded = Guarded::new(env.guard(), base()).expect(built);
-        let guarded_http = held(base(), env.guard()).build().expect(built);
         let resolvers = env.handle_resolvers.iter().map(|r| match r {
             HandleResolver::WellKnown { .. } => identity::HandleResolver::WellKnown,
             HandleResolver::Xrpc { service } => identity::HandleResolver::Xrpc(service.clone()),
@@ -184,7 +180,6 @@ impl Ctx {
             env,
             http,
             guarded,
-            guarded_http,
             resolver,
         }
     }
@@ -203,18 +198,6 @@ impl Env {
             true => Guard::allowing_private(),
             false => Guard::strict(),
         }
-    }
-}
-
-/// `http`, held to `guard` as [`atproto_client::guard`] holds a client: no
-/// redirect followed, since one could lead anywhere the name could not, no
-/// proxy, and, when strict, hostnames resolved to public addresses only
-/// ([`PublicOnly`]). Each URL is held to [`Guard::may_ask`] by its caller.
-pub fn held(http: reqwest::ClientBuilder, guard: Guard) -> reqwest::ClientBuilder {
-    let http = http.redirect(reqwest::redirect::Policy::none()).no_proxy();
-    match guard == Guard::strict() {
-        true => http.dns_resolver(Arc::new(PublicOnly)),
-        false => http,
     }
 }
 
@@ -329,22 +312,6 @@ mod tests {
             PathBuf::from("/k")
         );
         assert_eq!(Ctx::new(e).may_ask("http://127.0.0.1:2583"), Ok(()));
-    }
-
-    #[tokio::test]
-    async fn a_strictly_held_client_asks_no_name_that_points_inward() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let http = held(reqwest::Client::builder(), Guard::strict());
-        let err = http
-            .build()
-            .unwrap()
-            .get(format!("http://localhost:{port}/"))
-            .send()
-            .await
-            .unwrap_err();
-        let chain = format!("{:?}", anyhow::Error::from(err));
-        assert!(chain.contains("localhost has no public address"), "{chain}");
     }
 
     /// A throwaway self-signed CA, only for reading back.

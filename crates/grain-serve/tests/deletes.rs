@@ -332,7 +332,7 @@ async fn an_app_commits_a_galleries_deletion_plan_at_its_pds() {
                     "collection": w["collection"], "rkey": w["rkey"] })
         })
         .collect();
-    let pds = grain::telemetry::xrpc(ctx.http.clone(), &mine.service);
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), mine.service());
     let input = json!({ "repo": account.did, "writes": writes });
     let _: Value = pds
         .procedure(

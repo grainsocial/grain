@@ -50,11 +50,13 @@ pub mod space;
 pub mod sync;
 
 use crate::App;
+use crate::login::Waiting;
 use atproto::space::SpaceRef;
+use atproto_client::oauth::Client;
 use axum::Router;
 use axum::routing::{get, post};
 use grain::crypto::P256Key;
-use grain::oauth;
+use grain::env::Ctx;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -93,12 +95,14 @@ pub struct Groups {
     /// admin back from connecting a group lands on its page there
     /// ([`connect::callback`]). `url` unless [`Groups::with_site`] says.
     pub site: String,
-    /// grain-serve as a confidential client of group hosts.
-    pub client: oauth::Client,
+    /// grain-serve as a confidential client of group hosts, its
+    /// connections waiting in `waiting`.
+    pub client: Client,
+    waiting: Arc<Waiting>,
+    /// The client's key, which its metadata publishes.
+    key: P256Key,
     /// What signs each notify registration's token ([`notify::token`]).
     secret: Vec<u8>,
-    /// Connections gone to a group's host, by their state.
-    connecting: Mutex<HashMap<String, connect::Pending>>,
     refreshing: Locks,
     reading: Locks,
     /// The credentials held, by space.
@@ -106,18 +110,22 @@ pub struct Groups {
 }
 
 impl Groups {
-    /// Groups reached at `url`, as the client `key` signs for, its notify
-    /// tokens signed under a key made from `secret`.
-    pub fn new(url: &str, key: P256Key, secret: &[u8]) -> Groups {
+    /// Groups reached at `url`, as the client `key` signs for, asking
+    /// hosts as `ctx` does, its notify tokens signed under a key made from
+    /// `secret`.
+    pub fn new(ctx: &Ctx, url: &str, key: P256Key, secret: &[u8]) -> Groups {
         let url = url.trim_end_matches('/').to_string();
-        let client = oauth::Client::confidential(&format!("{url}{}", connect::METADATA), key);
+        let id = format!("{url}{}", connect::METADATA);
+        let waiting = Arc::new(Waiting::default());
+        let client = crate::login::confidential(ctx, &id, &key, waiting.clone());
         Groups {
             site: url.clone(),
             browser: url.clone(),
             url,
-            client,
+            client: client.expect("a P-256 key signs a client's assertions"),
+            waiting,
+            key,
             secret: crate::cdn::hmac_sha256(secret, &[b"grain-serve group notices"]).to_vec(),
-            connecting: Mutex::new(HashMap::new()),
             refreshing: Locks::default(),
             reading: Locks::default(),
             credentials: Mutex::new(HashMap::new()),

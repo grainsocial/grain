@@ -81,7 +81,7 @@ async fn caller_with(extra: &[(&str, &str)]) -> Caller {
 
 impl Caller {
     fn pds(&self) -> Xrpc {
-        grain::telemetry::xrpc(self.ctx.http.clone(), &self.me.service)
+        grain::telemetry::xrpc(self.ctx.http.clone(), self.me.service())
     }
 
     /// Writes `record` to `collection` in the caller's repo, as the apps

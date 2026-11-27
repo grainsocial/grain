@@ -358,7 +358,7 @@ pub async fn get_account_deletion_plan(
 /// its web session, a collection at a time, a page at a time.
 async fn delete_some(app: &App, did: &str, budget: u64) -> Result<Step, Failure> {
     let session = crate::login::session(app, did).await?;
-    let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), &session.service);
+    let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), session.service());
     let mut step = Step::default();
     for collection in collections(&pds, did).await? {
         loop {

@@ -85,6 +85,7 @@ async fn host(ports: usize) -> Host {
         let at = origin(&headers);
         Json(json!({"resource": at, "authorization_servers": [at]}))
     };
+    // As atproto's profile has an authorization server's.
     let metadata = |headers: HeaderMap| async move {
         let at = origin(&headers);
         Json(json!({
@@ -93,6 +94,16 @@ async fn host(ports: usize) -> Host {
             "token_endpoint": format!("{at}/oauth/token"),
             "pushed_authorization_request_endpoint": format!("{at}/oauth/par"),
             "revocation_endpoint": format!("{at}/oauth/revoke"),
+            "require_pushed_authorization_requests": true,
+            "authorization_response_iss_parameter_supported": true,
+            "client_id_metadata_document_supported": true,
+            "response_types_supported": ["code"],
+            "grant_types_supported": ["authorization_code", "refresh_token"],
+            "code_challenge_methods_supported": ["S256"],
+            "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"],
+            "token_endpoint_auth_signing_alg_values_supported": ["ES256"],
+            "dpop_signing_alg_values_supported": ["ES256"],
+            "scopes_supported": ["atproto"],
         }))
     };
     let token = |State(script): State<Script>,
@@ -103,6 +114,7 @@ async fn host(ports: usize) -> Host {
             "refresh_token": format!("refresh-{}", grain::keys::tid()),
             "expires_in": 3600,
             "sub": did_of(&origin(&headers)),
+            "scope": "atproto",
             "token_type": "DPoP",
         });
         let res = scripted(
@@ -165,7 +177,7 @@ async fn host(ports: usize) -> Host {
             .route("/.well-known/oauth-authorization-server", get(metadata))
             .route(
                 "/oauth/par",
-                post(|| async { Json(json!({"request_uri": "urn:request:1"})) }),
+                post(|| async { Json(json!({"request_uri": "urn:request:1", "expires_in": 60})) }),
             )
             .route("/oauth/token", post(token))
             .route(
@@ -183,10 +195,9 @@ async fn host(ports: usize) -> Host {
     let mut dids = Vec::new();
     for _ in 0..ports {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        dids.push(did_of(&format!(
-            "http://{}",
-            listener.local_addr().unwrap()
-        )));
+        // At localhost, the one host a did:web with a port is atproto's at.
+        let port = listener.local_addr().unwrap().port();
+        dids.push(did_of(&format!("http://localhost:{port}")));
         let app = app.clone();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     }
@@ -216,11 +227,13 @@ async fn serve() -> Serve {
         _ => None,
     });
     let index = Arc::new(Index::memory().unwrap());
-    let groups = Arc::new(Groups::new(&base, grain::crypto::P256Key::generate(), b"k"));
+    let ctx = grain::env::Ctx::new(env);
+    let groups = Groups::new(&ctx, &base, grain::crypto::P256Key::generate(), b"k");
+    let groups = Arc::new(groups);
     let app = || App {
         index: Some(index.clone()),
         groups: Some(groups.clone()),
-        ..App::bare(grain::env::Ctx::new(env.clone()))
+        ..App::bare(ctx.clone())
     };
     let served = common::served_on(listener, app());
     Serve {
@@ -511,10 +524,14 @@ async fn a_session_the_host_keeps_refusing_ends() {
     // A session kept not by OAuth is never refreshed.
     let kept = w.index.group_session(group).unwrap().unwrap();
     let mut plain = kept.session.clone();
-    plain.oauth = None;
+    plain.grant = grain::session::Grant::Password {
+        service: plain.service().into(),
+        access_jwt: plain.access_jwt().into(),
+        refresh_jwt: "refresh".into(),
+    };
     let member = kept.member.as_deref();
     w.index.connect_group(&plain, &kept.scope, member).unwrap();
-    let refreshed = session::fresh(&w.app, group, Some(&plain.access_jwt)).await;
+    let refreshed = session::fresh(&w.app, group, Some(plain.access_jwt())).await;
     assert!(refreshed.unwrap_err().to_string().contains("not by OAuth"));
     w.index
         .connect_group(&kept.session, &kept.scope, member)

@@ -124,7 +124,7 @@ impl<'a> Reading<'a> {
         let xrpc = self.xrpc(&self.host);
         match xrpc.query(nsid, params, Some(&session.auth())).await {
             Err(e) if e.xrpc().is_some_and(|x| x.status == 401) => {
-                let fresh = session::fresh(self.app, &self.group, Some(&session.access_jwt));
+                let fresh = session::fresh(self.app, &self.group, Some(session.access_jwt()));
                 let fresh = fresh.await?.ok_or(session::Ended)?;
                 let asked = xrpc.query(nsid, params, Some(&fresh.auth())).await;
                 self.session = Some(fresh);
