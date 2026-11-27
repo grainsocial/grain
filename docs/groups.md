@@ -28,9 +28,28 @@ browser to the group's page, `<site url>/profile/<handle>`, with
 configure the group: the session is revoked) or `failed`.
 
 A group nobody connected shows its profile alone, from its meta space,
-which anyone reads. One whose session is revoked or lapses (unrefreshed
-for the host's grant life) is not connected again until an admin connects
-it.
+where anyone may read that. One whose session is revoked or lapses
+(unrefreshed for the host's grant life) is not connected again until an
+admin connects it.
+
+## Who sees a group's face
+
+A group's face is its profile (name, description, website, avatar), how
+it is joined, and how its galleries are kept. group-host's "Who sees it"
+setting is whether anyone may read its meta space, and the host keeps
+the group's `org.atgrp.declaration` in its public repo exactly while
+anyone may. grain-serve takes the declaration, from Jetstream into the
+index, as that word: a group with one shows its face to anyone; one
+without shows anyone but its members its DID, handle and URL alone, and
+where they stand with it (asked to join, say), and is left out of
+`listGroups` and search. A read of the meta space as anyone that is
+refused (a group not connected) keeps it members-only too
+(`group_view.meta_refused`), with nothing of its face. Deleting or
+making the declaration changes this at once; a group declared since it
+was last read is read within the minute; and the hourly read reads every
+group the index keeps, declared or not, so a connected members-only
+group's members still see it change. Its face set at its host shows
+over any Grain profile someone made by signing in to Grain as the group.
 
 ## What grain-serve serves for it
 

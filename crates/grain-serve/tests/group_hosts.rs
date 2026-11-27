@@ -531,3 +531,60 @@ async fn a_session_the_host_keeps_refusing_ends() {
     sync::group(&w.app, group).await.unwrap();
     assert!(!w.connected(group));
 }
+
+#[tokio::test]
+async fn a_group_whose_face_turns_members_only_is_kept_so_and_read_still() {
+    let host = host(1).await;
+    let group = &host.dids[0];
+    let w = serve().await;
+    w.declare(group);
+    let about = |name: &str| {
+        let about = json!({"collection": "org.atgrp.about", "rkey": "self", "cid": "bafy", "value": {"displayName": name}});
+        (200, json!({ "records": [about] }))
+    };
+    let meta = format!("listRecords org.atgrp.meta {group}");
+    host.answer(&meta, &[about("Coast")]);
+    sync::minute(&w.app).await;
+    let kept = |sql: &str| -> i64 {
+        w.index
+            .read(|db| db.query_row(sql, [group], |r| r.get(0)))
+            .unwrap()
+    };
+    let faced = "SELECT count(*) FROM group_view WHERE did = ?1 AND display_name IS NOT NULL
+                   AND meta_refused = 0";
+    let refused = "SELECT count(*) FROM group_view WHERE did = ?1 AND display_name IS NULL
+                     AND meta_refused = 1";
+    assert_eq!(kept(faced), 1);
+
+    // Its host lets only its members read its meta space now: the read,
+    // not connected, keeps it so, its face gone.
+    let authorize = "authorizeSpaceSync org.atgrp.meta";
+    host.answer(&meta, &[error(401, "InvalidCredential"), about("Coast")]);
+    host.answer(authorize, &[error(400, "SpaceNotFound")]);
+    sync::group(&w.app, group).await.unwrap();
+    assert_eq!(kept(refused), 1);
+
+    // Its declaration gone, it is read with every group still, as the
+    // one the index keeps.
+    let uri = format!("at://{group}/org.atgrp.declaration/self");
+    w.index.delete(&uri).unwrap();
+    host.answer(authorize, &[(200, json!({"credential": credential()}))]);
+    host.answer(&meta, &[about("Tide")]);
+    sync::all(&w.app).await;
+    assert_eq!(
+        kept("SELECT count(*) FROM group_view WHERE did = ?1 AND display_name = 'Tide'"),
+        1
+    );
+    // Refused again, then declared again as it turns public: read within
+    // the minute, as one declared since it was read.
+    host.answer(&meta, &[error(401, "InvalidCredential")]);
+    host.answer(authorize, &[error(400, "SpaceNotFound")]);
+    sync::all(&w.app).await;
+    assert_eq!(kept(refused), 1);
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    w.declare(group);
+    host.answer(authorize, &[(200, json!({"credential": credential()}))]);
+    host.answer(&meta, &[about("Coast")]);
+    sync::minute(&w.app).await;
+    assert_eq!(kept(faced), 1);
+}

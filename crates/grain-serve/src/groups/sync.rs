@@ -3,7 +3,9 @@
 //! and again every [`BACKSTOP`] for anything missed ([`start`]).
 //!
 //! Of any group, its profile (`org.atgrp.about`) and how it is joined
-//! (`org.atgrp.config`), from its meta space. Of one connected: its rules,
+//! (`org.atgrp.config`), from its meta space; of one not connected whose
+//! host lets only its members read that, nothing but that it is so
+//! (`meta_refused`). Of one connected: its rules,
 //! roles (`org.atgrp.role`, each with the actions its permissions grant),
 //! memberships, its members' confirmations and its labels, from its
 //! members space, which only members read; who asked to join, where the
@@ -17,7 +19,7 @@
 //! lapse within [`RENEW_WITHIN`] are bought again, which keeps grain-serve
 //! registered to be told of their changes; the session is asked whether it
 //! still holds, so a revoked one ends here within the minute; and a group
-//! declared since is read for the first time.
+//! declared since it was read, new or public again, is read.
 
 use super::session::{self, Ended};
 use super::space::{self, Reading};
@@ -79,7 +81,8 @@ pub fn start(app: Arc<App>) {
 }
 
 /// What is done every [`EVERY`]: the connected groups' credentials renewed
-/// ([`renew`]), and each group declared since read for the first time.
+/// ([`renew`]), and each group declared since it was read, new or public
+/// again, read.
 pub async fn minute(app: &App) {
     renew(app, RENEW_WITHIN).await;
     let Some(index) = &app.index else { return };
@@ -90,7 +93,8 @@ pub async fn minute(app: &App) {
     }
 }
 
-/// Reads every group the index has a declaration of again, whole.
+/// Reads every group again, whole: each declared, and each the index
+/// keeps, whose face may be its members' alone and declare nothing.
 pub async fn all(app: &App) {
     let Some(index) = &app.index else { return };
     let dids = match index.group_dids() {
@@ -188,7 +192,6 @@ fn gone(e: &anyhow::Error) -> bool {
     XrpcError::of(e).is_some_and(|x| {
         x.status == 404
             || [
-                "SpaceNotFound",
                 "SpaceDeleted",
                 "RepoDeactivated",
                 "RepoNotFound",
@@ -219,6 +222,19 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
         // A session that reads the group's meta no more has ended.
         Err(e) if r.connected() && space::no_such_space(&e) => return Err(e.context(Ended)),
         Err(e) if gone(&e) => return Ok(index.forget_group(did)?),
+        // Its host lets nobody but its members read its meta space: its
+        // face is theirs, and Grain, not one of them, keeps none of it.
+        Err(e) if space::no_such_space(&e) => {
+            let private = Group {
+                did: did.to_string(),
+                handle: grain::identity::handle(&app.ctx, did).await,
+                galleries: "none".into(),
+                roles: json!({}),
+                meta_refused: true,
+                ..Group::default()
+            };
+            return Ok(index.keep_group(&private)?);
+        }
         Err(e) => return Err(e),
     };
     let mut kept = profile(did, &records);

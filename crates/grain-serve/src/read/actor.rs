@@ -70,9 +70,11 @@ const RELATION: &[(&str, &str)] = &[
 /// `social.grain.actor.getProfile`: the account, its counts, whom it
 /// takes messages from on Germ, and, for a viewer other than itself, how
 /// the two stand. A follow either way is not said where either blocks
-/// the other. A group's is its `group`, its profile as its host gives it
-/// where it has no Grain profile, and its pool's galleries counted; a
-/// person's names the groups they are in ([`Reader::groups_of`]).
+/// the other. A group's is its `group`, its name, description and avatar
+/// as its host gives them, over any Grain profile it has, to those who
+/// see its face, and none to anyone else, and its pool's galleries
+/// counted; a person's names the groups they are in
+/// ([`Reader::groups_of`]).
 pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let did = r.actor(p)?;
     withheld(r, &did)?;
@@ -128,20 +130,30 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
     }
     if let Some(group) = r.group_kept(&did)? {
         let shown = r.group_view(&group, true)?;
-        view["handle"] = shown["handle"].clone();
-        for key in ["displayName", "description", "avatar"] {
-            if view.get(key).is_none() && shown.get(key).is_some() {
-                view[key] = shown[key].clone();
-            }
+        let member = shown["viewer"]["member"] == true;
+        let face = group.public || member;
+        let v = view.as_object_mut().expect("a profile is an object");
+        v.insert("handle".into(), shown["handle"].clone());
+        // A group's face is its host's, set in its console: a Grain profile
+        // made by signing in as it says nothing over it.
+        for key in ["displayName", "description", "avatar", "avatarThumb"] {
+            match shown.get(key) {
+                Some(set) => v.insert(key.into(), set.clone()),
+                None => v.remove(key),
+            };
         }
         // A members-only pool's size is its members' to know, as its
-        // galleries are.
-        if group.galleries != "members" || shown["viewer"]["member"] == true {
-            view["galleryCount"] = r.pool_count(&group)?.into();
-        } else if let Some(v) = view.as_object_mut() {
+        // galleries are; and a face its members' alone shows no counts.
+        if member || (face && group.galleries != "members") {
+            v.insert("galleryCount".into(), r.pool_count(&group)?.into());
+        } else {
             v.remove("galleryCount");
         }
-        view["group"] = shown;
+        if !face {
+            v.remove("followersCount");
+            v.remove("followsCount");
+        }
+        v.insert("group".into(), shown);
     } else {
         let groups = r.groups_of(&did)?;
         put(&mut view, "groups", (!groups.is_empty()).then_some(groups));

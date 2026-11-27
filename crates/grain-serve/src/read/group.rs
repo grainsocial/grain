@@ -7,12 +7,13 @@
 //!
 //! Who sees what:
 //!
-//! - anyone, a group's profile, how it is joined and how its galleries
-//!   are kept;
-//! - its members, its rules, how many they are and who, and its
-//!   members-only pool, whose pictures they are sent at URLs signed for a
-//!   while ([`crate::cdn::Cdn::space_url`]): its members space, where its
-//!   rules are, is read by its members alone;
+//! - anyone, a group's handle; and, where its face is public
+//!   ([`face_public`]), its profile, how it is joined and how its
+//!   galleries are kept;
+//! - its members, its face whatever who else sees it, its rules, how many
+//!   they are and who, and its members-only pool, whose pictures they are
+//!   sent at URLs signed for a while ([`crate::cdn::Cdn::space_url`]): its
+//!   members space, where its rules are, is read by its members alone;
 //! - those holding `admit`, the requests to join;
 //! - the viewer, where they stand: their role and what it lets them do,
 //!   and whether they asked to join.
@@ -52,11 +53,30 @@ pub struct Kept {
     pub roles: Value,
     /// Its website, from its about record.
     pub website: Option<String>,
+    /// Whether its face is anyone's ([`face_public`]); else its members'
+    /// alone.
+    pub public: bool,
+}
+
+/// SQL that holds where the group `v`, a row of `group_view`, shows its
+/// face to anyone: its host keeps its declaration exactly while anyone may
+/// read its meta space, its profile and how it is joined (group-host's
+/// "Who sees it"), and a read of that as anyone was not refused since.
+pub fn face_public(v: &str) -> String {
+    format!(
+        "({v}.meta_refused = 0 AND EXISTS (SELECT 1 FROM group_declaration d WHERE d.did = {v}.did))"
+    )
 }
 
 /// Each of `?1` the index keeps a group of.
-const GROUPS_SQL: &str = "SELECT did, handle, display_name, description, avatar, join_policy,
-    galleries, member_count, roles, url FROM group_view WHERE did IN (SELECT value FROM json_each(?1))";
+fn groups_sql() -> String {
+    format!(
+        "SELECT v.did, v.handle, v.display_name, v.description, v.avatar, v.join_policy,
+           v.galleries, v.member_count, v.roles, v.url, {} FROM group_view v
+         WHERE v.did IN (SELECT value FROM json_each(?1))",
+        face_public("v")
+    )
+}
 
 /// A group's rules, in order.
 const RULES_SQL: &str =
@@ -92,9 +112,17 @@ const MEMBERS_ONLY_UNMUTED_SQL: &str = "SELECT m.group_did FROM group_member m
     JOIN group_view v ON v.did = m.group_did WHERE m.did = ?1 AND v.galleries = 'members'
       AND NOT EXISTS (SELECT 1 FROM mute WHERE did = ?1 AND subject = m.group_did)";
 
-/// A page of every group, the one whose pool moved latest first.
-const LIST_SQL: &str = "SELECT did, active_at FROM group_view
-    WHERE (active_at, did) < (?1, ?2) ORDER BY active_at DESC, did DESC LIMIT ?3";
+/// A page of every group whose face `?4` may see, the one whose pool
+/// moved latest first.
+fn list_sql() -> String {
+    format!(
+        "SELECT did, active_at FROM group_view v
+         WHERE (active_at, did) < (?1, ?2)
+           AND ({} OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_did = v.did AND m.did = ?4))
+         ORDER BY active_at DESC, did DESC LIMIT ?3",
+        face_public("v")
+    )
+}
 
 /// The submissions of each of `?1`, into a group that pools public
 /// galleries, by a member of it, that it did not take down.
@@ -274,12 +302,25 @@ impl Reader<'_> {
             Option<i64>,
             String,
             Option<String>,
+            bool,
         );
-        let rows: Vec<Row> = self.all(GROUPS_SQL, [list(dids)])?;
+        let rows: Vec<Row> = self.all(&groups_sql(), [list(dids)])?;
         Ok(rows
             .into_iter()
             .map(
-                |(did, handle, name, about, avatar, joining, galleries, count, roles, website)| {
+                |(
+                    did,
+                    handle,
+                    name,
+                    about,
+                    avatar,
+                    joining,
+                    galleries,
+                    count,
+                    roles,
+                    website,
+                    public,
+                )| {
                     let kept = Kept {
                         did: did.clone(),
                         handle,
@@ -290,6 +331,7 @@ impl Reader<'_> {
                         galleries,
                         member_count: count,
                         website,
+                        public,
                         roles: serde_json::from_str(&roles).unwrap_or(Value::Null),
                     };
                     (did, kept)
@@ -321,6 +363,16 @@ impl Reader<'_> {
         })
     }
 
+    /// Whether the viewer sees `g`'s face: anyone where it is public, its
+    /// members alone where it is not.
+    pub fn sees_face(&self, g: &Kept) -> rusqlite::Result<bool> {
+        match self.viewer {
+            _ if g.public => Ok(true),
+            Some(viewer) => Ok(self.standing(&g.did, viewer)?.member),
+            None => Ok(false),
+        }
+    }
+
     /// A group's handle, as its host gave it, else the index has it.
     fn group_handle(&self, g: &Kept) -> rusqlite::Result<String> {
         if let Some(h) = g
@@ -333,11 +385,14 @@ impl Reader<'_> {
         Ok(self.actors(&[g.did.as_str()])?[&g.did].handle.clone())
     }
 
-    /// `g` named in passing (`groupViewBasic`).
+    /// `g` named in passing (`groupViewBasic`): its name and picture to
+    /// those who see its face.
     pub fn group_ref(&self, g: &Kept) -> rusqlite::Result<Value> {
         let mut view = json!({"did": g.did, "handle": self.group_handle(g)?});
-        put(&mut view, "displayName", g.display_name.clone());
-        put(&mut view, "avatar", self.group_avatar(g));
+        if self.sees_face(g)? {
+            put(&mut view, "displayName", g.display_name.clone());
+            put(&mut view, "avatar", self.group_avatar(g));
+        }
         Ok(view)
     }
 
@@ -415,28 +470,33 @@ impl Reader<'_> {
         Ok(Some((state, s)))
     }
 
-    /// `g` as a `groupView`: with its first members where `full`.
+    /// `g` as a `groupView`: with its first members where `full`. One
+    /// whose face is its members' alone shows anyone else what its host's
+    /// "Who sees it" promises them, its handle, and where they stand.
     pub fn group_view(&self, g: &Kept, full: bool) -> rusqlite::Result<Value> {
         let handle = self.group_handle(g)?;
         let mut view = json!({
             "did": g.did,
             "handle": handle,
             "url": format!("https://{handle}"),
-            "galleries": g.galleries,
-            "rules": self.rules(&g.did, false)?,
         });
-        // group-host's `approval` is what Grain's published groupView
-        // calls `request`.
-        let joining = g
-            .join_policy
-            .as_deref()
-            .map(|j| if j == "approval" { "request" } else { j });
-        put(&mut view, "joinPolicy", joining);
-        put(&mut view, "displayName", g.display_name.clone());
-        put(&mut view, "description", g.description.clone());
-        put(&mut view, "website", g.website.clone());
-        put(&mut view, "avatar", self.group_avatar(g));
-        let Some((mut state, s)) = self.viewer_state(g)? else {
+        let state = self.viewer_state(g)?;
+        if g.public || state.as_ref().is_some_and(|(_, s)| s.member) {
+            view["galleries"] = g.galleries.as_str().into();
+            view["rules"] = self.rules(&g.did, false)?.into();
+            // group-host's `approval` is what Grain's published groupView
+            // calls `request`.
+            let joining = g
+                .join_policy
+                .as_deref()
+                .map(|j| if j == "approval" { "request" } else { j });
+            put(&mut view, "joinPolicy", joining);
+            put(&mut view, "displayName", g.display_name.clone());
+            put(&mut view, "description", g.description.clone());
+            put(&mut view, "website", g.website.clone());
+            put(&mut view, "avatar", self.group_avatar(g));
+        }
+        let Some((mut state, s)) = state else {
             return Ok(view);
         };
         if s.member {
@@ -696,9 +756,12 @@ impl Reader<'_> {
 }
 
 /// A group's pool, the feed of the group `g` as an actor: its public
-/// galleries to anyone, its members-only ones to its members, each
-/// without its group, as in the group's own pages.
+/// galleries to anyone who sees its face, its members-only ones to its
+/// members, each without its group, as in the group's own pages.
 pub fn pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
+    if !r.sees_face(g)? {
+        return Ok(empty());
+    }
     let mut answer = match g.galleries.as_str() {
         "public" => run(r, p, &public_pool_sql(), vec![Sql::Text(g.did.clone())])?,
         "members" => members_pool(r, p, g)?,
@@ -931,9 +994,10 @@ pub fn get_members(r: &Reader, p: &Params) -> Result<Value, Failure> {
     Ok(answer)
 }
 
-/// `social.grain.group.listGroups`: every group, the one whose pool moved
-/// latest first; with `member`, the groups that account is in whose
-/// galleries are members-only, where a new gallery may be posted.
+/// `social.grain.group.listGroups`: every group whose face the viewer
+/// sees, the one whose pool moved latest first; with `member`, the groups
+/// that account is in whose galleries are members-only, where a new
+/// gallery may be posted, of those whose face the viewer sees.
 pub fn list_groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let limit = p.limit(50, 100)?;
     if let Some(member) = p.get("member") {
@@ -943,14 +1007,20 @@ pub fn list_groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
         let theirs: Vec<(String,)> = r.all(MEMBERS_ONLY_OF_SQL, [did])?;
         let dids: Vec<&str> = theirs.iter().map(|(g,)| g.as_str()).collect();
         let kept = r.groups_kept(&dids)?;
-        let mut groups: Vec<&Kept> = dids.iter().filter_map(|d| kept.get(*d)).collect();
+        let mut groups = Vec::new();
+        for g in dids.iter().filter_map(|d| kept.get(*d)) {
+            if r.sees_face(g)? {
+                groups.push(g);
+            }
+        }
         groups.sort_by(|a, b| a.display_name.cmp(&b.display_name));
         let views: rusqlite::Result<Vec<Value>> =
             groups.into_iter().map(|g| r.group_view(g, false)).collect();
         return Ok(json!({"groups": views?}));
     }
     let (at, after) = p.after(false)?;
-    let rows: Vec<(String, String)> = r.all(LIST_SQL, params![at, after, (limit + 1) as i64])?;
+    let over = (limit + 1) as i64;
+    let rows: Vec<(String, String)> = r.all(&list_sql(), params![at, after, over, r.viewer])?;
     let (rows, cursor) = page(rows, limit, |(did, at)| (at.as_str(), did.as_str()));
     let dids: Vec<&str> = rows.iter().map(|(d, _)| d.as_str()).collect();
     let kept = r.groups_kept(&dids)?;
@@ -968,7 +1038,6 @@ pub fn list_groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
 #[cfg(test)]
 pub fn queries() -> Vec<String> {
     let mut queries: Vec<String> = [
-        GROUPS_SQL,
         RULES_SQL,
         MEMBER_SQL,
         ASKED_SQL,
@@ -977,7 +1046,6 @@ pub fn queries() -> Vec<String> {
         GROUPS_OF_SQL,
         MEMBERS_ONLY_OF_SQL,
         MEMBERS_ONLY_UNMUTED_SQL,
-        LIST_SQL,
         MEMBERS_POOL_SQL,
         MEMBERS_COUNT_SQL,
         POOL_OF_SQL,
@@ -986,6 +1054,12 @@ pub fn queries() -> Vec<String> {
     ]
     .map(String::from)
     .to_vec();
-    queries.extend([submitted_sql(), public_pool_sql(), public_count_sql()]);
+    queries.extend([
+        groups_sql(),
+        list_sql(),
+        submitted_sql(),
+        public_pool_sql(),
+        public_count_sql(),
+    ]);
     queries
 }

@@ -182,7 +182,9 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// The card of the account `actor`.
+    /// The card of the account `actor`: a group's named as its face is to
+    /// anyone, by its handle where that is its members' alone, and with no
+    /// Grain profile's picture.
     pub fn profile_card(&self, actor: &str) -> rusqlite::Result<Card> {
         const MISSING: Card = Card::Missing("Profile not found");
         let Some(did) = self.resolve(actor)? else {
@@ -192,7 +194,11 @@ impl Reader<'_> {
         if self.all::<(i64,)>(&sql, [&did])?.is_empty() {
             return Ok(MISSING);
         }
-        let author = self.author(&did)?;
+        let mut author = self.author(&did)?;
+        if let Some(group) = self.group_kept(&did)? {
+            author.display_name = group.display_name.filter(|_| group.public);
+            author.avatar = None;
+        }
         let photos = match author.labeled {
             true => vec![],
             false => self.rows::<Photo>(&profile_photos_sql(), [&did])?,

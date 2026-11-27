@@ -4,6 +4,7 @@
 //! of `spaces` read them from one.
 
 use super::*;
+use grain::jetstream::{Event, Op, What};
 use grain_serve::index::groups::{Group, Member, PoolRecord, Request};
 
 const MEMBERS: &str = "social.grain.group.getMembers";
@@ -107,6 +108,7 @@ fn keep_group(w: &World, members: Vec<Member>, labels: Vec<(String, String)>) {
     w.index.keep_group(&group).unwrap();
     w.index.track(GROUP).unwrap();
     w.index.set_handle(GROUP, "riders.groups.test").unwrap();
+    w.declaration(GROUP, "create");
 }
 
 /// The URIs of `body`'s `key`, in order.
@@ -129,6 +131,28 @@ fn roster(w: &World) -> Vec<Member> {
 }
 
 impl World {
+    /// Jetstream bringing `did`'s group declaration: `create`d, or
+    /// `delete`d, as its host does as its face turns public or members
+    /// only.
+    fn declaration(&self, did: &str, action: &str) {
+        let uri = format!("at://{did}/org.atgrp.declaration/self");
+        let record = json!({"$type": "org.atgrp.declaration", "createdAt": NOW});
+        let created = action == "create";
+        let op = Op {
+            action: action.into(),
+            collection: "org.atgrp.declaration".into(),
+            rkey: "self".into(),
+            cid: created.then(|| cid(&format!("{uri}#{}", grain::keys::tid()))),
+            record: created.then_some(record),
+            rev: Some(grain::keys::tid()),
+        };
+        let what = What::Commit {
+            did: did.into(),
+            op,
+        };
+        grain_serve::jetstream::apply(&self.index, Event { seq: None, what }).unwrap();
+    }
+
     async fn ok_as(&self, method: &str, query: &str) -> Value {
         let path = format!("/xrpc/{method}?{query}");
         let (status, body) = self.get_as(&path).await;
@@ -332,6 +356,8 @@ async fn groups_are_listed_a_page_at_a_time() {
         ..Group::default()
     };
     w.index.keep_group(&hills).unwrap();
+    w.declaration(OTHER, "create");
+    w.declaration(HILLS, "create");
     let records = pooled_gallery(ALICE, "g1", 1, None);
     w.index.keep_pool_repo(GROUP, ALICE, &records).unwrap();
 
@@ -471,4 +497,139 @@ async fn connecting_and_pictures_refuse_what_this_server_cannot_do() {
     kept.unwrap().put(&uri, &cid(&uri), &declaration).unwrap();
     let path = format!("{}/groups/connect?group={}", reads.base, w.did);
     assert_eq!(status(path).await, 502);
+}
+
+/// What of `body` is not where the viewer stands.
+fn face(body: &Value) -> Value {
+    let mut face = body.clone();
+    face.as_object_mut().unwrap().remove("viewer");
+    face
+}
+
+#[tokio::test]
+async fn a_groups_face_is_anyones_while_it_is_declared_and_its_members_alone_after() {
+    let w = world_with(Cdn::default().with_spaces("https://grain.test", b"k")).await;
+    keep_group(&w, roster(&w), Vec::new());
+    // A Grain profile, as signing in to Grain as the group makes one: the
+    // face its host gives it shows over it.
+    w.described(GROUP, "Grainy", "Made by Grain's setup.");
+    let profile = format!("actor={GROUP}");
+    let searched = "q=grainy";
+    const SEARCH: &str = "social.grain.actor.searchActors";
+
+    // Declared: its face to anyone, and it is found.
+    let body = w.ok(PROFILE, &profile).await;
+    assert_eq!(body["displayName"], "Riders", "{body}");
+    assert_eq!(body["description"], "Rides out of town.");
+    let avatar = body["avatar"].as_str().unwrap();
+    assert!(
+        avatar.starts_with("https://grain.test/group-picture/"),
+        "{body}"
+    );
+    assert!(body.get("avatarThumb").is_none(), "{body}");
+    let g = &body["group"];
+    assert_eq!(
+        (&g["displayName"], &g["joinPolicy"], &g["galleries"]),
+        (&json!("Riders"), &json!("request"), &json!("members"))
+    );
+    assert_eq!(found(&w.ok(LIST, "").await, "groups"), [GROUP]);
+    assert_eq!(found(&w.ok(SEARCH, searched).await, "items"), [GROUP]);
+    let body = w.ok(MEMBERS, &format!("group={GROUP}")).await;
+    assert_eq!(body["group"]["displayName"], "Riders");
+
+    // Its host deletes it as its face turns members-only: at once, anyone
+    // but a member sees its handle alone, and nothing lists it.
+    w.declaration(GROUP, "delete");
+    let body = w.ok(PROFILE, &profile).await;
+    let url = "https://riders.groups.test";
+    let bare = json!({"did": GROUP, "handle": "riders.groups.test", "url": url});
+    assert_eq!(body["group"], bare, "{body}");
+    for key in [
+        "displayName",
+        "description",
+        "avatar",
+        "avatarThumb",
+        "galleryCount",
+        "followersCount",
+        "followsCount",
+    ] {
+        assert!(body.get(key).is_none(), "{key}: {body}");
+    }
+    assert_eq!(body["handle"], "riders.groups.test");
+    assert_eq!(w.ok(LIST, "").await["groups"], json!([]));
+    let body = w.ok(LIST, &format!("member={ALICE}")).await;
+    assert_eq!(body["groups"], json!([]));
+    assert_eq!(w.ok(SEARCH, searched).await["items"], json!([]));
+    let body = w.ok(MEMBERS, &format!("group={GROUP}")).await;
+    assert_eq!(
+        body["group"],
+        json!({"did": GROUP, "handle": "riders.groups.test"})
+    );
+    // A member sees it whole, and has it listed.
+    let body = w.ok_as(PROFILE, &profile).await;
+    assert_eq!(body["displayName"], "Riders", "{body}");
+    assert_eq!(body["group"]["description"], "Rides out of town.");
+    assert_eq!(body["group"]["viewer"]["member"], true);
+    assert_eq!(body["galleryCount"], 0);
+    assert_eq!(found(&w.ok_as(LIST, "").await, "groups"), [GROUP]);
+    let body = w.ok_as(LIST, &format!("member={ALICE}")).await;
+    assert_eq!(found(&body, "groups"), [GROUP]);
+    let body = w.ok_as(MEMBERS, &format!("group={GROUP}")).await;
+    assert_eq!(body["group"]["displayName"], "Riders");
+
+    // Declared again: its face is anyone's again.
+    w.declaration(GROUP, "create");
+    let body = w.ok(PROFILE, &profile).await;
+    assert_eq!(body["group"]["displayName"], "Riders", "{body}");
+    assert_eq!(found(&w.ok(LIST, "").await, "groups"), [GROUP]);
+}
+
+#[tokio::test]
+async fn one_asking_to_join_a_members_only_group_sees_its_handle_and_where_they_stand() {
+    let w = world().await;
+    // Never declared: its host let only its members read its face. The
+    // viewer asked to join it, and it pools its members' public galleries.
+    let shade = Group {
+        did: OTHER.into(),
+        handle: Some("shade.groups.test".into()),
+        display_name: Some("Shade".into()),
+        description: Some("Quiet rides.".into()),
+        join_policy: Some("approval".into()),
+        galleries: "public".into(),
+        member_count: Some(1),
+        roles: json!({"member": {"name": "member", "default": true, "actions": []}}),
+        members: vec![member(ALICE, &["member"], None)],
+        requests: vec![Request {
+            did: w.did.clone(),
+            handle: None,
+            message: None,
+            created_at: at(1),
+        }],
+        ..Group::default()
+    };
+    w.index.keep_group(&shade).unwrap();
+    let gallery = w.gallery(ALICE, "g1", "Fog");
+    w.put(
+        ALICE,
+        "social.grain.group.submission",
+        "s1",
+        json!({"group": OTHER, "gallery": gallery, "createdAt": NOW}),
+    );
+
+    let body = w.ok_as(PROFILE, &format!("actor={OTHER}")).await;
+    let g = &body["group"];
+    assert_eq!(
+        face(g),
+        json!({"did": OTHER, "handle": "shade.groups.test", "url": "https://shade.groups.test"}),
+        "{body}"
+    );
+    assert_eq!(g["viewer"]["pending"], true, "{g}");
+    assert_eq!(g["viewer"]["member"], false, "{g}");
+    assert!(body.get("galleryCount").is_none(), "{body}");
+    // Its pool is no one's but its members' to browse.
+    let body = w.feed_as("actor", &format!("actor={OTHER}")).await;
+    assert_eq!(body["items"], json!([]));
+    // Nor is it listed, to them or to anyone signed out.
+    assert_eq!(w.ok_as(LIST, "").await["groups"], json!([]));
+    assert_eq!(w.ok(LIST, "").await["groups"], json!([]));
 }

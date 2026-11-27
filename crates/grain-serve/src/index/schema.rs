@@ -112,7 +112,7 @@
 
 /// Each step of the schema, run once, in order, by `PRAGMA user_version`.
 /// A step is only ever appended: one that has run is never changed.
-pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
+pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
 
 const V1: &str = "
 CREATE TABLE gallery (
@@ -604,4 +604,14 @@ CREATE TABLE group_notice (
   on_uri TEXT, created_at TEXT NOT NULL, indexed_at TEXT NOT NULL,
   PRIMARY KEY (recipient, uri)) WITHOUT ROWID;
 CREATE INDEX group_notice_uri ON group_notice (uri);
+";
+
+/// Whether a read of a group's meta space as anyone was refused
+/// (`group_view.meta_refused`): its face is its members' alone, whatever
+/// the index holds of its declaration, and was not read. Who may see a
+/// group's face is otherwise its declaration's word: its host keeps one
+/// exactly while anyone may read its meta space
+/// ([`crate::read::group::face_public`]).
+const V14: &str = "
+ALTER TABLE group_view ADD COLUMN meta_refused INTEGER NOT NULL DEFAULT 0;
 ";

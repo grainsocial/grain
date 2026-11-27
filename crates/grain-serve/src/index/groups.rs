@@ -35,6 +35,9 @@ pub struct Group {
     pub requests: Vec<Request>,
     /// What it labelled: `(subject, value)`.
     pub labels: Vec<(String, String)>,
+    /// Whether a read of its meta space as anyone was refused: its face
+    /// is its members' alone, and Grain, not connected, read none of it.
+    pub meta_refused: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -120,33 +123,38 @@ fn keep_pool_record(tx: &Transaction, group: &str, r: &PoolRecord) -> rusqlite::
 }
 
 impl Index {
-    /// The DIDs that declared themselves groups, every one.
+    /// Every group the backstop reads: each that declared itself one, and
+    /// each the index keeps, declared or not, as a group whose face is its
+    /// members' alone declares nothing.
     pub fn group_dids(&self) -> rusqlite::Result<Vec<String>> {
         let db = self.db.lock().unwrap();
-        let sql = "SELECT DISTINCT did FROM group_declaration
-                   -- scans: group_declaration, as the groups' backstop reads every group, a row each";
+        let sql = "SELECT did FROM group_declaration UNION SELECT did FROM group_view
+                   -- scans: group_declaration, group_view, as the groups' backstop reads every group, a row each";
         let mut stmt = db.prepare_cached(sql)?;
         let dids = stmt.query_map([], |r| r.get(0))?;
         dids.collect()
     }
 
     /// The DIDs that declared themselves groups which grain-serve has not
-    /// read yet.
+    /// read since: new, or declared again, as a group whose face is
+    /// anyone's again is.
     pub fn unread_group_dids(&self) -> rusqlite::Result<Vec<String>> {
         let db = self.db.lock().unwrap();
         let sql = "SELECT DISTINCT d.did FROM group_declaration d
-                   WHERE NOT EXISTS (SELECT 1 FROM group_view v WHERE v.did = d.did)
+                   WHERE NOT EXISTS (SELECT 1 FROM group_view v
+                     WHERE v.did = d.did AND v.synced_at >= d.indexed_at)
                    -- scans: group_declaration, as new groups are looked for every minute, a row each";
         let mut stmt = db.prepare_cached(sql)?;
         let dids = stmt.query_map([], |r| r.get(0))?;
         dids.collect()
     }
 
-    /// Whether `did` declared itself a group.
-    pub fn declared_group(&self, did: &str) -> rusqlite::Result<bool> {
+    /// Whether `did` declared itself a group, or is one the index keeps.
+    pub fn known_group(&self, did: &str) -> rusqlite::Result<bool> {
         let db = self.db.lock().unwrap();
-        let sql = "SELECT 1 FROM group_declaration WHERE did = ?1 LIMIT 1";
-        db.prepare_cached(sql)?.exists([did])
+        let sql = "SELECT EXISTS (SELECT 1 FROM group_declaration WHERE did = ?1)
+                     OR EXISTS (SELECT 1 FROM group_view WHERE did = ?1)";
+        db.prepare_cached(sql)?.query_row([did], |r| r.get(0))
     }
 
     /// The members-only pool of `did`, as last read.
@@ -176,8 +184,9 @@ impl Index {
         tx.execute(
             &format!(
                 "INSERT INTO group_view (did, handle, display_name, description, avatar, url,
-                   join_policy, galleries, pool, member_count, roles, active_at, synced_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, {ACTIVE}, ?12)"
+                   join_policy, galleries, pool, member_count, roles, active_at, synced_at,
+                   meta_refused)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, {ACTIVE}, ?12, ?13)"
             ),
             params![
                 g,
@@ -192,6 +201,7 @@ impl Index {
                 group.member_count,
                 group.roles.to_string(),
                 now,
+                group.meta_refused,
             ],
         )?;
         for (i, r) in group.rules.iter().enumerate() {

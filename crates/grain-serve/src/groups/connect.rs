@@ -110,7 +110,7 @@ pub async fn connect(State(app): State<Arc<App>>, Query(start): Query<Start>) ->
             &format!("No account answers to {named}."),
         );
     };
-    if !index.declared_group(&id.did).unwrap_or(false) {
+    if !index.known_group(&id.did).unwrap_or(false) {
         let why = format!("{named} is not a group Grain knows of yet.");
         return page(StatusCode::BAD_REQUEST, &why);
     }

@@ -99,14 +99,17 @@ fn offset(p: &Params) -> Result<usize, Failure> {
 }
 
 /// The accounts whose profile matches `?1`, of accounts shown, best
-/// first: `?2` of them from `?3`.
+/// first: `?2` of them from `?3`. A group whose face is its members'
+/// alone is no one's to find.
 pub fn actors_sql() -> String {
     format!(
         "SELECT p.did FROM profile_search JOIN search_doc d ON d.id = profile_search.rowid
          JOIN profile p ON p.uri = d.uri
          WHERE profile_search MATCH ?1 AND {}
+           AND NOT EXISTS (SELECT 1 FROM group_view v WHERE v.did = p.did AND NOT {})
          ORDER BY profile_search.rank, p.did LIMIT ?2 OFFSET ?3",
-        shown("p.did")
+        shown("p.did"),
+        super::group::face_public("v")
     )
 }
 

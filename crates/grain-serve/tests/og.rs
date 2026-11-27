@@ -333,6 +333,24 @@ async fn a_profile_shows_a_photo_of_each_of_its_latest_galleries() {
 }
 
 #[tokio::test]
+async fn a_groups_card_draws_no_grain_profile_of_it() {
+    let w = world().await;
+    // Bob is a group, signed in to Grain once, which made him a profile.
+    w.profile(BOB, "Made by Grain");
+    let group = grain_serve::index::groups::Group {
+        did: BOB.into(),
+        display_name: Some("Riders".into()),
+        galleries: "none".into(),
+        roles: json!({}),
+        ..Default::default()
+    };
+    w.index.keep_group(&group).unwrap();
+    let card = w.card("/og/profile/bob.test").await;
+    assert!(!missing(&card));
+    assert_eq!(card.count(BLUE), 0, "its Grain profile's avatar");
+}
+
+#[tokio::test]
 async fn a_story_shows_its_photo_on_black() {
     let w = world().await;
     w.profile(ALICE, "Alice");
