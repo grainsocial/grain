@@ -217,7 +217,9 @@ impl World {
     /// a procedure with `input`, or a query, its parameters after `?`.
     async fn host_call(&self, who: &Person, nsid: &str, input: Option<Value>) -> Value {
         let lxm = nsid.split('?').next().unwrap();
-        let token = grain::auth::service_token(&self.ctx, &who.me, HOST_DID, lxm)
+        let token = who
+            .me
+            .service_token(&self.ctx, HOST_DID, lxm, None)
             .await
             .unwrap();
         let url = format!("{}/xrpc/{nsid}", self.host);
@@ -466,7 +468,8 @@ impl World {
 
     async fn token(&self, who: &Person, path: &str) -> String {
         let nsid = path["/xrpc/".len()..].split('?').next().unwrap();
-        grain::auth::service_token(&self.ctx, &who.me, SERVE, nsid)
+        who.me
+            .service_token(&self.ctx, SERVE, nsid, None)
             .await
             .unwrap()
     }

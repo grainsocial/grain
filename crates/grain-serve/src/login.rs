@@ -216,7 +216,7 @@ struct Claims {
 /// document says.
 fn guarded(app: &App) -> Ctx {
     Ctx {
-        http: app.ctx.guarded.clone(),
+        http: app.ctx.guarded_http.clone(),
         ..app.ctx.clone()
     }
 }
@@ -510,7 +510,7 @@ async fn keep(
 async fn named(app: &App, ctx: &Ctx, did: &str, handle: &str) -> anyhow::Result<()> {
     index(app).track(did)?;
     let handle = handle.to_lowercase();
-    let found = identity::resolve_handle(ctx, &handle).await.ok();
+    let found = ctx.resolver.resolve_handle(&handle).await.ok();
     if found.as_deref() == Some(did) {
         index(app).set_handle(did, &handle)?;
     }

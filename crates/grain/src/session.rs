@@ -4,11 +4,14 @@
 
 use crate::crypto::P256Key;
 use crate::env::Ctx;
-use crate::identity::{self, Identity};
+use crate::identity;
 use crate::oauth;
 use crate::store::{self, Lock};
-use crate::xrpc::{Auth, Xrpc};
+use crate::telemetry::xrpc;
 use anyhow::{Result, bail};
+use atproto_client::identity::Identity;
+use atproto_client::service_auth;
+use atproto_client::xrpc::Auth;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
@@ -71,10 +74,25 @@ impl Session {
         match self.oauth.as_ref().map(OAuth::key) {
             Some(Ok(key)) => Auth::Dpop {
                 token: self.access_jwt.clone(),
-                key: Arc::new(key),
+                key: Arc::new(key.keypair().clone()),
+                nonces: oauth::NONCES.clone(),
             },
             _ => Auth::bearer(&self.access_jwt),
         }
+    }
+
+    /// A service token from this session's PDS for calling `lxm` on the
+    /// service `aud`, good until `exp` (seconds since the epoch, an hour
+    /// from now at most) if given, else for the PDS's minute.
+    pub async fn service_token(
+        &self,
+        ctx: &Ctx,
+        aud: &str,
+        lxm: &str,
+        exp: Option<u64>,
+    ) -> Result<String> {
+        let pds = xrpc(ctx.http.clone(), &self.service);
+        Ok(service_auth::token(&pds, &self.auth(), aud, Some(lxm), exp).await?)
     }
 
     /// Whether the access token expires within a minute.
@@ -116,7 +134,7 @@ pub async fn login(ctx: &Ctx, identifier: &str, password: &str) -> Result<Sessio
 /// A session for `identifier` from its password, kept nowhere.
 pub async fn create(ctx: &Ctx, identifier: &str, password: &str) -> Result<Session> {
     let id = identity::resolve(ctx, identifier).await?;
-    let mut session: Session = Xrpc::new(ctx.http.clone(), &id.pds)
+    let mut session: Session = xrpc(ctx.http.clone(), &id.pds)
         .procedure(
             "com.atproto.server.createSession",
             Some(&json!({ "identifier": identifier, "password": password })),
@@ -203,7 +221,7 @@ async fn refresh(ctx: &Ctx, stored: &Session) -> Result<Session> {
             oauth::refresh(ctx, &client, stored, oauth).await?
         }
         None => {
-            let mut session: Session = Xrpc::new(ctx.http.clone(), &stored.service)
+            let mut session: Session = xrpc(ctx.http.clone(), &stored.service)
                 .procedure(
                     "com.atproto.server.refreshSession",
                     None,

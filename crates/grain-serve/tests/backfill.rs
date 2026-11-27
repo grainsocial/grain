@@ -228,7 +228,9 @@ async fn star_lite(did: &str, forge: bool) -> Vec<u8> {
         .unwrap()
         .to_vec();
     let dir = tempfile::tempdir().unwrap();
-    let doc = grain::identity::document(&ctx(dir.path(), &[]), did)
+    let doc = ctx(dir.path(), &[])
+        .resolver
+        .document_now(did)
         .await
         .unwrap();
     let key = atproto::did::signing_key(&doc).unwrap();

@@ -17,8 +17,8 @@
 
 use crate::App;
 use crate::xrpc::Failure;
+use atproto_client::xrpc::Xrpc;
 use grain::keys;
-use grain::xrpc::{Xrpc, XrpcError};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -56,7 +56,7 @@ pub fn seed(app: &Arc<App>, did: &str) -> tokio::task::JoinHandle<()> {
 /// session, as the module says.
 pub async fn seeded(app: &App, did: &str) -> anyhow::Result<Seeded> {
     let session = super::session(app, did).await.map_err(failed)?;
-    let pds = Xrpc::new(app.ctx.guarded.clone(), &session.service);
+    let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), &session.service);
     let grain = get_record(&pds, did, GRAIN, SELF).await?;
     let named = |g: &Value| g["displayName"].as_str().is_some_and(|n| !n.is_empty());
     if grain.as_ref().is_some_and(|(_, g)| named(g)) {
@@ -119,10 +119,10 @@ async fn get_record(
     let params = [("repo", did), ("collection", collection), ("rkey", rkey)];
     let out: Out = match pds.query("com.atproto.repo.getRecord", &params, None).await {
         Ok(out) => out,
-        Err(e) if XrpcError::of(&e).is_some_and(|e| e.error == "RecordNotFound") => {
+        Err(e) if e.xrpc().is_some_and(|e| e.error == "RecordNotFound") => {
             return Ok(None);
         }
-        Err(e) => return Err(e),
+        Err(e) => return Err(e.into()),
     };
     Ok(Some((out.cid, out.value)))
 }

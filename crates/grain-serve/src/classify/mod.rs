@@ -217,7 +217,7 @@ impl Classify {
         let bridged = match self.index.read(|db| classifiers::bridged(db, did))? {
             true => true,
             false => {
-                let doc = grain::identity::kept_document(&self.ctx, did).await?;
+                let doc = self.ctx.resolver.document(did).await?;
                 classifiers::bridged_host(&doc)
             }
         };

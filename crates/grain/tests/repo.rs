@@ -7,7 +7,6 @@ use common::*;
 
 use atproto::{Commit, star_lite};
 use grain::crypto::PublicKey;
-use grain::identity;
 use grain::repo::{self, Record};
 use serde_json::{Value, json};
 
@@ -63,7 +62,9 @@ async fn car_of(did: &str) -> Vec<u8> {
 
 async fn key_of(did: &str) -> PublicKey {
     let dir = tempfile::tempdir().unwrap();
-    let doc = identity::document(&ctx(dir.path(), &[]), did)
+    let doc = ctx(dir.path(), &[])
+        .resolver
+        .document_now(did)
         .await
         .unwrap();
     atproto::did::signing_key(&doc).unwrap()

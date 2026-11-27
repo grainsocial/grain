@@ -116,9 +116,9 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "atproto"
-version = "0.4.2"
+version = "0.4.3"
 source = "sparse+https://knotless.dev/cargo/did:plc:bcgltzqazw5tb6k2g3ttenbj/3mzr5vldibtui/"
-checksum = "b291cce99dfcf0812f50ff0c1717113e208df6c12e2c92619efdac6dbf910e1a"
+checksum = "0eefab92b923b5ca527f1e1f251ddcc8001d2d568a435bc9d8220bd2c1ceae8e"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -134,9 +134,9 @@ dependencies = [
 
 [[package]]
 name = "atproto-client"
-version = "0.1.0"
+version = "0.2.0"
 source = "sparse+https://knotless.dev/cargo/did:plc:bcgltzqazw5tb6k2g3ttenbj/3mzr5vldibtui/"
-checksum = "b263b479cce59f4022ee83403bb1b43fd24fa47bedbeeb40e69b7363ded3af29"
+checksum = "1e6a4bb506f0e06f7af889944399fdf66ad7148e62cf122ac2a751b0427524a3"
 dependencies = [
  "atproto",
  "bytes",
@@ -3014,7 +3014,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -3579,7 +3579,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -74,7 +74,7 @@ pub struct Support {
 /// none if it does not.
 async fn ask(ctx: &Ctx, pds: &str, nsid: &str) -> Option<(u16, Value)> {
     let url = format!("{}/xrpc/{nsid}", pds.trim_end_matches('/'));
-    let req = ctx.guarded.get(&url).timeout(TAKES);
+    let req = ctx.guarded.get(&url).ok()?.timeout(TAKES);
     let res = req.header(header::ACCEPT, "application/json").send().await;
     let res = res.ok()?;
     let status = res.status().as_u16();

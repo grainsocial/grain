@@ -27,7 +27,6 @@ use crate::App;
 use crate::index::groups::{Group, Member, PoolRecord, Request, Rule};
 use anyhow::{Result, anyhow};
 use atproto::space::SpaceRecordUri;
-use grain::xrpc::XrpcError;
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -189,7 +188,7 @@ async fn run(app: &App, did: &str, part: Part<'_>) -> Result<()> {
 
 /// Whether `e` is a host saying the group is gone, or switched off.
 fn gone(e: &anyhow::Error) -> bool {
-    XrpcError::of(e).is_some_and(|x| {
+    grain::telemetry::refusal(e).is_some_and(|x| {
         x.status == 404
             || [
                 "SpaceDeleted",

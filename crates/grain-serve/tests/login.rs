@@ -466,8 +466,8 @@ async fn an_app_logs_in_at_its_pds_and_calls_through_it() {
         .default_headers(proxied)
         .build()
         .unwrap();
-    let pds = grain::xrpc::Xrpc::new(ctx.http.clone(), &me.service);
-    let through = grain::xrpc::Xrpc::new(http, &me.service);
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), &me.service);
+    let through = grain::telemetry::xrpc(http, &me.service);
     let auth = me.auth();
 
     let follow = json!({

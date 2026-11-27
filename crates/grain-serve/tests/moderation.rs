@@ -111,9 +111,7 @@ impl World {
 
     async fn token(&self, who: &Session, path: &str) -> String {
         let nsid = path["/xrpc/".len()..].split('?').next().unwrap();
-        grain::auth::service_token(&self.ctx, who, AUD, nsid)
-            .await
-            .unwrap()
+        who.service_token(&self.ctx, AUD, nsid, None).await.unwrap()
     }
 
     /// The query `path`, as `who`.

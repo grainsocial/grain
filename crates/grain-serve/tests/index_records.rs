@@ -17,10 +17,9 @@ mod net;
 
 mod common;
 
-use grain::auth;
+use atproto_client::xrpc::Xrpc;
 use grain::env::Ctx;
 use grain::session::{self, Session};
-use grain::xrpc::Xrpc;
 use grain_serve::App;
 use grain_serve::index::Index;
 use grain_serve::index::records::{Follow, Gallery};
@@ -82,7 +81,7 @@ async fn caller_with(extra: &[(&str, &str)]) -> Caller {
 
 impl Caller {
     fn pds(&self) -> Xrpc {
-        Xrpc::new(self.ctx.http.clone(), &self.me.service)
+        grain::telemetry::xrpc(self.ctx.http.clone(), &self.me.service)
     }
 
     /// Writes `record` to `collection` in the caller's repo, as the apps
@@ -126,7 +125,8 @@ impl Caller {
 
     /// A token from the caller's PDS for `lxm` on `aud`.
     async fn token_for(&self, aud: &str, lxm: &str) -> String {
-        auth::service_token(&self.ctx, &self.me, aud, lxm)
+        (self.me)
+            .service_token(&self.ctx, aud, lxm, None)
             .await
             .unwrap()
     }
@@ -311,7 +311,8 @@ async fn only_a_service_token_for_this_method_on_this_server_lets_a_call_in() {
     );
     // Good for two seconds.
     let exp = grain::keys::now_secs() + 2;
-    let expired = auth::lasting_token(&c.ctx, &c.me, AUD, LXM, exp)
+    let expired = (c.me)
+        .service_token(&c.ctx, AUD, LXM, Some(exp))
         .await
         .unwrap();
     while grain::keys::now_secs() <= exp {

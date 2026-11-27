@@ -9,13 +9,13 @@
 //! The appview lets an admin's calls in only from the accounts it names
 //! in `GRAIN_ADMIN_DIDS`.
 
-use crate::auth;
 use crate::env::Ctx;
 use crate::identity;
 use crate::session::{self, Session};
-use crate::xrpc::{Auth, Xrpc};
+use crate::telemetry::xrpc;
 use anyhow::{Context, Result, bail};
 use atproto::AtUri;
+use atproto_client::xrpc::{Auth, Xrpc};
 use serde_json::{Value, json};
 
 pub const CREATE_REPORT: &str = "com.atproto.moderation.createReport";
@@ -105,7 +105,7 @@ pub async fn subject(ctx: &Ctx, target: &str) -> Result<Value> {
         uri: String,
         cid: String,
     }
-    let found: Found = Xrpc::new(ctx.guarded.clone(), &pds)
+    let found: Found = xrpc(ctx.guarded.clone(), &pds)
         .query(
             "com.atproto.repo.getRecord",
             &[("repo", &did), ("collection", collection), ("rkey", rkey)],
@@ -153,25 +153,27 @@ impl Appview {
         let me = session::me(ctx).await?;
         Ok(Appview {
             ctx: ctx.clone(),
-            xrpc: Xrpc::new(ctx.http.clone(), &ctx.env.appview),
+            xrpc: xrpc(ctx.http.clone(), &ctx.env.appview),
             me,
             did,
         })
     }
 
     async fn auth(&self, lxm: &str) -> Result<Auth> {
-        let token = auth::service_token(&self.ctx, &self.me, &self.did, lxm).await?;
+        let token = (self.me)
+            .service_token(&self.ctx, &self.did, lxm, None)
+            .await?;
         Ok(Auth::Bearer(token))
     }
 
     async fn query(&self, lxm: &str, params: &[(&str, &str)]) -> Result<Value> {
         let auth = self.auth(lxm).await?;
-        self.xrpc.query(lxm, params, Some(&auth)).await
+        Ok(self.xrpc.query(lxm, params, Some(&auth)).await?)
     }
 
     async fn procedure(&self, lxm: &str, body: Value) -> Result<Value> {
         let auth = self.auth(lxm).await?;
-        self.xrpc.procedure(lxm, Some(&body), Some(&auth)).await
+        Ok(self.xrpc.procedure(lxm, Some(&body), Some(&auth)).await?)
     }
 
     /// Reports `target` ([`subject`]) for `reason` ([`reason_type`]).
@@ -285,7 +287,7 @@ impl Appview {
     /// ending in `*`. Anyone may ask.
     pub async fn query_labels(&self, patterns: &[&str]) -> Result<Value> {
         let params: Vec<(&str, &str)> = patterns.iter().map(|p| ("uriPatterns", *p)).collect();
-        self.xrpc.query(QUERY_LABELS, &params, None).await
+        Ok(self.xrpc.query(QUERY_LABELS, &params, None).await?)
     }
 }
 

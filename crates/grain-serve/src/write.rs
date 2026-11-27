@@ -33,7 +33,6 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use grain::oauth;
 use grain::session::Session;
-use grain::xrpc::{Xrpc, XrpcError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -121,17 +120,18 @@ enum Input<'a> {
 /// Calls `nsid` at `did`'s PDS with its web session ([`with_session`]).
 async fn call(app: &App, did: &str, nsid: &str, input: Input<'_>) -> Result<Value, Failure> {
     let sent = with_session(app, did, nsid, |session| {
-        let pds = Xrpc::new(app.ctx.guarded.clone(), &session.service);
+        let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), &session.service);
         let input = &input;
         async move {
             let auth = session.auth();
-            match input {
+            let sent = match input {
                 Input::Json(body) => pds.procedure(nsid, Some(body), Some(&auth)).await,
                 Input::Bytes(bytes, mime) => {
                     let bytes = bytes.to_vec();
                     pds.procedure_bytes(nsid, bytes, mime, Some(&auth)).await
                 }
-            }
+            };
+            anyhow::Ok(sent?)
         }
     });
     sent.await?.map_err(|e| refused(nsid, e))
@@ -162,7 +162,7 @@ where
         if oauth::out_of_scope(&e) {
             return Err(out_of_scope(app, &session, nsid, &e)?);
         }
-        let token = XrpcError::of(&e).is_some_and(|x| {
+        let token = grain::telemetry::refusal(&e).is_some_and(|x| {
             ["InvalidToken", "ExpiredToken", "invalid_token"].contains(&x.error.as_str())
         });
         if token && again {
@@ -209,7 +209,7 @@ fn out_of_scope(
 
 /// The PDS refusing a write, or failing to answer, as grain-serve answers.
 fn refused(nsid: &str, e: anyhow::Error) -> Failure {
-    match XrpcError::of(&e) {
+    match grain::telemetry::refusal(&e) {
         Some(x) if (400..500).contains(&x.status) && x.status != 401 => {
             let error = PASSED.iter().find(|n| **n == x.error);
             let status = StatusCode::from_u16(x.status).expect("a 4xx is a status");
@@ -626,7 +626,7 @@ mod tests {
     #[test]
     fn a_pds_refusing_is_answered_by_name_or_not() {
         let x = |status, error: &str| {
-            anyhow::Error::from(XrpcError {
+            anyhow::Error::from(atproto_client::xrpc::XrpcError {
                 status,
                 error: error.into(),
                 message: "no".into(),

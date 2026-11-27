@@ -8,8 +8,8 @@ mod net;
 
 mod common;
 
+use atproto_client::xrpc::Auth;
 use grain::env::Ctx;
-use grain::xrpc::{Auth, Xrpc};
 use grain_serve::App;
 use grain_serve::index::Index;
 use serde_json::{Value, json};
@@ -80,7 +80,7 @@ async fn gallery(ctx: &Ctx, account: &net::Account) -> String {
     let record = json!({"$type": "social.grain.gallery", "title": "Rocks",
         "createdAt": "2026-10-31T12:00:00.000Z"});
     let input = json!({"repo": me.did, "collection": "social.grain.gallery", "record": record});
-    let made: Value = Xrpc::new(ctx.http.clone(), &me.service)
+    let made: Value = grain::telemetry::xrpc(ctx.http.clone(), &me.service)
         .procedure(
             "com.atproto.repo.createRecord",
             Some(&input),

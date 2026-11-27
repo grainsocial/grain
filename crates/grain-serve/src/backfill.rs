@@ -341,9 +341,10 @@ impl Backfill {
     }
 
     async fn read_and_apply(&self, did: &str) -> Result<Option<Done>, Failure> {
-        let doc = identity::document(&self.ctx, did).await.map_err(retry)?;
+        let doc = self.ctx.resolver.document_now(did).await.map_err(retry)?;
         let key = atproto::did::signing_key(&doc).map_err(give_up)?;
-        let pds = identity::pds(&self.ctx, did, &doc).map_err(give_up)?;
+        let pds = atproto_client::identity::pds(did, &doc, self.ctx.env.guard());
+        let pds = pds.map_err(give_up)?;
         let host = host_of(&pds);
         if self
             .config

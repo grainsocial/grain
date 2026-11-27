@@ -41,13 +41,14 @@ use crate::App;
 use crate::index::Index;
 use crate::login::upstream;
 use crate::xrpc::Failure;
+use atproto_client::identity;
+use atproto_client::xrpc::Xrpc;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use grain::env::Ctx;
-use grain::xrpc::{Xrpc, XrpcError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -112,16 +113,18 @@ pub enum Asked {
 /// Asks after `did`, which Jetstream says was deleted, where its identity
 /// says it lives now ([`Asked`]).
 pub async fn gone(ctx: &Ctx, did: &str) -> Asked {
-    let doc = match grain::identity::document(ctx, did).await {
+    let doc = match ctx.resolver.document_now(did).await {
         Ok(doc) => doc,
-        Err(e) if matches!(http_status(&e), Some(404 | 410)) => return Asked::Gone,
-        Err(e) => return Asked::Unknown(format!("{e:#}")),
+        Err(identity::Error::Status {
+            status: 404 | 410, ..
+        }) => return Asked::Gone,
+        Err(e) => return Asked::Unknown(format!("{:#}", anyhow::Error::from(e))),
     };
-    let pds = match grain::identity::pds(ctx, did, &doc) {
+    let pds = match identity::pds(did, &doc, ctx.env.guard()) {
         Ok(pds) => pds,
-        Err(e) => return Asked::Unknown(format!("{e:#}")),
+        Err(e) => return Asked::Unknown(format!("{:#}", anyhow::Error::from(e))),
     };
-    let xrpc = Xrpc::new(ctx.guarded.clone(), &pds);
+    let xrpc = grain::telemetry::xrpc(ctx.guarded.clone(), &pds);
     let asked = [("did", did)];
     match xrpc
         .query::<Value>("com.atproto.sync.getRepoStatus", &asked, None)
@@ -138,19 +141,11 @@ pub async fn gone(ctx: &Ctx, did: &str) -> Asked {
             }
             (None, _) => Asked::Unknown(format!("{pds} answered {status}")),
         },
-        Err(e) => match XrpcError::of(&e) {
+        Err(e) => match e.xrpc() {
             Some(refused) if refused.error == "RepoNotFound" => Asked::Gone,
-            _ => Asked::Unknown(format!("{e:#}")),
+            _ => Asked::Unknown(format!("{:#}", anyhow::Error::from(e))),
         },
     }
-}
-
-/// The HTTP status a request in `e` was answered with, if it was.
-fn http_status(e: &anyhow::Error) -> Option<u16> {
-    let answered = e.chain().find_map(|c| c.downcast_ref::<reqwest::Error>());
-    answered
-        .and_then(reqwest::Error::status)
-        .map(|s| s.as_u16())
 }
 
 /// How long to keep asking after an account no answer has settled.
@@ -259,7 +254,7 @@ async fn collections(pds: &Xrpc, did: &str) -> Result<Vec<String>, Failure> {
     let described: Described = pds
         .query("com.atproto.repo.describeRepo", &asked, None)
         .await
-        .map_err(|e| upstream(e.context("com.atproto.repo.describeRepo")))?;
+        .map_err(|e| upstream(anyhow::Error::from(e).context("com.atproto.repo.describeRepo")))?;
     let mut ours = described.collections;
     ours.retain(|c| c.starts_with(PREFIX));
     let at = |c: &str| ORDER.iter().position(|o| *o == c).unwrap_or(ORDER.len());
@@ -273,7 +268,7 @@ async fn pds_of(ctx: &Ctx, did: &str) -> Result<Xrpc, Failure> {
     let pds = grain::identity::resolve_pds(ctx, did)
         .await
         .map_err(|e| upstream(e.context("finding the account's PDS")))?;
-    Ok(Xrpc::new(ctx.guarded.clone(), &pds))
+    Ok(grain::telemetry::xrpc(ctx.guarded.clone(), &pds))
 }
 
 /// Whether `did`'s repo still holds a grain record, as its PDS says to
@@ -312,7 +307,7 @@ async fn list(
     let listed: Listed = pds
         .query("com.atproto.repo.listRecords", &asked, None)
         .await
-        .map_err(|e| upstream(e.context("com.atproto.repo.listRecords")))?;
+        .map_err(|e| upstream(anyhow::Error::from(e).context("com.atproto.repo.listRecords")))?;
     let rkeys: Vec<String> = listed
         .records
         .iter()
@@ -363,7 +358,7 @@ pub async fn get_account_deletion_plan(
 /// its web session, a collection at a time, a page at a time.
 async fn delete_some(app: &App, did: &str, budget: u64) -> Result<Step, Failure> {
     let session = crate::login::session(app, did).await?;
-    let pds = Xrpc::new(app.ctx.guarded.clone(), &session.service);
+    let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), &session.service);
     let mut step = Step::default();
     for collection in collections(&pds, did).await? {
         loop {

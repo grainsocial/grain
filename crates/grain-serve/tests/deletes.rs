@@ -13,7 +13,6 @@ mod web;
 
 use base64::Engine;
 use grain::session;
-use grain::xrpc::Xrpc;
 use grain_serve::App;
 use grain_serve::index::Index;
 use serde_json::{Value, json};
@@ -291,7 +290,7 @@ async fn an_app_commits_a_galleries_deletion_plan_at_its_pds() {
     let token = |who: &session::Session, lxm: &'static str| {
         let who = who.clone();
         async move {
-            let token = grain::auth::service_token(ctx, &who, aud, lxm).await;
+            let token = who.service_token(ctx, aud, lxm, None).await;
             format!("Bearer {}", token.unwrap())
         }
     };
@@ -333,7 +332,7 @@ async fn an_app_commits_a_galleries_deletion_plan_at_its_pds() {
                     "collection": w["collection"], "rkey": w["rkey"] })
         })
         .collect();
-    let pds = Xrpc::new(ctx.http.clone(), &mine.service);
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), &mine.service);
     let input = json!({ "repo": account.did, "writes": writes });
     let _: Value = pds
         .procedure(
@@ -495,7 +494,7 @@ async fn an_app_asks_to_be_forgotten_once_its_records_are_gone() {
     let me = session::create(&ctx, &account.did, &account.password)
         .await
         .unwrap();
-    let pds = Xrpc::new(ctx.http.clone(), &net::net().pds);
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), &net::net().pds);
     let made: Value = pds
         .procedure(
             "com.atproto.repo.createRecord",
@@ -517,7 +516,8 @@ async fn an_app_asks_to_be_forgotten_once_its_records_are_gone() {
             )
         })
         .unwrap();
-    let token = grain::auth::service_token(&ctx, &me, aud, "social.grain.server.deleteAccount")
+    let token = me
+        .service_token(&ctx, aud, "social.grain.server.deleteAccount", None)
         .await
         .unwrap();
     let body = json!({ "did": me.did });
@@ -646,7 +646,7 @@ async fn an_app_deletes_its_grain_data_as_planned_then_is_forgotten() {
     let me = session::create(&ctx, &account.did, &account.password)
         .await
         .unwrap();
-    let pds = Xrpc::new(ctx.http.clone(), &net::net().pds);
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), &net::net().pds);
     // Written straight to the PDS, none of it ever indexed; the URIs made.
     let apply = async |writes: Vec<Value>| -> Vec<String> {
         let body = json!({ "repo": me.did, "writes": writes });
@@ -722,7 +722,8 @@ async fn an_app_deletes_its_grain_data_as_planned_then_is_forgotten() {
         (status, said["error"].as_str()),
         (401, Some("AuthenticationRequired"))
     );
-    let wrong = grain::auth::service_token(&ctx, &me, aud, "social.grain.server.deleteAccount")
+    let wrong = me
+        .service_token(&ctx, aud, "social.grain.server.deleteAccount", None)
         .await
         .unwrap();
     let (status, said) = served.get_with(PLAN, &format!("Bearer {wrong}")).await;
@@ -731,10 +732,15 @@ async fn an_app_deletes_its_grain_data_as_planned_then_is_forgotten() {
         (401, Some("InvalidToken"))
     );
 
-    let token =
-        grain::auth::service_token(&ctx, &me, aud, "social.grain.server.getAccountDeletionPlan")
-            .await
-            .unwrap();
+    let token = me
+        .service_token(
+            &ctx,
+            aud,
+            "social.grain.server.getAccountDeletionPlan",
+            None,
+        )
+        .await
+        .unwrap();
     let bearer = format!("Bearer {token}");
     // Each plan's collections, run by run, as (collection, how many).
     let mut runs: Vec<Vec<(String, usize)>> = Vec::new();
@@ -798,7 +804,8 @@ async fn an_app_deletes_its_grain_data_as_planned_then_is_forgotten() {
     assert_eq!(planned, made);
     assert!(grain_collections(&me.did).await.is_empty());
 
-    let forget = grain::auth::service_token(&ctx, &me, aud, "social.grain.server.deleteAccount")
+    let forget = me
+        .service_token(&ctx, aud, "social.grain.server.deleteAccount", None)
         .await
         .unwrap();
     let body = json!({ "did": me.did });

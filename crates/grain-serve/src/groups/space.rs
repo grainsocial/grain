@@ -17,10 +17,10 @@ use super::{Groups, session};
 use crate::App;
 use anyhow::{Context, Result, anyhow};
 use atproto::space_auth;
+use atproto_client::xrpc::{Auth, Xrpc};
 use axum::body::Bytes;
 use grain::crypto::P256Key;
 use grain::session::Session;
-use grain::xrpc::{Auth, Xrpc, XrpcError};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -55,7 +55,7 @@ impl Credential {
 /// Whether `e` is a host saying there is no such space for the caller, or
 /// that the session may not read it.
 pub fn no_such_space(e: &anyhow::Error) -> bool {
-    XrpcError::of(e).is_some_and(|x| {
+    grain::telemetry::refusal(e).is_some_and(|x| {
         [
             "SpaceNotFound",
             "ScopeMissing",
@@ -109,7 +109,7 @@ impl<'a> Reading<'a> {
     }
 
     fn xrpc(&self, at: &str) -> Xrpc {
-        Xrpc::new(self.app.ctx.guarded.clone(), at)
+        grain::telemetry::xrpc(self.app.ctx.guarded.clone(), at)
     }
 
     /// The host's query `nsid` with the session as the group: refreshed
@@ -123,16 +123,16 @@ impl<'a> Reading<'a> {
         let session = self.session.clone().context("the group is not connected")?;
         let xrpc = self.xrpc(&self.host);
         match xrpc.query(nsid, params, Some(&session.auth())).await {
-            Err(e) if XrpcError::of(&e).is_some_and(|x| x.status == 401) => {
+            Err(e) if e.xrpc().is_some_and(|x| x.status == 401) => {
                 let fresh = session::fresh(self.app, &self.group, Some(&session.access_jwt));
                 let fresh = fresh.await?.ok_or(session::Ended)?;
                 let asked = xrpc.query(nsid, params, Some(&fresh.auth())).await;
                 self.session = Some(fresh);
                 match asked {
-                    Err(e) if XrpcError::of(&e).is_some_and(|x| x.status == 401) => {
-                        Err(e.context(session::Ended))
+                    Err(e) if e.xrpc().is_some_and(|x| x.status == 401) => {
+                        Err(anyhow::Error::from(e).context(session::Ended))
                     }
-                    other => other,
+                    other => Ok(other?),
                 }
             }
             other => other.with_context(|| format!("{nsid} at {}", self.host)),
@@ -210,7 +210,7 @@ impl<'a> Reading<'a> {
             .query(nsid, &params, Some(&credential.auth(audience)))
             .await;
         match asked {
-            Err(e) if XrpcError::of(&e).is_some_and(|x| x.status == 401) => {
+            Err(e) if e.xrpc().is_some_and(|x| x.status == 401) => {
                 self.groups.credentials.lock().unwrap().remove(space);
                 let credential = self.credential(space, LASTS_AT_LEAST).await?;
                 let auth = credential.auth(audience);

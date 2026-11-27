@@ -51,7 +51,8 @@ pub async fn viewer(app: &App, headers: &HeaderMap, lxm: &str) -> Result<Option<
             "this server has no DID to take service tokens for".into(),
         ));
     };
-    let did = grain::auth::verify(&app.ctx, token, aud, lxm).await;
+    let now = grain::keys::now_secs();
+    let did = atproto_client::service_auth::verify(&app.ctx.resolver, token, aud, lxm, now).await;
     did.map(|did| asked(Some(did)))
         .map_err(|e| refused(format!("{e:#}")))
 }

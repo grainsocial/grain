@@ -9,21 +9,21 @@
 
 use crate::crypto::P256Key;
 use crate::env::Ctx;
-use crate::identity::{self, Identity};
+use crate::identity;
 use crate::keys;
 use crate::session::{OAuth, Session};
-use crate::xrpc::Xrpc;
 use anyhow::{Context, Result, bail};
-use atproto::dpop;
 use atproto::jose::random;
+use atproto_client::identity::Identity;
+use atproto_client::xrpc::Nonces;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use reqwest::Url;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::LazyLock;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -95,53 +95,16 @@ pub fn client_id() -> String {
     format!("http://localhost?{}", query.query().unwrap_or_default())
 }
 
-/// The DPoP nonce each server last sent, by origin.
-static NONCES: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
-
-fn origin(url: &str) -> String {
-    Url::parse(url)
-        .map(|u| u.origin().ascii_serialization())
-        .unwrap_or_default()
-}
+/// The DPoP nonce each server last sent, by origin: the authorization
+/// servers' and, through each session's [`crate::session::Session::auth`],
+/// the PDSes'.
+pub static NONCES: LazyLock<Nonces> = LazyLock::new(Nonces::new);
 
 /// A DPoP proof that `key` holds the request `method` `url`, for the
 /// access token `token` when it carries one, with the nonce `url`'s server
 /// last sent.
 pub fn proof(key: &P256Key, method: &str, url: &str, token: Option<&str>) -> String {
-    let mut claims = dpop::Claims::new(method, url, keys::now_secs());
-    if let Some(nonce) = NONCES.lock().unwrap().get(&origin(url)) {
-        claims = claims.nonce(nonce);
-    }
-    if let Some(token) = token {
-        claims = claims.token(token);
-    }
-    dpop::sign(key.keypair(), &claims)
-}
-
-/// Keeps the nonce a server's answer to `url` brings.
-fn keep_nonce(url: &str, res: &reqwest::Response) {
-    if let Some(nonce) = res
-        .headers()
-        .get("dpop-nonce")
-        .and_then(|v| v.to_str().ok())
-    {
-        NONCES
-            .lock()
-            .unwrap()
-            .insert(origin(url), nonce.to_string());
-    }
-}
-
-/// Keeps the nonce a resource server's answer brings, and says whether it
-/// refused the request for want of it, so that sending it again may pass.
-pub fn nonce_refused(url: &str, res: &reqwest::Response) -> bool {
-    keep_nonce(url, res);
-    res.status() == reqwest::StatusCode::UNAUTHORIZED
-        && res
-            .headers()
-            .get(reqwest::header::WWW_AUTHENTICATE)
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| v.contains("use_dpop_nonce"))
+    NONCES.proof(key.keypair(), method, url, token, keys::now_secs())
 }
 
 /// An authorization server's endpoints.
@@ -325,7 +288,7 @@ async fn post<T: DeserializeOwned>(
             .post(url)
             .header("dpop", proof(key, "POST", url, None));
         let res = crate::telemetry::send(req.form(&fields), resend).await?;
-        keep_nonce(url, &res);
+        NONCES.keep(url, res.headers());
         let ok = res.status().is_success();
         let body = res.bytes().await?;
         anyhow::Ok((ok, serde_json::from_slice(&body).unwrap_or(Value::Null)))
@@ -472,7 +435,7 @@ async fn push(
         &server.issuer,
         &[
             ("response_type", "code"),
-            ("code_challenge", &dpop::pkce_challenge(&verifier)),
+            ("code_challenge", &atproto::dpop::pkce_challenge(&verifier)),
             ("code_challenge_method", "S256"),
             ("redirect_uri", redirect_uri),
             ("scope", scope),
@@ -591,7 +554,7 @@ pub async fn named(ctx: &Ctx, mut session: Session) -> Result<Session> {
     struct Who {
         handle: String,
     }
-    let who: Who = Xrpc::new(ctx.http.clone(), &session.service)
+    let who: Who = crate::telemetry::xrpc(ctx.http.clone(), &session.service)
         .query("com.atproto.server.getSession", &[], Some(&session.auth()))
         .await?;
     session.handle = who.handle;
@@ -772,7 +735,7 @@ pub(crate) mod tests {
     use axum::routing::{get, post};
     use axum::{Json, Router};
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn sessions_behind_what_is_asked() {
@@ -810,7 +773,7 @@ pub(crate) mod tests {
 
     #[test]
     fn refusals_for_want_of_scope() {
-        let refused = crate::xrpc::XrpcError {
+        let refused = atproto_client::xrpc::XrpcError {
             status: 403,
             error: "InvalidToken".into(),
             message: "Scope does not permit create on social.grain.photo".into(),
@@ -854,7 +817,6 @@ pub(crate) mod tests {
         let (_, claims) = crypto::jwt_parts(&proof(&key, "POST", "nowhere", None)).unwrap();
         assert_eq!(claims["htu"], "nowhere");
         assert!(claims.get("ath").is_none());
-        assert_eq!(origin("nowhere"), "");
     }
 
     #[test]

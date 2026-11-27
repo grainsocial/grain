@@ -12,12 +12,12 @@ mod cdn;
 mod common;
 
 use atproto_client::stream::jetstream::{Event, Op, What};
+use atproto_client::xrpc::Xrpc;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
 use grain::env::Ctx;
 use grain::session::{self, Session};
-use grain::xrpc::Xrpc;
 use grain_serve::App;
 use grain_serve::index::Index;
 use grain_serve::index::records::{Follow, Gallery};
@@ -84,7 +84,7 @@ struct Wrote {
 
 impl Caller {
     fn pds(&self) -> Xrpc {
-        Xrpc::new(self.ctx.http.clone(), &self.me.service)
+        grain::telemetry::xrpc(self.ctx.http.clone(), &self.me.service)
     }
 
     async fn call(&self, nsid: &str, input: Value) -> Value {
@@ -120,7 +120,8 @@ impl Caller {
     }
 
     async fn token(&self) -> String {
-        grain::auth::service_token(&self.ctx, &self.me, AUD, LXM)
+        self.me
+            .service_token(&self.ctx, AUD, LXM, None)
             .await
             .unwrap()
     }
@@ -327,9 +328,10 @@ async fn only_the_callers_own_records_by_their_token_are_refreshed() {
         (status, body["error"].as_str()),
         (401, Some("AuthenticationRequired"))
     );
-    let indexing = grain::auth::service_token(&c.ctx, &c.me, AUD, grain_serve::sync::INDEX_LXM)
-        .await
-        .unwrap();
+    let indexing =
+        c.me.service_token(&c.ctx, AUD, grain_serve::sync::INDEX_LXM, None)
+            .await
+            .unwrap();
     let (status, body) = c
         .served
         .post_as(PATH, &indexing, &json!({ "uris": [mine.uri] }))

@@ -30,6 +30,7 @@ use crate::index::{Index, PutError, record_uri, records};
 use crate::xrpc::Failure;
 use anyhow::{Context, bail, ensure};
 use atproto::record_proof;
+use atproto_client::service_auth;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
@@ -37,7 +38,6 @@ use axum::http::{HeaderMap, StatusCode, header};
 use grain::crypto::PublicKey;
 use grain::env::Ctx;
 use grain::repo::MAX_PROOF;
-use grain::xrpc::Xrpc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -180,10 +180,10 @@ impl Repo {
     /// `did`'s repo, as its DID document names it now. A PDS grain does
     /// not ask is a [`atproto_client::guard::Refused`].
     pub async fn of(ctx: &Ctx, did: &str) -> anyhow::Result<Repo> {
-        let doc = grain::identity::document(ctx, did).await?;
+        let doc = ctx.resolver.document_now(did).await?;
         Ok(Repo {
             did: did.to_string(),
-            pds: grain::identity::pds(ctx, did, &doc)?,
+            pds: atproto_client::identity::pds(did, &doc, ctx.env.guard())?,
             key: atproto::did::signing_key(&doc)?,
         })
     }
@@ -317,7 +317,7 @@ pub async fn proved(ctx: &Ctx, repo: &Repo, collection: &str, rkey: &str) -> any
     struct Head {
         rev: String,
     }
-    let pds = Xrpc::new(ctx.guarded.clone(), &repo.pds);
+    let pds = grain::telemetry::xrpc(ctx.guarded.clone(), &repo.pds);
     let params = [("did", repo.did.as_str())];
     let head: Head = pds
         .query("com.atproto.sync.getLatestCommit", &params, None)
@@ -348,7 +348,8 @@ async fn proof(
         ("collection", collection),
         ("rkey", rkey),
     ];
-    let mut res = grain::telemetry::send(ctx.guarded.get(url).query(&params), 0).await?;
+    let req = ctx.guarded.get(&url)?.query(&params);
+    let mut res = grain::telemetry::send(req, 0).await?;
     let status = res.status();
     if !status.is_success() {
         let said: Value = res.json().await.unwrap_or_default();
@@ -430,7 +431,8 @@ pub async fn index_records(
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .ok_or_else(Failure::authentication_required)?;
-    let did = grain::auth::verify(&app.ctx, token, aud, INDEX_LXM)
+    let now = grain::keys::now_secs();
+    let did = service_auth::verify(&app.ctx.resolver, token, aud, INDEX_LXM, now)
         .await
         .map_err(|e| Failure::new(StatusCode::UNAUTHORIZED, "InvalidToken", format!("{e:#}")))?;
     let input = input(&body)?;
@@ -483,12 +485,15 @@ fn input(body: &[u8]) -> Result<Input, Failure> {
 /// fix if their DID document names a PDS grain does not ask, else the
 /// network's.
 fn unresolved(e: anyhow::Error, method: Method) -> Failure {
-    match e.downcast::<atproto_client::guard::Refused>() {
-        Ok(refused) => ReadBackError::Unaskable(refused).answer(method),
-        Err(e) if method == Method::Refresh => {
+    let looked_up = e.downcast_ref::<atproto_client::identity::Error>();
+    let refused = looked_up.and_then(atproto_client::identity::Error::refused);
+    let refused = refused.or_else(|| e.downcast_ref::<atproto_client::guard::Refused>());
+    match refused {
+        Some(refused) => ReadBackError::Unaskable(refused.clone()).answer(method),
+        None if method == Method::Refresh => {
             Failure::new(StatusCode::BAD_GATEWAY, "Unreachable", format!("{e:#}"))
         }
-        Err(e) => Failure::new(StatusCode::BAD_GATEWAY, "UpstreamFailure", format!("{e:#}")),
+        None => Failure::new(StatusCode::BAD_GATEWAY, "UpstreamFailure", format!("{e:#}")),
     }
 }
 

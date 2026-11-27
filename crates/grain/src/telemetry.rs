@@ -9,10 +9,13 @@
 //!
 //! Nothing here logs a URL's query, a header, a cookie, a token or a body.
 
+use atproto_client::sender::{BoxFuture, Next, SendError, Sender};
+use atproto_client::xrpc::{Http, Xrpc, XrpcError};
 use rand_core::RngCore;
 use reqwest::header::{HeaderName, HeaderValue};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
@@ -207,24 +210,64 @@ pub fn short(path: &str) -> String {
 pub async fn send(req: reqwest::RequestBuilder, resend: u32) -> reqwest::Result<reqwest::Response> {
     let (client, req) = req.build_split();
     let mut req = req?;
-    if let Some(id) = trace_id() {
-        let parent = format!("00-{id}-{}-01", hex(8));
-        let parent = HeaderValue::try_from(parent).expect("hex is a header value");
-        let name = HeaderName::from_static("traceparent");
-        req.headers_mut().insert(name, parent);
-    }
-    let call = Call {
-        host: req.url().host_str().unwrap_or_default().to_string(),
-        method: req.method().to_string(),
-        path: short(req.url().path()),
-        resend,
-    };
+    let call = Call::of(&mut req, resend);
     let started = Instant::now();
     let res = client.execute(req).await;
     let status = res.as_ref().ok().map(|r| r.status().as_u16());
     let error = res.as_ref().err().map(error_type);
     call.done(status, error.as_deref(), started.elapsed());
     res
+}
+
+/// What each request atproto-client makes goes through ([`sender`]): each
+/// attempt logged and handed the trace on as [`send`] does, and each
+/// refusal of an XRPC call told to [`crate::identity::heard`].
+#[derive(Debug)]
+pub struct Telemetry;
+
+impl Sender for Telemetry {
+    fn send<'a>(
+        &'a self,
+        mut req: reqwest::Request,
+        next: Next<'a>,
+    ) -> BoxFuture<'a, Result<reqwest::Response, SendError>> {
+        Box::pin(async move {
+            let call = Call::of(&mut req, next.resend());
+            let started = Instant::now();
+            let res = next.run(req).await;
+            let status = res.as_ref().ok().map(|r| r.status().as_u16());
+            let error = res.as_ref().err().map(|e| match e {
+                SendError::Refused(why) => format!("refused: {why}"),
+                SendError::Http(e) => error_type(e),
+            });
+            call.done(status, error.as_deref(), started.elapsed());
+            res
+        })
+    }
+
+    fn refused(&self, url: &reqwest::Url, error: &XrpcError) {
+        crate::identity::heard(url.as_str(), error);
+    }
+}
+
+/// [`Telemetry`], shared, for [`Xrpc::sending`] and
+/// [`atproto_client::identity::Resolver::sending`].
+pub fn sender() -> Arc<dyn Sender> {
+    static SENDER: LazyLock<Arc<dyn Sender>> = LazyLock::new(|| Arc::new(Telemetry));
+    SENDER.clone()
+}
+
+/// An XRPC client of the host at `base` over `http`, each call sent
+/// through [`sender`].
+pub fn xrpc(http: impl Into<Http>, base: &str) -> Xrpc {
+    Xrpc::new(http, base).sending(sender())
+}
+
+/// The refusal an XRPC call failed with, inside `err`, if that is what it
+/// failed with.
+pub fn refusal(err: &anyhow::Error) -> Option<&XrpcError> {
+    let failed = err.downcast_ref::<atproto_client::xrpc::Error>();
+    (failed.and_then(atproto_client::xrpc::Error::xrpc)).or_else(|| err.downcast_ref())
 }
 
 struct Call {
@@ -235,6 +278,23 @@ struct Call {
 }
 
 impl Call {
+    /// The call `req` is, the `resend`th time it is sent again, handing
+    /// the trace on as `traceparent` in one.
+    fn of(req: &mut reqwest::Request, resend: u32) -> Call {
+        if let Some(id) = trace_id() {
+            let parent = format!("00-{id}-{}-01", hex(8));
+            let parent = HeaderValue::try_from(parent).expect("hex is a header value");
+            let name = HeaderName::from_static("traceparent");
+            req.headers_mut().insert(name, parent);
+        }
+        Call {
+            host: req.url().host_str().unwrap_or_default().to_string(),
+            method: req.method().to_string(),
+            path: short(req.url().path()),
+            resend,
+        }
+    }
+
     fn done(&self, status: Option<u16>, error: Option<&str>, took: Duration) {
         let ms = millis(took);
         let server_error = status.filter(|s| *s >= 500).map(|s| s.to_string());

@@ -171,7 +171,9 @@ impl World {
     /// `path`, called with a service token for its method.
     async fn get_as(&self, path: &str) -> (u16, Value) {
         let nsid = path["/xrpc/".len()..].split('?').next().unwrap();
-        let token = grain::auth::service_token(&self.ctx, &self.me, AUD, nsid)
+        let token = self
+            .me
+            .service_token(&self.ctx, AUD, nsid, None)
             .await
             .unwrap();
         self.served.get_with(path, &format!("Bearer {token}")).await
@@ -943,7 +945,8 @@ async fn the_viewer_is_who_their_token_says() {
     // Every answer varies by who asks; one with an asker is theirs alone
     // to cache, and one asked by no one, or by a token that does not
     // hold, is anyone's.
-    let token = grain::auth::service_token(&w.ctx, &w.me, AUD, "social.grain.actor.getProfile");
+    let token =
+        w.me.service_token(&w.ctx, AUD, "social.grain.actor.getProfile", None);
     let bearer = format!("Bearer {}", token.await.unwrap());
     for (headers, cache) in [
         (

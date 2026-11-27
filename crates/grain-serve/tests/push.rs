@@ -76,7 +76,9 @@ impl World {
     /// `path`, a procedure, called with a service token for its method.
     async fn post_as(&self, path: &str, body: &Value) -> (u16, Value) {
         let nsid = &path["/xrpc/".len()..];
-        let token = grain::auth::service_token(&self.ctx, &self.me, AUD, nsid)
+        let token = self
+            .me
+            .service_token(&self.ctx, AUD, nsid, None)
             .await
             .unwrap();
         self.served.post_as(path, &token, body).await

@@ -5,10 +5,11 @@
 mod common;
 use common::*;
 
-use grain::identity::{self, NoSuchHandle};
+use atproto_client::service_auth;
+use atproto_client::xrpc::Auth;
+use grain::identity;
 use grain::session::{self, Session};
-use grain::xrpc::{Auth, Xrpc, XrpcError};
-use grain::{auth, crypto, keys};
+use grain::{crypto, keys};
 use serde_json::{Value, json};
 
 /// A 1x1 PNG, as a photo's smallest blob.
@@ -35,7 +36,7 @@ async fn an_account_resolves_through_plc() {
     assert_eq!((by_did.did, by_did.pds), (a.did.clone(), net().pds.clone()));
     assert_eq!(identity::resolve(&ctx, &a.handle).await.unwrap().did, a.did);
 
-    let doc = identity::document(&ctx, &a.did).await.unwrap();
+    let doc = ctx.resolver.document(&a.did).await.unwrap();
     assert_eq!(doc["alsoKnownAs"][0], format!("at://{}", a.handle));
     assert_eq!(atproto::did::pds(&doc), Some(net().pds.clone()));
     atproto::did::signing_key(&doc).unwrap();
@@ -45,7 +46,7 @@ async fn an_account_resolves_through_plc() {
     );
 
     assert_eq!(
-        identity::verified_handle(&ctx, &a.did).await.unwrap(),
+        ctx.resolver.verified_handle(&a.did).await.unwrap(),
         Some(a.handle.clone())
     );
     assert_eq!(identity::handle(&ctx, &a.did).await, Some(a.handle.clone()));
@@ -55,7 +56,9 @@ async fn an_account_resolves_through_plc() {
     // A handle no one has is no one's, as the PDS answers.
     let nobody = format!("nobody-{}", fresh_handle());
     let why = identity::resolve(&ctx, &nobody).await.unwrap_err();
-    assert!(why.downcast_ref::<NoSuchHandle>().is_some(), "{why:#}");
+    let said = why.downcast_ref::<atproto_client::identity::Error>();
+    let no_one = matches!(said, Some(atproto_client::identity::Error::NoSuchHandle(_)));
+    assert!(no_one, "{why:#}");
     // A DID the directory never heard of.
     let why = identity::resolve(&ctx, "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa").await;
     assert!(why.is_err());
@@ -68,7 +71,7 @@ async fn sessions(ctx: &grain::env::Ctx, a: &Account) -> (Session, Session) {
     struct Made {
         password: String,
     }
-    let made: Made = Xrpc::new(ctx.http.clone(), &main.service)
+    let made: Made = grain::telemetry::xrpc(ctx.http.clone(), &main.service)
         .procedure(
             "com.atproto.server.createAppPassword",
             Some(&json!({ "name": "grain-tests" })),
@@ -100,36 +103,33 @@ async fn service_tokens_from_an_app_password() {
     let why = session::create(&ctx, &a.handle, "not-the-password")
         .await
         .unwrap_err();
-    assert_eq!(XrpcError::of(&why).map(|e| e.status), Some(401), "{why:#}");
+    let status = grain::telemetry::refusal(&why).map(|e| e.status);
+    assert_eq!(status, Some(401), "{why:#}");
 
     let aud = "did:web:grain.test";
     let lxm = "social.grain.unspecced.getCameras";
-    let token = auth::service_token(&ctx, &app, aud, lxm).await.unwrap();
-    assert_eq!(auth::verify(&ctx, &token, aud, lxm).await.unwrap(), a.did);
+    let verify = |token: String, aud: &'static str, lxm: &'static str| {
+        let resolver = ctx.resolver.clone();
+        async move { service_auth::verify(&resolver, &token, aud, lxm, keys::now_secs()).await }
+    };
+    let token = app.service_token(&ctx, aud, lxm, None).await.unwrap();
+    assert_eq!(verify(token.clone(), aud, lxm).await.unwrap(), a.did);
     let (_, claims) = crypto::jwt_parts(&token).unwrap();
     assert_eq!(
         (claims["iss"].as_str(), claims["lxm"].as_str()),
         (Some(a.did.as_str()), Some(lxm))
     );
     // Held to the service and the method it names.
-    assert!(
-        auth::verify(&ctx, &token, "did:web:other.test", lxm)
-            .await
-            .is_err()
-    );
-    assert!(
-        auth::verify(&ctx, &token, aud, "social.grain.other")
-            .await
-            .is_err()
-    );
+    let elsewhere = verify(token.clone(), "did:web:other.test", lxm).await;
+    assert!(elsewhere.is_err());
+    assert!(verify(token, aud, "social.grain.other").await.is_err());
 
     let exp = keys::now_secs() + 600;
-    let lasting = auth::lasting_token(&ctx, &main, aud, lxm, exp)
-        .await
-        .unwrap();
+    let lasting = main.service_token(&ctx, aud, lxm, Some(exp)).await;
+    let lasting = lasting.unwrap();
     let (_, claims) = crypto::jwt_parts(&lasting).unwrap();
     assert_eq!(claims["exp"], exp);
-    assert_eq!(auth::verify(&ctx, &lasting, aud, lxm).await.unwrap(), a.did);
+    assert_eq!(verify(lasting, aud, lxm).await.unwrap(), a.did);
 }
 
 #[tokio::test]
@@ -161,7 +161,7 @@ async fn password_sessions_are_kept_refreshed_and_forgotten() {
     assert!(!fresh.expiring());
     assert_eq!(session::load(&ctx, &a.did), Some(fresh.clone()));
     // The refreshed session lets calls in.
-    let who: Value = Xrpc::new(ctx.http.clone(), &fresh.service)
+    let who: Value = grain::telemetry::xrpc(ctx.http.clone(), &fresh.service)
         .query("com.atproto.server.getSession", &[], Some(&fresh.auth()))
         .await
         .unwrap();
@@ -169,7 +169,7 @@ async fn password_sessions_are_kept_refreshed_and_forgotten() {
 
     // A refresh token the PDS was told to forget, and no password: there
     // is no session to be had.
-    let _: Value = Xrpc::new(ctx.http.clone(), &fresh.service)
+    let _: Value = grain::telemetry::xrpc(ctx.http.clone(), &fresh.service)
         .procedure(
             "com.atproto.server.deleteSession",
             None,
@@ -196,7 +196,7 @@ async fn blobs_go_up_and_come_back() {
     let dir = tempfile::tempdir().unwrap();
     let ctx = ctx(dir.path(), &[]);
     let me = session::create(&ctx, &a.handle, &a.password).await.unwrap();
-    let pds = Xrpc::new(ctx.http.clone(), &me.service);
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), &me.service);
 
     let blob = pds
         .upload_blob(PNG.to_vec(), "image/png", &me.auth())
@@ -229,6 +229,6 @@ async fn blobs_go_up_and_come_back() {
     // A blob it does not have is refused as XRPC refuses.
     let missing = "bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     let why = pds.get_blob(&me.did, missing).await.unwrap_err();
-    let status = XrpcError::of(&why).map(|e| e.status);
-    assert!(status.is_some_and(|s| (400..500).contains(&s)), "{why:#}");
+    let status = why.xrpc().map(|e| e.status);
+    assert!(status.is_some_and(|s| (400..500).contains(&s)), "{why}");
 }

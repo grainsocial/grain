@@ -1,43 +1,26 @@
-//! Handle → DID → PDS: cached on disk so a warm lookup spends no round
-//! trip on it. What a DID document names is read by `atproto::did`.
+//! Handle → DID → PDS, by atproto-client's resolver ([`Ctx::resolver`]),
+//! what it finds kept on disk ([`Disk`]) so a warm lookup spends no round
+//! trip on it, across processes as the command line runs.
 //!
-//! The hosts identity data names, a handle's, a `did:web`'s and the PDS a
-//! DID document names, are held to [`crate::env::Env::guard`]; the PLC directory and
-//! the handle resolvers set are asked as they are set.
+//! What grain adds to it: one PDS for everyone when [`Env::service`] names
+//! one, an account its PDS said is gone looked up again ([`heard`]), and
+//! the handles shown beside DIDs, kept only once verified ([`handle`]).
+//!
+//! [`Env::service`]: crate::env::Env::service
 
-use crate::env::{Ctx, HandleResolver};
+use crate::env::Ctx;
 use crate::keys::now_secs;
 use crate::store;
-use crate::xrpc::{Xrpc, XrpcError};
-use anyhow::{Context, Result, anyhow, bail};
-use atproto::{did, syntax};
+use anyhow::{Result, anyhow};
+use atproto::did;
+use atproto_client::identity::{Cache, Identity, fresh};
+use atproto_client::xrpc::XrpcError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Identity {
-    pub did: String,
-    pub pds: String,
-}
-
-/// A name that is no account's handle: one no account can have, as
-/// atproto's handles are hostnames of two labels or more, like
-/// `alice.example.com`, or one a resolver asked answered that no account
-/// has.
-#[derive(Debug)]
-pub struct NoSuchHandle(pub String);
-
-impl std::fmt::Display for NoSuchHandle {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}: no one's handle", self.0)
-    }
-}
-
-impl std::error::Error for NoSuchHandle {}
+use std::time::Duration;
 
 /// The DID of the server reached at `public_url`, an `https://` or
 /// `http://` URL: the `did:web` of its host, as knotless-serve's and
@@ -52,45 +35,25 @@ pub fn service_did(public_url: &str) -> Result<String> {
     did::web(host).map_err(|e| anyhow!("{public_url}: {e}"))
 }
 
-#[derive(Serialize, Deserialize)]
-struct Cached {
-    did: String,
-    pds: String,
-    at: u64,
+/// The account `authority`, a DID or a handle, names: on the PDS
+/// [`crate::env::Env::service`] names, when it names one, else on the
+/// one its document names.
+pub async fn resolve(ctx: &Ctx, authority: &str) -> Result<Identity> {
+    let Some(service) = &ctx.env.service else {
+        return Ok(ctx.resolver.resolve(authority).await?);
+    };
+    let did = match authority.starts_with("did:") {
+        true => authority.to_string(),
+        false => ctx.resolver.resolve_handle(authority).await?,
+    };
+    let pds = service.clone();
+    Ok(Identity { did, pds })
 }
 
-pub async fn resolve(ctx: &Ctx, authority: &str) -> Result<Identity> {
-    let path = ctx.env.cache_dir.join("identity.json");
-    let mut cache: BTreeMap<String, Cached> = store::read(&path).unwrap_or_default();
-    if let Some(hit) = cache.get(authority)
-        && now_secs().saturating_sub(hit.at) < ctx.env.identity_ttl.as_secs()
-        && !gone(hit)
-    {
-        return Ok(Identity {
-            did: hit.did.clone(),
-            pds: hit.pds.clone(),
-        });
-    }
-    let did = if authority.starts_with("did:") {
-        authority.to_string()
-    } else {
-        resolve_handle(ctx, authority).await?
-    };
-    let pds = match &ctx.env.service {
-        Some(service) => service.clone(),
-        None => resolve_pds(ctx, &did).await?,
-    };
-    cache.insert(
-        authority.to_string(),
-        Cached {
-            did: did.clone(),
-            pds: pds.clone(),
-            at: now_secs(),
-        },
-    );
-    // A cache that cannot be written only costs the next lookup.
-    let _ = store::write(&path, &cache, false);
-    Ok(Identity { did, pds })
+/// The PDS `did`'s document names as it reads now, if it may be asked.
+pub async fn resolve_pds(ctx: &Ctx, did: &str) -> Result<String> {
+    let doc = ctx.resolver.document_now(did).await?;
+    Ok(atproto_client::identity::pds(did, &doc, ctx.env.guard())?)
 }
 
 /// A PDS that said an account is not there, as the one it left says once
@@ -105,8 +68,8 @@ struct Gone {
 static GONE: Mutex<Vec<Gone>> = Mutex::new(Vec::new());
 
 /// Notes `refused`, from `server`, if it says an account is not there:
-/// an identity cached before then as on that PDS is looked up again.
-pub(crate) fn heard(server: &str, refused: &XrpcError) {
+/// a document kept before then as naming that PDS is read again.
+pub fn heard(server: &str, refused: &XrpcError) {
     let missing = matches!(
         refused.error.as_str(),
         "RepoNotFound" | "RepoDeactivated" | "AccountDeactivated"
@@ -129,13 +92,17 @@ pub(crate) fn heard(server: &str, refused: &XrpcError) {
     });
 }
 
-/// Whether `hit`'s PDS has said since it was cached that its account is
-/// not there.
-fn gone(hit: &Cached) -> bool {
-    let server = origin(&hit.pds);
-    GONE.lock().unwrap().iter().any(|g| {
-        g.server == server && g.at >= hit.at && g.did.as_ref().is_none_or(|d| *d == hit.did)
-    })
+/// Whether `doc`, `did`'s document kept `at`, names a PDS that has said
+/// since that its account is not there.
+fn gone(did: &str, doc: &Value, at: u64) -> bool {
+    let Some(pds) = did::pds(doc) else {
+        return false;
+    };
+    let server = origin(&pds);
+    GONE.lock()
+        .unwrap()
+        .iter()
+        .any(|g| g.server == server && g.at >= at && g.did.as_deref().is_none_or(|d| d == did))
 }
 
 /// `url`'s scheme, host and port, as a server is told apart.
@@ -143,58 +110,119 @@ fn origin(url: &str) -> String {
     reqwest::Url::parse(url).map_or_else(|_| url.to_string(), |u| u.origin().ascii_serialization())
 }
 
-/// Drops from the cache under `cache_dir` each identity whose PDS has
-/// said its account is not there, for a process ending on that error:
-/// the next looks the account up again rather than wait out the cache.
+/// Something kept, and when, in seconds since the epoch.
+#[derive(Serialize, Deserialize)]
+struct Kept<T> {
+    at: u64,
+    value: T,
+}
+
+type Kepts<T> = BTreeMap<String, Kept<T>>;
+
+/// The resolver's [`Cache`] on disk, under the cache directory: DID
+/// documents in `documents.json`, whose each handle is in
+/// `handle-dids.json`, each taken as standing `kept_for`. A document
+/// naming a PDS that has since said its account is not there ([`heard`])
+/// is not.
+pub struct Disk {
+    dir: PathBuf,
+    kept_for: Duration,
+}
+
+impl Disk {
+    pub fn new(dir: PathBuf, kept_for: Duration) -> Disk {
+        Disk { dir, kept_for }
+    }
+
+    fn documents(&self) -> PathBuf {
+        self.dir.join("documents.json")
+    }
+
+    fn handles(&self) -> PathBuf {
+        self.dir.join("handle-dids.json")
+    }
+}
+
+/// `key`'s entry of the map at `path`, if fresh at `now`.
+fn kept<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    key: &str,
+    now: u64,
+    for_: Duration,
+) -> Option<Kept<T>> {
+    let mut map: Kepts<T> = store::read(path)?;
+    let kept = map.remove(key)?;
+    fresh(kept.at, now, for_).then_some(kept)
+}
+
+/// Keeps `value` as `key`'s at `now` in the map at `path`. A cache that
+/// cannot be written only costs the next lookup.
+fn keep<T: Serialize + serde::de::DeserializeOwned>(path: &Path, key: &str, value: T, now: u64) {
+    let mut map: Kepts<T> = store::read(path).unwrap_or_default();
+    map.insert(key.to_string(), Kept { at: now, value });
+    let _ = store::write(path, &map, false);
+}
+
+/// Drops `key` from the map at `path`.
+fn drop_from<T: Serialize + serde::de::DeserializeOwned>(path: &Path, key: &str) {
+    if let Some(mut map) = store::read::<Kepts<T>>(path)
+        && map.remove(key).is_some()
+    {
+        let _ = store::write(path, &map, false);
+    }
+}
+
+impl Cache for Disk {
+    fn document(&self, did: &str, now: u64) -> Option<Value> {
+        let kept = kept::<Value>(&self.documents(), did, now, self.kept_for)?;
+        (!gone(did, &kept.value, kept.at)).then_some(kept.value)
+    }
+
+    fn keep_document(&self, did: &str, doc: &Value, now: u64) {
+        keep(&self.documents(), did, doc.clone(), now);
+    }
+
+    fn handle(&self, handle: &str, now: u64) -> Option<Option<String>> {
+        let kept = kept::<Option<String>>(&self.handles(), handle, now, self.kept_for)?;
+        Some(kept.value)
+    }
+
+    fn keep_handle(&self, handle: &str, did: Option<&str>, now: u64) {
+        keep(&self.handles(), handle, did.map(str::to_string), now);
+    }
+
+    fn forget(&self, key: &str) {
+        drop_from::<Value>(&self.documents(), key);
+        drop_from::<Option<String>>(&self.handles(), key);
+    }
+}
+
+/// Drops from the cache under `cache_dir` each document naming a PDS that
+/// has said its account is not there, for a process ending on that error:
+/// the next reads it again rather than wait out the cache.
 pub fn forget_gone(cache_dir: &Path) {
-    let path = cache_dir.join("identity.json");
-    if let Some(mut cache) = store::read::<BTreeMap<String, Cached>>(&path) {
+    let path = cache_dir.join("documents.json");
+    if let Some(mut cache) = store::read::<Kepts<Value>>(&path) {
         let before = cache.len();
-        cache.retain(|_, hit| !gone(hit));
+        cache.retain(|did, kept| !gone(did, &kept.value, kept.at));
         if cache.len() < before {
             let _ = store::write(&path, &cache, false);
         }
     }
 }
 
-#[derive(Serialize, Deserialize)]
-struct CachedHandle {
-    handle: Option<String>,
-    at: u64,
-}
-
 /// The handle `did` claims, if it resolves back to `did`; `None` when it
-/// claims none, or one that does not. Cached on disk, as identities are.
+/// claims none, or one that does not, or it cannot be told now. Kept on
+/// disk only once told, so a failure to look it up is asked again.
 pub async fn handle(ctx: &Ctx, did: &str) -> Option<String> {
     let path = ctx.env.cache_dir.join("handles.json");
-    let mut cache: BTreeMap<String, CachedHandle> = store::read(&path).unwrap_or_default();
-    if let Some(hit) = cache.get(did)
-        && now_secs().saturating_sub(hit.at) < ctx.env.identity_ttl.as_secs()
-    {
-        return hit.handle.clone();
+    let ttl = ctx.env.identity_ttl;
+    if let Some(hit) = kept::<Option<String>>(&path, did, now_secs(), ttl) {
+        return hit.value;
     }
-    let handle = verified_handle(ctx, did).await.ok().flatten();
-    cache.insert(
-        did.to_string(),
-        CachedHandle {
-            handle: handle.clone(),
-            at: now_secs(),
-        },
-    );
-    let _ = store::write(&path, &cache, false);
+    let handle = ctx.resolver.verified_handle(did).await.ok()?;
+    keep(&path, did, handle.clone(), now_secs());
     handle
-}
-
-/// The handle `did` claims, if it resolves back to `did`; `None` when it
-/// claims none, or one that does not. Looked up now, uncached; an error
-/// when `did`'s document cannot be read, which says nothing of its handle.
-pub async fn verified_handle(ctx: &Ctx, did: &str) -> Result<Option<String>> {
-    let doc = document(ctx, did).await?;
-    let Some(claimed) = did::handle(&doc) else {
-        return Ok(None);
-    };
-    let verified = resolve_handle(ctx, &claimed).await.ok();
-    Ok((verified.as_deref() == Some(did)).then_some(claimed))
 }
 
 /// The handles of `dids` that have one, by DID.
@@ -212,205 +240,32 @@ pub async fn handles<'a>(
         .collect()
 }
 
-/// Drops `authority` from the cache, for a caller that found it stale.
-pub fn forget(ctx: &Ctx, authority: &str) {
-    let path = ctx.env.cache_dir.join("identity.json");
-    if let Some(mut cache) = store::read::<BTreeMap<String, Cached>>(&path)
-        && cache.remove(authority).is_some()
-    {
-        let _ = store::write(&path, &cache, false);
-    }
-}
-
-pub async fn resolve_handle(ctx: &Ctx, handle: &str) -> Result<String> {
-    // Asked of nobody: a scanner's `/wp-admin` is no one's to look up.
-    // Resolving over plain http is for local servers, as `127.0.0.1:port`,
-    // whose names are not handles.
-    let local = ctx
-        .env
-        .handle_resolvers
-        .iter()
-        .any(|r| matches!(r, HandleResolver::WellKnown { scheme } if scheme == "http"));
-    if !local && !syntax::is_handle(handle) {
-        return Err(NoSuchHandle(handle.into()).into());
-    }
-    let mut failures = Vec::new();
-    // A resolver that answered 400 looked and found no one: a crawler
-    // following a test's `alice.test` is not a server failing.
-    let mut refused = false;
-    for resolver in &ctx.env.handle_resolvers {
-        let attempt = match resolver {
-            HandleResolver::WellKnown { scheme } => well_known(ctx, scheme, handle).await,
-            HandleResolver::Xrpc { service } => {
-                #[derive(Deserialize)]
-                struct Out {
-                    did: String,
-                }
-                Xrpc::new(ctx.http.clone(), service)
-                    .query::<Out>(
-                        "com.atproto.identity.resolveHandle",
-                        &[("handle", handle)],
-                        None,
-                    )
-                    .await
-                    .map(|o| o.did)
-            }
-        };
-        match attempt {
-            Ok(did) if did.starts_with("did:") => return Ok(did),
-            Ok(other) => failures.push(format!("not a DID: {other}")),
-            Err(err) => {
-                refused |= XrpcError::of(&err).is_some_and(|e| e.status == 400);
-                failures.push(err.to_string());
-            }
-        }
-    }
-    if refused {
-        return Err(NoSuchHandle(handle.into()).into());
-    }
-    bail!("cannot resolve handle {handle}: {}", failures.join("; "))
-}
-
-/// How long a lookup at a host the name alone points to may take: a handle's
-/// `/.well-known/atproto-did`, a `did:web` document. Any name can point at a
-/// host that takes the connection and never answers, which held a request
-/// for the client's whole timeout; atproto's own resolvers wait as long.
-pub const LOOKUP: Duration = Duration::from_secs(3);
-
-async fn well_known(ctx: &Ctx, scheme: &str, handle: &str) -> Result<String> {
-    let url = format!("{scheme}://{handle}/.well-known/atproto-did");
-    ctx.may_ask(&url)?;
-    let req = ctx.guarded.get(url).timeout(LOOKUP);
-    let res = crate::telemetry::send(req, 0).await?.error_for_status()?;
-    Ok(res.text().await?.trim().to_string())
-}
-
-pub async fn resolve_pds(ctx: &Ctx, did: &str) -> Result<String> {
-    let doc = document(ctx, did).await?;
-    pds(ctx, did, &doc)
-}
-
-/// The PDS `doc`, `did`'s DID document, names, if it may be asked
-/// ([`Ctx::may_ask`]); a refusal is a [`atproto_client::guard::Refused`].
-pub fn pds(ctx: &Ctx, did: &str, doc: &Value) -> Result<String> {
-    let pds = atproto::did::pds(doc);
-    let pds = pds.ok_or_else(|| anyhow!("{did} names no #atproto_pds service"))?;
-    ctx.may_ask(&pds)?;
-    Ok(pds)
-}
-
-/// Where `did`'s DID document is read: the PLC directory, or its
-/// `did:web` host.
-fn document_url(ctx: &Ctx, did: &str) -> Result<String> {
-    if did.starts_with("did:web:") {
-        let host = did::web_host(did)?;
-        let scheme = &ctx.env.did_web_scheme;
-        Ok(format!("{scheme}://{host}/.well-known/did.json"))
-    } else if did.starts_with("did:plc:") {
-        Ok(format!("{}/{did}", ctx.env.plc_url.trim_end_matches('/')))
-    } else {
-        bail!("{did}: unsupported DID method");
-    }
-}
-
-/// DID documents as they were last read, by where, and when: a server
-/// checks the tokens of the same few accounts over and over.
-static KEPT: Mutex<BTreeMap<String, (Instant, Value)>> = Mutex::new(BTreeMap::new());
-
-/// How long a DID document read is taken as it stands.
-const KEPT_FOR: Duration = Duration::from_secs(300);
-
-/// `did`'s DID document, from the PLC directory or its `did:web` host.
-pub async fn document(ctx: &Ctx, did: &str) -> Result<Value> {
-    let url = document_url(ctx, did)?;
-    let req = if did.starts_with("did:web:") {
-        ctx.may_ask(&url)?;
-        ctx.guarded.get(&url).timeout(LOOKUP)
-    } else {
-        ctx.http.get(&url)
-    };
-    let res = crate::telemetry::send(req, 0).await?;
-    let res = res.error_for_status().context(format!("resolving {did}"))?;
-    let doc: Value = res.json().await?;
-    let kept = (Instant::now(), doc.clone());
-    KEPT.lock().unwrap().insert(url, kept);
-    Ok(doc)
-}
-
-/// `did`'s DID document as [`document`] read it in the last few minutes,
-/// else read now. What it names may have changed since: a key that turns
-/// a signature away is worth reading again.
-pub async fn kept_document(ctx: &Ctx, did: &str) -> Result<Value> {
-    let url = document_url(ctx, did)?;
-    let kept = KEPT.lock().unwrap().get(&url).cloned();
-    match kept {
-        Some((at, doc)) if at.elapsed() < KEPT_FOR => Ok(doc),
-        _ => document(ctx, did).await,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::env::Env;
     use serde_json::json;
 
+    fn doc(did: &str, pds: &str) -> Value {
+        json!({"id": did, "service": [{"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": pds}]})
+    }
+
     #[test]
-    fn handles() {
-        assert_eq!(
-            NoSuchHandle("wp-admin".into()).to_string(),
-            "wp-admin: no one's handle"
-        );
-    }
-
-    #[tokio::test]
-    async fn no_lookup_for_what_is_not_a_handle() {
-        let ctx = Ctx::new(crate::env::Env::from_vars(|_| None));
-        let err = resolve_handle(&ctx, "wp-admin").await.unwrap_err();
-        assert!(err.downcast_ref::<NoSuchHandle>().is_some(), "{err}");
-    }
-
-    #[tokio::test]
-    async fn a_resolver_down_is_no_answer() {
-        let ctx = Ctx::new(crate::env::Env::from_vars(|k| {
-            (k == "GRAIN_HANDLE_RESOLVER").then(|| "http://127.0.0.1:1".into())
-        }));
-        let err = resolve_handle(&ctx, "alice.example.com").await.unwrap_err();
-        assert!(err.downcast_ref::<NoSuchHandle>().is_none(), "{err}");
-    }
-
-    #[tokio::test]
-    async fn an_account_gone_from_its_pds_is_looked_up_again() {
+    fn an_account_gone_from_its_pds_is_read_again() {
         let dir = tempfile::tempdir().unwrap();
-        let cache_dir = dir.path().to_str().unwrap().to_string();
-        let ctx = Ctx::new(crate::env::Env::from_vars(|k| match k {
-            "GRAIN_CACHE_DIR" => Some(cache_dir.clone()),
-            "GRAIN_PLC_URL" => Some("http://127.0.0.1:1".into()),
-            _ => None,
-        }));
-        let cached = |did: &str, pds: &str| Cached {
-            did: did.into(),
-            pds: pds.into(),
-            at: now_secs(),
-        };
-        let cache = BTreeMap::from([
-            (
-                "did:plc:moved".to_string(),
-                cached("did:plc:moved", "https://old.test/"),
-            ),
-            (
-                "did:plc:stays".to_string(),
-                cached("did:plc:stays", "https://old.test"),
-            ),
-            (
-                "did:plc:other".to_string(),
-                cached("did:plc:other", "https://other.test"),
-            ),
-        ]);
-        let path = dir.path().join("identity.json");
-        store::write(&path, &cache, false).unwrap();
-        let id = resolve(&ctx, "did:plc:moved").await.unwrap();
-        assert_eq!(id.pds, "https://old.test/");
+        let disk = Disk::new(dir.path().into(), Duration::from_secs(60));
+        let now = now_secs();
+        for (did, pds) in [
+            ("did:plc:moved", "https://old.test/"),
+            ("did:plc:stays", "https://old.test"),
+            ("did:plc:other", "https://other.test"),
+        ] {
+            disk.keep_document(did, &doc(did, pds), now);
+        }
+        let kept = |did: &str| disk.document(did, now).is_some();
+        assert!(kept("did:plc:moved"));
+        // Past its time, it is not.
+        assert!(disk.document("did:plc:moved", now + 60).is_none());
 
         let refused = |error: &str, message: &str| XrpcError {
             status: 400,
@@ -421,15 +276,15 @@ mod tests {
         // Neither another error nor another server's says anything of it.
         heard("https://old.test", &refused("InvalidRequest", "bad cursor"));
         heard("https://elsewhere.test", &refused("RepoNotFound", ""));
-        assert!(resolve(&ctx, "did:plc:moved").await.is_ok());
+        assert!(kept("did:plc:moved"));
         heard(
             "https://old.test/xrpc/com.atproto.repo.listRecords",
             &refused("InvalidRequest", "Could not find repo: did:plc:moved"),
         );
-        assert!(resolve(&ctx, "did:plc:moved").await.is_err());
-        assert!(resolve(&ctx, "did:plc:stays").await.is_ok());
+        assert!(!kept("did:plc:moved"));
+        assert!(kept("did:plc:stays"));
         forget_gone(dir.path());
-        let left: BTreeMap<String, Cached> = store::read(&path).unwrap();
+        let left: Kepts<Value> = store::read(&dir.path().join("documents.json")).unwrap();
         assert_eq!(
             left.keys().collect::<Vec<_>>(),
             ["did:plc:other", "did:plc:stays"]
@@ -438,32 +293,35 @@ mod tests {
         // With no cache at all, there is nothing to drop.
         forget_gone(&dir.path().join("none"));
 
-        // Naming no DID, it is every account cached as there.
+        // Naming no DID, it is every account kept as there.
         heard(
             "https://old.test",
             &refused("AccountDeactivated", "Account is deactivated"),
         );
-        assert!(resolve(&ctx, "did:plc:stays").await.is_err());
-        assert!(resolve(&ctx, "did:plc:other").await.is_ok());
+        assert!(!kept("did:plc:stays"));
+        assert!(kept("did:plc:other"));
+        // A document naming no PDS is gone from none.
+        disk.keep_document("did:plc:none", &json!({"id": "did:plc:none"}), now);
+        assert!(kept("did:plc:none"));
         assert_eq!(origin("not a url"), "not a url");
         for _ in 0..300 {
             heard("https://many.test", &refused("RepoNotFound", ""));
         }
         assert_eq!(GONE.lock().unwrap().len(), 256);
-    }
 
-    #[test]
-    fn document_urls() {
-        let ctx = Ctx::new(Env::from_vars(|k| {
-            (k == "GRAIN_PLC_URL").then(|| "http://plc.test/".into())
-        }));
-        let url = |did: &str| document_url(&ctx, did);
-        assert_eq!(url("did:plc:abc").unwrap(), "http://plc.test/did:plc:abc");
+        disk.keep_handle("alice.test", Some("did:plc:other"), now);
+        disk.keep_handle("nobody.test", None, now);
         assert_eq!(
-            url("did:web:example.com%3A8080").unwrap(),
-            "https://example.com:8080/.well-known/did.json"
+            disk.handle("alice.test", now),
+            Some(Some("did:plc:other".into()))
         );
-        assert!(url("did:key:zDn").is_err());
+        assert_eq!(disk.handle("nobody.test", now), Some(None));
+        assert_eq!(disk.handle("unasked.test", now), None);
+        disk.forget("alice.test");
+        disk.forget("did:plc:other");
+        disk.forget("never.kept");
+        assert_eq!(disk.handle("alice.test", now), None);
+        assert!(!kept("did:plc:other"));
     }
 
     #[tokio::test]
@@ -473,19 +331,21 @@ mod tests {
         let ctx = Ctx::new(Env::from_vars(|k| match k {
             "GRAIN_CACHE_DIR" => Some(cache_dir.clone()),
             "GRAIN_SERVICE" => Some("http://pds.test".into()),
+            "GRAIN_HANDLE_RESOLVER" => Some("http://127.0.0.1:1".into()),
             _ => None,
         }));
         let id = resolve(&ctx, "did:plc:anyone").await.unwrap();
         assert_eq!(id.pds, "http://pds.test");
+        assert!(resolve(&ctx, "alice.example.com").await.is_err());
     }
 
     /// Answers every request to `listener` with 200 and `body`.
     fn answer(listener: std::net::TcpListener, body: String) {
-        use std::io::Write;
+        use std::io::{Read, Write};
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
-                crate::xrpc::tests::read_request(&mut stream);
+                let _ = stream.read(&mut [0; 16 * 1024]);
                 let answer = format!(
                     "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
                     body.len()
@@ -502,15 +362,9 @@ mod tests {
         let port = docs.local_addr().unwrap().port();
         let did = format!("did:web:127.0.0.1%3A{port}");
         let name = names.local_addr().unwrap().to_string();
-        let key = crate::crypto::P256Key::generate().public();
         let doc = json!({
             "id": did,
             "alsoKnownAs": [format!("at://{name}")],
-            "verificationMethod": [{
-                "id": format!("{did}#atproto"),
-                "type": "Multikey",
-                "publicKeyMultibase": key.to_multibase(),
-            }],
             "service": [{
                 "id": "#atproto_pds",
                 "type": "AtprotoPersonalDataServer",
@@ -537,81 +391,16 @@ mod tests {
                 pds: pds.clone()
             }
         );
-        let path = dir.path().join("identity.json");
-        let cached: BTreeMap<String, Cached> = store::read(&path).unwrap();
-        assert_eq!(cached[&name].did, did);
+        assert_eq!(handle(&ctx, &did).await, Some(name.clone()));
         // Warm, it is the cache's answer.
-        assert_eq!(resolve(&ctx, &name).await.unwrap().did, did);
-
-        assert_eq!(resolve_pds(&ctx, &did).await.unwrap(), pds);
-        let doc = kept_document(&ctx, &did).await.unwrap();
-        assert_eq!(atproto::did::signing_key(&doc).unwrap(), key);
-        assert_eq!(
-            verified_handle(&ctx, &did).await.unwrap(),
-            Some(name.clone())
-        );
         assert_eq!(handle(&ctx, &did).await, Some(name.clone()));
         let both = super::handles(&ctx, [did.as_str(), did.as_str()]).await;
         assert_eq!(both, BTreeMap::from([(did.clone(), name.clone())]));
-
-        forget(&ctx, &name);
-        let cached: BTreeMap<String, Cached> = store::read(&path).unwrap();
-        assert!(!cached.contains_key(&name));
-        // A DID no document is served for has no handle to show.
+        // A DID no document is served for has no handle to show, and that
+        // is not kept.
         let nowhere = "did:web:127.0.0.1%3A1";
-        assert!(verified_handle(&ctx, nowhere).await.is_err());
         assert_eq!(handle(&ctx, nowhere).await, None);
-    }
-
-    #[tokio::test]
-    async fn hosts_identity_data_names_are_asked_only_if_public() {
-        let dir = tempfile::tempdir().unwrap();
-        let cache_dir = dir.path().to_str().unwrap().to_string();
-        let ctx = |scheme: &'static str| {
-            let cache_dir = cache_dir.clone();
-            Ctx::new(Env::from_vars(move |k| match k {
-                "GRAIN_CACHE_DIR" => Some(cache_dir.clone()),
-                "GRAIN_DID_WEB_SCHEME" => Some(scheme.into()),
-                "GRAIN_HANDLE_RESOLVER" => Some(format!("well-known:{scheme}")),
-                _ => None,
-            }))
-        };
-        let refused = |err: anyhow::Error| {
-            let refused = err.downcast_ref::<atproto_client::guard::Refused>();
-            refused
-                .map(|r| r.0.clone())
-                .unwrap_or_else(|| panic!("{err:#}"))
-        };
-        // A did:web host on loopback, over http or https.
-        let did = "did:web:127.0.0.1%3A2583";
-        let why = refused(document(&ctx("http"), did).await.unwrap_err());
-        assert_eq!(
-            why,
-            "http://127.0.0.1:2583/.well-known/did.json is not on https"
-        );
-        let why = refused(document(&ctx("https"), did).await.unwrap_err());
-        assert!(why.ends_with("is not at a public address"), "{why}");
-        // A handle's host, over http.
-        let why = resolve_handle(&ctx("http"), "alice.test")
-            .await
-            .unwrap_err();
-        assert!(
-            why.to_string()
-                .contains("alice.test/.well-known/atproto-did is not on https")
-        );
-        // A DID document's PDS.
-        let ctx = ctx("https");
-        let doc = |pds: &str| json!({"service": [{"id": "#atproto_pds", "serviceEndpoint": pds}]});
-        let pds = |at: &str| pds(&ctx, "did:plc:a", &doc(at));
-        assert_eq!(pds("https://pds.example/").unwrap(), "https://pds.example");
-        for inward in [
-            "http://pds.example",
-            "https://10.0.0.1",
-            "https://[::1]:2583",
-        ] {
-            assert!(refused(pds(inward).unwrap_err()).starts_with(inward));
-        }
-        assert!(pds("").is_err());
-        assert!(super::pds(&ctx, "did:plc:a", &json!({})).is_err());
+        let kept: Kepts<Option<String>> = store::read(&dir.path().join("handles.json")).unwrap();
+        assert!(!kept.contains_key(nowhere));
     }
 }

@@ -12,9 +12,9 @@ rust-version = "1.89"
 grain = { path = "crates/grain" }
 grain-serve = { path = "crates/grain-serve" }
 # atproto's primitives, from their own repository's registry (.cargo/config.toml).
-atproto = { version = "0.4.2", registry = "atproto" }
+atproto = { version = "0.4.3", registry = "atproto" }
 # atproto's client I/O, from the same registry.
-atproto-client = { version = "0.1.0", registry = "atproto" }
+atproto-client = { version = "0.2.0", registry = "atproto" }
 aes-gcm = "0.10"
 anyhow = "1"
 axum = "0.8"

@@ -6,7 +6,6 @@
 //! DRISL, CIDs, keys, JOSE, service auth, TIDs, identifier syntax and
 //! lexicon validation, are the `atproto` crate's, as they are knotless's.
 
-pub mod auth;
 pub mod cli;
 pub mod crypto;
 pub mod env;
@@ -21,4 +20,3 @@ pub mod session;
 pub mod space;
 pub mod store;
 pub mod telemetry;
-pub mod xrpc;

@@ -8,6 +8,7 @@
 mod common;
 use common::*;
 
+use atproto_client::xrpc::Auth;
 use axum::Router;
 use axum::extract::Query;
 use axum::routing::get;
@@ -15,7 +16,6 @@ use grain::crypto::P256Key;
 use grain::env::Ctx;
 use grain::oauth::{self, Client};
 use grain::session::{self, Session};
-use grain::xrpc::{Auth, Xrpc};
 use grain::{identity, keys};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -32,13 +32,12 @@ const PNG: &[u8] = &[
 
 /// Creates a record of `collection` in `me`'s repo.
 async fn create(ctx: &Ctx, me: &Session, collection: &str, record: Value) -> anyhow::Result<Value> {
-    Xrpc::new(ctx.http.clone(), &me.service)
-        .procedure(
-            "com.atproto.repo.createRecord",
-            Some(&json!({ "repo": me.did, "collection": collection, "record": record })),
-            Some(&me.auth()),
-        )
-        .await
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), &me.service);
+    let body = json!({ "repo": me.did, "collection": collection, "record": record });
+    let auth = me.auth();
+    Ok(pds
+        .procedure("com.atproto.repo.createRecord", Some(&body), Some(&auth))
+        .await?)
 }
 
 fn post() -> Value {
@@ -62,7 +61,7 @@ async fn scoped(ctx: &Ctx, me: &Session) {
         .unwrap_err();
     assert!(oauth::out_of_scope(&why), "{why:#}");
 
-    let pds = Xrpc::new(ctx.http.clone(), &me.service);
+    let pds = grain::telemetry::xrpc(ctx.http.clone(), &me.service);
     let blob = pds
         .upload_blob(PNG.to_vec(), "image/png", &me.auth())
         .await

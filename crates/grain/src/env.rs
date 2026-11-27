@@ -1,6 +1,8 @@
 //! Process configuration, read once from the environment.
 
-use atproto_client::guard::{Guard, PublicOnly, Refused};
+use crate::identity::Disk;
+use atproto_client::guard::{Guard, Guarded, PublicOnly, Refused};
+use atproto_client::identity::{self, Resolver};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -119,15 +121,22 @@ impl Env {
 }
 
 /// Configuration plus the HTTP clients a process shares, so every request
-/// to a PDS reuses its connection.
+/// to a PDS reuses its connection, and the resolver of identities.
 #[derive(Clone)]
 pub struct Ctx {
     pub env: Env,
     /// For the hosts this process is set to ask, and its own account's.
     pub http: reqwest::Client,
-    /// For the hosts identity data names, held to [`Env::guard`] ([`held`]): a
+    /// For the hosts identity data names, held to [`Env::guard`]: a
     /// `did:web` host, a handle's, the PDS a DID document names.
-    pub guarded: reqwest::Client,
+    pub guarded: Guarded,
+    /// The same, as a plain client ([`held`]), for the OAuth client, which
+    /// asks the hosts a login names through [`Ctx::http`].
+    pub guarded_http: reqwest::Client,
+    /// Handles, DIDs and their documents, kept under
+    /// [`Env::cache_dir`] ([`crate::identity::Disk`]), each request sent
+    /// through [`crate::telemetry::sender`].
+    pub resolver: Resolver,
 }
 
 impl Ctx {
@@ -149,8 +158,35 @@ impl Ctx {
         };
         let built = "the HTTP client configuration is static";
         let http = base().build().expect(built);
-        let guarded = held(base(), env.guard()).build().expect(built);
-        Ctx { env, http, guarded }
+        let guarded = Guarded::new(env.guard(), base()).expect(built);
+        let guarded_http = held(base(), env.guard()).build().expect(built);
+        let resolvers = env.handle_resolvers.iter().map(|r| match r {
+            HandleResolver::WellKnown { .. } => identity::HandleResolver::WellKnown,
+            HandleResolver::Xrpc { service } => identity::HandleResolver::Xrpc(service.clone()),
+        });
+        let resolver = Resolver::new(
+            http.clone(),
+            guarded.clone(),
+            &env.plc_url,
+            resolvers.collect(),
+        )
+        .cache(Arc::new(Disk::new(env.cache_dir.clone(), env.identity_ttl)))
+        .sending(crate::telemetry::sender());
+        // Tests and dev serve handles and did:web documents on http.
+        let on_http = env.did_web_scheme == "http"
+            || (env.handle_resolvers.iter())
+                .any(|r| matches!(r, HandleResolver::WellKnown { scheme } if scheme == "http"));
+        let resolver = match on_http {
+            true => resolver.on_http(),
+            false => resolver,
+        };
+        Ctx {
+            env,
+            http,
+            guarded,
+            guarded_http,
+            resolver,
+        }
     }
 
     /// `url`, as identity data names it, if [`Env::guard`] lets it be asked.

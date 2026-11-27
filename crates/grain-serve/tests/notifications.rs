@@ -255,7 +255,8 @@ impl World {
     /// A service token for the method `path` calls.
     async fn token(&self, path: &str) -> String {
         let nsid = path["/xrpc/".len()..].split('?').next().unwrap();
-        grain::auth::service_token(&self.ctx, &self.me, AUD, nsid)
+        self.me
+            .service_token(&self.ctx, AUD, nsid, None)
             .await
             .unwrap()
     }
