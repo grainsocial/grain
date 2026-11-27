@@ -4,9 +4,9 @@
 
 mod cdn;
 
+use atproto_client::stream::Timing;
 use futures::SinkExt;
 use grain::env::{Ctx, Env};
-use grain::jetstream::Timing;
 use grain_serve::Settings;
 use grain_serve::index::records::{BskyPost, Gallery, Profile};
 use grain_serve::index::{Index, Row};
@@ -240,10 +240,11 @@ async fn the_index_fills_from_jetstream() {
     );
     assert!(!first.contains("cursor"), "{first}");
 
-    // Each connection after starts where the last left off.
-    assert!(asks.recv().await.unwrap().ends_with("&cursor=12"));
-    assert!(asks.recv().await.unwrap().ends_with("&cursor=16"));
-    wait_until(|| index.cursor(&source(&url)).unwrap() == Some(18)).await;
+    // Each connection after starts one past the last event heard, as
+    // Jetstream replays its cursor.
+    assert!(asks.recv().await.unwrap().ends_with("&cursor=13"));
+    assert!(asks.recv().await.unwrap().ends_with("&cursor=17"));
+    wait_until(|| index.cursor(&source(&url)).unwrap() == Some(19)).await;
 
     // What alice wrote was kept, edited and deleted as she did; bob is not
     // tracked, and what he wrote passed by.
@@ -284,7 +285,7 @@ async fn the_index_fills_from_jetstream() {
         None,
     ));
     let resumed = asks.recv().await.unwrap();
-    assert!(resumed.ends_with("&cursor=18"), "{resumed}");
+    assert!(resumed.ends_with("&cursor=19"), "{resumed}");
     again.abort();
 }
 
@@ -350,7 +351,7 @@ async fn the_index_follows_writes_as_they_come() {
         Some("deactivated")
     );
     edited.store(true, Ordering::SeqCst);
-    assert!(asks.recv().await.unwrap().ends_with("&cursor=4"));
+    assert!(asks.recv().await.unwrap().ends_with("&cursor=5"));
     wait_until(|| gallery_of(&index, ALICE).is_none()).await;
     following.abort();
 }
@@ -386,8 +387,8 @@ async fn a_cursor_past_retention_is_given_up() {
     let probe = asks.recv().await.unwrap();
     assert!(!probe.contains("cursor="), "{probe}");
     // And goes on from there, the old cursor given up.
-    assert!(asks.recv().await.unwrap().ends_with("&cursor=100"));
-    assert_eq!(index.cursor(&source(&url)).unwrap(), Some(100));
+    assert!(asks.recv().await.unwrap().ends_with("&cursor=101"));
+    assert_eq!(index.cursor(&source(&url)).unwrap(), Some(101));
     assert!(index.tracks(ALICE));
     following.abort();
 }

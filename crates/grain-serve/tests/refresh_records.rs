@@ -11,11 +11,11 @@ mod net;
 mod cdn;
 mod common;
 
+use atproto_client::stream::jetstream::{Event, Op, What};
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
 use grain::env::Ctx;
-use grain::jetstream::{Event, Op, What};
 use grain::session::{self, Session};
 use grain::xrpc::Xrpc;
 use grain_serve::App;
@@ -153,7 +153,12 @@ impl Caller {
             did: self.me.did.clone(),
             op,
         };
-        grain_serve::jetstream::apply(&self.index, Event { seq: None, what }).unwrap();
+        let event = Event {
+            seq: None,
+            time: None,
+            what,
+        };
+        grain_serve::jetstream::apply(&self.index, event).unwrap();
     }
 
     /// The caller's repo, as its DID document names it.

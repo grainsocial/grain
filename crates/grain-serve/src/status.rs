@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 /// account's identity and account events and Bluesky's posts besides, so
 /// two minutes without one is a feed gone dead; it is also about how long
 /// a follower waits on a silent connection, through a ping, before it
-/// connects again ([`grain::jetstream::Timing`]).
+/// connects again ([`atproto_client::stream::Timing`]).
 pub const JETSTREAM_STALE: Duration = Duration::from_secs(120);
 
 /// The share of the disk free below which it is low: told of among the

@@ -4,7 +4,7 @@
 //! of `spaces` read them from one.
 
 use super::*;
-use grain::jetstream::{Event, Op, What};
+use atproto_client::stream::jetstream::{Event, Op, What};
 use grain_serve::index::groups::{Group, Member, PoolRecord, Request};
 
 const MEMBERS: &str = "social.grain.group.getMembers";
@@ -150,7 +150,12 @@ impl World {
             did: did.into(),
             op,
         };
-        grain_serve::jetstream::apply(&self.index, Event { seq: None, what }).unwrap();
+        let event = Event {
+            seq: None,
+            time: None,
+            what,
+        };
+        grain_serve::jetstream::apply(&self.index, event).unwrap();
     }
 
     async fn ok_as(&self, method: &str, query: &str) -> Value {

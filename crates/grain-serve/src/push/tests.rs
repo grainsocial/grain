@@ -962,7 +962,7 @@ async fn what_arrives_is_pushed_to_each_device() {
 
 #[test]
 fn the_stream_says_what_is_new() {
-    use grain::jetstream::{Event, Op, What};
+    use atproto_client::stream::jetstream::{Event, Op, What};
     let (index, gallery) = world();
     let (to, mut arrived) = tokio::sync::mpsc::channel(8);
     // None is said before it is asked for.
@@ -975,6 +975,7 @@ fn the_stream_says_what_is_new() {
     });
     let event = |rev: &str| Event {
         seq: Some(1),
+        time: None,
         what: What::Commit {
             did: BOB.into(),
             op: Op {

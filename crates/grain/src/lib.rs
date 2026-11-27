@@ -11,7 +11,6 @@ pub mod cli;
 pub mod crypto;
 pub mod env;
 pub mod identity;
-pub mod jetstream;
 pub mod keys;
 pub mod labels;
 pub mod lexicon;

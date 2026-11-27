@@ -264,7 +264,7 @@ impl Settings {
         let Some(index) = &app.index else {
             bail!("--jetstream needs --index");
         };
-        let timing = grain::jetstream::Timing::default();
+        let timing = atproto_client::stream::Timing::default();
         let (index, ctx, url) = (index.clone(), app.ctx.clone(), url.clone());
         let follow = jetstream::follow(index, url, timing, jetstream::SAVE, Some(ctx));
         tokio::spawn(follow);

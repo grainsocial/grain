@@ -19,16 +19,19 @@
 //! identity names now says it has no such account
 //! ([`crate::accounts::deletions`]): one that moved stays.
 //!
-//! Where it was read to is kept in the index, under `jetstream:<url>`,
-//! and a restart resumes there. A cursor
-//! Jetstream no longer keeps is given up for the live tip
-//! ([`grain::jetstream::PROBE_EVERY`]).
+//! Where it was read to, the cursor to resume from after the last event
+//! heard (one past its `seq`, as Jetstream replays its cursor), is kept in
+//! the index, under `jetstream:<url>`, and a restart resumes there. A
+//! cursor Jetstream no longer keeps is given up for the live tip
+//! ([`atproto_client::stream::PROBE_EVERY`]).
 
 use crate::accounts;
 use crate::backfill::SIGNALS;
 use crate::index::{Index, PutError, records};
+use atproto_client::stream::jetstream::{Event, Jetstream, What};
+use atproto_client::stream::socket::{self, Error, Follower};
+use atproto_client::stream::{Ended, Follow, Timing};
 use grain::env::Ctx;
-use grain::jetstream::{Event, Follower, Timing, What};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -68,17 +71,26 @@ pub async fn follow(
         ))
     });
     let deletions = asked.is_some().then_some(to);
-    let collections = records::COLLECTIONS.iter().map(|(nsid, _)| *nsid).collect();
+    let stream = Jetstream {
+        collections: records::COLLECTIONS
+            .iter()
+            .map(|(nsid, _)| nsid.to_string())
+            .collect(),
+        kinds: ["commit", "identity", "account"].map(String::from).to_vec(),
+        ..Jetstream::new(&url)
+    };
     index.feeds.follows(NAME, &url);
+    let cursor = index.cursor(&source(&url)).ok().flatten();
+    tracing::info!(?cursor, source = %source(&url), "jetstream: following");
     let feed = Feed {
         source: source(&url),
         index,
-        seq: None,
+        cursor,
         saved: None,
         save,
         deletions,
     };
-    grain::jetstream::follow(url, collections, timing, feed).await
+    socket::follow(Follow::new(stream, timing, cursor), None, feed).await
 }
 
 /// Where an account the stream says was deleted is sent, for its host to
@@ -88,8 +100,8 @@ pub type Deletions = tokio::sync::mpsc::UnboundedSender<String>;
 struct Feed {
     index: Arc<Index>,
     source: String,
-    /// The last sequence number heard.
-    seq: Option<i64>,
+    /// The cursor to resume from, as the stream last gave it.
+    cursor: Option<i64>,
     saved: Option<Instant>,
     save: Duration,
     deletions: Option<Deletions>,
@@ -97,8 +109,8 @@ struct Feed {
 
 impl Feed {
     fn save(&mut self) -> rusqlite::Result<()> {
-        if let Some(seq) = self.seq {
-            self.index.set_cursor(&self.source, seq)?;
+        if let Some(cursor) = self.cursor {
+            self.index.set_cursor(&self.source, cursor)?;
             self.saved = Some(Instant::now());
         }
         Ok(())
@@ -112,20 +124,15 @@ fn logged(done: rusqlite::Result<()>) {
     }
 }
 
-impl Follower for Feed {
-    fn start(&mut self) -> Option<i64> {
-        self.seq = self.index.cursor(&self.source).ok().flatten();
-        tracing::info!(cursor = ?self.seq, source = %self.source, "jetstream: following");
-        self.seq
-    }
-
-    fn connected(&mut self, up: bool) {
+impl Follower<Event> for Feed {
+    fn connected(&mut self, result: Result<(), &Error>) {
+        let up = result.is_ok();
         tracing::info!(up, source = %self.source, "jetstream: connecting");
         self.index.feeds.connected(NAME, up);
     }
 
-    fn event(&mut self, event: Event) {
-        self.seq = event.seq.or(self.seq);
+    fn event(&mut self, event: Event, cursor: Option<i64>) {
+        self.cursor = cursor;
         self.index.feeds.heard(NAME, event.seq);
         logged(apply_with(&self.index, event, self.deletions.as_ref()));
         if self.saved.is_none_or(|at| at.elapsed() >= self.save) {
@@ -133,12 +140,12 @@ impl Follower for Feed {
         }
     }
 
-    fn ended(&mut self) {
+    fn ended(&mut self, _: &Ended) {
         logged(self.save());
     }
 
     fn cursor_lost(&mut self, cursor: i64) {
-        self.seq = None;
+        self.cursor = None;
         logged(self.index.forget_cursor(&self.source));
         tracing::warn!(cursor, source = %self.source,
             "jetstream: the cursor is past what Jetstream keeps; following from the live tip, \
@@ -243,7 +250,7 @@ pub fn apply_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use grain::jetstream::What;
+    use atproto_client::stream::jetstream::What;
 
     #[test]
     fn an_account_deleted_is_asked_after_where_its_host_can_be() {
@@ -252,6 +259,7 @@ mod tests {
         index.track(did).unwrap();
         let deleted = || Event {
             seq: Some(1),
+            time: None,
             what: What::Account {
                 did: did.into(),
                 active: false,
