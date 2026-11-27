@@ -272,6 +272,7 @@ mod tests {
             error: error.into(),
             message: message.into(),
             reset: None,
+            nsid: None,
         };
         // Neither another error nor another server's says anything of it.
         heard("https://old.test", &refused("InvalidRequest", "bad cursor"));

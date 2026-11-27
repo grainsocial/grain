@@ -57,11 +57,10 @@ pub mod profile;
 use crate::App;
 use crate::index::Index;
 use crate::xrpc::Failure;
-use atproto::jose;
 use atproto::oauth::{Callback, ClientKeys, WebClient, client_jwk};
 use atproto_client::oauth::{
-    self as atproto_oauth, Authorize, Client, Credentials, MemorySessions, MemoryStates,
-    PENDING_FOR, Pending, SessionStore, StateStore, StoreError,
+    self as atproto_oauth, Authorization, Authorize, Client, Credentials, Login, PENDING_FOR,
+    SessionStore, StoreError,
 };
 use axum::Json;
 use axum::extract::{RawQuery, State};
@@ -73,7 +72,6 @@ use grain::crypto::{self, P256Key};
 use grain::env::Ctx;
 use grain::session::{Grant, Session};
 use grain::{identity, keys, oauth};
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -128,10 +126,8 @@ pub const SIGN_UP_PDS: &str = "https://selfhosted.social";
 pub struct Web {
     /// `--public-url`, with no trailing slash.
     pub public_url: String,
-    /// The client, its sessions the index's ([`Kept`]), its logins waiting
-    /// in `waiting`.
+    /// The client, its sessions the index's ([`Kept`]).
     pub client: Client,
-    waiting: Arc<Waiting>,
     /// The client's key, which its JWKS publishes.
     key: P256Key,
     /// What signs the cookies, and nothing else.
@@ -144,15 +140,10 @@ pub struct Web {
 }
 
 /// The client of `id`, signing with `key` as [`oauth::KID`], its logins
-/// waiting in `waiting`: grain-serve's, of PDSes, and of group hosts.
-pub(crate) fn confidential(
-    ctx: &Ctx,
-    id: &str,
-    key: &P256Key,
-    waiting: Arc<Waiting>,
-) -> anyhow::Result<Client> {
+/// waiting in memory: grain-serve's, of PDSes, and of group hosts.
+pub(crate) fn confidential(ctx: &Ctx, id: &str, key: &P256Key) -> anyhow::Result<Client> {
     let credentials = Credentials::private_key_jwt(key.keypair().clone(), oauth::KID)?;
-    Ok(oauth::client(ctx, id, credentials).states(waiting))
+    Ok(oauth::client(ctx, id, credentials))
 }
 
 /// The JWKS publishing `key` as [`oauth::KID`].
@@ -174,13 +165,11 @@ impl Web {
         let key = from_jwk(&index.oauth_key(oauth::KID, made)?)?;
         let cookie_key = from_jwk(&index.oauth_key(COOKIE_KID, made)?)?;
         let id = format!("{public_url}{METADATA}");
-        let waiting = Arc::new(Waiting::default());
-        let client = confidential(ctx, &id, &key, waiting.clone())?;
+        let client = confidential(ctx, &id, &key)?;
         let client = client.sessions(Arc::new(Kept(index.clone())));
         Ok(Web {
             public_url,
             client,
-            waiting,
             key,
             cookie_key,
             sign_up_pds: sign_up_pds.trim_end_matches('/').to_string(),
@@ -246,17 +235,14 @@ struct Claims {
     exp: u64,
 }
 
-/// What a session refreshed after it ended is told: it stays ended.
-pub(crate) const ENDED: &str = "the session ended while it was refreshed";
-
 pub(crate) fn store_error(e: impl std::fmt::Display) -> StoreError {
-    StoreError(format!("{e:#}"))
+    StoreError::Failed(format!("{e:#}"))
 }
 
 /// The web's sessions as the index keeps them (`web_session`): what the
 /// client refreshes and revokes. A login is kept there by [`keep`] once it
 /// is checked, not by the client; and a session refreshed once it has
-/// ended is not kept again, but refused [`ENDED`].
+/// ended is not kept again, but refused [`StoreError::Ended`].
 struct Kept(Arc<Index>);
 
 impl SessionStore for Kept {
@@ -268,10 +254,10 @@ impl SessionStore for Kept {
     fn put(&self, session: &atproto_oauth::Session) -> Result<(), StoreError> {
         let kept = self.0.web_session(&session.did).map_err(store_error)?;
         let Some(mut kept) = kept.map(|k| k.session) else {
-            return Err(StoreError(ENDED.into()));
+            return Err(StoreError::Ended);
         };
         let Some(granted) = kept.oauth_mut() else {
-            return Err(StoreError(ENDED.into()));
+            return Err(StoreError::Ended);
         };
         *granted = session.clone();
         let now = keys::now_micros();
@@ -281,7 +267,7 @@ impl SessionStore for Kept {
             .map_err(store_error)?
         {
             true => Ok(()),
-            false => Err(StoreError(ENDED.into())),
+            false => Err(StoreError::Ended),
         }
     }
 
@@ -290,81 +276,20 @@ impl SessionStore for Kept {
     }
 }
 
-/// Logins waiting for the browser to come back: as the client keeps them,
-/// in memory by their state ([`MemoryStates`]), and what each carries, the
-/// caller's own. By it a login's state is found once it is pushed, to mark
-/// the browser that started it ([`Waiting::push`]), and it is read back by
-/// that state however the login ends ([`Waiting::carried`]).
-#[derive(Default)]
-pub(crate) struct Waiting {
-    states: MemoryStates,
-    /// What each login carries, as its app state, and when it started.
-    carried: Mutex<HashMap<String, (String, u64)>>,
-}
-
-impl StateStore for Waiting {
-    fn put(&self, state: &str, pending: &Pending) -> Result<(), StoreError> {
-        let mut carried = self.carried.lock().unwrap();
-        carried.retain(|_, (_, at)| pending.started.saturating_sub(*at) <= PENDING_FOR);
-        if let Some(app_state) = &pending.app_state {
-            carried.insert(state.into(), (app_state.clone(), pending.started));
-        }
-        drop(carried);
-        self.states.put(state, pending)
-    }
-
-    fn take(&self, state: &str) -> Result<Option<Pending>, StoreError> {
-        self.states.take(state)
-    }
-}
-
-impl Waiting {
-    /// Pushes `ask` for `input` on `client`, whose logins wait here,
-    /// carrying `carried`: the page the browser is sent to, and the state
-    /// its return names.
-    pub(crate) async fn push<T: Serialize>(
-        &self,
-        client: &Client,
-        input: &str,
-        ask: Authorize<'_>,
-        carried: &T,
-    ) -> Result<(String, String), atproto_oauth::Error> {
-        // Unique to the login, so that its state is found by it.
-        let app_state = json!({ "login": jose::random(16), "carried": carried }).to_string();
-        let ask = Authorize {
-            app_state: Some(&app_state),
-            ..ask
-        };
-        let url = client.authorize(input, &ask).await?;
-        let carried = self.carried.lock().unwrap();
-        let state = carried.iter().find(|(_, (a, _))| *a == app_state);
-        let state = state.map(|(state, _)| state.clone());
-        let lost = || StoreError("the login pushed is not waiting".into());
-        Ok((url, state.ok_or_else(lost)?))
-    }
-
-    /// What the login `state` names carries, while it may still be
-    /// answered; read once.
-    pub(crate) fn carried<T: DeserializeOwned>(&self, state: &str) -> Option<T> {
-        let (app_state, at) = self.carried.lock().unwrap().remove(state)?;
-        if keys::now_secs().saturating_sub(at) > PENDING_FOR {
-            return None;
-        }
-        let mut app_state: Value = serde_json::from_str(&app_state).ok()?;
-        serde_json::from_value(app_state["carried"].take()).ok()
-    }
-}
-
 /// Whether `e`, a refresh failing, ends its session: its server refused
-/// it, or is no longer the account's, or no session is kept to refresh.
+/// it, or is no longer the account's, it holds no refresh token, or no
+/// session is kept to refresh, or it ended meanwhile.
 pub(crate) fn ends(e: &atproto_oauth::Error) -> bool {
     use atproto_oauth::Error;
-    match e {
-        Error::OAuth(_) | Error::Issuer(_) | Error::WrongAccount { .. } => true,
-        Error::NoSession(_) => true,
-        Error::Store(StoreError(why)) => why == ENDED,
-        _ => false,
-    }
+    matches!(
+        e,
+        Error::OAuth(_)
+            | Error::Issuer(_)
+            | Error::WrongAccount { .. }
+            | Error::NoSession(_)
+            | Error::NoRefresh(_)
+            | Error::Ended(_)
+    )
 }
 
 fn web(app: &App) -> Result<&Web, Failure> {
@@ -573,10 +498,10 @@ pub async fn login(
         redirect_uri: &web.callback(),
         scope: oauth::SCOPE,
         prompt,
-        app_state: None,
+        app_state: Some(&back),
     };
-    let pushed = web.waiting.push(&web.client, &input, ask, &back).await;
-    let (url, state) = pushed.map_err(|e| upstream(e.into()))?;
+    let pushed = web.client.authorize(&input, &ask).await;
+    let Authorization { url, state } = pushed.map_err(|e| upstream(e.into()))?;
     let mut res = Json(json!({ "url": url })).into_response();
     let started = web.set_cookie(STARTED, &state, PENDING_FOR);
     res.headers_mut().append(header::SET_COOKIE, started);
@@ -601,11 +526,17 @@ pub async fn callback(
     let query = query.unwrap_or_default();
     let state = Callback::parse(&query).state.unwrap_or_default();
     let mine = cookie(&headers, STARTED).is_some_and(|s| !s.is_empty() && s == state);
-    let back: Option<String> = mine.then(|| web.waiting.carried(&state)).flatten();
+    let none = || Failure::invalid("no login is waiting for this in this browser");
+    if !mine {
+        return Err(none());
+    }
+    let redeemed = web.client.callback_unkept(&query).await;
+    let back = match &redeemed {
+        Ok(login) => login.app_state.clone(),
+        Err(e) => e.app_state().map(String::from),
+    };
     let Some(back) = back else {
-        return Err(Failure::invalid(
-            "no login is waiting for this in this browser",
-        ));
+        return Err(none());
     };
     // Every account the browser is logged in to already, the one in use
     // first, to stay logged in to beside the new one.
@@ -617,7 +548,10 @@ pub async fn callback(
     let mut res = Redirect::to(&back).into_response();
     let set = res.headers_mut();
     set.append(header::SET_COOKIE, web.set_cookie(STARTED, "", 0));
-    let kept = keep(&app, web, &query).await;
+    let kept = match redeemed {
+        Ok(login) => keep(&app, web, login).await,
+        Err(e) => Err(e.into()),
+    };
     match &kept {
         Ok(did) => tracing::info!(%did, "a web login"),
         Err(e) => tracing::info!(error = %format!("{e:#}"), "a web login refused"),
@@ -634,22 +568,16 @@ pub async fn callback(
     Ok(res)
 }
 
-/// Trades the PDS's answer, `query`, for a session, and keeps it, named:
-/// redeemed apart, and revoked unless it is kept. Returns the account.
-async fn keep(app: &App, web: &Web, query: &str) -> anyhow::Result<String> {
-    let login = web.client.clone();
-    let login = login.sessions(Arc::new(MemorySessions::default()));
-    let (granted, _) = login.callback(query).await?;
-    let did = granted.did.clone();
-    let grant = Grant::OAuth {
-        session: granted,
-        asked: Some(oauth::SCOPE.into()),
-    };
-    let handle = String::new();
+/// Keeps `login`, a session redeemed but not yet kept, named, once it is
+/// checked: revoked unless it is kept. Returns the account.
+async fn keep(app: &App, web: &Web, login: Login) -> anyhow::Result<String> {
     let session = Session {
-        did: did.clone(),
-        handle,
-        grant,
+        did: login.session.did.clone(),
+        handle: String::new(),
+        grant: Grant::OAuth {
+            session: login.session.clone(),
+            asked: Some(oauth::SCOPE.into()),
+        },
     };
     let kept = async {
         let session = oauth::named(&app.ctx, session).await?;
@@ -661,9 +589,7 @@ async fn keep(app: &App, web: &Web, query: &str) -> anyhow::Result<String> {
     let session = match kept.await {
         Ok(session) => session,
         Err(e) => {
-            // Revoked as far as its server lets: a token it cannot revoke
-            // now expires on its own.
-            let _ = login.revoke(&did).await;
+            web.client.discard(login.session).await;
             return Err(e);
         }
     };
@@ -937,41 +863,6 @@ mod tests {
         assert!(!REGISTERED.contains("  ") && !REGISTERED.ends_with(' '));
     }
 
-    fn pending(app_state: Option<&str>, started: u64) -> Pending {
-        Pending {
-            issuer: "https://auth.test".into(),
-            did: None,
-            key: String::new(),
-            verifier: String::new(),
-            redirect_uri: String::new(),
-            app_state: app_state.map(String::from),
-            started,
-        }
-    }
-
-    #[test]
-    fn logins_wait_with_what_they_carry_while_they_may() {
-        let waiting = Waiting::default();
-        let now = keys::now_secs();
-        let carried = json!({ "login": "n", "carried": "/back" }).to_string();
-        waiting.put("s", &pending(Some(&carried), now)).unwrap();
-        waiting.put("bare", &pending(None, now)).unwrap();
-        assert!(waiting.take("bare").unwrap().is_some());
-        assert_eq!(waiting.carried::<String>("bare"), None);
-        assert_eq!(waiting.carried::<String>("s").as_deref(), Some("/back"));
-        assert_eq!(waiting.carried::<String>("s"), None, "read once");
-        assert!(waiting.take("s").unwrap().is_some(), "the client's to take");
-        // One that waited too long carries nothing, and goes once another
-        // is pushed.
-        let old = now - PENDING_FOR - 1;
-        waiting.put("old", &pending(Some(&carried), old)).unwrap();
-        assert_eq!(waiting.carried::<String>("old"), None);
-        waiting.put("old", &pending(Some(&carried), old)).unwrap();
-        waiting.put("new", &pending(Some("{}"), now)).unwrap();
-        let kept = waiting.carried.lock().unwrap();
-        assert_eq!(kept.keys().collect::<Vec<_>>(), ["new"]);
-    }
-
     #[test]
     fn refreshes_that_end_a_session() {
         use atproto_oauth::Error;
@@ -981,8 +872,9 @@ mod tests {
         };
         assert!(ends(&Error::OAuth(refused)));
         assert!(ends(&Error::NoSession("did:plc:a".into())));
-        assert!(ends(&Error::Store(StoreError(ENDED.into()))));
-        assert!(!ends(&Error::Store(StoreError("disk full".into()))));
+        assert!(ends(&Error::NoRefresh("did:plc:a".into())));
+        assert!(ends(&Error::Ended("did:plc:a".into())));
+        assert!(!ends(&Error::Store(StoreError::Failed("disk full".into()))));
         assert!(!ends(&Error::UnknownState));
     }
 }

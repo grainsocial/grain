@@ -50,7 +50,6 @@ pub mod space;
 pub mod sync;
 
 use crate::App;
-use crate::login::Waiting;
 use atproto::space::SpaceRef;
 use atproto_client::oauth::Client;
 use axum::Router;
@@ -95,10 +94,8 @@ pub struct Groups {
     /// admin back from connecting a group lands on its page there
     /// ([`connect::callback`]). `url` unless [`Groups::with_site`] says.
     pub site: String,
-    /// grain-serve as a confidential client of group hosts, its
-    /// connections waiting in `waiting`.
+    /// grain-serve as a confidential client of group hosts.
     pub client: Client,
-    waiting: Arc<Waiting>,
     /// The client's key, which its metadata publishes.
     key: P256Key,
     /// What signs each notify registration's token ([`notify::token`]).
@@ -116,14 +113,12 @@ impl Groups {
     pub fn new(ctx: &Ctx, url: &str, key: P256Key, secret: &[u8]) -> Groups {
         let url = url.trim_end_matches('/').to_string();
         let id = format!("{url}{}", connect::METADATA);
-        let waiting = Arc::new(Waiting::default());
-        let client = crate::login::confidential(ctx, &id, &key, waiting.clone());
+        let client = crate::login::confidential(ctx, &id, &key);
         Groups {
             site: url.clone(),
             browser: url.clone(),
             url,
             client: client.expect("a P-256 key signs a client's assertions"),
-            waiting,
             key,
             secret: crate::cdn::hmac_sha256(secret, &[b"grain-serve group notices"]).to_vec(),
             refreshing: Locks::default(),

@@ -155,7 +155,10 @@ impl Ctx {
         };
         let built = "the HTTP client configuration is static";
         let http = base().build().expect(built);
-        let guarded = Guarded::new(env.guard(), base()).expect(built);
+        // Each request it makes is logged as atproto-client's are.
+        let guarded = Guarded::new(env.guard(), base())
+            .expect(built)
+            .sending(crate::telemetry::sender());
         let resolvers = env.handle_resolvers.iter().map(|r| match r {
             HandleResolver::WellKnown { .. } => identity::HandleResolver::WellKnown,
             HandleResolver::Xrpc { service } => identity::HandleResolver::Xrpc(service.clone()),

@@ -211,7 +211,12 @@ impl Confidential {
 
     /// The session the browser's return grants, named.
     async fn redeemed(&self, ctx: &Ctx) -> Session {
-        let (granted, _) = self.client.callback(&self.came_back()).await.unwrap();
+        let granted = self
+            .client
+            .callback(&self.came_back())
+            .await
+            .unwrap()
+            .session;
         let did = granted.did.clone();
         let grant = Grant::OAuth {
             session: granted,
@@ -236,7 +241,7 @@ async fn a_confidential_client_logs_in_refreshes_and_revokes() {
         scope: oauth::SCOPE,
         ..Authorize::default()
     };
-    let url = c.client.authorize(&a.handle, &ask).await.unwrap();
+    let url = c.client.authorize(&a.handle, &ask).await.unwrap().url;
     approve(&a, "", &url).await;
     let session = c.redeemed(&ctx).await;
     assert_eq!(
@@ -248,7 +253,7 @@ async fn a_confidential_client_logs_in_refreshes_and_revokes() {
     assert!(!oauth::behind(&session, oauth::SCOPE));
     scoped(&ctx, &session).await;
 
-    let fresh = c.client.refresh(&a.did).await.unwrap();
+    let fresh = c.client.refresh(&a.did).await.unwrap().session;
     assert_ne!(fresh.refresh_token, o.refresh_token);
     let mut session = session;
     *session.oauth_mut().unwrap() = fresh.clone();
@@ -282,7 +287,7 @@ async fn an_account_made_at_sign_up_logs_in() {
         prompt: Some("create"),
         ..Authorize::default()
     };
-    let url = c.client.authorize(&net().pds, &ask).await.unwrap();
+    let url = c.client.authorize(&net().pds, &ask).await.unwrap().url;
     approve(&newcomer, "--create", &url).await;
     let session = c.redeemed(&ctx).await;
     assert_eq!(session.handle, newcomer.handle);

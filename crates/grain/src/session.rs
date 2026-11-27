@@ -242,7 +242,7 @@ impl Files {
 }
 
 fn store_error(e: impl std::fmt::Display) -> StoreError {
-    StoreError(format!("{e:#}"))
+    StoreError::Failed(format!("{e:#}"))
 }
 
 impl SessionStore for Files {

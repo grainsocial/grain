@@ -52,7 +52,7 @@ pub async fn viewer(app: &App, headers: &HeaderMap, lxm: &str) -> Result<Option<
         ));
     };
     let now = grain::keys::now_secs();
-    let did = atproto_client::service_auth::verify(&app.ctx.resolver, token, aud, lxm, now).await;
+    let did = crate::did::verify(&app.ctx.resolver, token, aud, lxm, now).await;
     did.map(|did| asked(Some(did)))
         .map_err(|e| refused(format!("{e:#}")))
 }

@@ -455,7 +455,7 @@ async fn an_app_logs_in_at_its_pds_and_calls_through_it() {
         scope: &scope,
         ..Authorize::default()
     };
-    let url = client.authorize(&account.handle, &ask).await.unwrap();
+    let url = client.authorize(&account.handle, &ask).await.unwrap().url;
     let back = approve(&account, "", &url).await;
     let back = reqwest::Url::parse(&back).unwrap();
     assert_eq!(
@@ -463,7 +463,11 @@ async fn an_app_logs_in_at_its_pds_and_calls_through_it() {
         redirect,
         "{back}"
     );
-    let (me, _) = client.callback(back.query().unwrap()).await.unwrap();
+    let me = client
+        .callback(back.query().unwrap())
+        .await
+        .unwrap()
+        .session;
     assert_eq!(me.did, account.did);
 
     let mut proxied = reqwest::header::HeaderMap::new();

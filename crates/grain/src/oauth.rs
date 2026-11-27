@@ -148,7 +148,7 @@ pub async fn start(ctx: &Ctx, identifier: &str) -> Result<Pending> {
         scope: &scope,
         ..Authorize::default()
     };
-    let url = client.authorize(identifier, &ask).await?;
+    let url = client.authorize(identifier, &ask).await?.url;
     Ok(Pending {
         url,
         redirect_uri,
@@ -166,7 +166,7 @@ impl Pending {
     /// session, named: one that cannot be named is revoked and forgotten.
     pub async fn finish(self, ctx: &Ctx) -> Result<Session> {
         let query = returned(&self.listener).await?;
-        let (granted, _) = self.client.callback(&query).await?;
+        let granted = self.client.callback(&query).await?.session;
         let kept = crate::session::load(ctx, &granted.did);
         let kept = kept.context("the session granted was not kept")?;
         let session = match named(ctx, kept).await {
@@ -291,6 +291,7 @@ mod tests {
             error: "InvalidToken".into(),
             message: "Scope does not permit create on social.grain.photo".into(),
             reset: None,
+            nsid: None,
         };
         let err = anyhow::Error::new(refused).context("posting");
         assert!(out_of_scope(&err));

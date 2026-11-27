@@ -128,7 +128,8 @@ async fn call(app: &App, did: &str, nsid: &str, input: Input<'_>) -> Result<Valu
                 Input::Json(body) => pds.procedure(nsid, Some(body), Some(&auth)).await,
                 Input::Bytes(bytes, mime) => {
                     let bytes = bytes.to_vec();
-                    pds.procedure_bytes(nsid, bytes, mime, Some(&auth)).await
+                    pds.procedure_bytes(nsid, &[], bytes, mime, Some(&auth))
+                        .await
                 }
             };
             anyhow::Ok(sent?)
@@ -659,6 +660,7 @@ mod tests {
                 error: "InvalidToken".into(),
                 message: "no".into(),
                 reset: None,
+                nsid: None,
             })
         };
         // Refused, and refreshed meanwhile by another call: the fresh one
@@ -683,6 +685,7 @@ mod tests {
                 error: error.into(),
                 message: "no".into(),
                 reset: None,
+                nsid: None,
             })
         };
         let cases = [

@@ -241,8 +241,9 @@ impl Backfill {
         let http = reqwest::Client::builder()
             .user_agent(concat!("grain/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(10));
-        let http =
-            Guarded::new(ctx.env.guard(), http).expect("the HTTP client configuration is static");
+        let http = Guarded::new(ctx.env.guard(), http)
+            .expect("the HTTP client configuration is static")
+            .sending(grain::telemetry::sender());
         let hosts = Hosts {
             per_host: config.per_host.max(1),
             hosts: Mutex::default(),

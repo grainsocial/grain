@@ -37,6 +37,22 @@ pub const LABELER: &str = "#atproto_labeler";
 /// The service Leaflet asks for grain's accounts and galleries to mention.
 pub const MENTION_SEARCH: &str = "#mention_search";
 
+/// The account that sent `token`, a service token for calling `lxm` on
+/// this server, `did`, checked at `now`: one naming it by its DID, or by
+/// its DID and [`APPVIEW`], as a PDS proxying an app's call does.
+pub async fn verify(
+    resolver: &atproto_client::identity::Resolver,
+    token: &str,
+    did: &str,
+    lxm: &str,
+    now: u64,
+) -> Result<String, atproto_client::service_auth::Error> {
+    let appview = format!("{did}{APPVIEW}");
+    let auds = [did, appview.as_str()];
+    let verified = atproto_client::service_auth::verify_any(resolver, token, &auds, lxm, now);
+    Ok(verified.await?.0)
+}
+
 /// The DID document of `did`, its services at `endpoint`.
 pub fn document(did: &str, endpoint: &str) -> Value {
     let service =

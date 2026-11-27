@@ -134,14 +134,15 @@ dependencies = [
 
 [[package]]
 name = "atproto-client"
-version = "0.3.0"
+version = "0.6.0"
 source = "sparse+https://knotless.dev/cargo/did:plc:bcgltzqazw5tb6k2g3ttenbj/3mzr5vldibtui/"
-checksum = "c9a26ff90ab590d4b70131881d225f124114ccd6358bb29095067f1201bcceea"
+checksum = "224e5ba76374157d99c1f1f91816fef07f54e3b1a1ccd4a1025e51f5bfabc75b"
 dependencies = [
  "atproto",
  "bytes",
  "futures-util",
  "hickory-resolver",
+ "http",
  "reqwest",
  "serde",
  "serde_json",

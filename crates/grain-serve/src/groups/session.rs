@@ -10,7 +10,7 @@
 
 use crate::App;
 use crate::index::Index;
-use crate::login::{ENDED, ends, store_error};
+use crate::login::{ends, store_error};
 use anyhow::{Result, bail};
 use atproto_client::oauth::{self, SessionStore, StoreError};
 use grain::session::Session;
@@ -38,7 +38,7 @@ impl Ended {
 
 /// The sessions as groups Grain keeps (`group_session`), as the client
 /// refreshes and revokes them: a session refreshed once its group is no
-/// longer connected is not kept again, but refused [`ENDED`].
+/// longer connected is not kept again, but refused [`StoreError::Ended`].
 pub(crate) struct Connected(pub(crate) Arc<Index>);
 
 impl SessionStore for Connected {
@@ -50,15 +50,15 @@ impl SessionStore for Connected {
     fn put(&self, session: &oauth::Session) -> Result<(), StoreError> {
         let kept = self.0.group_session(&session.did).map_err(store_error)?;
         let Some(mut kept) = kept.map(|k| k.session) else {
-            return Err(StoreError(ENDED.into()));
+            return Err(StoreError::Ended);
         };
         let Some(granted) = kept.oauth_mut() else {
-            return Err(StoreError(ENDED.into()));
+            return Err(StoreError::Ended);
         };
         *granted = session.clone();
         match self.0.refresh_group_session(&kept).map_err(store_error)? {
             true => Ok(()),
-            false => Err(StoreError(ENDED.into())),
+            false => Err(StoreError::Ended),
         }
     }
 
@@ -94,7 +94,7 @@ pub async fn fresh(app: &App, group: &str, refused: Option<&str>) -> Result<Opti
     match client.refresh(group).await {
         Ok(_) => Ok(index.group_session(group)?.map(|k| k.session)),
         // Disconnected while it was refreshed, it stays so.
-        Err(oauth::Error::Store(StoreError(why))) if why == ENDED => Ok(None),
+        Err(oauth::Error::Ended(_)) => Ok(None),
         Err(oauth::Error::NoSession(_)) => Ok(None),
         Err(e) if ends(&e) => {
             tracing::info!(%group, error = %e, "a group's session refused");
@@ -197,7 +197,7 @@ pub(crate) mod tests {
         let refreshed = by_oauth("did:plc:g", "2").oauth().unwrap().clone();
         assert_eq!(kept.get("did:plc:g").unwrap(), None);
         let ended = kept.put(&refreshed).unwrap_err();
-        assert_eq!(ended.0, ENDED, "not connected");
+        assert!(matches!(ended, StoreError::Ended), "not connected");
         index.connect_group(&first, "atproto", None).unwrap();
         assert_eq!(kept.get("did:plc:g").unwrap().as_ref(), first.oauth());
         kept.put(&refreshed).unwrap();
@@ -213,7 +213,8 @@ pub(crate) mod tests {
             .connect_group(&session("did:plc:g", 0), "atproto", None)
             .unwrap();
         assert_eq!(kept.get("did:plc:g").unwrap(), None);
-        assert_eq!(kept.put(&refreshed).unwrap_err().0, ENDED);
+        let ended = kept.put(&refreshed).unwrap_err();
+        assert!(matches!(ended, StoreError::Ended));
     }
 
     #[test]

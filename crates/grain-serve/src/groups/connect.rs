@@ -13,7 +13,8 @@
 //! with it: only a session approved by a member who may configure the
 //! group ([`configures`]) is kept (`group_session`), with what the host
 //! granted and the member who approved it, where the host says
-//! ([`Approver`]), and the group read with it ([`super::sync`]); any other
+//! (the token response's `member`), and the group read with it
+//! ([`super::sync`]); any other
 //! is revoked at the host. Then it sends the browser to the group's page on
 //! Grain's site, `?connect=` what came of it. The admin's roles decide what
 //! the host grants: the pool only where the group has one, and
@@ -25,8 +26,7 @@ use super::space::Reading;
 use crate::App;
 use crate::xrpc::Failure;
 use atproto::oauth::Callback;
-use atproto_client::oauth::{Authorize, MemorySessions, PENDING_FOR};
-use atproto_client::sender::{BoxFuture, Next, SendError, Sender};
+use atproto_client::oauth::{Authorization, Authorize, PENDING_FOR};
 use axum::Json;
 use axum::extract::{Query, RawQuery, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -34,7 +34,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use grain::session::{Grant, Session};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// Where the group client's metadata is: its client ID, under
 /// [`super::Groups::url`].
@@ -122,15 +122,13 @@ pub async fn connect(State(app): State<Arc<App>>, Query(start): Query<Start>) ->
     let group = id.did;
     let callback = format!("{}{CALLBACK}", groups.browser);
     let ask = Authorize {
+        app_state: Some(&group),
         redirect_uri: &callback,
         scope: SCOPE,
         ..Authorize::default()
     };
-    let pushed = groups
-        .waiting
-        .push(&groups.client, &group, ask, &group)
-        .await;
-    let (url, state) = match pushed {
+    let pushed = groups.client.authorize(&group, &ask).await;
+    let Authorization { url, state } = match pushed {
         Ok(pushed) => pushed,
         Err(e) => {
             tracing::info!(%group, error = %e, "connecting a group failed");
@@ -193,44 +191,6 @@ fn back(groups: &super::Groups, group: &str, outcome: Outcome) -> Response {
     Redirect::to(&to).into_response()
 }
 
-/// The member who approved a grant, as a group host's token endpoint says
-/// beside its tokens (`member`): its own field, not OAuth's, which
-/// atproto-client does not hand back with the session. Read from each
-/// answer to a POST as it passes, sent on through grain's telemetry, for
-/// one connection.
-#[derive(Debug)]
-struct Approver {
-    member: Mutex<Option<String>>,
-}
-
-impl Sender for Approver {
-    fn send<'a>(
-        &'a self,
-        req: reqwest::Request,
-        next: Next<'a>,
-    ) -> BoxFuture<'a, Result<reqwest::Response, SendError>> {
-        Box::pin(async move {
-            let post = req.method() == reqwest::Method::POST;
-            let res = grain::telemetry::sender().send(req, next).await?;
-            if !post {
-                return Ok(res);
-            }
-            let (status, version) = (res.status(), res.version());
-            let headers = res.headers().clone();
-            let body = res.bytes().await.map_err(SendError::Http)?;
-            let said: Value = serde_json::from_slice(&body).unwrap_or_default();
-            if said["access_token"].is_string() {
-                *self.member.lock().unwrap() = said["member"].as_str().map(String::from);
-            }
-            let mut again = axum::http::Response::new(body);
-            *again.status_mut() = status;
-            *again.version_mut() = version;
-            *again.headers_mut() = headers;
-            Ok(reqwest::Response::from(again))
-        })
-    }
-}
-
 /// Where the host sends the browser back to: trades the code for the
 /// session as the group, keeps it, and reads the group with it, then sends
 /// the browser to the group's page, saying what came of it ([`Outcome`]).
@@ -247,41 +207,45 @@ pub async fn callback(
     let params = Callback::parse(&query);
     let state = params.state.clone().unwrap_or_default();
     let mine = cookie(&headers, STARTED).is_some_and(|s| !s.is_empty() && s == state);
-    let group: Option<String> = mine.then(|| groups.waiting.carried(&state)).flatten();
-    let Some(group) = group else {
+    let none = || {
         let why = "No connection is waiting for this in this browser.";
-        return page(StatusCode::BAD_REQUEST, why);
+        page(StatusCode::BAD_REQUEST, why)
     };
-    // Redeemed apart, and kept only once its approver is known to
-    // configure the group.
-    let approver = Arc::new(Approver {
-        member: Mutex::new(None),
-    });
-    let connecting = groups.client.clone();
-    let connecting = connecting.sessions(Arc::new(MemorySessions::default()));
-    let connecting = connecting.sending(approver.clone());
-    let redeemed = connecting.callback(&query).await;
-    // The host refused, or the member declined: none of the group's roles
-    // they hold may approve it.
-    if let Some(error) = &params.error {
-        let why = params.error_description.as_deref().unwrap_or_default();
-        tracing::info!(%group, %error, %why, "connecting a group refused");
-        return back(groups, &group, Outcome::Refused);
+    if !mine {
+        return none();
     }
-    let granted = match redeemed {
-        Ok((granted, _)) => granted,
+    // Redeemed unkept, and kept only once its approver is known to
+    // configure the group.
+    let login = match groups.client.callback_unkept(&query).await {
+        Ok(login) => login,
         Err(e) => {
+            let Some(group) = e.app_state() else {
+                return none();
+            };
+            // The host refused, or the member declined: none of the
+            // group's roles they hold may approve it.
+            if let Some(error) = &params.error {
+                let why = params.error_description.as_deref().unwrap_or_default();
+                tracing::info!(%group, %error, %why, "connecting a group refused");
+                return back(groups, group, Outcome::Refused);
+            }
             tracing::info!(%group, error = %e, "connecting a group failed");
-            return back(groups, &group, Outcome::Failed);
+            return back(groups, group, Outcome::Failed);
         }
     };
-    let member = approver.member.lock().unwrap().take();
-    let scope = granted.scope.clone();
+    let Some(group) = login.app_state.clone() else {
+        groups.client.discard(login.session).await;
+        return none();
+    };
+    // The member who approved it, as a group host says beside its tokens.
+    let member = login.extra.get("member").and_then(Value::as_str);
+    let member = member.map(String::from);
+    let scope = login.session.scope.clone();
     let session = Session {
-        did: granted.did.clone(),
+        did: login.session.did.clone(),
         handle: String::new(),
         grant: Grant::OAuth {
-            session: granted,
+            session: login.session.clone(),
             asked: None,
         },
     };
@@ -304,9 +268,7 @@ pub async fn callback(
     // What the session bought is the kept one's to buy again.
     groups.forget_credentials(&group);
     if outcome != Outcome::Connected {
-        // Revoked at the host, as far as it lets: a token it cannot revoke
-        // now expires on its own.
-        let _ = connecting.revoke(&session.did).await;
+        groups.client.discard(login.session).await;
         return back(groups, &group, outcome);
     }
     tracing::info!(%group, ?member, %scope, "a group connected");

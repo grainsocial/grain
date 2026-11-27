@@ -30,7 +30,6 @@ use crate::index::{Index, PutError, record_uri, records};
 use crate::xrpc::Failure;
 use anyhow::{Context, bail, ensure};
 use atproto::record_proof;
-use atproto_client::service_auth;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
@@ -349,7 +348,7 @@ async fn proof(
         ("rkey", rkey),
     ];
     let req = ctx.guarded.get(&url)?.query(&params);
-    let mut res = grain::telemetry::send(req, 0).await?;
+    let mut res = req.send().await?;
     let status = res.status();
     if !status.is_success() {
         let said: Value = res.json().await.unwrap_or_default();
@@ -432,7 +431,7 @@ pub async fn index_records(
         .and_then(|v| v.strip_prefix("Bearer "))
         .ok_or_else(Failure::authentication_required)?;
     let now = grain::keys::now_secs();
-    let did = service_auth::verify(&app.ctx.resolver, token, aud, INDEX_LXM, now)
+    let did = crate::did::verify(&app.ctx.resolver, token, aud, INDEX_LXM, now)
         .await
         .map_err(|e| Failure::new(StatusCode::UNAUTHORIZED, "InvalidToken", format!("{e:#}")))?;
     let input = input(&body)?;
