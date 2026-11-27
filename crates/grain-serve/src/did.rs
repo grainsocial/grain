@@ -59,7 +59,7 @@ pub async fn did_document(State(app): State<Arc<App>>) -> Response {
         let why = "this server has no public URL, and so no DID";
         return (StatusCode::NOT_FOUND, why).into_response();
     };
-    let host = did.trim_start_matches("did:web:").replace("%3A", ":");
+    let host = atproto::did::web_host(did).expect("a did:web this server made");
     let endpoint = format!("{}://{host}", app.ctx.env.did_web_scheme);
     let headers = [
         (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),

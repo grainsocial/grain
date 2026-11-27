@@ -16,9 +16,8 @@
 use super::{Groups, session};
 use crate::App;
 use anyhow::{Context, Result, anyhow};
+use atproto::space_auth;
 use axum::body::Bytes;
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use grain::crypto::P256Key;
 use grain::session::Session;
 use grain::xrpc::{Auth, Xrpc, XrpcError};
@@ -32,10 +31,6 @@ const MOST_PAGES: usize = 50;
 /// How long a credential held must still last to be used, in seconds.
 const LASTS_AT_LEAST: u64 = 60;
 
-/// What a credential's signature covers, and how it is known.
-const SIGNATURE_INPUT: &str =
-    r#"("authorization" "atproto-space-audience");tag="atproto-space-credential""#;
-
 /// A credential for a space, the key it is bound to, when it lapses, and
 /// whether it registered grain-serve to be told of the space's changes.
 #[derive(Clone)]
@@ -47,29 +42,14 @@ pub struct Credential {
 }
 
 impl Credential {
-    /// What lets a read of `audience`'s repo in.
+    /// What lets a read of `audience`'s repo in: the two, signed by the
+    /// credential's key (`atproto::space_auth::sign_request`).
     fn auth(&self, audience: &str) -> Auth {
         let authorization = format!("Atproto-Space-Credential {}", self.jwt);
-        Auth::Headers(signed(&authorization, audience, &self.key))
+        let signed = space_auth::sign_request(self.key.keypair(), &authorization, audience)
+            .expect("a credential's key is P-256");
+        Auth::Headers(signed.map(|(k, v)| (k.to_string(), v)).into())
     }
-}
-
-/// The headers of a request `authorization` lets in to `audience`'s repo,
-/// signed by `key`: the signature base of RFC 9421 over the two, in that
-/// order, under the parameters [`SIGNATURE_INPUT`] names.
-pub fn signed(authorization: &str, audience: &str, key: &P256Key) -> Vec<(String, String)> {
-    let base = format!(
-        "\"authorization\": {}\n\"atproto-space-audience\": {}\n\"@signature-params\": {SIGNATURE_INPUT}",
-        authorization.trim(),
-        audience.trim()
-    );
-    let signature = STANDARD.encode(key.sign(base.as_bytes()));
-    vec![
-        ("authorization".into(), authorization.into()),
-        ("atproto-space-audience".into(), audience.into()),
-        ("signature-input".into(), format!("sig={SIGNATURE_INPUT}")),
-        ("signature".into(), format!("sig=:{signature}:")),
-    ]
 }
 
 /// Whether `e` is a host saying there is no such space for the caller, or
@@ -322,33 +302,5 @@ impl<'a> Reading<'a> {
         let mime = headers.get("content-type").and_then(|v| v.to_str().ok());
         let mime = mime.unwrap_or("application/octet-stream").to_string();
         Ok((mime, bytes))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_read_is_signed_over_its_credential_and_audience() {
-        let key = P256Key::generate();
-        let headers = signed("Atproto-Space-Credential abc", "did:plc:m", &key);
-        let get = |name: &str| {
-            let found = headers.iter().find(|(k, _)| k == name);
-            found.map(|(_, v)| v.as_str()).unwrap()
-        };
-        assert_eq!(get("authorization"), "Atproto-Space-Credential abc");
-        assert_eq!(get("atproto-space-audience"), "did:plc:m");
-        assert_eq!(
-            get("signature-input"),
-            r#"sig=("authorization" "atproto-space-audience");tag="atproto-space-credential""#
-        );
-        let signature = get("signature");
-        let bytes = signature.strip_prefix("sig=:").unwrap().strip_suffix(':');
-        let bytes = STANDARD.decode(bytes.unwrap()).unwrap();
-        let base = "\"authorization\": Atproto-Space-Credential abc\n\
-                    \"atproto-space-audience\": did:plc:m\n\
-                    \"@signature-params\": (\"authorization\" \"atproto-space-audience\");tag=\"atproto-space-credential\"";
-        assert!(key.public().verify(base.as_bytes(), &bytes));
     }
 }

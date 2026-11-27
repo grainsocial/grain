@@ -380,7 +380,7 @@ pub(crate) mod tests {
         assert_eq!(headers[0], ("authorization".into(), "DPoP tok".into()));
         let (_, claims) = crate::crypto::jwt_parts(&headers[1].1).unwrap();
         assert_eq!(claims["htu"], "http://pds.test/xrpc/x.y.z");
-        assert_eq!(claims["ath"], oauth::sha256("tok"));
+        assert_eq!(claims["ath"], atproto::jose::sha256("tok"));
     }
 
     #[tokio::test]

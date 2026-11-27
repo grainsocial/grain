@@ -176,18 +176,12 @@ pub fn report_view(report: &Report) -> Value {
 
 /// `label` as `com.atproto.label.defs#label`, unsigned.
 pub fn label_view(label: &Label) -> Value {
-    let mut view = json!({
-        "ver": 1,
-        "src": label.src,
-        "uri": label.uri,
-        "val": label.val,
-        "neg": label.neg,
-        "cts": label.cts,
-    });
-    if let Some(exp) = &label.exp {
-        view["exp"] = exp.as_str().into();
-    }
-    view
+    let view = atproto::label::Label {
+        neg: Some(label.neg),
+        exp: label.exp.clone(),
+        ..atproto::label::Label::new(&label.src, &label.uri, &label.val, &label.cts)
+    };
+    view.to_value().to_json()
 }
 
 #[derive(Deserialize)]

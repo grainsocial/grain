@@ -10,6 +10,7 @@ use crate::keys::now_secs;
 use crate::store;
 use crate::xrpc::{Xrpc, XrpcError};
 use anyhow::{Context, Result, anyhow, bail};
+use atproto::{did, syntax};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -47,27 +48,8 @@ pub fn service_did(public_url: &str) -> Result<String> {
     let host = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
-        .filter(|h| !h.is_empty() && !h.contains('/'))
         .ok_or_else(|| anyhow!("{public_url}: a public URL is http(s)://host[:port]"))?;
-    Ok(format!("did:web:{}", host.replace(':', "%3A")))
-}
-
-/// Whether `handle` is one an account can have: labels of letters, digits
-/// and inner hyphens, two or more, the last starting with a letter.
-pub fn valid_handle(handle: &str) -> bool {
-    let label = |l: &str| {
-        !l.is_empty()
-            && l.len() <= 63
-            && !l.starts_with('-')
-            && !l.ends_with('-')
-            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-    };
-    let labels: Vec<&str> = handle.split('.').collect();
-    let tld = labels.last().and_then(|l| l.bytes().next());
-    handle.len() <= 253
-        && labels.len() >= 2
-        && labels.iter().all(|l| label(l))
-        && tld.is_some_and(|b| b.is_ascii_alphabetic())
+    did::web(host).map_err(|e| anyhow!("{public_url}: {e}"))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -208,10 +190,11 @@ pub async fn handle(ctx: &Ctx, did: &str) -> Option<String> {
 /// when `did`'s document cannot be read, which says nothing of its handle.
 pub async fn verified_handle(ctx: &Ctx, did: &str) -> Result<Option<String>> {
     let doc = document(ctx, did).await?;
-    let claimed = doc["alsoKnownAs"][0].as_str();
-    let claimed = claimed.and_then(|a| a.strip_prefix("at://")).unwrap_or(did);
-    let verified = resolve_handle(ctx, claimed).await.ok();
-    Ok((verified.as_deref() == Some(did)).then(|| claimed.to_string()))
+    let Some(claimed) = did::handle(&doc) else {
+        return Ok(None);
+    };
+    let verified = resolve_handle(ctx, &claimed).await.ok();
+    Ok((verified.as_deref() == Some(did)).then_some(claimed))
 }
 
 /// The handles of `dids` that have one, by DID.
@@ -248,7 +231,7 @@ pub async fn resolve_handle(ctx: &Ctx, handle: &str) -> Result<String> {
         .handle_resolvers
         .iter()
         .any(|r| matches!(r, HandleResolver::WellKnown { scheme } if scheme == "http"));
-    if !local && !valid_handle(handle) {
+    if !local && !syntax::is_handle(handle) {
         return Err(NoSuchHandle(handle.into()).into());
     }
     let mut failures = Vec::new();
@@ -319,12 +302,10 @@ pub fn pds(ctx: &Ctx, did: &str, doc: &Value) -> Result<String> {
 /// Where `did`'s DID document is read: the PLC directory, or its
 /// `did:web` host.
 fn document_url(ctx: &Ctx, did: &str) -> Result<String> {
-    if let Some(host) = did.strip_prefix("did:web:") {
-        let host = host.replace("%3A", ":");
-        Ok(format!(
-            "{}://{host}/.well-known/did.json",
-            ctx.env.did_web_scheme
-        ))
+    if did.starts_with("did:web:") {
+        let host = did::web_host(did)?;
+        let scheme = &ctx.env.did_web_scheme;
+        Ok(format!("{scheme}://{host}/.well-known/did.json"))
     } else if did.starts_with("did:plc:") {
         Ok(format!("{}/{did}", ctx.env.plc_url.trim_end_matches('/')))
     } else {
@@ -376,15 +357,6 @@ mod tests {
 
     #[test]
     fn handles() {
-        for good in ["alice.test", "a.b.example.com", "x-1.bsky.social"] {
-            assert!(valid_handle(good), "{good}");
-        }
-        let long = format!("{}.com", "a".repeat(64));
-        for bad in [
-            "wp-admin", "", "a..b", "-a.com", "a-.com", "a.1com", "a_b.com", &long,
-        ] {
-            assert!(!valid_handle(bad), "{bad}");
-        }
         assert_eq!(
             NoSuchHandle("wp-admin".into()).to_string(),
             "wp-admin: no one's handle"

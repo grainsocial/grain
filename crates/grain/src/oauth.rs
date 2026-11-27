@@ -14,14 +14,14 @@ use crate::keys;
 use crate::session::{OAuth, Session};
 use crate::xrpc::Xrpc;
 use anyhow::{Context, Result, bail};
+use atproto::dpop;
+use atproto::jose::random;
 use base64::Engine;
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use rand_core::RngCore;
+use base64::engine::general_purpose::STANDARD;
 use reqwest::Url;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -104,42 +104,18 @@ fn origin(url: &str) -> String {
         .unwrap_or_default()
 }
 
-/// `bytes` random bytes, base64url.
-pub fn random(bytes: usize) -> String {
-    let mut buf = vec![0; bytes];
-    rand_core::OsRng.fill_bytes(&mut buf);
-    URL_SAFE_NO_PAD.encode(buf)
-}
-
-/// A PKCE challenge: SHA-256, base64url.
-pub fn sha256(text: &str) -> String {
-    URL_SAFE_NO_PAD.encode(Sha256::digest(text.as_bytes()))
-}
-
 /// A DPoP proof that `key` holds the request `method` `url`, for the
-/// access token `token` when it carries one.
+/// access token `token` when it carries one, with the nonce `url`'s server
+/// last sent.
 pub fn proof(key: &P256Key, method: &str, url: &str, token: Option<&str>) -> String {
-    let htu = Url::parse(url).map_or_else(
-        |_| url.to_string(),
-        |mut u| {
-            u.set_query(None);
-            u.set_fragment(None);
-            u.to_string()
-        },
-    );
-    let mut claims = json!({
-        "jti": random(16),
-        "htm": method,
-        "htu": htu,
-        "iat": keys::now_secs(),
-    });
+    let mut claims = dpop::Claims::new(method, url, keys::now_secs());
     if let Some(nonce) = NONCES.lock().unwrap().get(&origin(url)) {
-        claims["nonce"] = nonce.as_str().into();
+        claims = claims.nonce(nonce);
     }
     if let Some(token) = token {
-        claims["ath"] = sha256(token).into();
+        claims = claims.token(token);
     }
-    key.sign_jwt(&json!({"typ": "dpop+jwt", "jwk": key.jwk()}), &claims)
+    dpop::sign(key.keypair(), &claims)
 }
 
 /// Keeps the nonce a server's answer to `url` brings.
@@ -496,7 +472,7 @@ async fn push(
         &server.issuer,
         &[
             ("response_type", "code"),
-            ("code_challenge", &sha256(&verifier)),
+            ("code_challenge", &dpop::pkce_challenge(&verifier)),
             ("code_challenge_method", "S256"),
             ("redirect_uri", redirect_uri),
             ("scope", scope),
@@ -789,11 +765,13 @@ pub(crate) mod tests {
     use super::*;
     use crate::crypto;
     use crate::env::Env;
+    use atproto::jose::sha256;
     use axum::extract::{Form, State};
     use axum::http::{HeaderMap, StatusCode};
     use axum::response::{IntoResponse, Response};
     use axum::routing::{get, post};
     use axum::{Json, Router};
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use std::sync::Arc;
 
     #[test]

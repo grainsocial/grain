@@ -15,6 +15,7 @@ use crate::identity;
 use crate::session::{self, Session};
 use crate::xrpc::{Auth, Xrpc};
 use anyhow::{Context, Result, bail};
+use atproto::AtUri;
 use serde_json::{Value, json};
 
 pub const CREATE_REPORT: &str = "com.atproto.moderation.createReport";
@@ -89,17 +90,15 @@ pub fn reason_type(reason: &str) -> Result<String> {
 /// named.
 pub async fn subject(ctx: &Ctx, target: &str) -> Result<Value> {
     let target = target.trim().trim_start_matches('@');
-    let Some(path) = target.strip_prefix("at://") else {
+    if !target.starts_with("at://") {
         let did = account(ctx, target).await?;
         return Ok(json!({"$type": "com.atproto.admin.defs#repoRef", "did": did}));
-    };
-    let mut parts = path.split('/');
-    let (Some(authority), Some(collection), Some(rkey), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
+    }
+    let uri = AtUri::parse(target)?;
+    let (Some(collection), Some(rkey)) = (uri.collection(), uri.rkey()) else {
         bail!("{target}: a record's URI is at://<account>/<collection>/<key>");
     };
-    let did = account(ctx, authority).await?;
+    let did = account(ctx, uri.authority()).await?;
     let pds = identity::resolve(ctx, &did).await?.pds;
     #[derive(serde::Deserialize)]
     struct Found {

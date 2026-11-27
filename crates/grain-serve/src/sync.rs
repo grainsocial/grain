@@ -8,7 +8,7 @@
 //! names URIs, never content: each is read with its proof
 //! (`com.atproto.sync.getRecord`) from the PDS the repo's DID document
 //! names, the commit held to the key that document names and the record
-//! to the tree the commit signed ([`grain::repo::prove`]). The record, or
+//! to the tree the commit signed ([`atproto::record_proof::verify`]). The record, or
 //! its absence, is kept at the commit's revision, as Jetstream's commits
 //! are ([`Index::put_rev`], [`Index::delete_rev`]): Jetstream's copy of the
 //! same revision or an older one then changes nothing, and a deletion read
@@ -29,13 +29,14 @@ use crate::App;
 use crate::index::{Index, PutError, record_uri, records};
 use crate::xrpc::Failure;
 use anyhow::{Context, bail, ensure};
+use atproto::record_proof;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use grain::crypto::PublicKey;
 use grain::env::Ctx;
-use grain::repo::{MAX_PROOF, prove};
+use grain::repo::MAX_PROOF;
 use grain::xrpc::Xrpc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -365,7 +366,7 @@ async fn proof(
         );
     }
     let key = format!("{collection}/{rkey}");
-    let proved = prove(&car, &repo.did, &repo.key, &key).context("its proof")?;
+    let proved = record_proof::verify(&car, &repo.did, &repo.key, &key).context("its proof")?;
     Ok(Some(Proof {
         rev: proved.commit.rev,
         record: proved.record,
