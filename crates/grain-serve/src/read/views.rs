@@ -8,11 +8,13 @@
 //! profile record together. A view that sits in a union carries its
 //! `$type`, as the lexicon asks of a union's members.
 
-use super::moderation::{not_orphaned, shown, unblocked};
+use super::moderation::{not_orphaned, shown, unblocked, unmuted};
 use super::{Reader, list, place};
 use crate::cdn::{AVATAR, AVATAR_THUMBNAIL, Cdn, FULLSIZE, LARGE, SMALL, THUMBNAIL};
 use crate::index::Row;
-use crate::index::records::{Gallery, GalleryItem, Json, Photo, PhotoExif, Profile, Story};
+use crate::index::records::{
+    Comment, Gallery, GalleryItem, Json, Photo, PhotoExif, Profile, Story,
+};
 use grain::lexicon;
 use rusqlite::params;
 use serde_json::{Map, Value, json};
@@ -379,7 +381,13 @@ impl Reader<'_> {
         let uris: Vec<&str> = rows.iter().map(|s| s.uri.as_str()).collect();
         let favorites = self.viewer_favorites(&uris)?;
         let viewed: Vec<(String,)> = self.all(VIEWED_SQL, params![self.viewer, list(&uris)])?;
-        let mut dids: Vec<&str> = rows.iter().map(|s| s.did.as_str()).collect();
+        let latest =
+            self.rows::<Comment>(&latest_comments_sql(), params![list(&uris), self.viewer])?;
+        let mut dids: Vec<&str> = rows
+            .iter()
+            .map(|s| s.did.as_str())
+            .chain(latest.iter().map(|c| c.did.as_str()))
+            .collect();
         dids.sort_unstable();
         dids.dedup();
         let creators = self.profiles(&dids)?;
@@ -417,6 +425,12 @@ impl Reader<'_> {
                     "crossPost",
                     cross_posts.get(&s.uri).map(|url| json!({"url": url})),
                 );
+                let comment = latest.iter().find(|c| c.record.subject == s.uri);
+                put(
+                    &mut view,
+                    "latestComment",
+                    comment.map(|c| comment_view(c, &creators[&c.did])),
+                );
                 let mut viewer = Map::new();
                 if let Some(fav) = favorites.get(&s.uri) {
                     viewer.insert("fav".into(), fav.as_str().into());
@@ -429,6 +443,24 @@ impl Reader<'_> {
             })
             .collect())
     }
+}
+
+/// A comment as the `commentView` a story's line draws: its author,
+/// words, facets and time.
+fn comment_view(c: &Row<Comment>, author: &Value) -> Value {
+    let mut view = json!({
+        "uri": c.uri,
+        "cid": c.cid,
+        "author": author,
+        "text": c.record.text,
+        "createdAt": c.record.created_at,
+    });
+    put(
+        &mut view,
+        "facets",
+        c.record.facets.as_ref().map(|f| f.0.clone()),
+    );
+    view
 }
 
 /// Where a gallery or story was, on its view: the place, its address,
@@ -516,6 +548,21 @@ pub fn comment_counts_sql() -> String {
         )
 }
 
+/// The newest comment on each of `?1` the viewer `?2` sees: of an account
+/// shown, neither blocking nor blocked by the viewer nor muted by them, and
+/// not answering a comment since deleted.
+pub fn latest_comments_sql() -> String {
+    format!(
+        "SELECT c.* FROM json_each(?1) s JOIN comment c ON c.uri = (
+           SELECT l.uri FROM comment l WHERE l.subject = s.value AND {} AND {} AND {} AND {}
+           ORDER BY l.created_at DESC LIMIT 1)",
+        shown("l.did"),
+        not_orphaned("l"),
+        unblocked("l.did", "?2"),
+        unmuted("l.did", "?2")
+    )
+}
+
 /// The galleries `?1` names, of accounts shown.
 pub fn galleries_at_sql() -> String {
     format!(
@@ -560,6 +607,7 @@ pub fn queries() -> Vec<String> {
     queries.extend([
         photos_sql(),
         comment_counts_sql(),
+        latest_comments_sql(),
         galleries_at_sql(),
         facepile_sql(),
     ]);

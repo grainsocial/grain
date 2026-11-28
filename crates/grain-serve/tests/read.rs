@@ -939,6 +939,78 @@ async fn stories_stand_a_day() {
 }
 
 #[tokio::test]
+async fn a_story_shows_its_newest_comment_the_viewer_sees() {
+    let w = world().await;
+    let me = w.did.clone();
+    let story = |rkey: &str, created: &str| {
+        w.put(
+            ALICE,
+            "social.grain.story",
+            rkey,
+            json!({"media": blob(), "aspectRatio": {"width": 9, "height": 16}, "createdAt": created}),
+        )
+    };
+    let talked = story("s1", &ago(120));
+    let quiet = story("s2", &ago(60));
+    let comment = |did: &str, rkey: &str, created: &str, extra: Value| {
+        let mut record = json!({"subject": talked, "text": rkey, "createdAt": created});
+        record
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        w.put(did, "social.grain.comment", rkey, record)
+    };
+    comment(BOB, "first", &ago(50), json!({}));
+    let newest = comment(
+        ALICE,
+        "thanks",
+        &ago(45),
+        json!({"facets": [{"index": {"byteStart": 0, "byteEnd": 6}, "features": [{"$type": "app.bsky.richtext.facet#tag", "tag": "thanks"}]}]}),
+    );
+    // Newer, but each kept from the viewer: by an account they muted, by
+    // one they blocked, and answering a comment since deleted.
+    comment(CAROL, "muted", &ago(40), json!({}));
+    w.sql(
+        "INSERT INTO mute VALUES (?1, ?2, ?3)",
+        &[me.as_str(), CAROL, NOW],
+    );
+    comment(BOB, "blocked", &ago(35), json!({}));
+    w.put(
+        &me,
+        "social.grain.graph.block",
+        "b1",
+        json!({"subject": BOB, "createdAt": NOW}),
+    );
+    comment(
+        ALICE,
+        "orphan",
+        &ago(30),
+        json!({"replyTo": format!("at://{BOB}/social.grain.comment/gone")}),
+    );
+
+    let (status, body) = w
+        .get_as("/xrpc/social.grain.story.getStories?actor=alice.test")
+        .await;
+    assert_eq!(status, 200, "{body}");
+    let stories = body["stories"].as_array().unwrap();
+    assert_eq!(stories[0]["uri"], talked);
+    let latest = &stories[0]["latestComment"];
+    assert_eq!(
+        (&latest["uri"], &latest["text"], &latest["author"]["handle"]),
+        (&json!(newest), &json!("thanks"), &json!("alice.test"))
+    );
+    assert_eq!(latest["facets"][0]["features"][0]["tag"], "thanks");
+    assert_eq!(stories[1]["uri"], quiet);
+    assert!(stories[1].get("latestComment").is_none());
+
+    // Signed out, nobody is muted or blocked: the newest standing comment.
+    let (_, body) = w
+        .get("/xrpc/social.grain.story.getStories?actor=alice.test")
+        .await;
+    assert_eq!(body["stories"][0]["latestComment"]["text"], "blocked");
+}
+
+#[tokio::test]
 async fn the_viewer_is_who_their_token_says() {
     let w = world().await;
     let path = format!("/xrpc/social.grain.actor.getProfile?actor={ALICE}");

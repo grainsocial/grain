@@ -36,6 +36,11 @@
           "description": "Whether the story has passed its 24-hour window."
         },
         "commentCount": { "type": "integer" },
+        "latestComment": {
+          "type": "ref",
+          "ref": "social.grain.comment.defs#commentView",
+          "description": "The newest comment on the story the requesting account may see: by an account shown, neither blocking nor blocked by nor muted by the viewer, and not answering a deleted comment. Absent when there is none."
+        },
         "viewer": { "type": "ref", "ref": "#viewerState" },
         "crossPost": { "type": "ref", "ref": "social.grain.gallery.defs#crossPostInfo" }
       }

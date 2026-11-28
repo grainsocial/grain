@@ -93,7 +93,31 @@
 					]
 				},
 				"empty": "No stories right now",
-				"like": "Favorite"
+				"like": "Favorite",
+				"comment": {
+					"$": "latestComment.text"
+				},
+				"commentFace": {
+					"$": [
+						"latestComment.author.avatarThumb",
+						"latestComment.author.avatar"
+					]
+				},
+				"commentName": {
+					"$": [
+						"latestComment.author.displayName",
+						"latestComment.author.handle"
+					]
+				},
+				"commentOpen": {
+					"query": "social.grain.comment.getThread",
+					"params": {
+						"subject": {
+							"$": "uri"
+						}
+					},
+					"sheet": true
+				}
 			},
 			"children": [
 				{
