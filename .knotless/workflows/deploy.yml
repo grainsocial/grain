@@ -14,9 +14,17 @@
 # and serve and the pages roll over to it with no downtime (deploy.sh up).
 # A check that fails removes the candidate (deploy.sh drop) and fails the
 # run. When main has moved past this commit by the time the checks pass,
-# the candidate is removed and the run passes: the newer commit deploys.
-# Once a deploy starts it finishes; a newer one waits for it (superseded:
-# finish).
+# the candidate is removed and the run passes, if a newer commit changes
+# what production runs: that one deploys. If the newer ones touch only
+# what production doesn't run (next/, ios/, android/, docs), this commit
+# deploys after all, since nothing newer will. Once a deploy starts it
+# finishes; a newer one waits for it (superseded: finish).
+#
+# It runs only on a push touching what production is built from or run
+# with, the paths below and the same list in the deploy step's SERVES:
+# next/ deploys to next.grain.social by next-deploy.yml, and the apps are
+# built on their own, so a push touching only those leaves grain.social
+# alone.
 #
 # It runs on ci.knotless.dev alone, the runner on knotless.dev's own host,
 # so the key never reaches the hosted runner that checks pulls. There
@@ -25,7 +33,26 @@
 # --ref refs/heads/main`). Its public half is in root's authorized_keys on
 # the host.
 on:
-  push: { refs: [refs/heads/main] }
+  push:
+    refs: [refs/heads/main]
+    paths:
+      - crates/**
+      - lexicons/**
+      - web/**
+      - .cargo/**
+      - Cargo.toml
+      - Cargo.lock
+      - package.json
+      - package-lock.json
+      - svelte.config.js
+      - vite.config.ts
+      - tsconfig.json
+      - Dockerfile
+      - .dockerignore
+      - deploy/deploy.sh
+      - deploy/docker-compose.yml
+      - deploy/rollout.sh
+      - .knotless/workflows/deploy.yml
 superseded: finish
 image: docker:28-cli
 runners: [ci.knotless.dev]
@@ -105,8 +132,21 @@ steps:
       }
       tip=$(printf '%s\n' "$refs" | awk -F '\t' -v ref="$KNOTLESS_RUN_REF" '$2 == ref { print $1 }')
       if [ "$tip" != "$KNOTLESS_RUN_SHA" ]; then
-        echo "$KNOTLESS_RUN_REF is at ${tip:-nothing} now, not $KNOTLESS_RUN_SHA: a newer commit will deploy"
-        deploy/deploy.sh drop
-        exit 0
+        # What production is built from or run with, as on.push.paths
+        # names it: a newer commit touching one of these deploys itself.
+        SERVES='^(crates/|lexicons/|web/|\.cargo/|Cargo\.toml$|Cargo\.lock$|package\.json$|package-lock\.json$|svelte\.config\.js$|vite\.config\.ts$|tsconfig\.json$|Dockerfile$|\.dockerignore$|deploy/deploy\.sh$|deploy/docker-compose\.yml$|deploy/rollout\.sh$|\.knotless/workflows/deploy\.yml$)'
+        diff=$(knotless repo diff "knotless://$KNOTLESS_RUN_REPO" "$KNOTLESS_RUN_SHA" "${tip:-none}") || {
+          echo "cannot tell what changed since $KNOTLESS_RUN_SHA: not deploying"
+          deploy/deploy.sh drop
+          exit 1
+        }
+        # Both sides of each file, so a rename into or out of one counts.
+        changed=$(printf '%s\n' "$diff" | sed -n 's|^diff --git a/\([^ ]*\) b/\([^ ]*\)$|\1\n\2|p')
+        if printf '%s\n' "$changed" | grep -Eq "$SERVES"; then
+          echo "$KNOTLESS_RUN_REF is at $tip now, not $KNOTLESS_RUN_SHA, and a newer commit changes what production runs: that one deploys"
+          deploy/deploy.sh drop
+          exit 0
+        fi
+        echo "$KNOTLESS_RUN_REF is at $tip now, but nothing newer changes what production runs: deploying $KNOTLESS_RUN_SHA"
       fi
       deploy/deploy.sh up
