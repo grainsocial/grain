@@ -51,8 +51,8 @@ struct LevelScreen: View {
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.padding(.horizontal, Space.s3)
 					.environment(\.listBleed, Space.s3)
-					// A place's map first meets the bar, pinned or not: no padding over it.
-					.padding(.top, shown?.leadsWithBleed(root: stackRoot) == true && !level.needsSignIn ? 0 : Space.s2)
+					// A place's map first meets the bar, pinned or not, and its skeleton's while it loads: no padding over it.
+					.padding(.top, leadsWithBleed ? 0 : Space.s2)
 					.padding(.bottom, Space.s2)
 				}
 			}
@@ -95,6 +95,13 @@ struct LevelScreen: View {
 		let level = level
 		let client = shell.client
 		return { Task { await level.load(client) } }
+	}
+
+	/// Whether what is drawn, or the skeleton drawn while it loads, leads with what bleeds.
+	private var leadsWithBleed: Bool {
+		if level.needsSignIn { return false }
+		if let shown { return shown.leadsWithBleed(root: stackRoot) }
+		return Skeleton.leadsWithBleed(Skeleton.recall(level.call), root: stackRoot)
 	}
 
 	/// Its page more: HUDKit's foot, asking as it comes near the bottom and

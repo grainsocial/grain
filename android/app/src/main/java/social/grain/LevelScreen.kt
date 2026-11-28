@@ -287,8 +287,8 @@ fun LevelBody(level: Level, shell: Shell, shown: Shown, modifier: Modifier = Mod
                         state = list,
                         contentPadding = PaddingValues(
                             start = Space.s3, end = Space.s3, bottom = Space.s2,
-                            // A place's map first meets the bar, pinned or not: no padding over it.
-                            top = if (body?.leadsWithBleed(LocalStackRoot.current) == true && !level.needsSignIn) 0.dp else Space.s2,
+                            // A place's map first meets the bar, pinned or not, and its skeleton's while it loads: no padding over it.
+                            top = if (!level.needsSignIn && leadsWithBleed(body, level, LocalStackRoot.current)) 0.dp else Space.s2,
                         ),
                     ) {
                         when {
@@ -316,6 +316,10 @@ fun LevelBody(level: Level, shell: Shell, shown: Shown, modifier: Modifier = Mod
         }
     }
 }
+
+/** Whether what is drawn, or the skeleton drawn while it loads, leads with what bleeds. */
+private fun leadsWithBleed(body: Drawn?, level: Level, root: Boolean): Boolean =
+    body?.leadsWithBleed(root) ?: Skeleton.leadsWithBleed(Skeleton.recall(level.call), root)
 
 /**
  * Smoothly to the top: from far down, a jump to a screen or so from it
