@@ -129,7 +129,7 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
         }
     }
     if let Some(group) = r.group_kept(&did)? {
-        let shown = r.group_view(&group, true)?;
+        let shown = r.group_view(&group, super::group::FIRST_MEMBERS)?;
         let member = shown["viewer"]["member"] == true;
         let face = r.sees_face(&group)?;
         let v = view.as_object_mut().expect("a profile is an object");

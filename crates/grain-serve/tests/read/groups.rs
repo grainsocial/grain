@@ -372,6 +372,14 @@ async fn groups_are_listed_a_page_at_a_time() {
     let body = w.ok(LIST, &format!("limit=2&cursor={cursor}")).await;
     assert_eq!(found(&body, "groups"), [OTHER, HILLS]);
     assert!(body.get("cursor").is_none(), "{body}");
+    // Its card's faces: the first members, the viewer first, and how many
+    // there are, to a member alone.
+    let body = w.ok_as(LIST, "limit=1").await;
+    let g = &body["groups"][0];
+    assert_eq!(found(g, "members"), [w.did.as_str(), CAROL, ALICE]);
+    assert_eq!(g["memberCount"], 5, "{g}");
+    let body = w.ok(LIST, "limit=1").await;
+    assert!(body["groups"][0].get("members").is_none(), "{body}");
     // Of an account: only the members-only groups it is in, by name; of
     // one the index does not know, none.
     let body = w.ok(LIST, &format!("member={ALICE}")).await;

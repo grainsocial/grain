@@ -37,7 +37,10 @@ const FAVORITE: &str = "social.grain.favorite";
 const COMMENT: &str = "social.grain.comment";
 
 /// How many members a group's profile names.
-const FIRST_MEMBERS: usize = 6;
+pub const FIRST_MEMBERS: usize = 6;
+
+/// How many members a listed group names, as faces on its card.
+const LISTED_MEMBERS: usize = 3;
 
 /// A group as its host last said it was (`group_view`).
 #[derive(Debug, Clone)]
@@ -472,10 +475,10 @@ impl Reader<'_> {
         Ok(Some((state, s)))
     }
 
-    /// `g` as a `groupView`: with its first members where `full`. One
+    /// `g` as a `groupView`: with its `first` members, none where 0. One
     /// whose face is its members' alone shows anyone else what its host's
     /// "Who sees it" promises them, its handle, and where they stand.
-    pub fn group_view(&self, g: &Kept, full: bool) -> rusqlite::Result<Value> {
+    pub fn group_view(&self, g: &Kept, first: usize) -> rusqlite::Result<Value> {
         let handle = self.group_handle(g)?;
         let mut view = json!({
             "did": g.did,
@@ -503,14 +506,10 @@ impl Reader<'_> {
         };
         if s.member {
             put(&mut view, "memberCount", g.member_count);
-            if full {
+            if first > 0 {
                 let (admins, members, _) = self.roster(g, None)?;
-                let first: Vec<Value> = admins
-                    .into_iter()
-                    .chain(members)
-                    .take(FIRST_MEMBERS)
-                    .collect();
-                view["members"] = first.into();
+                let named: Vec<Value> = admins.into_iter().chain(members).take(first).collect();
+                view["members"] = named.into();
             }
             if g.actions(&s.roles).iter().any(|a| a == "admit") {
                 let asked: Vec<(String, Option<String>, Option<String>, String)> =
@@ -1017,7 +1016,7 @@ pub fn list_groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
         }
         groups.sort_by(|a, b| a.display_name.cmp(&b.display_name));
         let views: rusqlite::Result<Vec<Value>> =
-            groups.into_iter().map(|g| r.group_view(g, false)).collect();
+            groups.into_iter().map(|g| r.group_view(g, 0)).collect();
         return Ok(json!({"groups": views?}));
     }
     let (at, after) = p.after(false)?;
@@ -1029,7 +1028,7 @@ pub fn list_groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let views: rusqlite::Result<Vec<Value>> = dids
         .iter()
         .filter_map(|d| kept.get(*d))
-        .map(|g| r.group_view(g, false))
+        .map(|g| r.group_view(g, LISTED_MEMBERS))
         .collect();
     let mut answer = json!({"groups": views?});
     put(&mut answer, "cursor", cursor);

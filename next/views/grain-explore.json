@@ -141,6 +141,53 @@
 												"style": "muted",
 												"clamp": 2
 											}
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"when": "members",
+												"gap": "xs"
+											},
+											"children": [
+												{
+													"component": "Faces",
+													"props": {
+														"style": "pile",
+														"items": {
+															"$": "members"
+														},
+														"src": {
+															"$": "avatar"
+														},
+														"name": {
+															"$": [
+																"displayName",
+																"handle"
+															]
+														},
+														"handle": {
+															"$": "handle"
+														},
+														"href": {
+															"$": "did"
+														},
+														"max": 3
+													}
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "memberCount"
+														},
+														"countNoun": [
+															"member",
+															"members"
+														],
+														"style": "muted"
+													}
+												}
+											]
 										}
 									]
 								}
