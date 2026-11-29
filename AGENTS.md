@@ -345,6 +345,14 @@ header; on that later day, delete it and its test, and their uses in
 `next/src/routes/auth/signin/+page.server.ts` and
 `next/src/routes/auth/callback/+server.ts`.
 
+The old pages' service worker (`web/src/service-worker.js`) stays
+registered in the browsers that had it, and asks `/service-worker.js` for
+an update about once a minute while a page is open. Answered by the
+catch-all route, each was a page drawn as the account, its sessions
+refreshed. `next/static/service-worker.js` answers it instead with a
+worker that deletes the old one's caches and unregisters itself; keep it
+while any browser may still have the old one.
+
 ## Groups and permissioned spaces
 
 Groups run on group hosts (`org.atgrp`, such as group-host), over
