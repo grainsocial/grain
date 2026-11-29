@@ -22,15 +22,33 @@ grain-serve pushes a request for a read-only session as the group to its
 host (PAR, as a confidential client), the admin approves it in the host's
 console, and the host sends the browser back to
 `<connect url>/groups/connect/callback` with the code. grain-serve keeps
-the session in `group_session`, reads the group at once, and sends the
-browser to the group's page, `<site url>/profile/<handle>`, with
-`?connect=connected`, `refused` (the host let someone approve who does not
-configure the group: the session is revoked) or `failed`.
+the session in `group_session`, over any it held before, which it ends at
+the host, reads the group at once, and sends the browser to the group's
+page, `<site url>/profile/<handle>`, with `?connect=connected`, `refused`
+(the host let someone approve who does not configure the group: the
+session is revoked) or `failed`.
 
 A group nobody connected shows its profile alone, from its meta space,
 where anyone may read that. One whose session is revoked or lapses
 (unrefreshed for the host's grant life) is not connected again until an
 admin connects it.
+
+## Making a group's galleries members-only
+
+A connected group whose galleries are public offers those who configure
+it Make galleries members-only (`viewer.membersOnlyUrl`), which connects
+it again in one approval: `/groups/connect?group=<did>&galleries=members`
+asks for `space:social.grain.group.pool?manage=create` beside the
+reads, and the callback makes the group's pool, `social.grain.group.pool`
+keyed `self`, its members reading and writing it, with the session as the
+group (`com.atproto.space.createSpace`) before keeping it. That session
+reads the pool it made: a group host keeps a read of a space the group
+has yet to make, as group-host's main does since 7bcc3ec, which is why
+this needs no second approval. The page is told `?connect=members-only`, or
+`pool-refused` where the host would not make it (the approver's roles
+may not make spaces), the group as it was. It is one way: the group's
+public galleries leave its page, staying on their authors', and nothing
+in Grain makes the pool public again.
 
 ## Who sees a group's face
 

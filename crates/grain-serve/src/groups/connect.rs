@@ -17,10 +17,18 @@
 //! ([`super::sync`]); any other
 //! is revoked at the host. Then it sends the browser to the group's page on
 //! Grain's site, `?connect=` what came of it. The admin's roles decide what
-//! the host grants: the pool only where the group has one, and
-//! `listJoinRequests` only to an admin who may admit. Anyone signed in may
-//! start it; the host refuses one without a role in the group, and Grain
-//! one whose roles don't configure it, who comes back `?connect=refused`.
+//! the host grants: `listJoinRequests` only to an admin who may admit.
+//! Anyone signed in may start it; the host refuses one without a role in
+//! the group, and Grain one whose roles don't configure it, who comes back
+//! `?connect=refused`.
+//!
+//! `&galleries=members` makes a group's galleries members-only the same
+//! way, in one approval: it asks for [`MAKE_POOL`] beside [`SCOPE`], and
+//! the callback makes the group's pool with the session
+//! ([`Reading::make_pool`]) before keeping it over the one Grain held,
+//! which reads the pool it made. A host that refuses to make it, as the
+//! approver's roles may not make spaces, leaves the group as it was,
+//! `?connect=pool-refused`.
 
 use super::space::Reading;
 use crate::App;
@@ -47,13 +55,48 @@ pub const CALLBACK: &str = "/groups/connect/callback";
 const STARTED: &str = "grain_group_connect";
 
 /// What Grain asks of a group: to read its meta and members spaces and
-/// its members-only pool, and to list who asked to join, wherever its host
-/// runs (`aud=*`). Its host keeps of each only what the approving admin's
-/// roles hold.
+/// its members-only pool, made since or not, and to list who asked to
+/// join, wherever its host runs (`aud=*`). Its host keeps of each only
+/// what the approving admin's roles hold.
 pub const SCOPE: &str = concat!(
     "atproto space:org.atgrp.meta?action=read space:org.atgrp.members?action=read ",
     "space:social.grain.group.pool?action=read rpc:org.atgrp.listJoinRequests?aud=*",
 );
+
+/// What Grain asks beside [`SCOPE`] to make a group's galleries
+/// members-only: to make its pool.
+pub const MAKE_POOL: &str = "space:social.grain.group.pool?manage=create";
+
+/// What an approval is for, carried through the host as its app state:
+/// the group, and whether its pool is to be made.
+struct Asked {
+    group: String,
+    members_only: bool,
+}
+
+impl Asked {
+    /// As its app state: the group's DID, after `members-only ` where its
+    /// pool is to be made.
+    fn state(&self) -> String {
+        match self.members_only {
+            true => format!("members-only {}", self.group),
+            false => self.group.clone(),
+        }
+    }
+
+    fn parse(state: &str) -> Asked {
+        match state.strip_prefix("members-only ") {
+            Some(group) => Asked {
+                group: group.into(),
+                members_only: true,
+            },
+            None => Asked {
+                group: state.into(),
+                members_only: false,
+            },
+        }
+    }
+}
 
 fn groups(app: &App) -> Result<&super::Groups, Failure> {
     let why = "this server reads no groups";
@@ -76,7 +119,7 @@ pub async fn client_metadata(State(app): State<Arc<App>>) -> Result<Json<Value>,
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
         "redirect_uris": [callback],
-        "scope": SCOPE,
+        "scope": format!("{SCOPE} {MAKE_POOL}"),
         "token_endpoint_auth_method": "private_key_jwt",
         "token_endpoint_auth_signing_alg": "ES256",
         "dpop_bound_access_tokens": true,
@@ -87,6 +130,8 @@ pub async fn client_metadata(State(app): State<Arc<App>>) -> Result<Json<Value>,
 #[derive(Deserialize)]
 pub struct Start {
     group: String,
+    /// `members`, to make the group's galleries members-only.
+    galleries: Option<String>,
 }
 
 /// A page saying `what`, with `status`.
@@ -99,8 +144,9 @@ fn page(status: StatusCode, what: &str) -> Response {
     (status, Html(body)).into_response()
 }
 
-/// Starts connecting `group`: pushes the request to its host and sends the
-/// browser there, marked as the one that started it.
+/// Starts connecting `group`, or making its galleries members-only:
+/// pushes the request to its host and sends the browser there, marked as
+/// the one that started it.
 pub async fn connect(State(app): State<Arc<App>>, Query(start): Query<Start>) -> Response {
     let Ok(groups) = groups(&app) else {
         return page(StatusCode::NOT_IMPLEMENTED, "This server reads no groups.");
@@ -119,15 +165,24 @@ pub async fn connect(State(app): State<Arc<App>>, Query(start): Query<Start>) ->
         let why = format!("{named} is not a group Grain knows of yet.");
         return page(StatusCode::BAD_REQUEST, &why);
     }
-    let group = id.did;
+    let asked = Asked {
+        group: id.did,
+        members_only: start.galleries.as_deref() == Some("members"),
+    };
+    let group = &asked.group;
+    let scope = match asked.members_only {
+        true => format!("{SCOPE} {MAKE_POOL}"),
+        false => SCOPE.to_string(),
+    };
     let callback = format!("{}{CALLBACK}", groups.browser);
+    let state = asked.state();
     let ask = Authorize {
-        app_state: Some(&group),
+        app_state: Some(&state),
         redirect_uri: &callback,
-        scope: SCOPE,
+        scope: &scope,
         ..Authorize::default()
     };
-    let pushed = groups.client.authorize(&group, &ask).await;
+    let pushed = groups.client.authorize(group, &ask).await;
     let Authorization { url, state } = match pushed {
         Ok(pushed) => pushed,
         Err(e) => {
@@ -164,9 +219,14 @@ fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
 enum Outcome {
     /// Grain reads the group now.
     Connected,
+    /// Grain made the group's pool, and reads it now.
+    MembersOnly,
     /// The host refused, the member declined, or approved but may not
     /// configure the group: only a group admin may connect Grain.
     Refused,
+    /// The host refused to make the group's pool, as the approver's
+    /// roles may not make spaces.
+    PoolRefused,
     /// Something else went wrong.
     Failed,
 }
@@ -175,9 +235,16 @@ impl Outcome {
     fn as_str(self) -> &'static str {
         match self {
             Outcome::Connected => "connected",
+            Outcome::MembersOnly => "members-only",
             Outcome::Refused => "refused",
+            Outcome::PoolRefused => "pool-refused",
             Outcome::Failed => "failed",
         }
+    }
+
+    /// Whether the session it came of is kept.
+    fn kept(self) -> bool {
+        matches!(self, Outcome::Connected | Outcome::MembersOnly)
     }
 }
 
@@ -219,24 +286,26 @@ pub async fn callback(
     let login = match groups.client.callback_unkept(&query).await {
         Ok(login) => login,
         Err(e) => {
-            let Some(group) = e.app_state() else {
+            let Some(state) = e.app_state() else {
                 return none();
             };
+            let group = Asked::parse(state).group;
             // The host refused, or the member declined: none of the
             // group's roles they hold may approve it.
             if let Some(error) = &params.error {
                 let why = params.error_description.as_deref().unwrap_or_default();
                 tracing::info!(%group, %error, %why, "connecting a group refused");
-                return back(groups, group, Outcome::Refused);
+                return back(groups, &group, Outcome::Refused);
             }
             tracing::info!(%group, error = %e, "connecting a group failed");
-            return back(groups, group, Outcome::Failed);
+            return back(groups, &group, Outcome::Failed);
         }
     };
-    let Some(group) = login.app_state.clone() else {
+    let Some(asked) = login.app_state.as_deref().map(Asked::parse) else {
         groups.client.discard(login.session).await;
         return none();
     };
+    let group = asked.group;
     // The member who approved it, as a group host says beside its tokens.
     let member = login.extra.get("member").and_then(Value::as_str);
     let member = member.map(String::from);
@@ -258,8 +327,28 @@ pub async fn callback(
             tracing::info!(%group, ?member, %scope, "connecting a group refused: the approver doesn't configure it");
             return Ok(Outcome::Refused);
         }
+        if asked.members_only {
+            let reading = Reading::with(&app, &group, session.clone()).await?;
+            match reading.make_pool().await {
+                // The host says the session may not: the approver's roles
+                // may not make spaces.
+                Err(e) if super::space::no_such_space(&e) => {
+                    tracing::info!(%group, ?member, error = %format!("{e:#}"), "making a group's pool refused");
+                    return Ok(Outcome::PoolRefused);
+                }
+                made => made?,
+            }
+        }
+        // Kept over the session Grain held, which is ended at the host.
+        let replaced = index.group_session(&group)?;
         index.connect_group(&session, &scope, member.as_deref())?;
-        anyhow::Ok(Outcome::Connected)
+        if let Some(old) = replaced.and_then(|k| k.session.oauth().cloned()) {
+            groups.client.discard(old).await;
+        }
+        anyhow::Ok(match asked.members_only {
+            true => Outcome::MembersOnly,
+            false => Outcome::Connected,
+        })
     };
     let outcome = kept.await.unwrap_or_else(|e| {
         tracing::info!(%group, error = %format!("{e:#}"), "a group's session not kept");
@@ -267,7 +356,7 @@ pub async fn callback(
     });
     // What the session bought is the kept one's to buy again.
     groups.forget_credentials(&group);
-    if outcome != Outcome::Connected {
+    if !outcome.kept() {
         groups.client.discard(login.session).await;
         return back(groups, &group, outcome);
     }
@@ -276,7 +365,7 @@ pub async fn callback(
     if let Err(e) = read {
         tracing::info!(%group, error = %format!("{e:#}"), "reading a group just connected");
     }
-    back(groups, &group, Outcome::Connected)
+    back(groups, &group, outcome)
 }
 
 /// Whether `member`, who approved `session` as `group`, may configure it,
@@ -317,6 +406,7 @@ mod tests {
     fn start(group: &str) -> Query<Start> {
         Query(Start {
             group: group.into(),
+            galleries: None,
         })
     }
 

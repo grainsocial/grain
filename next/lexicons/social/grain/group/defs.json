@@ -97,6 +97,11 @@
           "format": "uri",
           "description": "Where an admin connects Grain to the group, while Grain reads none of it (galleries none): grain-serve's start of the approval at the group's host. For a viewer holding group.configure, or for anyone signed in where Grain knows no roster of the group to tell its admins by; the host lets only those its roles allow approve it."
         },
+        "membersOnlyUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Where an admin makes the group's galleries members-only, while they are public: grain-serve's start of an approval at the group's host that makes the group's pool (social.grain.group.pool) and connects Grain again to read it. For a viewer holding group.configure; the host makes the pool only for those whose roles may make spaces."
+        },
         "inviteDismissed": {
           "type": "boolean",
           "description": "The viewer dismissed this group's invite in Grain (social.grain.group.dismissInvite), so Grain shows it no more. Only on a group's profile."

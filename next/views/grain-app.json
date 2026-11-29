@@ -158,6 +158,24 @@
 								{
 									"component": "Stack",
 									"props": {
+										"when": "joins.profile.group.viewer.membersOnlyUrl"
+									},
+									"children": [
+										{
+											"component": "Link",
+											"props": {
+												"label": "Make galleries members-only",
+												"href": {
+													"$": "joins.profile.group.viewer.membersOnlyUrl"
+												},
+												"?confirm": "Make this group's galleries members-only?\n\nOnly members will see them. Those here now leave its page but stay public on their owners' profiles. This can't be undone."
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
 										"unless": "joins.profile.group"
 									},
 									"children": [

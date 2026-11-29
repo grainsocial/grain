@@ -472,6 +472,14 @@ impl Reader<'_> {
             let connect = format!("{url}{}?group={}", crate::groups::connect::PATH, g.did);
             put(&mut state, "connectUrl", Some(connect));
         }
+        // Grain reads `g`'s public galleries: its admins may make them
+        // members-only, connecting it again to make its pool.
+        let configures = g.configures(&s.roles);
+        if let (Some(url), "public", true) = (self.groups, g.galleries.as_str(), configures) {
+            let path = crate::groups::connect::PATH;
+            let members_only = format!("{url}{path}?group={}&galleries=members", g.did);
+            put(&mut state, "membersOnlyUrl", Some(members_only));
+        }
         Ok(Some((state, s)))
     }
 

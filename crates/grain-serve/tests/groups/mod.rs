@@ -350,13 +350,15 @@ impl World {
     /// A browser starts connecting Grain to `group`: the cookie marking
     /// it, and where grain-serve sends it, at the host.
     async fn start(&self, group: &str) -> (String, reqwest::Url) {
-        let base = &self.served.base;
-        let res = self
-            .http
-            .get(format!("{base}/groups/connect?group={group}"))
-            .send()
+        self.start_at(&format!("/groups/connect?group={group}"))
             .await
-            .unwrap();
+    }
+
+    /// A browser follows `path` at grain-serve to its group's host: the
+    /// cookie marking it, and where grain-serve sends it.
+    async fn start_at(&self, path: &str) -> (String, reqwest::Url) {
+        let base = &self.served.base;
+        let res = self.http.get(format!("{base}{path}")).send().await.unwrap();
         assert_eq!(res.status(), 303, "{}", res.text().await.unwrap());
         let cookie = res.headers()["set-cookie"].to_str().unwrap();
         let cookie = cookie.split(';').next().unwrap().to_string();
@@ -384,8 +386,16 @@ impl World {
     /// `who` starts connecting Grain to `group` and, at the host, approves
     /// (`approve`) or declines: where grain-serve sends the browser after.
     async fn try_connect(&self, who: &Person, group: &str, approve: bool) -> String {
+        let path = format!("/groups/connect?group={group}");
+        self.approve_at(who, &path, group, approve).await
+    }
+
+    /// `who` follows `path` at grain-serve, a start of an approval as
+    /// `group`, and at the host approves (`approve`) or declines: where
+    /// grain-serve sends the browser after.
+    async fn approve_at(&self, who: &Person, path: &str, group: &str, approve: bool) -> String {
         let base = &self.served.base;
-        let (cookie, to) = self.start(group).await;
+        let (cookie, to) = self.start_at(path).await;
         let request = to.query_pairs().find(|(k, _)| k == "request_uri");
         let request = request.unwrap().1.to_string();
         let res = self.http.get(to).send().await.unwrap();
@@ -1107,6 +1117,99 @@ async fn a_public_group_holds_its_members_submissions_until_it_takes_one_down() 
         json!([]),
         "not of another's gallery"
     );
+}
+
+#[tokio::test]
+async fn an_admin_makes_a_public_groups_galleries_members_only() {
+    let Some(checkout) = checkout() else { return };
+    let w = world(checkout).await;
+    let (alice, carol, dave) = (w.person().await, w.person().await, w.person().await);
+    let group = w.group(&alice, "dunes", "open");
+    // A steward configures the group but may make no spaces.
+    let admin_set = "include:org.atgrp.authManageAdmin";
+    let steward = [
+        "role",
+        "set",
+        &group,
+        "steward",
+        "--display-name",
+        "Steward",
+    ];
+    w.atgrp(
+        &alice,
+        &[&steward[..], &["--permissions", admin_set]].concat(),
+    );
+    for who in [&carol, &dave] {
+        let join = json!({"group": group});
+        w.host_call(who, "org.atgrp.requestJoin", Some(join)).await;
+    }
+    let carols = carol.account.did.as_str();
+    w.atgrp(
+        &alice,
+        &["member", "assign", &group, carols, "member,steward"],
+    );
+    w.declare(&group).await;
+    w.connect(&alice, &group).await;
+
+    // Its galleries are public: those who configure it may make them
+    // members-only, nobody else.
+    let profile = format!("{PROFILE}?actor={group}");
+    let members_only = format!("/groups/connect?group={group}&galleries=members");
+    for who in [&alice, &carol] {
+        let (_, out) = w.get(Some(who), &profile).await;
+        assert_eq!(out["group"]["galleries"], "public", "{out}");
+        let url = format!("{}{members_only}", w.served.base);
+        assert_eq!(out["group"]["viewer"]["membersOnlyUrl"], url.as_str());
+    }
+    let (_, out) = w.get(Some(&dave), &profile).await;
+    assert!(
+        out["group"]["viewer"].get("membersOnlyUrl").is_none(),
+        "{out}"
+    );
+
+    // Carol approves, but the host makes no pool for her: the group is as
+    // it was, still read through the session Alice gave.
+    let kept = w.index.group_session(&group).unwrap().unwrap();
+    let back = w.approve_at(&carol, &members_only, &group, true).await;
+    let page = format!("{}/profile/{group}", w.served.base);
+    assert_eq!(back, format!("{page}?connect=pool-refused"));
+    let now = w.index.group_session(&group).unwrap().unwrap();
+    assert_eq!(now.session.access_jwt(), kept.session.access_jwt());
+    let (_, out) = w.get(Some(&alice), &profile).await;
+    assert_eq!(out["group"]["galleries"], "public", "{out}");
+
+    // Alice's approval makes the pool and reads it at once, through the
+    // session she gave for it, which takes the place of the one before.
+    let back = w.approve_at(&alice, &members_only, &group, true).await;
+    assert_eq!(back, format!("{page}?connect=members-only"));
+    let (_, out) = w.get(Some(&alice), &profile).await;
+    assert_eq!(out["group"]["galleries"], "members", "{out}");
+    assert!(
+        out["group"]["viewer"].get("membersOnlyUrl").is_none(),
+        "{out}"
+    );
+    let tokens = format!("org.atgrp.internal.listGroupTokens?group={group}");
+    let listed = w.host_call(&alice, &tokens, None).await;
+    let ours: Vec<&Value> = listed["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| {
+            s["clientId"]
+                .as_str()
+                .is_some_and(|c| c.starts_with(&w.served.base))
+        })
+        .collect();
+    assert_eq!(ours.len(), 1, "the one before ended: {listed}");
+    let scope = ours[0]["scope"].as_str().unwrap();
+    assert!(
+        scope.contains("social.grain.group.pool?manage=create"),
+        "{scope}"
+    );
+
+    // Made again, the pool the host has is the one wanted.
+    let back = w.approve_at(&alice, &members_only, &group, true).await;
+    assert_eq!(back, format!("{page}?connect=members-only"));
 }
 
 #[tokio::test]

@@ -182,6 +182,35 @@ impl<'a> Reading<'a> {
         Ok(credential)
     }
 
+    /// Makes the group's members-only pool with the session as the group
+    /// (`com.atproto.space.createSpace`), its members reading and writing
+    /// it: a pool the host already has is the one wanted.
+    pub async fn make_pool(&self) -> Result<()> {
+        let session = self
+            .session
+            .as_ref()
+            .context("the group is not connected")?;
+        let input = json!({
+            "spaceType": grain::space::POOL,
+            "skey": "self",
+            "policy": {
+                "$type": "org.atgrp.policy",
+                "grants": [{"role": "member", "read": true, "write": true}],
+            },
+        });
+        let lxm = "com.atproto.space.createSpace";
+        let made: Result<Value, _> = self
+            .xrpc(&self.host)
+            .procedure(lxm, Some(&input), Some(&session.auth()))
+            .await;
+        match made {
+            Err(e) if e.xrpc().is_some_and(|x| x.error == "SpaceAlreadyExists") => Ok(()),
+            made => made
+                .map(drop)
+                .with_context(|| format!("{lxm} at {}", self.host)),
+        }
+    }
+
     /// Where `repo`'s records in the group's spaces are: the group's own
     /// at its host, a member's at their PDS.
     async fn server_of(&self, repo: &str) -> Result<String> {

@@ -62,13 +62,15 @@
 		})
 	);
 
-	// Back on a group's page from connecting Grain to it at its host
-	// (grain-serve's /groups/connect/callback, `?connect=`): what came of
-	// it, said once in a toast, and taken off the address so a reload
-	// doesn't say it again.
+	// Back on a group's page from connecting Grain to it at its host, or
+	// making its galleries members-only (grain-serve's
+	// /groups/connect/callback, `?connect=`): what came of it, said once in
+	// a toast, and taken off the address so a reload doesn't say it again.
 	const CONNECTED = new Map<string, [text: string, alert: boolean]>([
 		['connected', ['Grain is connected. Its galleries show here.', false]],
+		['members-only', ["Only members see this group's galleries now.", false]],
 		['refused', ['Only a group admin can connect Grain.', true]],
+		['pool-refused', ["Your role in this group can't make spaces. Ask an admin who can.", true]],
 		['failed', ["Grain couldn't connect to the group. Try again.", true]]
 	]);
 	onMount(() => {

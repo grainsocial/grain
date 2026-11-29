@@ -97,8 +97,10 @@ permissioned spaces alpha instead, built from the atproto commit
 pass trivially. Their tests of groups (`crates/grain-serve/tests/groups`)
 run group-host as well, from the checkout `GRAIN_GROUP_HOST` names (its
 `target/debug/group-host` and `atgrp`), and pass trivially without it:
-`test.yml` takes the two from the layer of group-host's released image it
-pins. For a loop here, build that commit once as `test.yml` does and run
+`test.yml` builds the two from the commit of group-host's main it pins
+(`GROUP_HOST_COMMIT`), the one grain's group host is deployed from, as
+no release holds what grain needs yet. For a loop here, build those
+commits once as `test.yml` does and run
 `just pds` with `GRAIN_DEV_ENV` set (`harness/README.md`). What group-host
 never answers, a host naming no approving member, refusing a read, a
 refresh or a revoke, or paging what it lists, is tested in
