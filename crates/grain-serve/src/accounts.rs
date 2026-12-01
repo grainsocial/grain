@@ -301,13 +301,10 @@ pub async fn get_account_deletion_plan(
     let most = crate::write::MOST_WRITES;
     let mut writes: Vec<Value> = Vec::new();
     'collections: for collection in collections(&pds, &did).await? {
-        let limit = (most - writes.len()).min(PAGE).to_string();
-        let params = [
-            ("repo", did.as_str()),
-            ("collection", collection.as_str()),
-            ("limit", &limit),
-        ];
-        let mut pages = pds.pages(LIST_RECORDS, &params, "records", None);
+        let limit = (most - writes.len()).min(PAGE) as u32;
+        let params = [("repo", did.as_str()), ("collection", collection.as_str())];
+        let pages = pds.pages(LIST_RECORDS, &params, "records", None);
+        let mut pages = pages.limit(limit);
         while let Some(rkeys) = rkeys(&mut pages).await? {
             let room = most - writes.len();
             let rkeys = rkeys.into_iter().take(room);
@@ -331,13 +328,10 @@ async fn delete_some(app: &App, did: &str, budget: u64) -> Result<Step, Failure>
             if step.deleted >= budget {
                 return Ok(step);
             }
-            let limit = (budget - step.deleted).min(PAGE as u64).to_string();
-            let params = [
-                ("repo", did),
-                ("collection", collection.as_str()),
-                ("limit", &limit),
-            ];
-            let mut pages = pds.pages(LIST_RECORDS, &params, "records", None);
+            let limit = (budget - step.deleted).min(PAGE as u64) as u32;
+            let params = [("repo", did), ("collection", collection.as_str())];
+            let pages = pds.pages(LIST_RECORDS, &params, "records", None);
+            let mut pages = pages.limit(limit);
             let rkeys = rkeys(&mut pages).await?.unwrap_or_default();
             if rkeys.is_empty() {
                 break;

@@ -135,9 +135,9 @@ dependencies = [
 
 [[package]]
 name = "atproto-client"
-version = "0.11.0"
+version = "0.11.1"
 source = "sparse+https://knotless.dev/cargo/did:plc:bcgltzqazw5tb6k2g3ttenbj/3mzr5vldibtui/"
-checksum = "3c52aaf3b60a0e431c0d24b2a542854aaa1245af2794223ee1cd60a776a79cce"
+checksum = "486b02a79ef4f41c99a67fb247bedbb4f6b82bfd0ee9f0f707c58ca082040a90"
 dependencies = [
  "atproto",
  "bytes",

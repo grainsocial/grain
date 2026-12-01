@@ -15,6 +15,7 @@ use crate::index::Index;
 use crate::login::store_error;
 use anyhow::{Result, bail};
 use atproto_client::oauth::{self, SessionStore, StoreError};
+use atproto_client::space;
 use grain::session::Session;
 use std::sync::Arc;
 
@@ -32,11 +33,14 @@ impl std::fmt::Display for Ended {
 impl std::error::Error for Ended {}
 
 impl Ended {
-    /// Whether `e` is, or was caused by, a session ending: anywhere along
-    /// its chain, as inside a space read's failure to get a delegation
-    /// token (`space::Error::Delegation`).
+    /// Whether `e` is, or was caused by, a session ending: on its own, or
+    /// as a space read's failure to get a delegation token
+    /// (`space::Error::Delegation`).
     pub fn of(e: &anyhow::Error) -> bool {
-        e.downcast_ref::<Ended>().is_some() || e.chain().any(|c| c.is::<Ended>())
+        let delegation = e
+            .downcast_ref::<space::Error>()
+            .and_then(space::Error::delegation);
+        e.is::<Ended>() || delegation.is_some_and(|d| d.is::<Ended>())
     }
 }
 
@@ -244,6 +248,11 @@ pub(crate) mod tests {
         let e = anyhow::Error::from(Ended);
         assert!(Ended::of(&e));
         assert_eq!(e.to_string(), "the group's session with Grain has ended");
+        // Still known inside a space read that could get no token for it.
+        let read = space::Error::Delegation(Box::new(Ended));
+        assert!(Ended::of(&anyhow::Error::from(read).context("reading")));
+        let other = space::Error::Delegation("no route".into());
+        assert!(!Ended::of(&anyhow::Error::from(other)));
     }
 
     #[tokio::test]
