@@ -45,30 +45,28 @@ pub fn notifications(app: &Arc<App>) -> Option<Notifications> {
     Some(Notifications::new(tokens, updated))
 }
 
-/// Reads what `update`, a notice of a change to `space`, says changed.
+/// Reads what `update`, a notice of a change to `space`, says changed. A
+/// notice of a kind not known says nothing.
 pub async fn apply(app: &App, space: &SpaceRef, update: &SpaceUpdate) -> anyhow::Result<()> {
     let group = space.authority.as_str();
     let connected = app.index.as_ref().map(|i| i.group_session(group));
     if !matches!(connected, Some(Ok(Some(_)))) {
         return Ok(());
     }
-    let member = match update {
-        SpaceUpdate::Writer(WriterUpdate::Write(w)) => Some((w.repo.as_str(), false)),
-        SpaceUpdate::Writer(WriterUpdate::Removed(r)) => Some((r.repo.as_str(), true)),
-        _ => None,
-    };
-    match member {
-        Some((repo, gone)) if space.kind == super::POOL && repo != group => {
-            super::sync::pool_repo(app, group, repo, gone).await
+    match update {
+        SpaceUpdate::Writer(w) if space.kind == super::POOL && w.repo() != group => {
+            let gone = matches!(w, WriterUpdate::Removed(_));
+            super::sync::pool_repo(app, group, w.repo(), gone).await
         }
-        Some(_) => super::sync::group_part(app, group).await,
+        SpaceUpdate::Writer(_) => super::sync::group_part(app, group).await,
         // A registration lapsed or a space gone: what was missed is read
         // whole, the space's registration made again as it goes.
-        None => {
+        SpaceUpdate::RegistrationExpired { .. } | SpaceUpdate::SpaceDeleted => {
             let held = |g: &Arc<Groups>| g.credentials.forget_space(&space.to_string());
             app.groups.iter().for_each(held);
             super::sync::group(app, group).await
         }
+        SpaceUpdate::Other(_) => Ok(()),
     }
 }
 
@@ -123,6 +121,11 @@ mod tests {
         let space = format!("at:space/{group}/org.atgrp.meta/self");
         let named = SpaceRef::parse(&space).unwrap();
         assert!(apply(&app, &named, &update).await.is_err());
+        // A kind it does not know, though it ends as one it does, reads
+        // nothing: no read of the group, which would fail.
+        let unknown = json!({"$type": "com.example.space#registrationExpired"});
+        let unknown = SpaceUpdate::from_json(&unknown).unwrap();
+        apply(&app, &named, &unknown).await.unwrap();
         let groups = app.groups.as_ref().unwrap();
         let body = json!({"space": space, "token": token(groups, &space), "update": lapsed});
         notifications.notify(&body).await.unwrap();

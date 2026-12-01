@@ -16,7 +16,7 @@
 use super::{Groups, session};
 use crate::App;
 use crate::index::Index;
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use atproto::cid::Cid;
 use atproto::space::{SpaceRef, WriterUpdate};
 use atproto_client::sender::BoxFuture;
@@ -30,8 +30,17 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-/// The most pages of a list read.
-const MOST_PAGES: usize = 50;
+/// The most pages of a listing read: one longer is refused whole
+/// ([`whole`]), as a part of it read as all of it would drop the rest.
+const MOST_PAGES: usize = 1000;
+
+/// The items of `listed`, a listing of `what`, if they are all of it.
+fn whole<T>(listed: space::Listed<T>, what: &str) -> Result<Vec<T>> {
+    match listed.cursor {
+        Some(_) => bail!("{what}: over {MOST_PAGES} pages"),
+        None => Ok(listed.items),
+    }
+}
 
 /// The credentials grain-serve holds, one a space, and who reads with it:
 /// the group, or anyone, for a group not connected.
@@ -303,7 +312,8 @@ impl<'a> Reading<'a> {
         let listed = reader.records(&at, repo, collection, MOST_PAGES).await;
         let listed = listed.with_context(|| format!("{space} of {repo}"))?;
         let record = |r: space::Record| json!({"collection": r.collection, "rkey": r.rkey, "cid": r.cid.to_string(), "value": r.value});
-        Ok(listed.items.into_iter().map(record).collect())
+        let listed = whole(listed, "the records")?;
+        Ok(listed.into_iter().map(record).collect())
     }
 
     /// The repos that write in `space` now, but the group's own, as its
@@ -313,7 +323,7 @@ impl<'a> Reading<'a> {
         let listed = reader.writers(None, MOST_PAGES).await;
         let listed = listed.with_context(|| format!("the writers of {space}"))?;
         let mut out: Vec<String> = Vec::new();
-        for update in listed.items {
+        for update in whole(listed, "the writers")? {
             match update {
                 WriterUpdate::Write(w) if w.repo != self.group && !out.contains(&w.repo) => {
                     out.push(w.repo)
@@ -338,4 +348,24 @@ impl<'a> Reading<'a> {
 /// An XRPC client of the host at `at`, as `app` asks hosts.
 fn xrpc_at(app: &App, at: &str) -> Xrpc {
     grain::telemetry::xrpc(app.ctx.guarded.clone(), at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_listing_is_taken_only_whole() {
+        let all = space::Listed {
+            items: vec![1, 2],
+            cursor: None,
+        };
+        assert_eq!(whole(all, "these").unwrap(), [1, 2]);
+        let part = space::Listed {
+            items: vec![1],
+            cursor: Some("2".into()),
+        };
+        let refused = whole(part, "these").unwrap_err();
+        assert_eq!(refused.to_string(), "these: over 1000 pages");
+    }
 }
