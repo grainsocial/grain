@@ -1391,26 +1391,6 @@
       "message": "a service token is required"
     },
     "as": "anyone",
-    "call": "GET /xrpc/social.grain.feed.getFeed?limit=30&feed=at://{service}/social.grain.feed.generator/following",
-    "from": "web: /feeds/following signed out, the browser's query has no guard (lib/queries.ts)",
-    "status": 401
-  },
-  {
-    "answer": {
-      "error": "AuthenticationRequired",
-      "message": "a service token is required"
-    },
-    "as": "anyone",
-    "call": "GET /xrpc/social.grain.feed.getFeed?limit=30&feed=at://{service}/social.grain.feed.generator/foryou",
-    "from": "web: /feeds/for-you signed out (lib/queries.ts)",
-    "status": 401
-  },
-  {
-    "answer": {
-      "error": "AuthenticationRequired",
-      "message": "a service token is required"
-    },
-    "as": "anyone",
     "call": "GET /xrpc/social.grain.feed.getFeed?feed=at://{service}/social.grain.feed.generator/following",
     "from": "next: /feeds/following signed out (grain.social.json)",
     "status": 401
@@ -4002,16 +3982,6 @@
   },
   {
     "answer": {
-      "error": "InvalidRequest",
-      "message": "Error: gallery must be a valid at-uri"
-    },
-    "as": "anyone",
-    "call": "GET /xrpc/social.grain.gallery.getGallery?gallery=at%3A%2F%2F%40alice.test%2Fsocial.grain.gallery%2Ffog",
-    "from": "web: /profile/@alice.test/gallery/[rkey], the @ in the URI",
-    "status": 400
-  },
-  {
-    "answer": {
       "gallery": {
         "address": {
           "country": "US",
@@ -4582,16 +4552,6 @@
   },
   {
     "answer": {
-      "error": "InvalidRequest",
-      "message": "Error: actor must be a valid at-identifier"
-    },
-    "as": "anyone",
-    "call": "GET /xrpc/social.grain.actor.getProfile?actor=",
-    "from": "web: ProfilePopover on a card with no creator, actor empty",
-    "status": 400
-  },
-  {
-    "answer": {
       "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:bob/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
       "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:bob/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
       "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
@@ -4995,33 +4955,44 @@
   },
   {
     "answer": {
-      "error": "NotFound",
-      "message": "Group not found"
+      "admins": [],
+      "group": {
+        "did": "did:plc:group",
+        "handle": "riders.groups.test"
+      },
+      "members": []
     },
     "as": "anyone",
     "call": "GET /xrpc/social.grain.group.getMembers?group=did:plc:group",
     "from": "next: /profile/{actor}/members, the URL's DID (grain.social.json)",
-    "status": 400
+    "status": 200
   },
   {
     "answer": {
-      "error": "NotFound",
-      "message": "Group not found"
+      "admins": [],
+      "group": {
+        "did": "did:plc:group",
+        "handle": "riders.groups.test"
+      },
+      "members": []
     },
     "as": "anyone",
-    "call": "GET /xrpc/social.grain.group.getMembers?group=%40riders.groups.test",
-    "from": "next: /profile/@{group}/members, the @ (grain.social.json)",
-    "status": 400
+    "call": "GET /xrpc/social.grain.group.getMembers?group=riders.groups.test",
+    "from": "next: /profile/@{group}/members, sent on without its @ ([...path]/+page.server.ts)",
+    "status": 200
   },
   {
     "answer": {
-      "error": "NotFound",
-      "message": "Group not found"
+      "group": {
+        "did": "did:plc:group",
+        "handle": "riders.groups.test"
+      },
+      "rules": []
     },
     "as": "anyone",
     "call": "GET /xrpc/social.grain.group.getRules?group=did:plc:group",
     "from": "next: a group's rules (grain.social.json)",
-    "status": 400
+    "status": 200
   },
   {
     "answer": {
@@ -9223,13 +9194,24 @@
   },
   {
     "answer": {
-      "error": "NotFound",
-      "message": "Group not found"
+      "admins": [],
+      "group": {
+        "did": "did:plc:group",
+        "handle": "riders.groups.test"
+      },
+      "members": [],
+      "viewer": {
+        "canPost": false,
+        "lastAdmin": false,
+        "member": false,
+        "pending": false,
+        "spacesUnsupported": false
+      }
     },
     "as": "app",
     "call": "GET /xrpc/social.grain.group.getMembers?group=did:plc:group&q=al",
     "from": "next: a group's members searched (views/grain-group-members.json)",
-    "status": 400
+    "status": 200
   },
   {
     "answer": {
@@ -9393,17 +9375,14 @@
     "status": 200
   },
   {
-    "answer": {
-      "error": "NotFound",
-      "message": "Group not found"
-    },
+    "answer": {},
     "as": "app",
     "call": "POST /xrpc/social.grain.group.muteGroup",
     "from": "next: a group muted (views/grain-feed.json)",
     "input": {
       "group": "did:plc:group"
     },
-    "status": 400
+    "status": 200
   },
   {
     "answer": {},

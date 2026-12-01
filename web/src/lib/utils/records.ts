@@ -56,6 +56,15 @@ export function atUri(did: string, collection: string, rkey: string): string {
   return `at://${did}/${collection}/${rkey}`;
 }
 
+/**
+ * The record a `/profile/:actor/<kind>/:rkey` page names, from its `:actor`
+ * segment as the URL has it: a handle or a DID, less the `@` people write a
+ * handle with (`/profile/@alice.test/…`), which no AT URI holds.
+ */
+export function routeUri(actor: string, collection: string, rkey: string): string {
+  return atUri(actor.replace(/^@/, ""), collection, rkey);
+}
+
 export function rkeyOf(uri: string): string {
   return uri.split("/").pop()!;
 }

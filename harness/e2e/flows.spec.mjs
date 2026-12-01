@@ -81,6 +81,23 @@ test("logging in with no Bluesky profile seeds a bare one", async () => {
   await expect(nav(bob, "Groups")).toHaveCount(0);
 });
 
+// The two feeds are the signed-in account's: signed out, the pages say to
+// log in, and the browser asks grain-serve for neither.
+test("signed out, the following and for-you feeds ask to log in", async ({ browser }) => {
+  const anyone = await browse(browser);
+  const feeds = [];
+  anyone.on("request", (r) => {
+    const at = new URL(r.url());
+    if (at.pathname.endsWith("/feed.getFeed")) feeds.push(at.searchParams.get("feed"));
+  });
+  await go(anyone, "/feeds/following");
+  await expect(anyone.getByText("Log in to see galleries from people you follow")).toBeVisible();
+  await go(anyone, "/feeds/for-you");
+  await expect(anyone.getByText("Log in to get personalized gallery")).toBeVisible();
+  expect(feeds.filter((feed) => /\/(following|foryou)$/.test(feed ?? ""))).toEqual([]);
+  await anyone.context().close();
+});
+
 test("the home feed and the story tray load", async () => {
   await go(alice, "/");
   await expect(alice.locator(".story-strip").getByText("Your story")).toBeVisible();
@@ -135,6 +152,11 @@ test("creating a gallery with a photo", async () => {
   await expect(heading(alice, TITLE)).toBeVisible();
 });
 
+test("a gallery's page opens with its handle written with an @", async () => {
+  await go(bob, `/profile/@alice.test/gallery/${rkey}`);
+  await expect(heading(bob, TITLE)).toBeVisible();
+});
+
 test("favoriting a gallery", async () => {
   await go(bob, galleryPage());
   await bob.getByRole("button", { name: "Favorite", exact: true }).first().click();
@@ -164,6 +186,13 @@ test("commenting on a gallery", async () => {
   // And to alice.
   await go(alice, galleryPage());
   await anew(alice, (expect) => expect(alice.getByText(SAID)).toBeVisible());
+});
+
+test("a gallery card's author shows in a popover", async () => {
+  await go(bob, "/");
+  await anew(bob, (expect) => expect(galleryLink(bob)).toBeVisible());
+  await bob.locator(".author-chip").first().hover();
+  await expect(bob.locator(".popover .popover-handle")).toHaveText("@alice.test");
 });
 
 test("following", async () => {

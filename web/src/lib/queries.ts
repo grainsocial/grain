@@ -47,10 +47,14 @@ export const recentFeedQuery = (limit = FEED_PAGE_SIZE, f?: Fetch) =>
     staleTime: 60_000,
   });
 
+// The two feeds read for the signed-in account, from its session: asked
+// signed out (`did` empty), grain-serve answers 401, so neither is asked
+// then, and the pages say to log in instead.
 export const followingFeedQuery = (did: string, limit = FEED_PAGE_SIZE, f?: Fetch) =>
   queryOptions({
     queryKey: ["getFeed", "following", did],
     queryFn: () => getFeed("following", { limit }, f),
+    enabled: !!did,
     staleTime: 60_000,
   });
 
@@ -58,6 +62,7 @@ export const forYouFeedQuery = (did: string, limit = FEED_PAGE_SIZE, f?: Fetch) 
   queryOptions({
     queryKey: ["getFeed", "foryou", did],
     queryFn: () => getFeed("foryou", { limit }, f),
+    enabled: !!did,
     staleTime: 60_000,
   });
 

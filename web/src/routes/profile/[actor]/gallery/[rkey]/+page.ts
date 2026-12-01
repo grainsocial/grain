@@ -1,5 +1,6 @@
 import { browser } from "$app/environment";
 import { galleryQuery, actorFeedQuery } from "$lib/queries";
+import { routeUri } from "$lib/utils/records";
 import type { PageLoad } from "./$types";
 
 // The actor stays as written in the URL, handle or DID: getGallery and the
@@ -9,7 +10,7 @@ import type { PageLoad } from "./$types";
 export const load: PageLoad = async ({ params, parent, fetch }) => {
   const actor = decodeURIComponent(params.actor);
   const rkey = params.rkey;
-  const galleryUri = `at://${actor}/social.grain.gallery/${rkey}`;
+  const galleryUri = routeUri(actor, "social.grain.gallery", rkey);
   const { queryClient } = await parent();
   const prefetch = Promise.all([
     queryClient.prefetchQuery(galleryQuery(galleryUri, fetch)),

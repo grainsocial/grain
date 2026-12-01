@@ -25,15 +25,18 @@ import type { KnownFollowerItem as GetKnownFollowersFollowerItem } from '$lib/le
   let shouldFetch = $state(false)
 
   const isOwnProfile = $derived($viewer?.did === did)
+  // Hovered long enough, over an account: a card with no creator hands an
+  // empty `did`, which grain-serve refuses as an actor (400).
+  const asking = $derived(shouldFetch && !!did)
 
   const profile = createQuery(() => ({
     ...actorProfileQuery(did, $viewer?.did),
-    enabled: shouldFetch,
+    enabled: asking,
   }))
 
   const knownFollowers = createQuery(() => ({
     ...knownFollowersQuery(did, $viewer?.did ?? ''),
-    enabled: shouldFetch && !!$viewer?.did && !isOwnProfile,
+    enabled: asking && !!$viewer?.did && !isOwnProfile,
   }))
 
   const storyAuthors = createQuery(() => storyAuthorsQuery())

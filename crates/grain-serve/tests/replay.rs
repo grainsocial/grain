@@ -42,6 +42,7 @@ mod web;
 
 use base64::Engine;
 use grain::session;
+use grain_serve::index::groups::{Group, Member};
 use serde_json::{Map, Value, json};
 use web::{Jar, Site};
 
@@ -52,6 +53,7 @@ const CALLS: &str = include_str!("replay.json");
 const ALICE: &str = "did:plc:alice";
 const BOB: &str = "did:plc:bob";
 const CAROL: &str = "did:plc:carol";
+const GROUP: &str = "did:plc:group";
 const BLOB: &str = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
 /// Ocean Beach, a resolution 10 cell.
 const VENUE: &str = "8a2830959c2ffff";
@@ -198,7 +200,8 @@ impl Askers {
 
     /// The world the calls are made to: three accounts the index knows by
     /// handle, with profiles, galleries, comments, favorites, follows and
-    /// stories, and the viewer following one and followed by two.
+    /// stories, the viewer following one and followed by two, and a group
+    /// two of them are in.
     fn seed(&self) {
         let index = &self.site.index;
         let me = self.viewer.did.as_str();
@@ -295,6 +298,33 @@ impl Askers {
         );
         story(ALICE, "s2", 800, json!({}));
         story(BOB, "s3", 700, json!({}));
+        // A group the index keeps as its host's spaces said, known by its
+        // handle too, as a page naming it by either finds it: Alice its
+        // admin, Bob a member.
+        let member = |did: &str, role: &str| Member {
+            did: did.into(),
+            roles: vec![role.into()],
+            confirmed: true,
+            spaces: true,
+            ..Member::default()
+        };
+        index
+            .keep_group(&Group {
+                did: GROUP.into(),
+                handle: Some("riders.groups.test".into()),
+                display_name: Some("Riders".into()),
+                galleries: "public".into(),
+                member_count: Some(2),
+                roles: json!({
+                    "member": {"name": "member", "default": true, "actions": []},
+                    "admin": {"name": "admin", "default": false, "actions": ["admit", "eject"]},
+                }),
+                members: vec![member(ALICE, "admin"), member(BOB, "member")],
+                ..Group::default()
+            })
+            .unwrap();
+        index.track(GROUP).unwrap();
+        index.set_handle(GROUP, "riders.groups.test").unwrap();
     }
 
     /// What a run's own values are written as, longest first, so that one
