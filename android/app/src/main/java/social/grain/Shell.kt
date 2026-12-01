@@ -630,7 +630,7 @@ class Shell(context: Context, val config: GrainConfig, device: Push.Device) {
                 val auth = AuthServer.discover(serverURL)
                 val request = SignInRequest(auth, AuthServer.redirect(app.packageName), hint, create)
                 val callback = WebSignIn.authenticate(activity, request.url, request.redirect)
-                val tokens = auth.exchange(request.code(callback), request)
+                val tokens = auth.exchange(request.code(callback), request, store.keys)
                 if (session != null) {
                     feedback.flush()
                     // The account signed in until now stops getting this device's pushes.

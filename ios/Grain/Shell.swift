@@ -571,7 +571,7 @@ final class Shell {
 				await push?.signingOut()
 			}
 			let named = create || hint.isEmpty || hint.hasPrefix("did:") ? nil : hint.lowercased()
-			session = try AccountSession.start(server: auth, tokens: tokens, handle: named, ended: ended)
+			session = try AccountSession.start(request, tokens: tokens, handle: named, ended: ended)
 			askingSignIn = false
 			start()
 		} catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
