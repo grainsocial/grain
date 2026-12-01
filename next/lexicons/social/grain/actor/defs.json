@@ -159,7 +159,8 @@
           "#photoMetadataPref",
           "#themePref",
           "#notificationsPref",
-          "#dismissedInvitesPref"
+          "#dismissedInvitesPref",
+          "#dismissedNoticesPref"
         ]
       }
     },
@@ -248,6 +249,30 @@
           "type": "string",
           "format": "did",
           "description": "The group whose invite was dismissed."
+        }
+      }
+    },
+    "dismissedNoticesPref": {
+      "type": "object",
+      "description": "The announcements the viewer dismissed in Grain, such as the Home feed's card introducing groups, which Grain shows them no more.",
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxLength": 100,
+          "items": { "type": "ref", "ref": "#dismissedNotice" }
+        }
+      }
+    },
+    "dismissedNotice": {
+      "type": "object",
+      "required": ["notice"],
+      "properties": {
+        "notice": {
+          "type": "string",
+          "maxLength": 64,
+          "knownValues": ["groups"],
+          "description": "The announcement dismissed: groups, the Home feed's card introducing groups."
         }
       }
     }

@@ -7,9 +7,10 @@
 //! dismissed.
 //!
 //! The index keeps them as [`crate::index::preferences`] does: the pinned
-//! feeds, the photo metadata an upload keeps, the theme and the invites
-//! dismissed are values of `preference` by key (`pinnedFeeds`,
-//! `includeExif`, `includeLocation`, `theme`, `dismissedInvites`); how
+//! feeds, the photo metadata an upload keeps, the theme, the invites
+//! dismissed and the announcements dismissed are values of `preference` by
+//! key (`pinnedFeeds`, `includeExif`, `includeLocation`, `theme`,
+//! `dismissedInvites`, `dismissedNotices`); how
 //! each kind of notification reaches the account is `notification_pref`,
 //! which listing notifications reads, one row for each kind set and none
 //! for a kind left at its default.
@@ -37,7 +38,16 @@ const KEYS: &[&str] = &[
     "includeLocation",
     "theme",
     DISMISSED_INVITES,
+    DISMISSED_NOTICES,
 ];
+
+/// The `preference` key of the announcements dismissed.
+const DISMISSED_NOTICES: &str = "dismissedNotices";
+
+/// The most announcements a `dismissedNoticesPref` holds, and the longest
+/// name of one, as its lexicon bounds them.
+const MOST_NOTICES: usize = 100;
+const NOTICE_LEN: usize = 64;
 
 /// The kinds of notification a `notificationsPref` names.
 const KINDS: &[&str] = &["favorites", "follows", "comments", "mentions"];
@@ -63,12 +73,21 @@ enum Pref {
     Notifications(std::collections::BTreeMap<String, Reach>),
     #[serde(rename = "social.grain.actor.defs#dismissedInvitesPref")]
     DismissedInvites { items: Vec<DismissedInvite> },
+    #[serde(rename = "social.grain.actor.defs#dismissedNoticesPref")]
+    DismissedNotices { items: Vec<DismissedNotice> },
 }
 
 /// A group whose invite was dismissed.
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 struct DismissedInvite {
     group: String,
+}
+
+/// An announcement dismissed, such as `groups`, the Home feed's card
+/// introducing groups.
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
+struct DismissedNotice {
+    notice: String,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
@@ -97,6 +116,7 @@ impl Pref {
             Pref::Theme { .. } => "themePref",
             Pref::Notifications(_) => "notificationsPref",
             Pref::DismissedInvites { .. } => "dismissedInvitesPref",
+            Pref::DismissedNotices { .. } => "dismissedNoticesPref",
         }
     }
 
@@ -109,6 +129,7 @@ impl Pref {
             Pref::Theme { .. } => (&["theme"], false),
             Pref::Notifications(_) => (&[], true),
             Pref::DismissedInvites { .. } => (&[DISMISSED_INVITES], false),
+            Pref::DismissedNotices { .. } => (&[DISMISSED_NOTICES], false),
         }
     }
 }
@@ -146,6 +167,18 @@ fn kept(prefs: Vec<Pref>) -> Result<Preferences, Failure> {
                     return Err(Failure::invalid(why));
                 }
                 to.values.push((DISMISSED_INVITES.into(), json(&items)));
+            }
+            Pref::DismissedNotices { items } => {
+                if items.len() > MOST_NOTICES {
+                    let why = format!("at most {MOST_NOTICES} notices are dismissed");
+                    return Err(Failure::invalid(why));
+                }
+                let odd = |n: &&DismissedNotice| n.notice.is_empty() || n.notice.len() > NOTICE_LEN;
+                if let Some(odd) = items.iter().find(odd) {
+                    let why = format!("{:?} is not the name of a notice", odd.notice);
+                    return Err(Failure::invalid(why));
+                }
+                to.values.push((DISMISSED_NOTICES.into(), json(&items)));
             }
             Pref::Notifications(kinds) => {
                 for (kind, reach) in kinds {
@@ -207,6 +240,10 @@ fn read(kept: Preferences) -> Vec<Pref> {
     let dismissed = value(DISMISSED_INVITES).and_then(|v| serde_json::from_value(v).ok());
     if let Some(items) = dismissed {
         prefs.push(Pref::DismissedInvites { items });
+    }
+    let dismissed = value(DISMISSED_NOTICES).and_then(|v| serde_json::from_value(v).ok());
+    if let Some(items) = dismissed {
+        prefs.push(Pref::DismissedNotices { items });
     }
     prefs
 }
@@ -332,6 +369,10 @@ mod tests {
                 "$type": "social.grain.actor.defs#dismissedInvitesPref",
                 "items": [{ "group": "did:plc:g" }],
             },
+            {
+                "$type": "social.grain.actor.defs#dismissedNoticesPref",
+                "items": [{ "notice": "groups" }],
+            },
         ]));
         let to = kept(set.clone()).unwrap();
         assert_eq!(
@@ -339,7 +380,13 @@ mod tests {
                 .iter()
                 .map(|(k, _)| k.as_str())
                 .collect::<Vec<_>>(),
-            ["pinnedFeeds", "includeExif", "theme", "dismissedInvites"]
+            [
+                "pinnedFeeds",
+                "includeExif",
+                "theme",
+                "dismissedInvites",
+                "dismissedNotices"
+            ]
         );
         let follows = to
             .notifications
@@ -373,6 +420,21 @@ mod tests {
             "items": [{ "group": "rides.example.com" }],
         }]));
         assert_eq!(kept(handle).unwrap_err().error, "InvalidRequest");
+        let unnamed = prefs(json!([{
+            "$type": "social.grain.actor.defs#dismissedNoticesPref",
+            "items": [{ "notice": "" }],
+        }]));
+        assert_eq!(kept(unnamed).unwrap_err().error, "InvalidRequest");
+        let long = prefs(json!([{
+            "$type": "social.grain.actor.defs#dismissedNoticesPref",
+            "items": [{ "notice": "n".repeat(NOTICE_LEN + 1) }],
+        }]));
+        assert_eq!(kept(long).unwrap_err().error, "InvalidRequest");
+        let many = prefs(json!([{
+            "$type": "social.grain.actor.defs#dismissedNoticesPref",
+            "items": vec![json!({ "notice": "groups" }); MOST_NOTICES + 1],
+        }]));
+        assert_eq!(kept(many).unwrap_err().error, "InvalidRequest");
         assert!(serde_json::from_value::<Vec<Pref>>(json!([{ "$type": "other" }])).is_err());
         // Values kept another way read as nothing.
         let stale = Preferences {
@@ -381,6 +443,7 @@ mod tests {
                 ("includeExif".into(), "not json".into()),
                 ("theme".into(), "1".into()),
                 ("dismissedInvites".into(), r#"["did:plc:g"]"#.into()),
+                ("dismissedNotices".into(), r#"["groups"]"#.into()),
             ],
             notifications: Vec::new(),
         };

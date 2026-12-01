@@ -388,6 +388,14 @@
 			}
 		},
 		{
+			"path": "/groups",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.group.listGroups", "params": {} }
+			}
+		},
+		{
 			"path": "/profile/{actor}/members",
 			"call": {
 				"name": "query",

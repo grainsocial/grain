@@ -1062,6 +1062,159 @@
 											]
 										},
 										{
+											"component": "Stack",
+											"props": {
+												"unless": "params.actor"
+											},
+											"children": [
+												{
+													"component": "Stack",
+													"props": {
+														"unless": "joins.groups.groups"
+													},
+													"children": [
+														{
+															"component": "List",
+															"props": {
+																"style": "cards",
+																"items": [
+																	{
+																		"notice": "groups",
+																		"title": "Groups are here",
+																		"text": "Share galleries with your camera club, crew or class."
+																	}
+																],
+																"where": {
+																	"notice": {
+																		"$not": {
+																			"$in": [
+																				"joins.prefs.preferences.@dismissedNoticesPref.items",
+																				"notice"
+																			]
+																		}
+																	}
+																},
+																"open": {
+																	"query": "social.grain.group.listGroups",
+																	"params": {}
+																}
+															},
+															"children": [
+																{
+																	"component": "Split",
+																	"props": {
+																		"side": "start",
+																		"aside": "sm",
+																		"main": "md"
+																	},
+																	"children": [
+																		{
+																			"component": "Image",
+																			"props": {
+																				"src": "https://grain.social/illustrations/groups-shoots-small.svg",
+																				"alt": "",
+																				"aspectRatio": {
+																					"width": 1,
+																					"height": 1
+																				}
+																			}
+																		},
+																		{
+																			"component": "Row",
+																			"props": {
+																				"gap": "sm"
+																			},
+																			"children": [
+																				{
+																					"component": "Stack",
+																					"props": {
+																						"gap": "xs"
+																					},
+																					"children": [
+																						{
+																							"component": "Text",
+																							"props": {
+																								"value": {
+																									"$": "title"
+																								},
+																								"style": "strong"
+																							}
+																						},
+																						{
+																							"component": "Text",
+																							"props": {
+																								"value": {
+																									"$": "text"
+																								},
+																								"style": "muted"
+																							}
+																						},
+																						{
+																							"component": "Link",
+																							"props": {
+																								"label": "See how groups work ›",
+																								"open": {
+																									"query": "social.grain.group.listGroups",
+																									"params": {}
+																								}
+																							}
+																						}
+																					]
+																				},
+																				{
+																					"component": "Box",
+																					"props": {
+																						"when": {
+																							"$root": "me"
+																						}
+																					},
+																					"children": [
+																						{
+																							"component": "Action",
+																							"props": {
+																								"label": "Dismiss",
+																								"icon": "x",
+																								"reload": true,
+																								"call": {
+																									"method": "social.grain.actor.setPreference",
+																									"service": "did:web:grain.social#grain_appview",
+																									"input": {
+																										"preference": {
+																											"$type": "social.grain.actor.defs#dismissedNoticesPref",
+																											"items": {
+																												"$with": [
+																													{
+																														"$first": [
+																															{
+																																"$root": "joins.prefs.preferences.@dismissedNoticesPref.items"
+																															},
+																															[]
+																														]
+																													},
+																													"notice",
+																													{
+																														"notice": "groups"
+																													}
+																												]
+																											}
+																										}
+																									}
+																								}
+																							}
+																						}
+																					]
+																				}
+																			]
+																		}
+																	]
+																}
+															]
+														}
+													]
+												}
+											]
+										},
+										{
 											"component": "List",
 											"props": {
 												"items": {

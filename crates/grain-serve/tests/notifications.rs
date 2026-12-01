@@ -676,6 +676,15 @@ async fn a_preference_set_alone_leaves_the_others() {
         (status, said),
         (200, json!({ "preferences": [feeds, dark] }))
     );
+    // An announcement dismissed, as the Home feed's card is, kept beside the rest.
+    let groups = json!({
+        "$type": format!("{defs}#dismissedNoticesPref"),
+        "items": [{ "notice": "groups" }],
+    });
+    let (status, said) = w.post_as(set, &json!({ "preference": groups })).await;
+    let after = json!({ "preferences": [feeds, dark, groups] });
+    assert_eq!((status, said), (200, after.clone()));
+    assert_eq!(w.get_as(get).await, (200, after));
 
     for wrong in [
         json!({}),
@@ -696,7 +705,7 @@ async fn a_preference_set_alone_leaves_the_others() {
     }
     assert_eq!(
         w.get_as(get).await,
-        (200, json!({ "preferences": [feeds, dark] }))
+        (200, json!({ "preferences": [feeds, dark, groups] }))
     );
     let (status, said) = w.served.post(set, &json!({ "preference": light })).await;
     assert_eq!(

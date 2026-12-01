@@ -90,11 +90,34 @@
 							},
 							"children": [
 								{
-									"component": "Text",
+									"component": "Row",
 									"props": {
-										"value": "Groups",
-										"style": "strong"
-									}
+										"align": "center"
+									},
+									"children": [
+										{
+											"component": "Stack",
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": "Groups",
+														"style": "strong"
+													}
+												}
+											]
+										},
+										{
+											"component": "Link",
+											"props": {
+												"label": "See all",
+												"open": {
+													"query": "social.grain.group.listGroups",
+													"params": {}
+												}
+											}
+										}
+									]
 								},
 								{
 									"component": "List",

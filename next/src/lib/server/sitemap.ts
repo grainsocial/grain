@@ -68,7 +68,7 @@ function opens(node: unknown, into: Call[] = [], depth = 0): Call[] {
 export function pages(hud: Hud): Promise<Entry[]> {
 	return once('pages-0', async () => {
 		const names = new Names();
-		const paths = new Set<string>(['/', '/explore', '/cameras', '/locations', ...(APP.pages ?? []).map((page) => page.path)]);
+		const paths = new Set<string>(['/', '/explore', '/groups', '/cameras', '/locations', ...(APP.pages ?? []).map((page) => page.path)]);
 		const roots = APP.tabs.flatMap((tab) => {
 			const call = tabCall(tab, false);
 			if (!call) return [];
