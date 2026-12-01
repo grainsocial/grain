@@ -4,7 +4,7 @@
 	"method": "social.grain.gallery.searchGalleries",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Grain galleries matching a search, with the field to search again and People beside them (params: { q })",
+	"description": "Grain galleries matching a search, with the field to search again and Accounts, groups with them, beside them (params: { q })",
 	"origins": [
 		"https://cdn.grain.social"
 	],
@@ -47,7 +47,7 @@
 							"params": {}
 						},
 						"param": "q",
-						"placeholder": "Search galleries and people",
+						"placeholder": "Search galleries, accounts and groups",
 						"value": {
 							"$": "params.q"
 						}
@@ -69,7 +69,7 @@
 								}
 							},
 							{
-								"label": "People",
+								"label": "Accounts",
 								"open": {
 									"query": "social.grain.actor.searchActors",
 									"params": {

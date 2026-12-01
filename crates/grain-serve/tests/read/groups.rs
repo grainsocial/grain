@@ -611,7 +611,8 @@ async fn a_groups_face_is_anyones_while_it_is_declared_and_its_members_alone_aft
     // face its host gives it shows over it.
     w.described(GROUP, "Grainy", "Made by Grain's setup.");
     let profile = format!("actor={GROUP}");
-    let searched = "q=grainy";
+    // Found by its face as its host shows it, not by the Grain profile.
+    let searched = "q=rides%20town";
     const SEARCH: &str = "social.grain.actor.searchActors";
 
     // Declared: its face to anyone, and it is found.
@@ -630,7 +631,15 @@ async fn a_groups_face_is_anyones_while_it_is_declared_and_its_members_alone_aft
         (&json!("Riders"), &json!("request"), &json!("members"))
     );
     assert_eq!(found(&w.ok(LIST, "").await, "groups"), [GROUP]);
-    assert_eq!(found(&w.ok(SEARCH, searched).await, "items"), [GROUP]);
+    let body = w.ok(SEARCH, searched).await;
+    assert_eq!(found(&body, "items"), [GROUP]);
+    let item = &body["items"][0];
+    assert_eq!(
+        (&item["displayName"], &item["description"]),
+        (&json!("Riders"), &json!("Rides out of town.")),
+        "{body}"
+    );
+    assert_eq!(w.ok(SEARCH, "q=grainy").await["items"], json!([]));
     let body = w.ok(MEMBERS, &format!("group={GROUP}")).await;
     assert_eq!(body["group"]["displayName"], "Riders");
 

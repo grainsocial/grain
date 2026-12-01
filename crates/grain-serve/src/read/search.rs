@@ -98,17 +98,21 @@ fn offset(p: &Params) -> Result<usize, Failure> {
 }
 
 /// The accounts whose profile matches `?1`, of accounts shown, best
-/// first: `?2` of them from `?3`. A group whose face is its members'
-/// alone is no one's to find.
+/// first: `?2` of them from `?3`. A group is found by its face as its host
+/// shows it, not by any Grain profile made by signing in as it, and only
+/// where that face is anyone's.
 pub fn actors_sql() -> String {
     format!(
-        "SELECT p.did FROM profile_search JOIN search_doc d ON d.id = profile_search.rowid
-         JOIN profile p ON p.uri = d.uri
-         WHERE profile_search MATCH ?1 AND {}
-           AND NOT EXISTS (SELECT 1 FROM group_view v WHERE v.did = p.did AND NOT {})
-         ORDER BY profile_search.rank, p.did LIMIT ?2 OFFSET ?3",
-        shown("p.did"),
-        super::group::face_public("v")
+        "SELECT coalesce(p.did, v.did) FROM profile_search
+         JOIN search_doc d ON d.id = profile_search.rowid
+         LEFT JOIN profile p ON p.uri = d.uri LEFT JOIN group_view v ON v.did = d.uri
+         WHERE profile_search MATCH ?1
+           AND (p.did IS NOT NULL AND NOT EXISTS (SELECT 1 FROM group_view g WHERE g.did = p.did)
+             OR v.did IS NOT NULL AND {})
+           AND {}
+         ORDER BY profile_search.rank, 1 LIMIT ?2 OFFSET ?3",
+        super::group::face_public("v"),
+        shown("coalesce(p.did, v.did)"),
     )
 }
 
@@ -155,24 +159,33 @@ fn paged(key: &str, items: Vec<Value>, more: bool, next: usize) -> Value {
 }
 
 /// Each of `dids`, with its profile, as search lists it: with its
-/// description where `described`.
+/// description where `described`. A group's is its face as its host shows
+/// it.
 fn profiles(r: &Reader, dids: &[&str], described: bool) -> rusqlite::Result<Vec<Value>> {
     let actors = r.actors(dids)?;
-    Ok(dids
-        .iter()
-        .map(|did| {
-            let actor = &actors[*did];
-            let mut item = json!({"did": did, "handle": actor.handle});
-            if let Some(p) = &actor.profile {
-                put(&mut item, "displayName", p.record.display_name.clone());
-                if described {
-                    put(&mut item, "description", p.record.description.clone());
-                }
-                put_avatar(&mut item, r.cdn, &p.did, p.record.avatar.as_ref());
+    let groups = r.groups_kept(dids)?;
+    let mut items = Vec::with_capacity(dids.len());
+    for did in dids {
+        if let Some(g) = groups.get(*did) {
+            let mut item = r.group_ref(g)?;
+            if described {
+                put(&mut item, "description", g.description.clone());
             }
-            item
-        })
-        .collect())
+            items.push(item);
+            continue;
+        }
+        let actor = &actors[*did];
+        let mut item = json!({"did": did, "handle": actor.handle});
+        if let Some(p) = &actor.profile {
+            put(&mut item, "displayName", p.record.display_name.clone());
+            if described {
+                put(&mut item, "description", p.record.description.clone());
+            }
+            put_avatar(&mut item, r.cdn, &p.did, p.record.avatar.as_ref());
+        }
+        items.push(item);
+    }
+    Ok(items)
 }
 
 /// `social.grain.actor.searchActors`.

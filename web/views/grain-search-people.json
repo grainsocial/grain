@@ -4,7 +4,7 @@
 	"method": "social.grain.actor.searchActors",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Grain accounts matching a search, with the field to search again and Galleries beside them (params: { q })",
+	"description": "Grain accounts and groups matching a search, with the field to search again and Galleries beside them (params: { q })",
 	"origins": [
 		"https://cdn.grain.social"
 	],
@@ -50,7 +50,7 @@
 							"params": {}
 						},
 						"param": "q",
-						"placeholder": "Search galleries and people",
+						"placeholder": "Search galleries, accounts and groups",
 						"value": {
 							"$": "params.q"
 						}
@@ -72,7 +72,7 @@
 								}
 							},
 							{
-								"label": "People",
+								"label": "Accounts",
 								"open": {
 									"query": "social.grain.actor.searchActors",
 									"params": {
@@ -92,7 +92,7 @@
 							"$": "items"
 						},
 						"style": "rows",
-						"empty": "No one found",
+						"empty": "No accounts found",
 						"open": {
 							"$": "did"
 						}
@@ -113,7 +113,7 @@
 				"$first": [
 					{
 						"$join": [
-							"People matching “",
+							"Accounts matching “",
 							{
 								"$": "params.q"
 							},

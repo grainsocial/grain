@@ -79,7 +79,9 @@ anyone may. grain-serve takes the declaration, from Jetstream into the
 index, as that word: a group with one shows its face to anyone; one
 without shows anyone but its members its DID, handle and URL alone, and
 where they stand with it (asked to join, say), and is left out of
-`listGroups` and search. A read of the meta space as anyone that is
+`listGroups` and search. Search finds a group by that face, its handle,
+name and description as its host gives them, never by a Grain profile
+made by signing in as it. A read of the meta space as anyone that is
 refused (a group not connected) keeps it members-only too
 (`group_view.meta_refused`), with nothing of its face. Deleting or
 making the declaration changes this at once; a group declared since it

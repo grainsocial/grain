@@ -36,7 +36,10 @@
 //! by its other forms and by its letters unaccented. Triggers on `profile`, `gallery` and `repo` keep them as
 //! those tables are; `search_doc` gives each record the rowid it has in
 //! them, since a record's own rowid may change on a `VACUUM`. They are
-//! made from the records, so rebuilding these rebuilds them.
+//! made from the records, so rebuilding these rebuilds them. A group is
+//! found as its host shows it: triggers on `group_view` keep a document
+//! of its handle, name and description in `profile_search`, keyed in
+//! `search_doc` by its DID, which no record's AT-URI is.
 //!
 //! # Mentions
 //!
@@ -107,7 +110,7 @@
 /// Each step of the schema, run once, in order, by `PRAGMA user_version`.
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18,
 ];
 
 const V1: &str = "
@@ -646,4 +649,37 @@ const V17: &str = "
 DROP TABLE web_session;
 DROP TABLE carried_cookie_key;
 DELETE FROM oauth_key WHERE kid = 'web-cookie';
+";
+
+/// Groups found by search as their hosts show them: each `group_view`
+/// row a document of `profile_search`, keyed in `search_doc` by its DID,
+/// its handle the host's else the index's.
+const V18: &str = "
+CREATE TRIGGER group_search_insert AFTER INSERT ON group_view BEGIN
+  INSERT OR IGNORE INTO search_doc (uri) VALUES (NEW.did);
+  INSERT INTO profile_search (rowid, handle, display_name, description)
+    SELECT d.id, coalesce(NEW.handle, (SELECT handle FROM repo WHERE did = NEW.did)),
+      NEW.display_name, NEW.description
+    FROM search_doc d WHERE d.uri = NEW.did;
+END;
+CREATE TRIGGER group_search_update AFTER UPDATE OF handle, display_name, description
+  ON group_view BEGIN
+  DELETE FROM profile_search WHERE rowid = (SELECT id FROM search_doc WHERE uri = OLD.did);
+  INSERT INTO profile_search (rowid, handle, display_name, description)
+    SELECT d.id, coalesce(NEW.handle, (SELECT handle FROM repo WHERE did = NEW.did)),
+      NEW.display_name, NEW.description
+    FROM search_doc d WHERE d.uri = NEW.did;
+END;
+CREATE TRIGGER group_search_delete AFTER DELETE ON group_view BEGIN
+  DELETE FROM profile_search WHERE rowid = (SELECT id FROM search_doc WHERE uri = OLD.did);
+  DELETE FROM search_doc WHERE uri = OLD.did;
+END;
+
+INSERT INTO search_doc (uri)
+  -- scans: group_view, as this version fills it once from what the index holds
+  SELECT did FROM group_view;
+INSERT INTO profile_search (rowid, handle, display_name, description)
+  -- scans: group_view, as this version fills it once from what the index holds
+  SELECT d.id, coalesce(v.handle, r.handle), v.display_name, v.description
+  FROM group_view v JOIN search_doc d ON d.uri = v.did LEFT JOIN repo r ON r.did = v.did;
 ";
