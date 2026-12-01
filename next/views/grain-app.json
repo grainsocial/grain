@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.31.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.32.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"app": "Grain",
 	"description": "Grain's page for an account: their Grain profile and galleries, newest first; one's own adds where to go in Grain",
@@ -168,7 +168,8 @@
 												"href": {
 													"$": "joins.profile.group.viewer.membersOnlyUrl"
 												},
-												"confirm": "Make galleries members-only?\n\nOnly members will see new galleries. Current ones stay public, on their owners' profiles only.\n\nYou can't undo this."
+												"confirm": "Make galleries members-only?\n\nOnly members will see new galleries. Current ones stay public, on their owners' profiles only.\n\nYou can't undo this.",
+												"answer": "Make members-only"
 											}
 										}
 									]
