@@ -116,28 +116,28 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "atproto"
-version = "0.6.1"
+version = "0.7.0"
 source = "sparse+https://knotless.dev/cargo/did:plc:bcgltzqazw5tb6k2g3ttenbj/3mzr5vldibtui/"
-checksum = "6159e7b9e7cff620778f904778064de7d07a2e34ca8dd36137a9235518bd8daa"
+checksum = "95d99f9862db841838f29fa1bd31f8aa070d4ccfebe377eb44e05fe1ef4eeb80"
 dependencies = [
  "base64 0.22.1",
  "blake3",
  "bs58",
- "hmac 0.12.1",
+ "getrandom 0.4.3",
+ "hmac",
  "k256",
  "p256",
- "rand_core 0.6.4",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.2",
  "unicode-segmentation",
 ]
 
 [[package]]
 name = "atproto-client"
-version = "0.11.1"
+version = "0.12.0"
 source = "sparse+https://knotless.dev/cargo/did:plc:bcgltzqazw5tb6k2g3ttenbj/3mzr5vldibtui/"
-checksum = "486b02a79ef4f41c99a67fb247bedbb4f6b82bfd0ee9f0f707c58ca082040a90"
+checksum = "4a22de18f140dee3df7ed097429bc8fad4d4e4e8c24be698f6b43635d7fd1379"
 dependencies = [
  "atproto",
  "bytes",
@@ -155,13 +155,14 @@ dependencies = [
 
 [[package]]
 name = "atproto-server"
-version = "0.3.0"
+version = "0.4.0"
 source = "sparse+https://knotless.dev/cargo/did:plc:bcgltzqazw5tb6k2g3ttenbj/3mzr5vldibtui/"
-checksum = "ad984b2d9f159892ba04bb3baf8e02fa357be69f6f3db3f6b25fca1d813e5525"
+checksum = "1f285c607fe91d7f70d24229ca80bed85e5d5d8aed31b96ccb8e03c511c9fd0c"
 dependencies = [
  "atproto",
  "atproto-client",
  "axum",
+ "http-body",
  "http-body-util",
  "serde",
  "serde_json",
@@ -632,7 +633,6 @@ checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
  "block-buffer 0.10.4",
  "crypto-common 0.1.6",
- "subtle",
 ]
 
 [[package]]
@@ -1205,16 +1205,7 @@ version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018"
 dependencies = [
- "hmac 0.13.0",
-]
-
-[[package]]
-name = "hmac"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
-dependencies = [
- "digest 0.10.7",
+ "hmac",
 ]
 
 [[package]]
@@ -2275,7 +2266,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4a459cddafb3fe76b31fd8f1108007566c40301feb64dc7b54656eb7388172b"
 dependencies = [
  "crypto-bigint",
- "hmac 0.13.0",
+ "hmac",
 ]
 
 [[package]]

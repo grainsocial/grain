@@ -5,7 +5,9 @@
 mod common;
 use common::*;
 
+use atproto::cid::Cid;
 use atproto_client::service_auth;
+use atproto_client::sync;
 use atproto_client::xrpc::Auth;
 use grain::identity;
 use grain::keys;
@@ -235,13 +237,13 @@ async fn blobs_go_up_and_come_back() {
         )
         .await
         .unwrap();
-    let back = pds.get_blob(&me.did, &blob.cid.to_string()).await.unwrap();
+    let back = sync::get_blob(&pds, &me.did, &blob.cid).await.unwrap();
     assert_eq!(back.bytes, PNG);
     assert_eq!(back.mime_type.as_deref(), Some("image/png"));
 
     // A blob it does not have is refused as XRPC refuses.
-    let missing = "bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    let why = pds.get_blob(&me.did, missing).await.unwrap_err();
+    let missing = Cid::of_raw(b"a blob no one uploaded");
+    let why = sync::get_blob(&pds, &me.did, &missing).await.unwrap_err();
     let status = why.xrpc().map(|e| e.status);
     assert!(status.is_some_and(|s| (400..500).contains(&s)), "{why}");
 }

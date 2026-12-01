@@ -115,10 +115,7 @@ async fn a_command_line_login_refreshes_and_logs_out() {
     // the session forgotten.
     session::save(&ctx, &first).unwrap();
     let why = oauth::loopback(&ctx).refresh(&a.did).await.unwrap_err();
-    assert_eq!(
-        why.refusal().map(|r| r.error.as_str()),
-        Some("invalid_grant")
-    );
+    assert_eq!(why.oauth().map(|r| r.error.as_str()), Some("invalid_grant"));
     assert!(session::load(&ctx, &a.did).is_none());
 
     // Logging out revokes the tokens: put back, they no longer refresh.
@@ -281,7 +278,7 @@ async fn a_confidential_client_logs_in_refreshes_and_revokes() {
     assert_eq!(c.sessions.get(&a.did).unwrap(), None);
     c.sessions.put(&a.did, &fresh).unwrap();
     let why = c.client.refresh(&a.did).await.unwrap_err();
-    assert!(why.refusal().is_some(), "{why}");
+    assert!(why.oauth().is_some(), "{why}");
 }
 
 #[tokio::test]

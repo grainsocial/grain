@@ -12,11 +12,11 @@ rust-version = "1.89"
 grain = { path = "crates/grain" }
 grain-serve = { path = "crates/grain-serve" }
 # atproto's primitives, from their own repository's registry (.cargo/config.toml).
-atproto = { version = "0.6.1", registry = "atproto" }
+atproto = { version = "0.7.0", registry = "atproto" }
 # atproto's client I/O, from the same registry.
-atproto-client = { version = "0.11.1", registry = "atproto" }
+atproto-client = { version = "0.12.0", registry = "atproto" }
 # The server side of XRPC on axum, from the same registry.
-atproto-server = { version = "0.3.0", registry = "atproto" }
+atproto-server = { version = "0.4.0", registry = "atproto" }
 aes-gcm = "0.10"
 anyhow = "1"
 axum = "0.8"

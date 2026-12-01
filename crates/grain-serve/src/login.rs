@@ -232,7 +232,7 @@ struct Claims {
 }
 
 pub(crate) fn store_error(e: impl std::fmt::Display) -> StoreError {
-    StoreError::Failed(format!("{e:#}"))
+    StoreError::Failed(format!("{e:#}").into())
 }
 
 /// The web's sessions as the index keeps them (`web_session`): what the
@@ -268,7 +268,7 @@ impl SessionStore for Kept {
         }
     }
 
-    fn delete(&self, did: &str) -> Result<(), StoreError> {
+    fn forget(&self, did: &str) -> Result<(), StoreError> {
         self.0.end_web_session(did).map(drop).map_err(store_error)
     }
 }

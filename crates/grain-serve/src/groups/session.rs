@@ -70,7 +70,7 @@ impl SessionStore for Connected {
         }
     }
 
-    fn delete(&self, group: &str) -> Result<(), StoreError> {
+    fn forget(&self, group: &str) -> Result<(), StoreError> {
         self.0
             .disconnect_group(group)
             .map(drop)
@@ -232,7 +232,7 @@ pub(crate) mod tests {
             (now.session.access_jwt(), now.scope.as_str()),
             ("2", "atproto")
         );
-        kept.delete("did:plc:g").unwrap();
+        kept.forget("did:plc:g").unwrap();
         assert!(index.group_session("did:plc:g").unwrap().is_none());
         // One not by OAuth is no session of the client's to keep over.
         index

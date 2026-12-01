@@ -58,12 +58,6 @@ const DELETIONS_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
 /// past any repo the network has.
 const MAX_EXPORT: usize = 16 << 30;
 
-/// How long a host that asks to be left alone (429) is, where it does
-/// not say, and the least and most it is whatever it says.
-const LEFT_ALONE: Duration = Duration::from_secs(60);
-const LEFT_ALONE_LEAST: Duration = Duration::from_secs(1);
-const LEFT_ALONE_MOST: Duration = Duration::from_secs(3600);
-
 /// What backfill is set to do.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
@@ -384,17 +378,16 @@ impl Backfill {
 
     /// What a read of `host` that failed with `e` comes to: one it refused
     /// (4xx) is given up on, unless it asked to be left alone a while
-    /// (429), which it is; anything else is tried again.
+    /// (429), which it is, as long as [`sync::Error::limited`] says;
+    /// anything else is tried again.
     fn failed(&self, host: &str, e: sync::Error) -> Failure {
-        let Some(status) = e.xrpc().map(|refused| refused.status) else {
-            return retry(e);
-        };
-        if status == 429 {
-            let wait = e.limited(grain::keys::now_secs()).unwrap_or(LEFT_ALONE);
-            let wait = wait.clamp(LEFT_ALONE_LEAST, LEFT_ALONE_MOST);
+        if let Some(wait) = e.limited(grain::keys::now_secs()) {
             self.hosts.pause(host, wait);
             return retry(format!("{host} asked to be left alone a while"));
         }
+        let Some(status) = e.xrpc().map(|refused| refused.status) else {
+            return retry(e);
+        };
         match (400..500).contains(&status) {
             true => give_up(e),
             false => retry(e),

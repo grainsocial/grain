@@ -237,8 +237,8 @@ impl Sender for Telemetry {
             let res = next.run(req).await;
             let status = res.as_ref().ok().map(|r| r.status().as_u16());
             let error = res.as_ref().err().map(|e| match e {
-                SendError::Refused(why) => format!("refused: {why}"),
                 SendError::Http(e) => error_type(e),
+                refused => format!("refused: {refused}"),
             });
             call.done(status, error.as_deref(), started.elapsed());
             res

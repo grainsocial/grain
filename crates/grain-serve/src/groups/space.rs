@@ -34,11 +34,30 @@ use std::sync::{Arc, Mutex};
 /// ([`whole`]), as a part of it read as all of it would drop the rest.
 const MOST_PAGES: usize = 1000;
 
-/// The items of `listed`, a listing of `what`, if they are all of it.
-fn whole<T>(listed: space::Listed<T>, what: &str) -> Result<Vec<T>> {
-    match listed.cursor {
+/// The items of `listing`, a listing of `what`, read to its end, if it
+/// ends within [`MOST_PAGES`] pages; each entry it passed over, as it
+/// could not be read, logged.
+async fn all<T>(mut listing: space::Listing<T>, what: &str) -> Result<Vec<T>> {
+    let mut all = Vec::new();
+    for _ in 0..MOST_PAGES {
+        let Some((items, malformed)) = listing.next().await? else {
+            break;
+        };
+        all.extend(items);
+        for m in malformed {
+            let key = m.key.as_deref().unwrap_or("-");
+            tracing::warn!(index = m.index, key, why = %m.why, "{what}: an entry passed over");
+        }
+    }
+    whole(all, listing.cursor(), what)
+}
+
+/// `all`, the items of a listing of `what`, if they are all of it: if
+/// it has no page `more` left.
+fn whole<T>(all: Vec<T>, more: Option<&str>, what: &str) -> Result<Vec<T>> {
+    match more {
         Some(_) => bail!("{what}: over {MOST_PAGES} pages"),
-        None => Ok(listed.items),
+        None => Ok(all),
     }
 }
 
@@ -68,19 +87,19 @@ impl Credentials {
 }
 
 impl CredentialStore for Credentials {
-    fn get(&self, space: &str, reader: &str) -> Option<Credential> {
+    fn get(&self, space: &SpaceRef, reader: &str) -> Option<Credential> {
         let held = self.0.lock().unwrap();
-        let theirs = held.get(space).filter(|(r, _)| r == reader);
+        let theirs = held.get(&space.to_string()).filter(|(r, _)| r == reader);
         theirs.map(|(_, c)| c.clone())
     }
 
-    fn put(&self, space: &str, reader: &str, credential: &Credential) {
+    fn put(&self, space: &SpaceRef, reader: &str, credential: &Credential) {
         let held = (reader.to_string(), credential.clone());
         self.0.lock().unwrap().insert(space.to_string(), held);
     }
 
-    fn forget(&self, space: &str, _: &str) {
-        self.forget_space(space);
+    fn forget(&self, space: &SpaceRef, _: &str) {
+        self.forget_space(&space.to_string());
     }
 }
 
@@ -243,9 +262,9 @@ impl<'a> Reading<'a> {
     /// told of the space's changes, or, for a group not connected, as
     /// anyone.
     fn reader(&self, space: &str) -> Result<Reader> {
-        let named = SpaceRef::parse(space).map_err(|e| anyhow!("{space}: {}", e.0))?;
+        let named = SpaceRef::parse(space).map_err(|e| anyhow!("{space}: {}", e.message()))?;
         let host = xrpc_at(self.app, &self.host);
-        let reader = Reader::new(named, host).keeping(self.groups.credentials.clone());
+        let reader = Reader::new(named, host).credentials(self.groups.credentials.clone());
         Ok(match &self.as_group {
             Some(as_group) => reader
                 .delegated(&self.group, as_group.clone())
@@ -309,10 +328,10 @@ impl<'a> Reading<'a> {
     ) -> Result<Vec<Value>> {
         let at = self.server_of(repo).await?;
         let reader = self.reader(space)?;
-        let listed = reader.records(&at, repo, collection, MOST_PAGES).await;
+        let listing = reader.records(&at, repo, collection);
+        let listed = all(listing, "the records").await;
         let listed = listed.with_context(|| format!("{space} of {repo}"))?;
         let record = |r: space::Record| json!({"collection": r.collection, "rkey": r.rkey, "cid": r.cid.to_string(), "value": r.value});
-        let listed = whole(listed, "the records")?;
         Ok(listed.into_iter().map(record).collect())
     }
 
@@ -320,9 +339,8 @@ impl<'a> Reading<'a> {
     /// host lists them; the space read as at the newest revision listed.
     pub async fn writers(&self, space: &str) -> Result<Vec<String>> {
         let reader = self.reader(space)?;
-        let listed = reader.writers(None, MOST_PAGES).await;
+        let listed = all(reader.writers(None), "the writers").await;
         let listed = listed.with_context(|| format!("the writers of {space}"))?;
-        let listed = whole(listed, "the writers")?;
         if let Some(newest) = listed.iter().map(WriterUpdate::space_rev).max() {
             self.groups.seen(space, newest);
         }
@@ -360,16 +378,8 @@ mod tests {
 
     #[test]
     fn a_listing_is_taken_only_whole() {
-        let all = space::Listed {
-            items: vec![1, 2],
-            cursor: None,
-        };
-        assert_eq!(whole(all, "these").unwrap(), [1, 2]);
-        let part = space::Listed {
-            items: vec![1],
-            cursor: Some("2".into()),
-        };
-        let refused = whole(part, "these").unwrap_err();
+        assert_eq!(whole(vec![1, 2], None, "these").unwrap(), [1, 2]);
+        let refused = whole(vec![1], Some("2"), "these").unwrap_err();
         assert_eq!(refused.to_string(), "these: over 1000 pages");
     }
 }

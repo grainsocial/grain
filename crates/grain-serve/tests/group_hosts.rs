@@ -396,6 +396,8 @@ async fn a_group_is_read_whatever_its_host_and_members_answer() {
         record("org.atgrp.membership", lost, json!({"roles": []})),
         record("com.atproto.label.record", "l1", json!({"val": "!takedown"})),
         record("com.atproto.label.record", "l2", json!({"uri": member, "val": "!hide", "neg": true})),
+        // One that cannot be read, passed over: the rest are read all the same.
+        json!({"collection": "org.atgrp.rule", "rkey": "c", "cid": "not a CID", "value": {"title": "Unread"}}),
     ]});
     let call = format!("listRecords org.atgrp.members {group}");
     host.answer(&call, &[(200, members)]);

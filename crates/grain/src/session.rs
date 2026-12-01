@@ -288,7 +288,7 @@ impl Files {
 }
 
 fn store_error(e: impl std::fmt::Display) -> StoreError {
-    StoreError::Failed(format!("{e:#}"))
+    StoreError::Failed(format!("{e:#}").into())
 }
 
 impl SessionStore for Files {
@@ -318,7 +318,7 @@ impl SessionStore for Files {
         store::write(&path, &session, true).map_err(store_error)
     }
 
-    fn delete(&self, did: &str) -> Result<(), StoreError> {
+    fn forget(&self, did: &str) -> Result<(), StoreError> {
         match std::fs::remove_file(file(&self.0, did)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(store_error(e)),
             _ => Ok(()),
@@ -337,8 +337,8 @@ impl password::SessionStore for Files {
         store::write(&file(&self.0, did), &session, true).map_err(store_error)
     }
 
-    fn delete(&self, did: &str) -> Result<(), StoreError> {
-        SessionStore::delete(self, did)
+    fn forget(&self, did: &str) -> Result<(), StoreError> {
+        SessionStore::forget(self, did)
     }
 }
 
@@ -682,7 +682,7 @@ mod tests {
         let files = Files::new(&ctx);
         let did = "did:plc:alice";
         assert_eq!(files.get(did).unwrap(), None);
-        files.delete(did).unwrap();
+        files.forget(did).unwrap();
 
         // A login's, kept with no handle until it is named.
         let session = oauth_session("http://pds.test", 1);
@@ -714,7 +714,7 @@ mod tests {
         assert_eq!(files.get(did).unwrap(), None);
         files.put(did, &granted).unwrap();
         assert_eq!(load(&ctx, did).unwrap().handle, "alice.test");
-        files.delete(did).unwrap();
+        files.forget(did).unwrap();
         assert!(load(&ctx, did).is_none());
 
         // An app password's is kept as one, and no OAuth one is.
@@ -727,13 +727,13 @@ mod tests {
         assert_eq!(passwords.get(did).unwrap(), Some(session));
         files.put(did, &granted).unwrap();
         assert_eq!(passwords.get(did).unwrap(), None);
-        passwords.delete(did).unwrap();
+        passwords.forget(did).unwrap();
         assert!(load(&ctx, did).is_none());
 
         // Not deleted for want of a directory it can be written in.
         std::fs::create_dir_all(path(&ctx, did)).unwrap();
         std::fs::write(path(&ctx, did).join("x"), "").unwrap();
-        assert!(files.delete(did).is_err());
+        assert!(files.forget(did).is_err());
         assert!(files.put(did, &granted).is_err());
     }
 

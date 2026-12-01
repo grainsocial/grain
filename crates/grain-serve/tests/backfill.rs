@@ -424,14 +424,15 @@ async fn failures_are_tried_again_or_given_up() {
         let done = backfill.backfill(&f.did).await.unwrap().unwrap();
         assert!(!done.mirrored);
     }
-    // One that asks to be left alone is, before it is asked again.
+    // One that asks to be left alone is, before it is asked again: for at
+    // least the second it asks, counted from before it was first asked.
     stand.set(&f.did, Mirror::Busy(1));
+    let asked = std::time::Instant::now();
     assert!(!backfill.backfill(&f.did).await.unwrap().unwrap().mirrored);
     stand.set(&f.did, Mirror::Has(star_lite(&f.did, false).await));
-    let asked = std::time::Instant::now();
     assert!(backfill.backfill(&f.did).await.unwrap().unwrap().mirrored);
     assert!(
-        asked.elapsed() >= Duration::from_millis(500),
+        asked.elapsed() >= Duration::from_secs(1),
         "{:?}",
         asked.elapsed()
     );

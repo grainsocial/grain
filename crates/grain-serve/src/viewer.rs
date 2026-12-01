@@ -68,17 +68,12 @@ pub async fn viewer(app: &App, headers: &HeaderMap, lxm: &str) -> Result<Option<
 /// A service token refused, as grain-serve names every such refusal:
 /// 401 `InvalidToken`, in the reference's words. One that could not be
 /// judged now, its issuer's document not read, is the server's failure.
-pub fn invalid_token(e: Error) -> Failure {
-    match e.status.is_server_error() {
-        true => Failure(e),
-        false => Failure(
-            Error {
-                status: StatusCode::UNAUTHORIZED,
-                ..e
-            }
-            .named("InvalidToken"),
-        ),
+pub fn invalid_token(mut e: Error) -> Failure {
+    if e.status.is_server_error() {
+        return Failure(e);
     }
+    e.status = StatusCode::UNAUTHORIZED;
+    Failure(e.named("InvalidToken"))
 }
 
 /// `did`, kept as who asks the query being answered, if it is someone.

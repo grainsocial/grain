@@ -279,7 +279,7 @@ struct Listed {
 
 /// The record keys of the next page of `pages`, a listing of
 /// [`LIST_RECORDS`]; none past the last.
-async fn rkeys(pages: &mut Pages<'_, Listed>) -> Result<Option<Vec<String>>, Failure> {
+async fn rkeys(pages: &mut Pages<Listed>) -> Result<Option<Vec<String>>, Failure> {
     let unlisted = |e: xrpc::Error| upstream(anyhow::Error::from(e).context(LIST_RECORDS));
     let page = pages.next().await.map_err(unlisted)?;
     let rkey = |r: Listed| AtUri::parse(&r.uri).ok()?.rkey().map(str::to_string);
