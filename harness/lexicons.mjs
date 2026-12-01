@@ -322,6 +322,10 @@ const RETIRED = new Set([
   "social.grain.group.listFeed",
   "social.grain.group.listGalleries",
   "social.grain.group.putFavorite",
+  // A permission set of the pool's space alone, which nothing asked for:
+  // social.grain.authFull grants the pool, as it grants the rest of what
+  // Grain writes, so a sign-in shows Grain once.
+  "social.grain.basePermissions",
 ]);
 
 if (base) {

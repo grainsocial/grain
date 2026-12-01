@@ -5,8 +5,8 @@
     "main": {
       "type": "permission-set",
       "title": "Grain",
-      "detail": "Post, edit and delete your galleries, photos, stories, comments, favorites, follows, blocks and profile on Grain, and use Grain as you",
-      "description": "Everything a Grain app does as an account: write and delete Grain's records in its repository, and call Grain's methods at the service the include names (`include:social.grain.authFull?aud=did:web:grain.social%23grain_appview`). Grows as Grain does: a collection or method added here reaches signed-in accounts as their tokens are refreshed.",
+      "detail": "Post, edit and delete your galleries, photos, stories, comments, favorites, follows, blocks and profile on Grain and in your groups, and use Grain as you",
+      "description": "Everything a Grain app does as an account: write and delete Grain's records in its repository and in its own repo of each group's pool it is in, and call Grain's methods at the service the include names (`include:social.grain.authFull?aud=did:web:grain.social%23grain_appview`). Grows as Grain does: a collection or method added here reaches signed-in accounts as their tokens are refreshed.",
       "permissions": [
         {
           "type": "permission",
@@ -24,6 +24,21 @@
             "social.grain.photo.exif",
             "social.grain.story"
           ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "social.grain.group.pool",
+          "authority": "*",
+          "collection": [
+            "social.grain.comment",
+            "social.grain.favorite",
+            "social.grain.gallery",
+            "social.grain.gallery.item",
+            "social.grain.photo",
+            "social.grain.photo.exif"
+          ],
+          "action": ["create", "update", "delete"]
         },
         {
           "type": "permission",
