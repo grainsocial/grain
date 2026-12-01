@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lex": "rm -rf .lexicons && mkdir .lexicons && cp -R lexicons/. .lexicons/ && rm -rf .lexicons/social/grain/unspecced .lexicons/social/grain/group/pool.json .lexicons/social/grain/privateGallery.json .lexicons/org .lexicons/com/atproto/space && lex build --lexicons .lexicons --out web/src/lib/lexicons --clear --import-ext .ts",
+    "lex": "rm -rf .lexicons && mkdir .lexicons && cp -R lexicons/. .lexicons/ && rm -rf .lexicons/social/grain/unspecced .lexicons/social/grain/group/pool.json .lexicons/org .lexicons/com/atproto/space && lex build --lexicons .lexicons --out web/src/lib/lexicons --clear --import-ext .ts",
     "dev": "npm run lex && vp dev",
     "build": "npm run lex && vp build",
     "check": "npm run lex && vp check && svelte-check",
