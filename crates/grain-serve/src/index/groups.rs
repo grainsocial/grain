@@ -123,13 +123,15 @@ fn keep_pool_record(tx: &Transaction, group: &str, r: &PoolRecord) -> rusqlite::
 }
 
 impl Index {
-    /// Every group the backstop reads: each that declared itself one, and
-    /// each the index keeps, declared or not, as a group whose face is its
-    /// members' alone declares nothing.
+    /// Every group the backstop reads: each that declared itself one, each
+    /// the index keeps, declared or not, as a group whose face is its
+    /// members' alone declares nothing, and each Grain is connected to,
+    /// as one forgotten while its host had it switched off is.
     pub fn group_dids(&self) -> rusqlite::Result<Vec<String>> {
         let db = self.db.lock().unwrap();
         let sql = "SELECT did FROM group_declaration UNION SELECT did FROM group_view
-                   -- scans: group_declaration, group_view, as the groups' backstop reads every group, a row each";
+                   UNION SELECT did FROM group_session
+                   -- scans: group_declaration, group_view, group_session, as the groups' backstop reads every group, a row each";
         let mut stmt = db.prepare_cached(sql)?;
         let dids = stmt.query_map([], |r| r.get(0))?;
         dids.collect()

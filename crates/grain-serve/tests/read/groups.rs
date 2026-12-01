@@ -341,6 +341,50 @@ async fn a_members_only_pool_is_paged_with_its_favorites_and_comments() {
 }
 
 #[tokio::test]
+async fn a_members_only_pool_leaves_out_authors_grain_does_not_show() {
+    let w = world_with(Cdn::default().with_spaces("https://grain.test", b"k")).await;
+    // Erin left the group, though her host may still name her a writer.
+    let members = roster(&w).into_iter().filter(|m| m.did != ERIN).collect();
+    keep_group(&w, members, Vec::new());
+    let gallery = |did: &str, rkey: &str| format!("at://{did}/social.grain.gallery/{rkey}");
+    let (alices, bobs, carols) = (
+        gallery(ALICE, "g1"),
+        gallery(BOB, "g2"),
+        gallery(CAROL, "g3"),
+    );
+    let records = pooled_gallery(ALICE, "g1", 1, None);
+    w.index.keep_pool_repo(GROUP, ALICE, &records).unwrap();
+    let mut records = pooled_gallery(BOB, "g2", 2, None);
+    let fav = json!({"subject": alices});
+    records.push(pooled(BOB, "social.grain.favorite", "f1", 3, fav));
+    w.index.keep_pool_repo(GROUP, BOB, &records).unwrap();
+    let records = pooled_gallery(CAROL, "g3", 3, None);
+    w.index.keep_pool_repo(GROUP, CAROL, &records).unwrap();
+    let records = pooled_gallery(ERIN, "g4", 4, None);
+    w.index.keep_pool_repo(GROUP, ERIN, &records).unwrap();
+
+    let query = format!("actor={GROUP}");
+    let body = w.feed_as("actor", &query).await;
+    assert_eq!(uris(&body, "items"), [&*carols, &*bobs, &*alices]);
+    assert_eq!(body["items"][2]["favCount"], 1, "{body}");
+
+    // Bob taken down here, Carol deactivated at her host: their galleries
+    // and Bob's favorite leave with them.
+    w.index.take_down(BOB).unwrap();
+    w.index.track(CAROL).unwrap();
+    w.index.set_host_status(CAROL, Some("deactivated")).unwrap();
+    let body = w.feed_as("actor", &query).await;
+    assert_eq!(uris(&body, "items"), [&*alices]);
+    assert_eq!(body["items"][0]["favCount"], 0, "{body}");
+    let body = w.ok_as(PROFILE, &query).await;
+    assert_eq!(body["galleryCount"], 1, "{body}");
+    let encoded = bobs.replace(':', "%3A").replace('/', "%2F");
+    let path = format!("/xrpc/social.grain.gallery.getGallery?gallery={encoded}");
+    let (_, page) = w.get_as(&path).await;
+    assert!(page["gallery"].get("inGroup").is_none(), "{page}");
+}
+
+#[tokio::test]
 async fn groups_are_listed_a_page_at_a_time() {
     let w = world().await;
     keep_group(&w, roster(&w), Vec::new());

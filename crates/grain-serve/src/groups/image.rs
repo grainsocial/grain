@@ -53,16 +53,30 @@ pub async fn picture(
             return gone();
         }
     };
-    if !mime.starts_with("image/") {
+    if !drawable(&mime) {
         return gone();
     }
     let left = until.saturating_sub(grain::keys::now_secs());
+    // A member's upload, served from grain-serve's own origin: nothing in
+    // it may run, should a browser open it as a page.
     let headers = [
         (header::CONTENT_TYPE, mime),
         (header::CACHE_CONTROL, format!("private, max-age={left}")),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; sandbox".into(),
+        ),
     ];
     (headers, bytes).into_response()
+}
+
+/// Whether a picture of type `mime` is drawn: an image, but not SVG, a
+/// document that can carry script.
+fn drawable(mime: &str) -> bool {
+    let mime = mime.split(';').next().unwrap_or_default().trim();
+    let mime = mime.to_ascii_lowercase();
+    mime.starts_with("image/") && mime != "image/svg+xml"
 }
 
 #[cfg(test)]
@@ -95,5 +109,14 @@ mod tests {
             assert_eq!(res.status(), StatusCode::NOT_FOUND, "{kind}");
         }
         assert!(!crate::cdn::Cdn::default().space_signed("a/b", "c"));
+    }
+
+    #[test]
+    fn only_pictures_that_run_nothing_are_drawn() {
+        assert!(drawable("image/jpeg"));
+        assert!(drawable("image/webp"));
+        assert!(!drawable("image/svg+xml"));
+        assert!(!drawable("IMAGE/SVG+XML; charset=utf-8"));
+        assert!(!drawable("text/html"));
     }
 }

@@ -151,7 +151,8 @@ enum Part<'a> {
     Whole,
     /// All but its members' records in its pool.
     Group,
-    /// One member's records in its pool, or, gone, that they have none.
+    /// One member's records in its pool, or, said to be removed, that they
+    /// have none if its writers no longer name them.
     Repo(&'a str, bool),
 }
 
@@ -165,10 +166,10 @@ pub async fn group_part(app: &App, did: &str) -> Result<()> {
     run(app, did, Part::Group).await
 }
 
-/// Reads `member`'s records in `group`'s pool again, or, `gone`, drops
-/// them.
-pub async fn pool_repo(app: &App, group: &str, member: &str, gone: bool) -> Result<()> {
-    run(app, group, Part::Repo(member, gone)).await
+/// Reads `member`'s records in `group`'s pool again, or, `removed`, drops
+/// them once its host's writers no longer name them.
+pub async fn pool_repo(app: &App, group: &str, member: &str, removed: bool) -> Result<()> {
+    run(app, group, Part::Repo(member, removed)).await
 }
 
 /// Reads `part` of `did`, one read of a group at a time. A read that finds
@@ -187,13 +188,17 @@ async fn run(app: &App, did: &str, part: Part<'_>) -> Result<()> {
     }
 }
 
-/// Whether `e` is a host saying the group is gone, or switched off.
+/// Whether `e` is a host saying the group is gone, or switched off:
+/// deactivated, taken down or suspended at its host, whose spaces nobody
+/// may show until it is back ([`all`] reads it again).
 fn gone(e: &anyhow::Error) -> bool {
     grain::telemetry::refusal(e).is_some_and(|x| {
         x.status == 404
             || [
                 "SpaceDeleted",
                 "RepoDeactivated",
+                "RepoTakendown",
+                "RepoSuspended",
                 "RepoNotFound",
                 "GroupNotFound",
             ]
@@ -204,12 +209,15 @@ fn gone(e: &anyhow::Error) -> bool {
 async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     let index = app.index.as_ref().ok_or_else(|| anyhow!("no index"))?;
     let r = Reading::new(app, did).await?;
-    if let Part::Repo(member, gone) = part {
+    if let Part::Repo(member, removed) = part {
         let pool = index.group_pool(did)?;
         let Some(pool) = pool.filter(|_| r.connected()) else {
             return Ok(());
         };
-        let records = match gone {
+        // A notice is proved by its token alone: what it says is taken
+        // away is taken away once the host's writers say so too.
+        let left = *removed && !r.writers(&pool).await?.iter().any(|w| w == member);
+        let records = match left {
             true => Vec::new(),
             false => pool_records(&r, &pool, member).await?,
         };

@@ -19,6 +19,7 @@
 //!   and whether they asked to join.
 
 use super::feed::{chronological, empty, listed, run};
+use super::moderation::shown;
 use super::views::put;
 use super::{Params, Reader, list, page};
 use crate::cdn::AVATAR;
@@ -177,33 +178,68 @@ fn public_count_sql() -> String {
     )
 }
 
+/// SQL that holds where the author of `p`, a record of a members-only
+/// pool, is a member of its group and an account grain shows: neither
+/// taken down here nor inactive at its host, as a public gallery's.
+fn pooled_by(p: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM group_member m WHERE m.group_did = {p}.group_did AND m.did = {p}.did)
+         AND {}",
+        shown(&format!("{p}.did"))
+    )
+}
+
 /// A page of a members-only pool's galleries, the latest first, those
 /// the group took down left out.
-const MEMBERS_POOL_SQL: &str =
-    "SELECT p.did, p.rkey, p.cid, p.value, p.created_at FROM pool_record p
-    WHERE p.group_did = ?1 AND p.collection = 'social.grain.gallery'
-      AND (p.created_at, p.did, p.rkey) < (?2, ?3, ?4)
-      AND NOT EXISTS (SELECT 1 FROM group_label l WHERE l.group_did = p.group_did
-        AND l.uri = 'at://' || p.did || '/social.grain.gallery/' || p.rkey AND l.val = '!takedown')
-    ORDER BY p.created_at DESC, p.did DESC, p.rkey DESC LIMIT ?5";
+fn members_pool_sql() -> String {
+    format!(
+        "SELECT p.did, p.rkey, p.cid, p.value, p.created_at FROM pool_record p
+         WHERE p.group_did = ?1 AND p.collection = 'social.grain.gallery'
+           AND (p.created_at, p.did, p.rkey) < (?2, ?3, ?4) AND {}
+           AND NOT EXISTS (SELECT 1 FROM group_label l WHERE l.group_did = p.group_did
+             AND l.uri = 'at://' || p.did || '/social.grain.gallery/' || p.rkey AND l.val = '!takedown')
+         ORDER BY p.created_at DESC, p.did DESC, p.rkey DESC LIMIT ?5",
+        pooled_by("p")
+    )
+}
 
 /// How many galleries are in the members-only pool of `?1`.
-const MEMBERS_COUNT_SQL: &str = "SELECT count(*) FROM pool_record p
-    WHERE p.group_did = ?1 AND p.collection = 'social.grain.gallery'";
+fn members_count_sql() -> String {
+    format!(
+        "SELECT count(*) FROM pool_record p
+         WHERE p.group_did = ?1 AND p.collection = 'social.grain.gallery' AND {}",
+        pooled_by("p")
+    )
+}
 
 /// The records of `?2` in `?1`'s pool by any of `?3`.
-const POOL_OF_SQL: &str = "SELECT did, rkey, cid, value, created_at FROM pool_record
-    WHERE group_did = ?1 AND collection = ?2 AND did IN (SELECT value FROM json_each(?3))";
+fn pool_of_sql() -> String {
+    format!(
+        "SELECT p.did, p.rkey, p.cid, p.value, p.created_at FROM pool_record p
+         WHERE p.group_did = ?1 AND p.collection = ?2
+           AND p.did IN (SELECT value FROM json_each(?3)) AND {}",
+        pooled_by("p")
+    )
+}
 
 /// Every record of `?2` in `?1`'s pool: its favorites, or its comments.
-const POOL_ALL_SQL: &str = "SELECT did, rkey, cid, value, created_at FROM pool_record
-    WHERE group_did = ?1 AND collection = ?2";
+fn pool_all_sql() -> String {
+    format!(
+        "SELECT p.did, p.rkey, p.cid, p.value, p.created_at FROM pool_record p
+         WHERE p.group_did = ?1 AND p.collection = ?2 AND {}",
+        pooled_by("p")
+    )
+}
 
 /// `?1`'s gallery `?2` in each members-only pool holding it, with the
 /// pool's group.
-const POOLS_HOLDING_SQL: &str =
-    "SELECT did, rkey, cid, value, created_at, group_did FROM pool_record
-    WHERE did = ?1 AND collection = 'social.grain.gallery' AND rkey = ?2";
+fn pools_holding_sql() -> String {
+    format!(
+        "SELECT p.did, p.rkey, p.cid, p.value, p.created_at, p.group_did FROM pool_record p
+         WHERE p.did = ?1 AND p.collection = 'social.grain.gallery' AND p.rkey = ?2 AND {}",
+        pooled_by("p")
+    )
+}
 
 /// Where a viewer stands with a group.
 #[derive(Debug, Clone, Default)]
@@ -655,7 +691,9 @@ impl Reader<'_> {
             "public" => self
                 .db
                 .query_row(&public_count_sql(), [&g.did], |r| r.get(0)),
-            "members" => self.db.query_row(MEMBERS_COUNT_SQL, [&g.did], |r| r.get(0)),
+            "members" => self
+                .db
+                .query_row(&members_count_sql(), [&g.did], |r| r.get(0)),
             _ => Ok(0),
         }
     }
@@ -667,10 +705,11 @@ impl Reader<'_> {
         dids.sort_unstable();
         dids.dedup();
         let by = list(&dids);
-        let items = pooled_rows(self, POOL_OF_SQL, params![group, ITEM, by])?;
-        let photos = pooled_rows(self, POOL_OF_SQL, params![group, PHOTO, by])?;
-        let favorites = pooled_rows(self, POOL_ALL_SQL, params![group, FAVORITE])?;
-        let comments = pooled_rows(self, POOL_ALL_SQL, params![group, COMMENT])?;
+        let (of, all) = (pool_of_sql(), pool_all_sql());
+        let items = pooled_rows(self, &of, params![group, ITEM, by])?;
+        let photos = pooled_rows(self, &of, params![group, PHOTO, by])?;
+        let favorites = pooled_rows(self, &all, params![group, FAVORITE])?;
+        let comments = pooled_rows(self, &all, params![group, COMMENT])?;
         let creators = self.profiles(&dids)?;
         let subject = |r: &Pooled| r.value["subject"].as_str().unwrap_or_default().to_string();
         Ok(rows
@@ -744,7 +783,7 @@ impl Reader<'_> {
             return Ok(None);
         };
         let holding: Vec<(String, String, String, String, String, String)> =
-            self.all(POOLS_HOLDING_SQL, [did, rkey])?;
+            self.all(&pools_holding_sql(), [did, rkey])?;
         for (did, rkey, cid, value, created_at, group) in holding {
             if !self.standing(&group, viewer)?.member {
                 continue;
@@ -800,7 +839,7 @@ fn members_pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
     let (at, after) = p.after(false)?;
     let (did, rkey) = pool_cursor(&after);
     let over = (limit + 1) as i64;
-    let rows = pooled_rows(r, MEMBERS_POOL_SQL, params![g.did, at, did, rkey, over])?;
+    let rows = pooled_rows(r, &members_pool_sql(), params![g.did, at, did, rkey, over])?;
     let keyed: Vec<(String, String, Pooled)> = rows
         .into_iter()
         .map(|row| {
@@ -816,7 +855,7 @@ fn members_pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
 }
 
 /// A pool's cursor, past the gallery whose URI it names: that gallery's
-/// author and key, as [`MEMBERS_POOL_SQL`] compares them; one naming no
+/// author and key, as [`members_pool_sql`] compares them; one naming no
 /// gallery, itself for both.
 fn pool_cursor(after: &str) -> (String, String) {
     match AtUri::parse(after) {
@@ -853,7 +892,7 @@ pub fn groups_feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let (did, rkey) = pool_cursor(&after);
     let pools: Vec<(String,)> = r.all(MEMBERS_ONLY_UNMUTED_SQL, [viewer])?;
     for (group,) in pools {
-        let rows = pooled_rows(r, MEMBERS_POOL_SQL, params![group, at, did, rkey, over])?;
+        let rows = pooled_rows(r, &members_pool_sql(), params![group, at, did, rkey, over])?;
         for row in rows {
             let uri = format!("at://{}/{GALLERY}/{}", row.did, row.rkey);
             found.push((
@@ -1057,11 +1096,6 @@ pub fn queries() -> Vec<String> {
         GROUPS_OF_SQL,
         MEMBERS_ONLY_OF_SQL,
         MEMBERS_ONLY_UNMUTED_SQL,
-        MEMBERS_POOL_SQL,
-        MEMBERS_COUNT_SQL,
-        POOL_OF_SQL,
-        POOL_ALL_SQL,
-        POOLS_HOLDING_SQL,
     ]
     .map(String::from)
     .to_vec();
@@ -1071,6 +1105,11 @@ pub fn queries() -> Vec<String> {
         submitted_sql(),
         public_pool_sql(),
         public_count_sql(),
+        members_pool_sql(),
+        members_count_sql(),
+        pool_of_sql(),
+        pool_all_sql(),
+        pools_holding_sql(),
     ]);
     queries
 }
