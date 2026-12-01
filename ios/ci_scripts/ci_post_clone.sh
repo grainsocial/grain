@@ -14,11 +14,10 @@ cd "$CI_PRIMARY_REPOSITORY_PATH/ios"
 # project.yml interpolates these, as grain-ios's does. Build numbers are
 # Xcode Cloud's: it writes its run counter into CFBundleVersion when it
 # archives, whatever CURRENT_PROJECT_VERSION says. GRAIN_SERVER is the HUD
-# server the archive calls: the next grain.social's preview for TestFlight,
-# unless the workflow's environment names another, as the App Store's
-# workflow names https://grain.social.
+# server the archive calls, TestFlight's and the App Store's alike:
+# https://grain.social, unless the workflow's environment names another.
 export APPLE_TEAM_ID="${APPLE_TEAM_ID:-YN68LN9T7Z}"
 export BUNDLE_ID="${BUNDLE_ID:-social.grain.grain}"
-export GRAIN_SERVER="${GRAIN_SERVER:-https://next.grain.social}"
+export GRAIN_SERVER="${GRAIN_SERVER:-https://grain.social}"
 
 xcodegen generate

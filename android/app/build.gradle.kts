@@ -38,20 +38,17 @@ android {
     }
 
     // The HUD server it calls (BuildConfig.SERVER): `-Pserver=<url>`, else
-    // the build type's: the next grain.social's preview for debug builds,
-    // grain.social for release builds, the store's. Build a release for a
-    // test track calling the preview with -Pserver=https://next.grain.social.
-    // Only a debug build takes another at run time.
-    val server = providers.gradleProperty("server")
+    // grain.social. Only a debug build takes another at run time.
+    val server = providers.gradleProperty("server").getOrElse("https://grain.social")
     buildTypes {
         debug {
             // Beside a release install, told apart by its name.
             applicationIdSuffix = ".debug"
             manifestPlaceholders["appLabel"] = "Grain debug"
-            buildConfigField("String", "SERVER", "\"${server.getOrElse("https://next.grain.social")}\"")
+            buildConfigField("String", "SERVER", "\"$server\"")
         }
         release {
-            buildConfigField("String", "SERVER", "\"${server.getOrElse("https://grain.social")}\"")
+            buildConfigField("String", "SERVER", "\"$server\"")
             manifestPlaceholders["appLabel"] = "@string/app_name"
             isMinifyEnabled = true
             isShrinkResources = true

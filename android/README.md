@@ -32,15 +32,12 @@ just android                     # android/local.properties, naming the SDK
 just android-build               # the debug APK, android/app/build/outputs/apk/debug
 just android-run                 # installed on the emulator or device attached, and started
 just android-run http://10.0.2.2:8787   # calling a HUD server on this machine from then on
-just android-run ""              # back to the build's, https://next.grain.social
+just android-run ""              # back to the build's, https://grain.social
 ```
 
 The debug build is `social.grain.debug`, "Grain debug", beside a release
 install. A build calls the server `-Pserver=<url>` names (`BuildConfig.SERVER`),
-else its build type's: a debug build `https://next.grain.social`, the next
-grain.social's preview, a release build `https://grain.social`, the store's
-(a release for a test track calling the preview takes
-`-Pserver=https://next.grain.social`). Only a debug build takes another at run time
+else `https://grain.social`. Only a debug build takes another at run time
 (`--es server`, `just android-run <url>`), so no other app can repoint a
 release. A HUD server on this Mac (`just hud <HUD checkout>`) is
 `http://10.0.2.2:8787` from the emulator, though signing in needs https: the

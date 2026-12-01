@@ -19,7 +19,7 @@ export const variables = defineEnvVars({
 		schema: origin('HUD_INTERNAL_URL', 'http://localhost:8787')
 	},
 	PUBLIC_ORIGIN: {
-		description: "Where people open the app, HUD's public origin, which fronts this server: `https://next.grain.social`. Its canonical URLs, sitemap and OAuth client ID are under it.",
+		description: "Where people open the app, HUD's public origin, which fronts this server: `https://grain.social`. Its canonical URLs, sitemap and OAuth client ID are under it.",
 		schema: origin('PUBLIC_ORIGIN', 'http://localhost:5191')
 	},
 	SESSION_SECRET: {

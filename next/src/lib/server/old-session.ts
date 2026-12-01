@@ -1,6 +1,7 @@
 // Carries grain-serve's web sessions into sign-in suggestions after the
-// switch; remove 90 days after grain.social switched to next/, when the
-// last old cookie has lapsed (AGENTS.md, "The next grain.social").
+// switch, when grain.social became next/ on 2026-12-01; remove on
+// 2027-03-01, 90 days after, when the last old cookie has lapsed
+// (AGENTS.md, "The next grain.social").
 //
 // Until the switch, grain-serve answered grain.social's pages and kept who
 // a browser was logged in as in two cookies of its own, each lasting 90

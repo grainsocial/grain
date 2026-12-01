@@ -82,14 +82,13 @@ targets:
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ${APPLE_TEAM_ID}
       # The HUD server it calls (Shell's defaultServer): Debug builds call
-      # the next grain.social's preview; Release builds GRAIN_SERVER, as
-      # `just ios` (https://grain.social, the App Store's) and Xcode Cloud
-      # (ci_scripts/ci_post_clone.sh: https://next.grain.social, TestFlight's,
-      # unless its workflow names another) set it when they generate this.
+      # grain.social; Release builds GRAIN_SERVER, as `just ios` and Xcode
+      # Cloud (ci_scripts/ci_post_clone.sh) set it when they generate this,
+      # https://grain.social unless their environment names another.
       configs:
         Debug:
           CODE_SIGN_ENTITLEMENTS: ""
-          GRAIN_SERVER: https://next.grain.social
+          GRAIN_SERVER: https://grain.social
         Release:
           GRAIN_SERVER: ${GRAIN_SERVER}
   # Walks the app signed out and saves its screens (README.md).

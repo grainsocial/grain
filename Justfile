@@ -155,7 +155,7 @@ next-build:
 # The iOS app's project, ios/Grain.xcodeproj, from ios/project.yml, as
 # grain-ios's: its team and bundle id from APPLE_TEAM_ID and BUNDLE_ID, or
 # grain-ios's own; the server its Release builds call from GRAIN_SERVER, or
-# https://grain.social, the App Store's (Debug builds call next.grain.social).
+# https://grain.social, which Debug builds call too.
 ios:
     cd ios && APPLE_TEAM_ID=${APPLE_TEAM_ID:-YN68LN9T7Z} BUNDLE_ID=${BUNDLE_ID:-social.grain.grain} GRAIN_SERVER=${GRAIN_SERVER:-https://grain.social} xcodegen generate
 
@@ -173,7 +173,7 @@ android-build: android
 # The debug build installed on the running emulator or the one device
 # attached, and started; `just android-run http://10.0.2.2:8787` calls that
 # HUD server from then on (`just android-run ""` goes back to the build's,
-# next.grain.social unless `-Pserver` named another).
+# grain.social unless `-Pserver` named another).
 android-run server="-": android
     cd android && ./gradlew :app:installDebug --console=plain -q
     adb shell am start -n social.grain.debug/social.grain.MainActivity {{ if server == "-" { "" } else { "--es server '" + server + "'" } }}

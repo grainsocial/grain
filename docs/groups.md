@@ -107,12 +107,12 @@ until renewed.
 
 Each is grain-serve's public URL unless set (`deploy/docker-compose.yml`):
 
-| Flag               | `.env`                 | What                                                                                                                                   |
-| ------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `--groups-url`     | `GRAIN_GROUPS_URL`     | where hosts fetch its client document and notify it: public https in production, as a host fetches nothing else                        |
-| `--connect-url`    | `GRAIN_CONNECT_URL`    | where a browser connects a group: `--groups-url` unless set                                                                            |
-| `--site-url`       | `GRAIN_SITE_URL`       | the pages that draw groups, where an admin lands after connecting: `https://next.grain.social` until it is grain.social (`deploy.yml`) |
-| `--group-pictures` | `GRAIN_GROUP_PICTURES` | where clients fetch pool pictures                                                                                                      |
+| Flag               | `.env`                 | What                                                                                                            |
+| ------------------ | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `--groups-url`     | `GRAIN_GROUPS_URL`     | where hosts fetch its client document and notify it: public https in production, as a host fetches nothing else |
+| `--connect-url`    | `GRAIN_CONNECT_URL`    | where a browser connects a group: `--groups-url` unless set                                                     |
+| `--site-url`       | `GRAIN_SITE_URL`       | the pages that draw groups, where an admin lands after connecting: the public URL unless set                    |
+| `--group-pictures` | `GRAIN_GROUP_PICTURES` | where clients fetch pool pictures                                                                               |
 
 HUD in front of the pages must load images from the pictures' origin
 (its `HUD_ORIGINS`) and be 0.25.0 or later for the group views.

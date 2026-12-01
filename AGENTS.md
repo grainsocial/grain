@@ -30,8 +30,8 @@ opened or pushed there.
   collaborator, at each head pushed. Read its review with `knotless show`
   and answer it by pushing, or in a comment saying why not.
 - Nothing lands on main until the owner says so for that pull: main
-  deploys to production once its checks pass, and `next/` to
-  next.grain.social (below). Open the pull and stop.
+  deploys to production once its checks pass, `next/` with it
+  (below). Open the pull and stop.
 - Work that should not reach main yet goes on a feature branch,
   `feature/<name>`, cut from main. Its parts are pulls into it, which
   `check` and `test` run on as they do on pulls into main, and which are
@@ -297,8 +297,8 @@ Grain still serves carries (builds that send no version count as 0.2.0):
 no `{"$kit": …}` gate or `fallback` around it. Raise it as old builds age
 out, beside `web/static/app-version.json`'s minimums.
 
-A push to main touching `next/` deploys it to
-`https://next.grain.social` (`next-deploy.yml`, through
+A push to main touching `next/` deploys it to `https://grain.social`,
+which next.grain.social answers too (`next-deploy.yml`, through
 `deploy/next-deploy.sh`): `next/` goes to grain's box, which builds
 `next/Dockerfile` there as a candidate image (its `npm ci` fetching HUD's
 packages from knotless.dev), then serves
@@ -344,14 +344,13 @@ HUDKit's version. The `android` check (`.knotless/workflows/android.yml`)
 builds the Android app's debug build, as `just android-build` does, on a
 pull touching `android/` or the app file.
 
-Once grain.social is next/, browsers still send grain-serve's old login
-cookies, `grain_session` and `grain_accounts`, for up to 90 days:
-`next/src/lib/server/old-session.ts` reads them so the sign-in screen
-offers "Continue as @handle" for each account they name, and takes an
-account out of them once it signs in here. It is a one-off of the switch:
-on the day grain.social switches, write that day plus 90 days in its
-header; on that later day, delete it and its test, and their uses in
-`next/src/routes/auth/signin/+page.server.ts` and
+Since grain.social became next/ on 2026-12-01, browsers still send
+grain-serve's old login cookies, `grain_session` and `grain_accounts`,
+for up to 90 days: `next/src/lib/server/old-session.ts` reads them so
+the sign-in screen offers "Continue as @handle" for each account they
+name, and takes an account out of them once it signs in here. It is a
+one-off of the switch: on 2027-03-01, delete it and its test, and their
+uses in `next/src/routes/auth/signin/+page.server.ts` and
 `next/src/routes/auth/callback/+server.ts`.
 
 The old pages' service worker (`web/src/service-worker.js`) stays

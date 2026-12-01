@@ -8,7 +8,7 @@
 # packages from HUD's registry on knotless.dev (next/.npmrc):
 #
 #   docker build -f next/Dockerfile -t grain-next .
-#   docker run -e HUD_INTERNAL_URL=http://hud:8787 -e PUBLIC_ORIGIN=https://next.grain.social \
+#   docker run -e HUD_INTERNAL_URL=http://hud:8787 -e PUBLIC_ORIGIN=https://grain.social \
 #     -e SESSION_SECRET=<32+ random bytes> -p 3000:3000 grain-next
 #
 # /_app/version.json answers without asking HUD: the health check.

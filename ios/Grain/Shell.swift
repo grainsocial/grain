@@ -75,9 +75,8 @@ final class Shell {
 	@ObservationIgnored private(set) var feedback: Interactions!
 
 	/// The HUD server the build calls: its `GRAIN_SERVER` build setting
-	/// (project.yml), in Info.plist as `GrainServer`: the next grain.social's
-	/// preview, https://next.grain.social, for Debug and TestFlight builds,
-	/// and https://grain.social for the App Store's.
+	/// (project.yml), in Info.plist as `GrainServer`: https://grain.social
+	/// unless the build named another.
 	static let defaultServer: URL = {
 		guard let given = Bundle.main.object(forInfoDictionaryKey: "GrainServer") as? String,
 			let url = URL(string: given), url.host() != nil

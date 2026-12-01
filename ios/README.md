@@ -47,14 +47,12 @@ installs beside it.
 
 `-server <url>` names the HUD server; without it, the app calls its
 build's, the `GRAIN_SERVER` build setting (`project.yml`, in Info.plist as
-`GrainServer`): Debug builds call `https://next.grain.social`, the next
-grain.social's preview; Release builds call what `GRAIN_SERVER` was when
-the project was generated. `just ios` makes that `https://grain.social`,
-the App Store's, and Xcode Cloud (`ci_scripts/ci_post_clone.sh`)
-`https://next.grain.social` for TestFlight, unless the workflow's
-environment sets `GRAIN_SERVER`: the App Store's workflow sets it to
-`https://grain.social`. A HUD server on this Mac (`hud serve`) is
-`-server http://localhost:8787`, though signing in needs https.
+`GrainServer`): Debug builds call `https://grain.social`; Release builds
+call what `GRAIN_SERVER` was when the project was generated, which `just
+ios` and Xcode Cloud (`ci_scripts/ci_post_clone.sh`) make
+`https://grain.social` unless the environment sets another. A HUD server
+on this Mac (`hud serve`) is `-server http://localhost:8787`, though
+signing in needs https.
 
 ## Push
 

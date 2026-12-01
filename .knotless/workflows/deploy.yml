@@ -22,9 +22,9 @@
 #
 # It runs only on a push touching what production is built from or run
 # with, the paths below and the same list in the deploy step's SERVES:
-# next/ deploys to next.grain.social by next-deploy.yml, and the apps are
-# built on their own, so a push touching only those leaves grain.social
-# alone.
+# next/, grain.social's pages, deploys by next-deploy.yml, and the apps
+# are built on their own, so a push touching only those leaves
+# grain-serve alone.
 #
 # It runs on ci.knotless.dev alone, the runner on knotless.dev's own host,
 # so the key never reaches the hosted runner that checks pulls. There
@@ -73,10 +73,6 @@ env:
   # Until when the web carries the session cookies browsers held before
   # grain-serve, which last 30 days (crates/grain-serve/src/login/carryover.rs).
   GRAIN_CARRY_COOKIES_UNTIL: "2026-12-15T00:00:00Z"
-  # Where an admin lands from connecting a group to Grain: the next
-  # grain.social, whose views draw groups, until it is grain.social. The
-  # rest of groups is at grain.social itself (docs/groups.md).
-  GRAIN_SITE_URL: https://next.grain.social
 steps:
   - name: tools
     run: |
