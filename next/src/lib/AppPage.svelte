@@ -70,7 +70,7 @@
 		['connected', ['Grain is connected. Its galleries show here.', false]],
 		['members-only', ["Only members see this group's galleries now.", false]],
 		['refused', ['Only a group admin can connect Grain.', true]],
-		['pool-refused', ["Your role in this group can't make spaces. Ask an admin who can.", true]],
+		['pool-refused', ["Your role can't make galleries members-only. Ask an admin.", true]],
 		['failed', ["Grain couldn't connect to the group. Try again.", true]]
 	]);
 	onMount(() => {

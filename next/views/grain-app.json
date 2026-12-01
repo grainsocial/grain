@@ -168,7 +168,7 @@
 												"href": {
 													"$": "joins.profile.group.viewer.membersOnlyUrl"
 												},
-												"confirm": "Make this group's galleries members-only?\n\nOnly members will see them. Those here now leave its page but stay public on their owners' profiles. This can't be undone."
+												"confirm": "Make galleries members-only?\n\nOnly members will see new galleries. Current ones stay public, on their owners' profiles only.\n\nYou can't undo this."
 											}
 										}
 									]
@@ -600,7 +600,7 @@
 																"disabled": {
 																	"$": "joins.profile.group.viewer.lastAdmin"
 																},
-																"reason": "You're the only admin. Make someone else an admin on the group host first.",
+																"reason": "Add another admin on the group host first.",
 																"tone": "danger",
 																"confirm": {
 																	"$join": [

@@ -507,7 +507,7 @@
 																			"props": {
 																				"label": "Leave group",
 																				"disabled": true,
-																				"reason": "You're the only admin. Make someone else an admin on the group host first.",
+																				"reason": "Add another admin on the group host first.",
 																				"tone": "danger",
 																				"call": {
 																					"method": "org.atgrp.leaveGroup",
