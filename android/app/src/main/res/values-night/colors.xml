@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- next/grain.social.json's look.dark.background. -->
+    <!-- web/grain.social.json's look.dark.background. -->
     <color name="launch_background">#FF080B12</color>
 </resources>

@@ -2,8 +2,7 @@
 //! given, keeping the index at `--index`, backfilled when `--backfill`
 //! names directories and fed from `--jetstream` when that names one,
 //! pushing by APNs and FCM when their key files are named, and taking
-//! service tokens for the DID of `--public-url` when given, and handing
-//! the web's pages to the app at `--web` when that names one
+//! service tokens for the DID of `--public-url` when given
 //! ([`grain_serve::Settings`], [`grain_serve::USAGE`]).
 
 use anyhow::Context;

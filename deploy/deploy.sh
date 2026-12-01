@@ -29,7 +29,7 @@
 #
 # Optional, each written to the host's /etc/grain-serve/.env for
 # docker-compose.yml: GRAIN_PROXY_NETWORK (grain-serve), the docker
-# network the reverse proxy reaches grain-serve and its pages on;
+# network the reverse proxy reaches grain-serve on;
 # GRAIN_DATA (/mnt/data/grain-serve), its state on the host;
 # GRAIN_JETSTREAM, the Jetstream it follows (set empty for none);
 # GRAIN_BACKFILL, the collection directories it backfills from (set empty
@@ -45,7 +45,7 @@
 # host holds them (deploy/README.md), and the push key files are under
 # GRAIN_DATA/certs.
 #
-# serve and pages are moved with no downtime by deploy/rollout.sh: a new
+# serve is moved with no downtime by deploy/rollout.sh: a new
 # container beside the old, the old stopped once the new is healthy; a
 # serve whose new build would migrate the index is stopped and started.
 
@@ -157,7 +157,9 @@ $SSH "
 } | $SSH 'cat > /etc/grain-serve/.env'
 scp -q -o StrictHostKeyChecking=accept-new deploy/docker-compose.yml deploy/rollout.sh "$DEST:/etc/grain-serve/"
 
-# pages and serve roll over with no gap (rollout.sh). Each script sent to
+# serve rolls over with no gap (rollout.sh); up --remove-orphans then
+# removes containers of services gone from the compose file, such as the
+# old pages. Each script sent to
 # the host is one { } group, read whole before it runs, with stdin from
 # /dev/null: nothing it runs can take the rest of the script as its input.
 say "starting"
@@ -166,7 +168,7 @@ $SSH sh -s <<'SH'
   set -e
   cd /etc/grain-serve
   docker compose config --quiet
-  sh rollout.sh pages serve
+  sh rollout.sh serve
   docker compose up -d --remove-orphans
   docker compose ps
 } </dev/null

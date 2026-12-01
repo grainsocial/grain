@@ -1,18 +1,17 @@
-# grain-serve and its pages, as /etc/grain-serve/docker-compose.yml on
-# grain's host. deploy.sh copies it there, beside the .env it reads; edit
-# it here.
+# grain-serve, as /etc/grain-serve/docker-compose.yml on grain's host.
+# deploy.sh copies it there, beside the .env it reads; edit it here.
 #
 # It is a compose project of its own, beside the one hetzner-infra keeps
 # in /etc/grain (Caddy, the PDS, imgproxy and porxie), as knotless's is on
 # the same host. TLS is left to that Caddy:
-# it joins the network GRAIN_PROXY_NETWORK names and proxies grain's domain
-# to grain-serve:2600, which hands the pages every request it does not
-# answer itself (--web; deploy/README.md).
+# it joins the network GRAIN_PROXY_NETWORK names and proxies to
+# grain-serve:2600, which answers what it serves and nothing else
+# (deploy/README.md).
 #
-# deploy.sh moves serve and pages with rollout.sh, which starts a new
-# container beside the old under the same names and stops the old once the
-# new one's healthcheck passes: neither sets a container_name, so two can
-# run at once.
+# deploy.sh moves serve with rollout.sh, which starts a new container
+# beside the old under the same names and stops the old once the new
+# one's healthcheck passes: it sets no container_name, so two can run at
+# once.
 
 name: grain-serve
 
@@ -90,9 +89,6 @@ services:
       - ${GRAIN_APNS_TOPIC:-}
       - --fcm-project-id
       - ${GRAIN_FCM_PROJECT_ID:-}
-      # The pages, handed every request serve does not answer itself.
-      - --web
-      - http://pages:2601
     environment:
       # The CLI's and the identity cache's directories, inside /data.
       GRAIN_CONFIG_DIR: /data/config
@@ -139,42 +135,6 @@ services:
       start_interval: 1s
     # Stopped, it finishes the requests it has.
     stop_grace_period: 30s
-
-  pages:
-    image: grain-serve:current
-    restart: always
-    logging: *logging
-    command: ["node", "/app/build"]
-    environment:
-      HOST: 0.0.0.0
-      PORT: "2601"
-      # Where a page's load reaches grain-serve.
-      GRAIN_SERVE_URL: http://serve:2600
-      # serve hands on the host and scheme it was asked for.
-      HOST_HEADER: x-forwarded-host
-      PROTOCOL_HEADER: x-forwarded-proto
-    # A file the build writes, answered without asking serve anything.
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:2601/_app/version.json').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
-        ]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 60s
-      start_interval: 1s
-    # Stopped, it finishes the requests it has, for up to adapter-node's
-    # SHUTDOWN_TIMEOUT (30s).
-    stop_grace_period: 35s
-    deploy:
-      resources:
-        limits:
-          cpus: "2"
-          memory: 512m
 
 networks:
   proxy:

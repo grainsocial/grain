@@ -1,7 +1,0 @@
-# What next/Dockerfile's build, from the repository's root, is sent: next/,
-# less what is built or installed here.
-*
-!next
-**/node_modules
-next/build
-next/.svelte-kit

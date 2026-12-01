@@ -1,6 +1,6 @@
 //! The requests grain's clients send, replayed against grain-serve and held
-//! to the answers it gave them when they were recorded: what the web
-//! (`web/src`), the next grain.social's views and pages (`next/`) and the
+//! to the answers it gave them when they were recorded: what grain.social's
+//! old pages and its views and pages (`web/`) and the
 //! iOS and Android apps send, each in the shapes they send it in, handles
 //! where a lexicon says DID, `@`s, empty values and limits left out
 //! included. A change that answers one of them otherwise, such as the

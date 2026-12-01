@@ -138,8 +138,8 @@ const viewMethods = (() => {
     if (typeof method === "string" && v.service === ATGRP) found.add(method);
     Object.values(v).forEach(walk);
   };
-  for (const f of readdirSync(join(root, "next/views")).filter((f) => f.endsWith(".json")))
-    walk(JSON.parse(readFileSync(join(root, "next/views", f), "utf8")));
+  for (const f of readdirSync(join(root, "web/views")).filter((f) => f.endsWith(".json")))
+    walk(JSON.parse(readFileSync(join(root, "web/views", f), "utf8")));
   return [...found].sort();
 })();
 const covered = (scope) => {

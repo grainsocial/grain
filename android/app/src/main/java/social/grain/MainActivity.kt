@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import place.hud.kit.data.Skeleton
 
 /**
- * Grain: next/grain.social.json's tabs along the foot, each a stack of
+ * Grain: web/grain.social.json's tabs along the foot, each a stack of
  * HUD's server-resolved views drawn by HUD's Android kit, its tool calls
  * made on the HUD server's /mcp, signed in or as a guest. A debug build
  * started with `--es server <url>` calls that server from then on (an empty

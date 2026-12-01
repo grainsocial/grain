@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Reads what grain-serve logs on the host (deploy/README.md, Logs):
+# Reads what grain-serve and the web log on the host (deploy/README.md, Logs):
 #
-#   deploy/logs.sh [serve|pages|deploys] [--since 30m] [--follow] [jq filter]
+#   deploy/logs.sh [serve|web|deploys] [--since 30m] [--follow] [jq filter]
 #
 #   deploy/logs.sh serve 'select(.duration_ms > 1000)'
 #   deploy/logs.sh serve --since 2h 'select(.level == "WARN" or .level == "ERROR")'
-#   deploy/logs.sh pages --follow
+#   deploy/logs.sh web --follow
 #   deploy/logs.sh deploys
 #
 # They are read from the host's journal, so a container a rollout removed
 # is read too. serve logs JSON lines, each run through the jq filter (`.`
-# if none); lines that are not JSON are left out. pages logs plain text,
-# and deploys is the host's /var/log/grain-serve-deploy.log, each shown
-# as is. The host is GRAIN_HOST, from deploy/local.env, else grain's.
+# if none); lines that are not JSON are left out. web is the web's app
+# (hetzner-infra's services/grain-web, tagged grain-web), and deploys the
+# host's /var/log/grain-serve-deploy.log, each shown as is. The host is
+# GRAIN_HOST, from deploy/local.env, else grain's.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,8 +32,8 @@ while [ $# -gt 0 ]; do
 done
 FILTER="${1:-.}"
 SSH="ssh -o StrictHostKeyChecking=accept-new $DEST"
-# This project's lines, as written, since then: journalctl takes `-30m`.
-JOURNAL="journalctl --no-pager -o cat --since '-$SINCE' ${FOLLOW:+--follow} COM_DOCKER_COMPOSE_PROJECT=grain-serve"
+# Lines as written, since then: journalctl takes `-30m`.
+JOURNAL="journalctl --no-pager -o cat --since '-$SINCE' ${FOLLOW:+--follow}"
 
 case "$SVC" in
   deploys)
@@ -43,12 +44,12 @@ case "$SVC" in
     # Every container of the service, gone or running, both while a
     # rollout overlaps them.
     # shellcheck disable=SC2029
-    $SSH "$JOURNAL COM_DOCKER_COMPOSE_SERVICE=serve" |
+    $SSH "$JOURNAL COM_DOCKER_COMPOSE_PROJECT=grain-serve COM_DOCKER_COMPOSE_SERVICE=serve" |
       jq -R -c --unbuffered "fromjson? | $FILTER"
     ;;
-  pages)
+  web)
     # shellcheck disable=SC2029
-    $SSH "$JOURNAL COM_DOCKER_COMPOSE_SERVICE=pages"
+    $SSH "$JOURNAL CONTAINER_TAG=grain-web"
     ;;
   *)
     sed -n '4p' "$0" >&2

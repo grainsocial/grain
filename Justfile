@@ -6,46 +6,12 @@
 toolchain := `dirname "$(rustup which --toolchain stable cargo)"`
 cargo := "env PATH='" + toolchain + ":" + env_var('PATH') + "' rustup run stable cargo"
 
-# Appview the live-data dev server reads from.
-appview := "https://grain.social"
-
 default:
     @just --list
-
-# The web against grain-serve here: grain-serve on 2600, keeping its index
-# in target/dev and fed from Jetstream, and the pages, redrawn as their
-# source changes, at http://127.0.0.1:3000, which hands grain-serve its
-# paths (vite.config.ts). Logging in takes a public URL a PDS can fetch the
-# client metadata from: `just dev https://<a tunnel to :3000>`.
-dev public="http://127.0.0.1:3000":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    mkdir -p target/dev
-    {{cargo}} build -p grain-serve
-    target/debug/grain-serve --index target/dev/index.db --public-url '{{public}}' \
-      --jetstream wss://jetstream.us-west.bsky.network &
-    trap 'kill $!' EXIT
-    npm run dev
-
-# The pages against a deployed grain-serve, for looking at UI changes
-# against real data: read as anyone there, so what needs a session (logging
-# in, notifications, writes) takes `just dev` (vite.config.ts).
-dev-live target=appview:
-    GRAIN_SERVE_URL={{ target }} npm run dev
 
 # grain-serve, with the flags given: `just serve --index target/dev/index.db`.
 serve *args:
     {{cargo}} run --release -p grain-serve -- {{args}}
-
-# The web pages, built into build/: the SvelteKit app in web/, under
-# adapter-node.
-web:
-    npm run build
-
-# The pages, from build/, reading from a `just serve` on its default port,
-# as the image runs them (deploy/docker-compose.yml).
-pages: web
-    HOST=127.0.0.1 PORT=2601 GRAIN_SERVE_URL=http://127.0.0.1:2600 HOST_HEADER=x-forwarded-host PROTOCOL_HEADER=x-forwarded-proto node build
 
 # The Rust tests, against a reference PDS each test binary starts. CI
 # runs these under the coverage gate (`cov`): here, `t` for a loop.
@@ -95,14 +61,6 @@ answers:
 plans:
     node harness/plans.mjs target/llvm-cov-target/cov-report/plans
 
-# The pages end to end, as CI's e2e check runs them (harness/e2e): grain-serve
-# and the web's build, driven in Chromium over the stock PDS. CI runs it:
-# here, only for a loop the runner is too slow for.
-e2e:
-    {{cargo}} build -p grain-serve --bin grain-serve
-    npm run build
-    cd harness && env -u GRAIN_DEV_ENV npx playwright test -c e2e/playwright.config.mjs
-
 # Builds grain-serve's image on a host and restarts it there
 # (deploy/README.md).
 deploy *args:
@@ -120,25 +78,25 @@ logs *args:
 lex:
     node harness/lexicons.mjs
 
-# The next grain.social (next/), its SvelteKit server under `vite dev`,
+# grain.social's web (web/), its SvelteKit server under `vite dev`,
 # redrawn as its source changes, at http://localhost:5191: its pages call
 # the HUD server named (HUD_INTERNAL_URL), and HUD's own paths (/mcp,
 # /oauth, /xrpc, /blob and the rest) are proxied to it, as HUD in front of
-# the pages answers them in production: `just next
+# the pages answers them in production: `just web
 # https://next.grain.social`, or one on this machine. Signing in takes a
 # HUD whose HUD_PUBLIC_URL is this server's origin, with OAuth on.
-next hud="http://localhost:8787":
-    cd next && npm ci --no-audit --no-fund && HUD_INTERNAL_URL={{hud}} npx vite dev
+web hud="http://localhost:8787":
+    cd web && npm ci --no-audit --no-fund && HUD_INTERNAL_URL={{hud}} npx vite dev
 
-# A HUD server on 8787 drawing Grain from next/ (HUD_APPS), for `just next`:
+# A HUD server on 8787 drawing Grain from web/ (HUD_APPS), for `just web`:
 # `just hud <HUD checkout>`. It reads the views at startup, so restart it
 # after changing one.
 hud checkout:
-    cd {{checkout}} && HUD_APPS={{justfile_directory()}}/next HUD_PORT=8787 cargo run -p hud -- serve
+    cd {{checkout}} && HUD_APPS={{justfile_directory()}}/web HUD_PORT=8787 cargo run -p hud -- serve
 
 # Groups' world on this machine (harness/groups.mjs, harness/README.md):
-# the spaces alpha's PDS and PLC, group-host, grain-serve, HUD and the next
-# shell at https://grain-world.localtest.me, seeded, each start empty, all
+# the spaces alpha's PDS and PLC, group-host, grain-serve, HUD and the web
+# at https://grain-world.localtest.me, seeded, each start empty, all
 # stopped by ctrl-c. `just groups <HUD checkout> [<group-host checkout>]`,
 # GRAIN_DEV_ENV naming the alpha's dev-env; each is built first, one at a time.
 groups hud group_host=(env_var('HOME') + "/code/group-host"):
@@ -147,10 +105,10 @@ groups hud group_host=(env_var('HOME') + "/code/group-host"):
     cd {{group_host}} && {{cargo}} build -p group-host -p atgrp
     hud="$(cd {{hud}} && pwd)/target/debug/hud"; host="$(cd {{group_host}} && pwd)"; cd harness && node groups.mjs --hud "$hud" --group-host "$host"
 
-# The next grain.social's pages, checked, unit tested and built into
-# next/build (`node build` runs them), as the next check builds them.
-next-build:
-    cd next && npm ci --no-audit --no-fund && npm run check && npm run unit && npm run build
+# grain.social's web, checked, unit tested and built into web/build
+# (`node build` runs them), as the web check builds it.
+web-build:
+    cd web && npm ci --no-audit --no-fund && npm run check && npm run unit && npm run build
 
 # The iOS app's project, ios/Grain.xcodeproj, from ios/project.yml, as
 # grain-ios's: its team and bundle id from APPLE_TEAM_ID and BUNDLE_ID, or
@@ -179,17 +137,17 @@ android-run server="-": android
     adb shell am start -n social.grain.debug/social.grain.MainActivity {{ if server == "-" { "" } else { "--es server '" + server + "'" } }}
 
 # HUD's version, the one its registries' packages are taken at, moved in
-# the three places that take them: next/'s @hud packages (package.json and
+# the three places that take them: web/'s @hud packages (package.json and
 # its lock), ios/'s hud.HUDKit (ios/HUD/Package.swift and the pins,
 # ios/Package.resolved) and android/'s hudkit (gradle/libs.versions.toml's
-# `hud`); and the app file's `hud` with them, the HUD the next check builds
+# `hud`); and the app file's `hud` with them, the HUD the web check builds
 # for `hud check`, and the `$schema` of the app file, of each view and of
 # the parts, HUD's JSON Schemas at that version's tag: `just hud-version 0.3.0`.
 hud-version version:
-    cd next && npm install --save-dev --no-audit --no-fund @hud/renderer@^{{version}} @hud/shell@^{{version}} @hud/shared@^{{version}}
-    sed -i.bak -E 's/^([[:space:]]*"hud": ">=)[^"]*"/\1{{version}}"/' next/grain.social.json
-    sed -i.bak -E 's#(/hud/raw/v)[^/]*(/schemas/json/)#\1{{version}}\2#' next/grain.social.json next/views/*.json next/parts/*.json
+    cd web && npm install --save-dev --no-audit --no-fund @hud/renderer@^{{version}} @hud/shell@^{{version}} @hud/shared@^{{version}}
+    sed -i.bak -E 's/^([[:space:]]*"hud": ">=)[^"]*"/\1{{version}}"/' web/grain.social.json
+    sed -i.bak -E 's#(/hud/raw/v)[^/]*(/schemas/json/)#\1{{version}}\2#' web/grain.social.json web/views/*.json web/parts/*.json
     sed -i.bak -E 's/(id: "hud\.HUDKit", exact: ")[^"]*"/\1{{version}}"/' ios/HUD/Package.swift
     sed -i.bak -E 's/("version" : ")[^"]*"/\1{{version}}"/' ios/Package.resolved
     sed -i.bak -E 's/^hud = "[^"]*"/hud = "{{version}}"/' android/gradle/libs.versions.toml
-    rm next/grain.social.json.bak next/views/*.json.bak next/parts/*.json.bak ios/HUD/Package.swift.bak ios/Package.resolved.bak android/gradle/libs.versions.toml.bak
+    rm web/grain.social.json.bak web/views/*.json.bak web/parts/*.json.bak ios/HUD/Package.swift.bak ios/Package.resolved.bak android/gradle/libs.versions.toml.bak

@@ -3,7 +3,7 @@ import HUDKit
 import SwiftUI
 import UserNotifications
 
-/// The app's state, as the web shell's (next/src/App.svelte): the server it
+/// The app's state, as the web shell's: the server it
 /// calls, the accounts kept on the device and the one in use, if any, the
 /// tab chosen, and each tab's navigation stack: its root, the tab's call
 /// (its guest call signed out), and the levels opened over it. Signing in

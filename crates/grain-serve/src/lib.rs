@@ -9,8 +9,8 @@
 //! ([`groups`]), the web's writes ([`write`]) and deleting a gallery
 //! ([`gallery`]), accounts
 //! that go ([`accounts`]), draws the cards links unfurl into ([`og`]),
-//! and logs the web in ([`login`]), handing the rest to the web's pages
-//! ([`pages`]). Off the path of any request, its classifiers score what
+//! and logs the web in ([`login`]); what it does not answer is not found.
+//! Off the path of any request, its classifiers score what
 //! arrives for moderators to review ([`classify`]), and its CDN is warmed
 //! with what arrives and purged of what goes ([`edge`]).
 
@@ -29,7 +29,6 @@ pub mod login;
 pub mod moderation;
 pub mod notification;
 pub mod og;
-pub mod pages;
 pub mod preferences;
 pub mod push;
 pub mod read;
@@ -85,11 +84,10 @@ pub const FLAGS: &[&str] = &[
     "--clef-url",
     "--check-index",
     "--metrics",
-    "--web",
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--sign-up-pds <https://pds>] [--carry-cookies-until <rfc3339 time>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--web <http://app>]
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--sign-up-pds <https://pds>] [--carry-cookies-until <rfc3339 time>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>]
 environment: GRAIN_ADMIN_DIDS, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
@@ -169,11 +167,6 @@ pub struct Settings {
     /// `--metrics`: where `/metrics` and `PUT /log` are answered, apart
     /// from the rest ([`telemetry::admin`]). None answers them nowhere.
     pub metrics: Option<String>,
-    /// `--web`: the web's app, a URL such as `http://web:3000`, that draws
-    /// every page and is handed each request the server does not answer
-    /// itself ([`pages`]). None hands on nothing: what the server does not
-    /// answer is not found.
-    pub web: Option<String>,
 }
 
 /// `grain-serve`'s settings, from its arguments, the first being the
@@ -239,7 +232,6 @@ impl Settings {
             clef: classify::clef::Config::given(given),
             check_index: get("--check-index").map(PathBuf::from),
             metrics: get("--metrics"),
-            web: url("--web"),
         })
     }
 
@@ -390,7 +382,6 @@ impl Settings {
             admins: self.admins.clone(),
             cards: og::Cards::default(),
             rankings: Default::default(),
-            pages: self.web.clone(),
         })
     }
 }
@@ -418,9 +409,6 @@ pub struct App {
     pub cards: og::Cards,
     /// The For You rankings made lately ([`read::foryou::Rankings`]).
     pub rankings: read::foryou::Rankings,
-    /// The web's app, handed what the server does not answer itself
-    /// ([`pages`]), if there is one: `--web`.
-    pub pages: Option<String>,
 }
 
 impl App {
@@ -438,7 +426,6 @@ impl App {
             admins: Vec::new(),
             cards: og::Cards::default(),
             rankings: Default::default(),
-            pages: None,
         }
     }
 }
@@ -466,10 +453,8 @@ pub fn check_index(path: &std::path::Path) -> anyhow::Result<String> {
     }
 }
 
-/// The routes the server answers, and, with [`App::pages`], the web's app
-/// handed everything else ([`pages`]).
+/// The routes the server answers; anything else is not found.
 pub fn router(app: Arc<App>) -> Router {
-    let pages = app.pages.as_deref().map(pages::pages).unwrap_or_default();
     let routes = spaces::routes(moderation::routes(og::routes(read::routes(Router::new()))));
     groups::routes(routes, &app)
         .route("/healthz", get(status::healthz))
@@ -561,7 +546,6 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/oauth/logout", post(login::logout))
         .route("/oauth/session", get(login::whoami))
         .route("/xrpc/{*method}", any(not_implemented))
-        .merge(pages)
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),
             login::carryover::carry,
@@ -649,8 +633,6 @@ mod tests {
                 "https://pds.test",
                 "--jetstream",
                 jetstream::DEFAULT,
-                "--web",
-                "http://web:3000/",
                 "--cdn-warm",
                 "2",
                 "--bunny-api",
@@ -667,7 +649,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(set.listen.as_deref(), Some("0.0.0.0:2600"));
-        assert_eq!(set.web.as_deref(), Some("http://web:3000"));
         assert_eq!(set.admins, ["did:plc:alice", "did:web:bob.test"]);
         assert_eq!(
             set.bsky_appview.as_deref(),

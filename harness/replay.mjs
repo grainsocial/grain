@@ -1,10 +1,10 @@
 // That the replay (crates/grain-serve/tests/replay.rs) replays every
 // method grain's clients call at grain-serve: each NSID of a query or
-// procedure under lexicons/ that the web (web/src), the next grain.social
-// (next/'s app file, views, parts and pages) or the iOS and Android apps
-// (ios/, android/) name must be among replay.json's calls, unless it is
-// called elsewhere than grain-serve (ELSEWHERE). A client given a new call
-// fails here until the replay sends it too, as the client does.
+// procedure under lexicons/ that the web (web/'s app file, views, parts
+// and src) or the iOS and Android apps (ios/, android/) name must be among
+// replay.json's calls, unless it is called elsewhere than grain-serve
+// (ELSEWHERE). A client given a new call fails here until the replay sends
+// it too, as the client does.
 //
 //   node harness/replay.mjs
 //
@@ -20,17 +20,15 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /// Methods the clients call at other servers than grain-serve, by NSID or
 /// by the prefix of their namespace, and where.
 const ELSEWHERE = {
-  "com.atproto.repo.getRecord": "the account's own PDS (web/src/lib/pds.ts)",
   "org.atgrp.": "the group's host",
 };
 
 /// The clients' sources: the directory or file, and the extensions read.
 const CLIENTS = [
+  ["web/grain.social.json", [".json"]],
+  ["web/views", [".json"]],
+  ["web/parts", [".json"]],
   ["web/src", [".ts", ".js", ".svelte"]],
-  ["next/grain.social.json", [".json"]],
-  ["next/views", [".json"]],
-  ["next/parts", [".json"]],
-  ["next/src", [".ts", ".js", ".svelte"]],
   ["ios", [".swift"]],
   ["android", [".kt", ".kts"]],
 ];

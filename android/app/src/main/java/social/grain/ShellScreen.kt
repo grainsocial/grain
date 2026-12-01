@@ -105,7 +105,7 @@ fun ShellScreen(shell: Shell) {
     shell.sheet?.let { sheet -> key(sheet) { SheetScreen(shell, sheet) } }
 }
 
-/** The tabs along the foot, as next/grain.social.json names them, each its icon as the web draws it. */
+/** The tabs along the foot, as web/grain.social.json names them, each its icon as the web draws it. */
 @Composable
 private fun TabBar(shell: Shell) {
     NavigationBar(containerColor = HudColors.tileSurface) {

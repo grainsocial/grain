@@ -327,7 +327,7 @@ const RETIRED = new Set([
   // Grain writes, so a sign-in shows Grain once.
   "social.grain.basePermissions",
   // A gallery of its own author's, shared with whom they chose, as a
-  // space anchored on them: the old pages' feature, which next/ never
+  // space anchored on them: the old pages' feature, which the web never
   // had, and which nothing reads, writes or asks a scope of. A group's
   // members-only galleries are its pool, social.grain.group.pool.
   "social.grain.privateGallery",

@@ -1,16 +1,12 @@
 # What the Dockerfile's build is not sent.
 .git
 target
-node_modules
 harness/node_modules
-build
-.svelte-kit
-.lexicons
 .env
 *.p8
 deploy/local.env
 *.db
-# The next grain.social and the iOS app: none of it is in grain-serve's
-# image.
-next
+# grain.social's web (web/, its own image) and the iOS app: none of it
+# is in grain-serve's image.
+web
 ios

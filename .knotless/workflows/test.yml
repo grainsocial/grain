@@ -126,7 +126,7 @@ steps:
       node harness/plans.mjs target/llvm-cov-target/cov-report/plans
   - name: replay
     run: |
-      # Every method the web, next/ and the apps call is one the replay of
+      # Every method the web and the apps call is one the replay of
       # their requests (crates/grain-serve/tests/replay.rs) sends, read from
       # their sources each time, as no test binary holds them.
       export PATH=/opt/node/bin:$PATH

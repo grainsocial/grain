@@ -76,7 +76,6 @@ async fn site_of(index: Index, sign_up_pds: &str, until: Option<u64>, local: boo
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),
-        pages: None,
     });
     let served = common::served_on(listener, shared(&app));
     let http = reqwest::Client::builder()
@@ -108,7 +107,6 @@ pub fn shared(app: &Arc<App>) -> App {
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),
-        pages: None,
     }
 }
 

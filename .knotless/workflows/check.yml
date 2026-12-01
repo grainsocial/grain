@@ -1,5 +1,5 @@
 # The Rust workspace: formatting and clippy with warnings denied, as `just
-# lint` runs them; test.yml runs the tests, and web.yml checks the pages.
+# lint` runs them; test.yml runs the tests, and web.yml checks the web.
 #
 # The build, the registry and the toolchain's components are kept between
 # runs, so a push builds only what it changed.

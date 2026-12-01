@@ -1,11 +1,11 @@
 # Grain on iOS
 
 The next version of grain-ios (`social.grain.grain`, marketing version 13),
-the iOS counterpart of the web shell in `next/`: Grain's tabs along the foot
+the iOS counterpart of the web shell in `web/`: Grain's tabs along the foot
 (Home, Explore, Notifications, Profile), each a navigation stack of HUD's
 server-resolved views drawn natively by HUDKit (`hud.HUDKit`, from HUD's Swift registry),
 its tool calls made on a HUD server's `/mcp`. Its tabs and look come from
-`next/grain.social.json`, as the web shell's do. Signed out, it browses as a
+`web/grain.social.json`, as the web shell's do. Signed out, it browses as a
 guest; Sign in goes through the server's OAuth.
 
 - `Grain/GrainApp.swift`: the app, its tab bar and each tab's stack; its app delegate, HUDKit's `PushAppDelegate`; grain.social links opened as their routes.
@@ -64,7 +64,7 @@ registers the device's APNs token with grain-serve as them
 the HUD server's `call_procedure`. Before signing out, switching to
 another account or another signing in, it unregisters the token as them
 (`unregisterPush`), and registers it as the account now in use. The calls
-are `next/grain.social.json`'s `push`, which HUD checks as it loads the app
+are `web/grain.social.json`'s `push`, which HUD checks as it loads the app
 file and HUDKit's `Push` makes. A tapped notification opens the route
 its `push.open` maps grain-serve's payload to: a gallery's
 (`/profile/{did}/gallery/{rkey}`), a story's, or for a follow the
@@ -83,7 +83,7 @@ as grain-serve sends it, once the app may notify.
 Xcode Cloud archives the app for TestFlight: the Grain Social app's
 product, workflow "TestFlight (grain)", on `github.com/grainsocial/grain`,
 the mirror `mirror.yml` fast-forwards from knotless. It starts when main
-changes `ios/` or `next/grain.social.json`, runs
+changes `ios/` or `web/grain.social.json`, runs
 `ci_scripts/ci_post_clone.sh` and archives `ios/Grain.xcodeproj`'s `Grain`
 scheme with Xcode 26.6. Its start conditions and actions are edited in
 App Store Connect (or the API), not here. grain-ios's own workflow,

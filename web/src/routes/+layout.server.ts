@@ -1,27 +1,24 @@
-import type { AtIdentifierString } from "@atproto/lex";
-import { whoami } from "$lib/auth";
-import { query } from "$lib/xrpc";
-import type * as getPreferences from "$lib/lexicons/social/grain/actor/getPreferences.ts";
-import type * as getProfile from "$lib/lexicons/social/grain/actor/getProfile.ts";
-import type { LayoutServerLoad } from "./$types";
+import { PUBLIC_ORIGIN } from '$app/env/private';
+import { frameData } from '@hud/shell/server';
+import { APP } from '#lib/app.ts';
 
-export const load: LayoutServerLoad = async ({ fetch }) => {
-  const session = await whoami(fetch).catch(() => null);
-  const viewer = session?.account ?? null;
-
-  return {
-    viewer,
-    profile: viewer
-      ? query<typeof getProfile.main>(
-          "social.grain.actor.getProfile",
-          { actor: viewer.did as AtIdentifierString },
-          fetch,
-        ).catch(() => null)
-      : null,
-    preferences: viewer
-      ? query<typeof getPreferences.main>("social.grain.actor.getPreferences", {}, fetch)
-          .then((r) => r.preferences)
-          .catch(() => null)
-      : null,
-  };
+/**
+ * What every page knows: whether it is drawn for an account, the server's
+ * now (its times are drawn from it, so the browser draws them the same as
+ * it hydrates), the app's public origin, and, signed in, each tab's badge
+ * count, streamed after the page, the account's picture, read for the page
+ * so the frame draws it from the first paint, and the browser's accounts,
+ * for Settings' list of them (@hud/shell's `frameData`). The account's
+ * own scheme is read once and kept in its cookie, so every page after is
+ * drawn in it from the first paint.
+ */
+export const load = async ({ locals }) => {
+	const { hud } = locals;
+	const signedIn = hud.session !== null;
+	const read = await frameData(APP, hud, signedIn, !hud.schemeKept);
+	if (read.scheme !== undefined) {
+		locals.scheme = read.scheme;
+		hud.keepScheme(read.scheme);
+	}
+	return { signedIn, now: Date.now(), origin: PUBLIC_ORIGIN, counts: read.counts, picture: read.picture, accounts: read.accounts };
 };

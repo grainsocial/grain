@@ -51,7 +51,6 @@ async fn world() -> World {
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),
-        pages: None,
         groups: None,
     })
     .await;

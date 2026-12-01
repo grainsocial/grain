@@ -7,25 +7,24 @@ Users create galleries of photos, browse feeds, leave comments, and follow other
 ## Quickstart
 
 ```bash
-npm install
-npx svelte-kit sync
-just dev
+just hud <a HUD checkout>    # a HUD server drawing Grain's views, on 8787
+just web                     # the web at http://localhost:5191
 ```
 
-Opens at `http://127.0.0.1:3000`: the SvelteKit frontend in front of
-grain-serve, the Rust server, which follows Jetstream into an index in
-`target/dev`.
+grain.social's pages are the SvelteKit app in `web/`, drawn from the views
+HUD resolves; grain-serve, the Rust server, is its appview: `just serve`.
 
 ## Project structure
 
-| Directory            | Purpose                                         |
-| -------------------- | ----------------------------------------------- |
-| `crates/grain-serve` | grain-serve: appview, web server side, push     |
-| `crates/grain`       | Core library and the `grain` CLI                |
-| `crates/grain-mcp`   | MCP server for moderation                       |
-| `web/`               | SvelteKit frontend                              |
-| `lexicons/`          | AT Protocol lexicon schemas                     |
-| `harness/`           | Test harness: reference PDS, check scripts, e2e |
-| `deploy/`            | Production deploy                               |
+| Directory            | Purpose                                                    |
+| -------------------- | ---------------------------------------------------------- |
+| `crates/grain-serve` | grain-serve: the appview, push and backfill                |
+| `crates/grain`       | Core library and the `grain` CLI                           |
+| `crates/grain-mcp`   | MCP server for moderation                                  |
+| `web/`               | grain.social: its app file and views for HUD, SvelteKit    |
+| `ios/`, `android/`   | The iOS and Android apps, drawn from the same app file     |
+| `lexicons/`          | AT Protocol lexicon schemas                                |
+| `harness/`           | Test harness: reference PDS, check scripts, Groups' world  |
+| `deploy/`            | Production deploy                                          |
 
 See `AGENTS.md` for detailed development docs.

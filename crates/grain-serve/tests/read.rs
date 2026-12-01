@@ -61,7 +61,6 @@ async fn world_of(cdn: Cdn, bsky_appview: Option<String>) -> World {
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),
-        pages: None,
         groups: None,
     })
     .await;
@@ -1062,7 +1061,6 @@ async fn the_viewer_is_who_their_token_says() {
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),
-        pages: None,
         groups: None,
     })
     .await;
@@ -1194,7 +1192,6 @@ async fn the_feeds_are_named_by_uri() {
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),
-        pages: None,
         groups: None,
     })
     .await;

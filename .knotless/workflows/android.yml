@@ -21,7 +21,7 @@ on:
     base: [refs/heads/main, refs/heads/feature/*]
     paths:
       - android/**
-      - next/grain.social.json
+      - web/grain.social.json
       - .knotless/workflows/android.yml
 cache: [/opt/android-sdk, /root/.gradle/caches, /root/.gradle/wrapper]
 env:

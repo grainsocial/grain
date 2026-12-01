@@ -1382,7 +1382,7 @@
     },
     "as": "anyone",
     "call": "GET /xrpc/social.grain.feed.getFeed?feed=at://{service}/social.grain.feed.generator/recent&limit=100",
-    "from": "next: sitemap pages-0 (next/src/lib/server/sitemap.ts)",
+    "from": "next: sitemap pages-0 (web/src/lib/server/sitemap.ts)",
     "status": 200
   },
   {
@@ -9421,7 +9421,7 @@
     },
     "as": "app",
     "call": "POST /xrpc/com.atproto.moderation.createReport",
-    "from": "next: a profile reported (next/parts/grain.social.json)",
+    "from": "next: a profile reported (web/parts/grain.social.json)",
     "input": {
       "reasonType": "com.atproto.moderation.defs#reasonOther",
       "subject": {

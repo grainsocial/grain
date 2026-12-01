@@ -1,7 +1,7 @@
 import HUDKit
 import SwiftUI
 
-/// One level of a tab's stack, as the web shell's (next/src/Stack.svelte):
+/// One level of a tab's stack, as the web shell's:
 /// its call's answer drawn by HUDKit's TreeView, its `Bar` lifted into the
 /// navigation bar, a page more loaded as the foot of its list comes near
 /// (HUDKit's `PageFoot`), pulled down to read it afresh; while it loads,

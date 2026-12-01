@@ -1,11 +1,11 @@
 # Grain on Android
 
 The next version of grain-android (`social.grain`, versionCode 16, 0.9.0),
-the Android counterpart of the web shell in `next/` and of `ios/`: Grain's
+the Android counterpart of the web shell in `web/` and of `ios/`: Grain's
 tabs along the foot (Home, Explore, Notifications, Profile), each a stack of
 HUD's server-resolved views drawn natively by HUD's Android kit
 (`place.hud:hudkit` from HUD's Maven registry, Jetpack Compose), its tool calls made on a HUD
-server's `/mcp`. Its tabs, routes and look come from `next/grain.social.json`,
+server's `/mcp`. Its tabs, routes and look come from `web/grain.social.json`,
 as the web shell's and the iOS app's do. Signed out, it browses as a guest;
 Sign in goes through the server's OAuth in a Custom Tab.
 
@@ -21,7 +21,7 @@ Sign in goes through the server's OAuth in a Custom Tab.
   - `Push.kt`: push's device (`FcmDevice`: leave to notify, asked once, and FCM's token) and `GrainMessagingService`, FCM's data messages drawn as notifications whose tap opens their path; HUD's `Push` does the rest (`Shell.push`).
   - `GrainConfig.kt`: `grain.social.json` read, its palettes as the kit's themes, Syne (titles, weight 800) and Plus Jakarta Sans (text) from `res/font`, the variable TTFs `ios/Grain/Fonts` has (OFL).
 - `app/src/main/res`: grain-android's icon and sign-in photo.
-- The build copies `next/grain.social.json` into the app's assets, and takes HUD's Android kit, `place.hud:hudkit`, from HUD's Maven registry on knotless (`settings.gradle.kts`), at `gradle/libs.versions.toml`'s `hud`, which `just hud-version` moves. To try a change to the kit before HUD releases it, publish it from a HUD checkout (`cd android && ./gradlew :hudkit:publishToMavenLocal`) and put `mavenLocal()` first in `settings.gradle.kts`'s repositories meanwhile.
+- The build copies `web/grain.social.json` into the app's assets, and takes HUD's Android kit, `place.hud:hudkit`, from HUD's Maven registry on knotless (`settings.gradle.kts`), at `gradle/libs.versions.toml`'s `hud`, which `just hud-version` moves. To try a change to the kit before HUD releases it, publish it from a HUD checkout (`cd android && ./gradlew :hudkit:publishToMavenLocal`) and put `mavenLocal()` first in `settings.gradle.kts`'s repositories meanwhile.
 
 ## Build, install, launch
 
@@ -55,7 +55,7 @@ Links: `https://grain.social/` paths the app has routes for (profiles,
 galleries, stories, hashtags, cameras, locations, search, notifications,
 settings) open in it as App Links once grain.social's
 `/.well-known/assetlinks.json` names the app's signing keys. The next
-grain.social answers it (`next/src/routes/.well-known/assetlinks.json`),
+grain.social answers it (`web/src/routes/.well-known/assetlinks.json`),
 naming the fingerprints Play Console lists (App integrity → App signing,
 `PLAY_SHA256`), Play App Signing's among them, which sign what Play
 installs, and grain-android's upload key's, which signs builds not from

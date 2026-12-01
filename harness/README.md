@@ -4,7 +4,7 @@
 
 `just groups <HUD checkout> [<group-host checkout>]` runs everything Groups
 needs on this machine, fresh each time, and stops it all on ctrl-c
-(`harness/groups.mjs`). It draws `next/`:
+(`harness/groups.mjs`). It draws `web/`:
 
 - the reference PDS on the spaces alpha and a PLC directory
   (`harness/pds.mjs`), with `alice.test`, `bob.test`, `carol.test` and
@@ -15,7 +15,7 @@ needs on this machine, fresh each time, and stops it all on ctrl-c
 - grain-serve as `did:web:grain.social`, fed by a Jetstream of the PDS's and
   the host's firehoses, its images from a local CDN
   (`harness/groups-net.mjs`);
-- a HUD server drawing `next/`, and the next shell on its dev server at
+- a HUD server drawing `web/`, and the web on its dev server at
   **https://grain-world.localtest.me**.
 
 It prints every address, account and group. Logs go to `target/groups/logs`,
@@ -53,7 +53,7 @@ drawn from what HUD, grain-serve and group-host answer.
   It gives the shell, the image CDN and every group an https name under
   `localtest.me`, which public DNS resolves to 127.0.0.1, with a certificate
   from a CA in the system's trust store.
-- Node at `harness/.node-version`, and next's packages (`cd next && npm ci`).
+- Node at `harness/.node-version`, and the web's packages (`cd web && npm ci`).
 
 ### Seeded
 

@@ -1,0 +1,9 @@
+# What web/Dockerfile's build, from the repository's root, is sent: web/,
+# less what is built or installed here, and the lexicons, links out of it
+# for HUD that the build never reads.
+*
+!web
+**/node_modules
+web/build
+web/.svelte-kit
+web/lexicons

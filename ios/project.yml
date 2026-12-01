@@ -1,5 +1,5 @@
 # Grain on iOS, the next version of grain-ios: the iOS counterpart of the
-# web shell in next/, drawing next/grain.social.json's tabs with HUDKit
+# web shell in web/, drawing web/grain.social.json's tabs with HUDKit
 # (hud.HUDKit from HUD's Swift registry, through the local package HUD/,
 # as XcodeGen names no registry package). XcodeGen writes
 # ios/Grain.xcodeproj (and Grain/Info.plist) from this, both gitignored:
@@ -27,7 +27,7 @@ targets:
     sources:
       - Grain
       # The app's tabs and look, as the web shell reads them.
-      - path: ../next/grain.social.json
+      - path: ../web/grain.social.json
         buildPhase: resources
     dependencies:
       - package: HUD

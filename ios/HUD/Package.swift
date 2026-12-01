@@ -3,7 +3,7 @@
 // (.swiftpm/configuration/registries.json names it for the `hud` scope),
 // for the app: XcodeGen names no registry package, so ios/project.yml takes
 // this package by path and the app links its `HUD`, which brings HUDKit.
-// Exactly the version next/package.json's @hud packages and android's
+// Exactly the version web/package.json's @hud packages and android's
 // hudkit are, and ios/Package.resolved pins (`just hud-version`).
 import PackageDescription
 

@@ -1,6 +1,6 @@
 //! The Camera feed, and cameras as grain names them: a camera's make and
-//! model, as EXIF writes them, read as `web/src/lib/utils/cameraName.ts`
-//! reads them, so that the raw string and the name a card shows both
+//! model, as EXIF writes them, read into one name ([`clean`]), so that
+//! the raw string and the name a card shows both
 //! find the same galleries.
 
 use super::feed::{empty, filtered, listed_param};

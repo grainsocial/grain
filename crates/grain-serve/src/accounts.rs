@@ -1,5 +1,5 @@
-//! Accounts that go, as knotless-serve takes them (its `accounts.rs` and
-//! `web/account_data.rs`).
+//! Accounts that go, as knotless-serve takes them: deleted at their host,
+//! or asking to go themselves.
 //!
 //! **Deleted at its host.** Jetstream says an account was deleted; before
 //! anything of it goes, the host its identity names now is asked whether

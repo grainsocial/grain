@@ -1,6 +1,6 @@
 # Deploys main to grain's Hetzner host once this commit's checks all pass:
-# check and test, the Rust workspace's lint and tests, web, the pages'
-# checks, and lexicons, so that no part can fail and still deploy. It runs
+# check and test, the Rust workspace's lint and tests, web, the web app's
+# checks (web.yml), and lexicons, so that no part can fail and still deploy. It runs
 # deploy/deploy.sh over SSH, as a deploy from one's own checkout does
 # (deploy/README.md), with the settings below in place of deploy/local.env.
 #
@@ -11,18 +11,18 @@
 # The image is built from this checkout on the host, as a candidate,
 # grain-serve:build-<commit>, while the checks run (deploy.sh build), which
 # changes nothing that runs. Once they pass it becomes grain-serve:current
-# and serve and the pages roll over to it with no downtime (deploy.sh up).
+# and serve rolls over to it with no downtime (deploy.sh up).
 # A check that fails removes the candidate (deploy.sh drop) and fails the
 # run. When main has moved past this commit by the time the checks pass,
 # the candidate is removed and the run passes, if a newer commit changes
 # what production runs: that one deploys. If the newer ones touch only
-# what production doesn't run (next/, ios/, android/, docs), this commit
+# what production doesn't run (web/, ios/, android/, docs), this commit
 # deploys after all, since nothing newer will. Once a deploy starts it
 # finishes; a newer one waits for it (superseded: finish).
 #
 # It runs only on a push touching what production is built from or run
 # with, the paths below and the same list in the deploy step's SERVES:
-# next/, grain.social's pages, deploys by next-deploy.yml, and the apps
+# web/, grain.social's pages, deployed by web-deploy.yml, and the apps
 # are built on their own, so a push touching only those leaves
 # grain-serve alone.
 #
@@ -38,15 +38,9 @@ on:
     paths:
       - crates/**
       - lexicons/**
-      - web/**
       - .cargo/**
       - Cargo.toml
       - Cargo.lock
-      - package.json
-      - package-lock.json
-      - svelte.config.js
-      - vite.config.ts
-      - tsconfig.json
       - Dockerfile
       - .dockerignore
       - deploy/deploy.sh
@@ -130,7 +124,7 @@ steps:
       if [ "$tip" != "$KNOTLESS_RUN_SHA" ]; then
         # What production is built from or run with, as on.push.paths
         # names it: a newer commit touching one of these deploys itself.
-        SERVES='^(crates/|lexicons/|web/|\.cargo/|Cargo\.toml$|Cargo\.lock$|package\.json$|package-lock\.json$|svelte\.config\.js$|vite\.config\.ts$|tsconfig\.json$|Dockerfile$|\.dockerignore$|deploy/deploy\.sh$|deploy/docker-compose\.yml$|deploy/rollout\.sh$|\.knotless/workflows/deploy\.yml$)'
+        SERVES='^(crates/|lexicons/|\.cargo/|Cargo\.toml$|Cargo\.lock$|Dockerfile$|\.dockerignore$|deploy/deploy\.sh$|deploy/docker-compose\.yml$|deploy/rollout\.sh$|\.knotless/workflows/deploy\.yml$)'
         diff=$(knotless repo diff "knotless://$KNOTLESS_RUN_REPO" "$KNOTLESS_RUN_SHA" "${tip:-none}") || {
           echo "cannot tell what changed since $KNOTLESS_RUN_SHA: not deploying"
           deploy/deploy.sh drop

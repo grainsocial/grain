@@ -5,8 +5,5 @@ build/
 .env
 *.p8
 /target/
-/web/src/lib/lexicons
-/.lexicons
 deploy/local.env
 *.db
-/next/dist

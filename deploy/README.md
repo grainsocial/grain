@@ -1,10 +1,11 @@
 # Deploying grain-serve
 
-grain-serve and its pages run from one image, the root's `Dockerfile`, as two
-services of the compose project in `deploy/docker-compose.yml`: `serve`,
-grain-serve on 2600, and `pages`, the SvelteKit app in `web/` under
-adapter-node on 2601. `deploy/deploy.sh` builds the image on the host and
-rolls both over with `deploy/rollout.sh`, as knotless's deploy does.
+grain-serve runs from one image, the root's `Dockerfile`, as the `serve`
+service of the compose project in `deploy/docker-compose.yml`, on 2600.
+`deploy/deploy.sh` builds the image on the host and rolls it over with
+`deploy/rollout.sh`, as knotless's deploy does. grain.social's pages, the
+app in `web/`, are a deploy of their own (`deploy/web-deploy.sh`, by
+`.knotless/workflows/web-deploy.yml`).
 
 ```sh
 cp deploy/local.env.example deploy/local.env   # GRAIN_HOST, GRAIN_DOMAIN, ...
@@ -65,19 +66,18 @@ grain.social, www.grain.social {
 }
 ```
 
-grain-serve hands the pages, on the project's own network, every request
-it does not answer itself (`--web http://pages:2601`), as knotless-serve
-does, so the proxy knows of nothing else.
+grain-serve answers what it serves (XRPC, its DID document, OAuth, the
+cards links unfurl into) and nothing else: any other path is not found.
 
-Both services are reached by name, which docker's DNS answers with every
-running container's address, so a rollout's two containers both answer
-until the old one stops, and a dial to one not listening goes to the other.
+It is reached by name, which docker's DNS answers with every running
+container's address, so a rollout's two containers both answer until the
+old one stops, and a dial to one not listening goes to the other.
 
 ### Deploys without downtime
 
-`rollout.sh pages serve` moves each service in turn: a second container
-starts beside the running one, and the old one is stopped once the new
-one's healthcheck (`/healthz` for serve, `/_app/version.json` for pages)
+`rollout.sh serve` moves serve: a second container starts beside the
+running one, and the old one is stopped once the new one's healthcheck
+(`/healthz`)
 passes, or the new one is removed and the old one kept if it never does
 within `GRAIN_ROLLOUT_TIMEOUT` (180s). serve is rolled only if the new
 build keeps the index as it is, which `grain-serve --check-index
@@ -98,7 +98,7 @@ listens; a build older than the index is not started.
 
 ## Logs
 
-serve and pages log to the host's journal (the `journald` driver,
+serve logs to the host's journal (the `journald` driver,
 `x-logging` in docker-compose.yml), so a container's lines outlive it.
 Each names its project and service (`COM_DOCKER_COMPOSE_PROJECT=grain-serve`,
 `COM_DOCKER_COMPOSE_SERVICE`). deploy.sh and rollout.sh add a line with
@@ -109,6 +109,5 @@ What serve logs, and `/metrics` and `PUT /log` on `--metrics`
 
 ```sh
 just logs serve --since 2h 'select(.level == "WARN" or .level == "ERROR")'
-just logs pages --follow
 just logs deploys
 ```

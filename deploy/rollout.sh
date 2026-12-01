@@ -2,7 +2,7 @@
 # Moves the services named onto what docker-compose.yml beside this script
 # now says, one at a time, with no gap in between:
 #
-#   /etc/grain-serve/rollout.sh pages serve
+#   /etc/grain-serve/rollout.sh serve
 #
 # deploy.sh copies it to the host and runs it there. For each service that
 # changed, a second container starts beside the running one, under the

@@ -1,6 +1,6 @@
 [package]
 name = "grain-serve"
-description = "grain's server: its appview, the web's server side, push and backfill"
+description = "grain's server: its appview, push and backfill"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

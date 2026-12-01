@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 
-# grain-serve and the web pages it serves beside, in one image, with the
-# grain CLI and grain-mcp: deploy/docker-compose.yml runs it once as each
-# of serve and the pages. Built from the repository's root:
+# grain-serve, with the grain CLI and grain-mcp, in one image:
+# deploy/docker-compose.yml runs it as serve. Its base is node's for the
+# healthcheck, which fetches /healthz with node, and its uid 1000 user.
+# Built from the repository's root:
 #
 #   docker build -t grain-serve:current .
 
@@ -27,23 +28,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
         -p grain-mcp --bin grain-mcp \
     && cp target/deploy/grain-serve target/deploy/grain target/deploy/grain-mcp /
 
-# The pages: the SvelteKit app in web/, built with adapter-node from the
-# root's package.json, so its dependencies go into the image with it.
-FROM node:25-bookworm-slim AS pages
-WORKDIR /web
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY . .
-RUN npm run build && npm prune --omit=dev --no-audit --no-fund
-
 FROM node:25-bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tini \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=serve /grain-serve /grain /grain-mcp /usr/local/bin/
-COPY --from=pages /web/build /app/build
-COPY --from=pages /web/package.json /app/package.json
-COPY --from=pages /web/node_modules /app/node_modules
 USER node
 ENTRYPOINT ["tini", "--"]
 CMD ["grain-serve", "--listen", "0.0.0.0:2600"]

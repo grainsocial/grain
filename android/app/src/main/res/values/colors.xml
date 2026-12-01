@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- next/grain.social.json's look.light.background. -->
+    <!-- web/grain.social.json's look.light.background. -->
     <color name="launch_background">#FFFFFFFF</color>
-    <!-- A notification's glyph tint: next/grain.social.json's accent. -->
+    <!-- A notification's glyph tint: web/grain.social.json's accent. -->
     <color name="notification_accent">#FF4A5DF9</color>
 </resources>

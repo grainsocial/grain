@@ -2,8 +2,8 @@ import HUDKit
 import SafariServices
 import SwiftUI
 
-/// Grain on iOS: the iOS counterpart of the web shell in next/
-/// (next/src/App.svelte), next/grain.social.json's tabs along the foot, each
+/// Grain on iOS: the iOS counterpart of the web shell in web/,
+/// web/grain.social.json's tabs along the foot, each
 /// a navigation stack of HUD's server-resolved views drawn by HUDKit, its
 /// tool calls made on the HUD server's /mcp, signed in or as a guest.
 /// Launched with `-server <url>`, it calls that server. Its app delegate is

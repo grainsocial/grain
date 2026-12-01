@@ -24,7 +24,7 @@ import place.hud.kit.workspace.Palette
 import place.hud.kit.workspace.Theme
 
 /**
- * The app as next/grain.social.json says it is, as the web shell and the iOS
+ * The app as web/grain.social.json says it is, as the web shell and the iOS
  * app read it: its name, its tabs, each a tool call drawn as the root of its
  * own stack, and its look, a palette for light and one for dark. Signed out,
  * a tab draws its `guest` call instead: another call, or "call" for the same

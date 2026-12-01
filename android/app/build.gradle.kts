@@ -1,7 +1,7 @@
 // Grain on Android, the next version of grain-android (`social.grain`): the
-// counterpart of the web shell in next/ and of ios/, next/grain.social.json's
+// counterpart of the web shell in web/ and of ios/, web/grain.social.json's
 // tabs drawn by HUD's Android kit (place.hud:hudkit), each a stack of the
-// views a HUD server resolves. The app file is the one next/ and ios/ read,
+// views a HUD server resolves. The app file is the one web/ and ios/ read,
 // copied into the build's assets.
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -74,10 +74,10 @@ kotlin {
 }
 
 // `-PappFile=<dir>` takes the app file from another directory: a local HUD's
-// copy of next/ whose services name a grain-serve on this machine.
-val appDir: String = providers.gradleProperty("appFile").getOrElse(rootProject.file("../next").path)
+// copy of web/ whose services name a grain-serve on this machine.
+val appDir: String = providers.gradleProperty("appFile").getOrElse(rootProject.file("../web").path)
 
-/** Copies next/grain.social.json, the app's tabs, routes and look, into a directory of the build's assets. */
+/** Copies web/grain.social.json, the app's tabs, routes and look, into a directory of the build's assets. */
 abstract class AppFile : DefaultTask() {
     @get:InputFile abstract val source: RegularFileProperty
     @get:OutputDirectory abstract val output: DirectoryProperty

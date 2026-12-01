@@ -1,49 +1,25 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" type="image/png" href="%sveltekit.assets%/favicon.png" />
-    <link rel="manifest" href="%sveltekit.assets%/manifest.json" />
-    <meta name="theme-color" content="#080b12" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <script>
-      // Resolve the theme before first paint so there is no flash of the wrong palette.
-      (function () {
-        try {
-          var pref = localStorage.getItem("grain:theme");
-          if (pref !== "light" && pref !== "dark") pref = "system";
-          var resolved =
-            pref === "system"
-              ? window.matchMedia("(prefers-color-scheme: light)").matches
-                ? "light"
-                : "dark"
-              : pref;
-          document.documentElement.dataset.theme = resolved;
-          document
-            .querySelector('meta[name="theme-color"]')
-            .setAttribute("content", resolved === "light" ? "#ffffff" : "#080b12");
-        } catch (e) {}
-      })();
-    </script>
-    <link rel="apple-touch-icon" href="%sveltekit.assets%/icon-192.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600&display=block"
-      rel="stylesheet"
-    />
-    <script>
-      document.fonts.ready.then(() => document.documentElement.classList.add("fonts-loaded"));
-    </script>
-    %sveltekit.head%
-  </head>
-  <body data-sveltekit-preload-data="hover">
-    <script
-      data-goatcounter="https://grain.goatcounter.com/count"
-      async
-      src="//gc.zgo.at/count.js"
-    ></script>
-    <div style="display: contents">%sveltekit.body%</div>
-  </body>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="color-scheme" content="light dark" />
+		<!-- The browser's bar in the look's background, light or dark (grain.social.json's look), as grain.social's. -->
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#080b12" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<link rel="icon" type="image/png" href="%sveltekit.assets%/favicon.png" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/icon-192.png" />
+		<link rel="manifest" href="%sveltekit.assets%/manifest.json" />
+		%sveltekit.head%
+		%grain.look%
+	</head>
+	<!--
+		SvelteKit's preloading is off: once the app is running it draws each
+		screen from a call of its own, which it reads ahead itself
+		(src/lib/prefetch.ts), not from the page's load.
+	-->
+	<body data-sveltekit-preload-data="false" data-sveltekit-preload-code="false">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
 </html>

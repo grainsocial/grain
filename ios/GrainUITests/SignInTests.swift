@@ -1,6 +1,6 @@
 import XCTest
 
-/// The sign-in sheet (next/grain.social.json's `signIn`), opened signed out
+/// The sign-in sheet (web/grain.social.json's `signIn`), opened signed out
 /// from Notifications' Sign in. `testSignInSuggestsAccounts`: its heading
 /// and the handle field, saved as `sign-in`; then a handle typed
 /// (GRAIN_HANDLE, else "chadtm"), the typeahead's accounts suggested under

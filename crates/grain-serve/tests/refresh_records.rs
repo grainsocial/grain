@@ -58,7 +58,6 @@ async fn caller(extra: &[(&str, &str)]) -> Caller {
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),
-        pages: None,
         groups: None,
     })
     .await;

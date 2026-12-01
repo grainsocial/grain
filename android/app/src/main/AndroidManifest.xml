@@ -38,7 +38,7 @@
             </intent-filter>
 
             <!-- grain.social's pages the app has screens for: its routes
-                 (next/grain.social.json), opened as their screens. -->
+                 (web/grain.social.json), opened as their screens. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -1,13 +1,13 @@
-// `just groups`: a world on this machine for Groups, as the next grain.social
-// will meet them. The reference PDS on the spaces alpha and a PLC directory
+// `just groups`: a world on this machine for Groups, as grain.social meets
+// them. The reference PDS on the spaces alpha and a PLC directory
 // (harness/pds.mjs) with alice, bob, carol and dave on it; the group host
 // (group-host, built from its checkout) over that directory, its groups'
-// handles under grain-groups.localtest.me; grain-serve, as
-// harness/e2e/setup.mjs runs it, fed from a Jetstream of the PDS's and the
-// host's firehoses (harness/groups-net.mjs); a HUD server drawing Grain's
-// views in next/; and the next shell on its dev server, at
-// https://grain-world.localtest.me. The groups and galleries are those of
-// harness/groups-seed.mjs. Every start is empty; ctrl-c stops it all.
+// handles under grain-groups.localtest.me; grain-serve, fed from a
+// Jetstream of the PDS's and the host's firehoses
+// (harness/groups-net.mjs); a HUD server drawing Grain's views in web/; and
+// the web on its dev server, at https://grain-world.localtest.me. The
+// groups and galleries are those of harness/groups-seed.mjs. Every start is
+// empty; ctrl-c stops it all.
 //
 //   node harness/groups.mjs --hud <hud binary> --group-host <group-host checkout>
 //
@@ -214,7 +214,7 @@ try {
       "harness/pds.mjs",
       ...["--accounts", "alice,bob,carol,dave", "--password", "password", "--resolve-handles"],
       ...["--services", services],
-      ...["--lexicons", `${join(groupHost, "lexicons/org")},${join(root, "next/lexicons")}`],
+      ...["--lexicons", `${join(groupHost, "lexicons/org")},${join(root, "web/lexicons")}`],
     ],
     {
       env: { GRAIN_DEV_ENV: devEnv, NODE_EXTRA_CA_CERTS: ca },
@@ -305,7 +305,7 @@ try {
       // https name of it the pictures use, as a view's link must be https.
       ["--connect-url", named(NAMES.pictures)],
       // Where an admin lands back from connecting a group: its page on the
-      // next shell.
+      // web.
       ["--site-url", shell],
       ["--sign-up-pds", net.pds],
     ].flat(),
@@ -330,7 +330,7 @@ try {
   const hudData = mkdtempSync(join(tmpdir(), "grain-groups-hud-"));
   start("hud", hudBin, ["serve"], {
     env: {
-      HUD_APPS: join(root, "next"),
+      HUD_APPS: join(root, "web"),
       HUD_WORKSPACE: "off",
       HUD_PORT: String(hud),
       HUD_BIND: "127.0.0.1",
@@ -358,13 +358,13 @@ try {
   });
   await until("HUD", `http://127.0.0.1:${hud}/.well-known/oauth-protected-resource`);
 
-  console.log("starting the next shell…");
+  console.log("starting the web…");
   start(
-    "next",
-    join(root, "next/node_modules/.bin/vite"),
+    "web",
+    join(root, "web/node_modules/.bin/vite"),
     ["dev", "--port", String(web), "--strictPort", "--host", "127.0.0.1"],
     {
-      cwd: join(root, "next"),
+      cwd: join(root, "web"),
       env: {
         HUD_INTERNAL_URL: `http://127.0.0.1:${hud}`,
         PUBLIC_ORIGIN: shell,
@@ -372,7 +372,7 @@ try {
       },
     },
   );
-  await until("the next shell", `http://127.0.0.1:${web}/robots.txt`);
+  await until("the web", `http://127.0.0.1:${web}/robots.txt`);
   alias(NAMES.shell, web);
 
   console.log("seeding…");
@@ -406,7 +406,7 @@ try {
     )
     .join("\n");
   console.log(`
-The next shell  ${shell}
+The web         ${shell}
 HUD             ${world.hud}  (its public URL the shell's)
 grain-serve     ${world.grainServe}  (as did:web:grain.social#grain_appview)
 The group host  ${hostUrl}  (as ${hostDid}#atgrp; groups under ${world.domain})
