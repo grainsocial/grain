@@ -52,7 +52,7 @@ const PHOTOS_SQL: &str = "SELECT p.* FROM gallery_item i JOIN photo p ON p.uri =
 /// `social.grain.gallery.getCrossPost`, on a server with a public URL to
 /// link to.
 pub async fn get_cross_post(State(app): State<Arc<App>>, uri: Uri) -> Result<Json<Value>, Failure> {
-    let (Some(index), Some(web)) = (&app.index, &app.web) else {
+    let (Some(index), Some(public_url)) = (&app.index, &app.public_url) else {
         let why = "this server has no index or no public URL";
         return Err(Failure::new(
             StatusCode::NOT_IMPLEMENTED,
@@ -70,7 +70,7 @@ pub async fn get_cross_post(State(app): State<Arc<App>>, uri: Uri) -> Result<Jso
             service: app.did.as_deref(),
             groups: None,
         };
-        cross_post(&reader, &params, &web.public_url).map(Json)
+        cross_post(&reader, &params, public_url).map(Json)
     })
 }
 

@@ -47,7 +47,7 @@ async fn world() -> World {
         did: Some(AUD.into()),
         cdn: Cdn::default(),
         bsky_appview: None,
-        web: None,
+        public_url: None,
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),
@@ -553,7 +553,7 @@ async fn preferences_put_are_the_ones_notifications_follow() {
         .served
         .get_answered(get, &[("authorization", bearer.as_str())])
         .await;
-    let unshared = (vec!["authorization", "cookie"], Some("private, no-store"));
+    let unshared = (vec!["authorization"], Some("private, no-store"));
     assert_eq!(common::caching(&answered), unshared);
     let defs = "social.grain.actor.defs";
     let preferences = json!([

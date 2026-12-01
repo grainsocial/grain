@@ -88,8 +88,8 @@ over any Grain profile someone made by signing in to Grain as the group.
 ## What grain-serve serves for it
 
 - `/oauth/group-client-metadata.json` at `--groups-url`: its client
-  document for group hosts, `private_key_jwt` with the key it is a client
-  of PDSes with (`oauth_key`'s `grain::oauth::KID`). Connecting and
+  document for group hosts, `private_key_jwt` with the key it was a
+  client of PDSes with (`oauth_key`'s `grain::oauth::KID`). Connecting and
   refreshing are atproto-client's: the group's host is found again from
   the group's DID at the browser's return and before each refresh, must
   be an authorization server as atproto's profile has one (PAR required,

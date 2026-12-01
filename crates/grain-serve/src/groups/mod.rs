@@ -53,12 +53,17 @@ pub mod space;
 pub mod sync;
 
 use crate::App;
+use atproto::oauth::client_jwk;
 use atproto::space::{SpaceCheckpoint, SpaceUpdate};
-use atproto_client::oauth::Client;
+use atproto_client::oauth::{Client, Credentials, StoreError};
 use axum::Router;
 use axum::routing::get;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use grain::crypto::P256Key;
 use grain::env::Ctx;
+use grain::oauth;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -67,7 +72,42 @@ pub use grain::space::POOL;
 
 /// The key ID, in `oauth_key`, of the secret grain-serve signs its URLs of
 /// groups' pictures and its notify tokens with, which nobody else sees.
+/// The client's own key is kept beside it as [`oauth::KID`]: it was the
+/// key grain-serve was a client of PDSes with, kept as it was.
 pub const KID: &str = "groups";
+
+/// The client of `id`, signing with `key` as [`oauth::KID`], its logins
+/// waiting in memory: grain-serve's, of group hosts.
+pub(crate) fn confidential(ctx: &Ctx, id: &str, key: &P256Key) -> anyhow::Result<Client> {
+    let credentials = Credentials::private_key_jwt(key.keypair().clone(), oauth::KID)?;
+    Ok(oauth::client(ctx, id, credentials))
+}
+
+/// The JWKS publishing `key` as [`oauth::KID`].
+pub(crate) fn jwks(key: &P256Key) -> Value {
+    json!({ "keys": [client_jwk(&key.public(), oauth::KID)] })
+}
+
+pub(crate) fn store_error(e: impl std::fmt::Display) -> StoreError {
+    StoreError::Failed(format!("{e:#}").into())
+}
+
+/// `key` as a private JWK, as the index keeps it (`oauth_key`).
+pub fn private_jwk(key: &P256Key) -> String {
+    let mut jwk = key.jwk();
+    jwk["d"] = URL_SAFE_NO_PAD.encode(key.to_bytes()).into();
+    jwk.to_string()
+}
+
+/// The P-256 key a private JWK holds.
+pub fn from_jwk(jwk: &str) -> anyhow::Result<P256Key> {
+    let jwk: Value = serde_json::from_str(jwk)?;
+    anyhow::ensure!(jwk["crv"] == "P-256", "a key not on P-256");
+    let d = jwk["d"]
+        .as_str()
+        .ok_or_else(|| anyhow::anyhow!("a JWK with no secret"))?;
+    P256Key::from_bytes(&URL_SAFE_NO_PAD.decode(d)?)
+}
 
 /// Locks by key, each held while one task does what may not be done twice
 /// at once: a group's read.
@@ -118,7 +158,7 @@ impl Groups {
     pub fn new(ctx: &Ctx, url: &str, key: P256Key, secret: &[u8]) -> Groups {
         let url = url.trim_end_matches('/').to_string();
         let id = format!("{url}{}", connect::METADATA);
-        let client = crate::login::confidential(ctx, &id, &key);
+        let client = confidential(ctx, &id, &key);
         Groups {
             site: url.clone(),
             browser: url.clone(),
@@ -207,4 +247,23 @@ pub fn members(group: &str) -> String {
 /// A group's meta space: its own `org.atgrp.meta`, keyed `self`.
 pub fn meta(group: &str) -> String {
     grain::space::meta(group)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_round_trip_as_private_jwks() {
+        let key = P256Key::generate();
+        let jwk = private_jwk(&key);
+        assert_eq!(from_jwk(&jwk).unwrap().to_bytes(), key.to_bytes());
+        let mut wrong: Value = serde_json::from_str(&jwk).unwrap();
+        wrong["crv"] = "secp256k1".into();
+        assert!(from_jwk(&wrong.to_string()).is_err());
+        wrong["crv"] = "P-256".into();
+        wrong.as_object_mut().unwrap().remove("d");
+        assert!(from_jwk(&wrong.to_string()).is_err());
+        assert!(from_jwk("{").is_err());
+    }
 }

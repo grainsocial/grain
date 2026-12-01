@@ -314,8 +314,8 @@ pub struct Output {
     pub records: Vec<Refreshed>,
 }
 
-/// `social.grain.sync.refreshRecords`: the caller, by service token or the
-/// web's cookie, then [`read_back`] from the repo their DID document
+/// `social.grain.sync.refreshRecords`: the caller, by service token,
+/// then [`read_back`] from the repo their DID document
 /// names. It answers once every record is kept, so a read after it sees
 /// the write.
 pub async fn refresh_records(

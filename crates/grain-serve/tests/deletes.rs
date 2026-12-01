@@ -1,88 +1,44 @@
-//! A gallery deleted with what hangs off it, and an account deleting its
-//! grain data, against the reference PDS: a browser logged in through
-//! [`web`]'s site, an app with a service token, and the stream saying an
-//! account was deleted. What an account deletes is purged from a CDN of
-//! the test's own ([`cdn`]).
+//! A gallery's deletion planned, and an account deleting its grain data,
+//! against the reference PDS: an app with a service token, and the stream
+//! saying an account was deleted. What an account deletes is purged from
+//! a CDN of the test's own ([`cdn`]).
 
 #[path = "../../grain/tests/common/mod.rs"]
 mod net;
 
 mod cdn;
 mod common;
-mod web;
+mod site;
 
 use base64::Engine;
 use grain::session;
 use grain_serve::App;
+use grain_serve::accounts::DELETE_ACCOUNT as DELETE_ACCOUNT_LXM;
 use grain_serve::index::Index;
 use serde_json::{Value, json};
+use site::{Site, Writer, local_site, site};
 use std::sync::Arc;
-use web::{Jar, Site, local_site, site};
 
 /// One pixel, as a PNG.
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const NOW: &str = "2026-10-31T12:00:00.000Z";
-const DELETE_GALLERY: &str = "/xrpc/social.grain.gallery.deleteGallery";
 const DELETE_ACCOUNT: &str = "/xrpc/social.grain.server.deleteAccount";
 const PLAN: &str = "/xrpc/social.grain.gallery.getDeletionPlan";
 
-/// A browser logged in to `site` as `account`, from a page of the site.
-struct Browser<'a> {
-    site: &'a Site,
-    cookie: String,
+/// A photo of `me`'s, its blob at its PDS; its URI.
+async fn photo(me: &Writer<'_>) -> String {
+    let png = base64::engine::general_purpose::STANDARD
+        .decode(PNG)
+        .unwrap();
+    let blob = me.upload(png, "image/png").await;
+    let photo = json!({ "photo": blob, "alt": "", "aspectRatio": { "width": 1, "height": 1 }, "createdAt": NOW });
+    me.make("social.grain.photo", photo).await
 }
 
-impl Browser<'_> {
-    async fn new<'a>(site: &'a Site, account: &net::Account) -> Browser<'a> {
-        let mut jar = Jar::default();
-        site.log_in(&mut jar, account).await;
-        Browser {
-            site,
-            cookie: jar.header(),
-        }
-    }
-
-    fn headers(&self) -> [(&str, &str); 2] {
-        [
-            ("cookie", self.cookie.as_str()),
-            ("origin", self.site.url.as_str()),
-        ]
-    }
-
-    async fn post(&self, path: &str, body: Value) -> (u16, Value) {
-        self.site
-            .served
-            .post_headed(path, &self.headers(), &body)
-            .await
-    }
-
-    /// A record made at `collection`; its URI.
-    async fn make(&self, collection: &str, record: Value) -> String {
-        let body = json!({ "collection": collection, "record": record });
-        let (status, made) = self
-            .post("/xrpc/social.grain.repo.createRecord", body)
-            .await;
-        assert_eq!(status, 200, "{made}");
-        made["uri"].as_str().unwrap().to_string()
-    }
-
-    async fn photo(&self) -> String {
-        let png = base64::engine::general_purpose::STANDARD
-            .decode(PNG)
-            .unwrap();
-        let [cookie, origin] = self.headers();
-        let headers = [cookie, origin, ("content-type", "image/png")];
-        let path = "/xrpc/social.grain.repo.uploadBlob";
-        let (status, up) = self.site.served.post_bytes(path, &headers, png).await;
-        assert_eq!(status, 200, "{up}");
-        let photo = json!({ "photo": up["blob"], "alt": "", "aspectRatio": { "width": 1, "height": 1 }, "createdAt": NOW });
-        self.make("social.grain.photo", photo).await
-    }
-
-    async fn item(&self, gallery: &str, photo: &str) -> String {
-        let item = json!({ "gallery": gallery, "item": photo, "position": 0, "createdAt": NOW });
-        self.make("social.grain.gallery.item", item).await
-    }
+/// `me`'s item placing `photo` in `gallery`; its URI.
+async fn item(me: &Writer<'_>, gallery: &str, photo: &str) -> String {
+    let item = json!({ "gallery": gallery, "item": photo, "position": 0, "createdAt": NOW });
+    me.make("social.grain.gallery.item", item).await
 }
 
 fn rkey(uri: &str) -> &str {
@@ -158,18 +114,18 @@ impl Hung {
     /// A gallery placing two photos, one of them in another gallery too,
     /// the other's EXIF, `me`'s favorite of it and comment on it, and
     /// `them`'s comment.
-    async fn new(me: &Browser<'_>, them: &Browser<'_>) -> Hung {
+    async fn new(me: &Writer<'_>, them: &Writer<'_>) -> Hung {
         let gallery = json!({ "title": "fog", "createdAt": NOW });
         let gallery = me.make("social.grain.gallery", gallery).await;
         let kept = json!({ "title": "kept", "createdAt": NOW });
         let kept_gallery = me.make("social.grain.gallery", kept).await;
-        let only_here = me.photo().await;
-        let shared = me.photo().await;
+        let only_here = photo(me).await;
+        let shared = photo(me).await;
         let items = [
-            me.item(&gallery, &only_here).await,
-            me.item(&gallery, &shared).await,
+            item(me, &gallery, &only_here).await,
+            item(me, &gallery, &shared).await,
         ];
-        let kept_item = me.item(&kept_gallery, &shared).await;
+        let kept_item = item(me, &kept_gallery, &shared).await;
         let exif = json!({ "photo": only_here, "createdAt": NOW, "iso": 100000000 });
         let exif = me.make("social.grain.photo.exif", exif).await;
         let fav = json!({ "subject": gallery, "createdAt": NOW });
@@ -223,61 +179,13 @@ impl Hung {
 }
 
 #[tokio::test]
-async fn a_gallery_goes_with_what_hangs_off_it() {
-    let site = site().await;
-    let account = net::account().await;
-    let other = net::account().await;
-    let me = Browser::new(&site, &account).await;
-    let them = Browser::new(&site, &other).await;
-    let hung = Hung::new(&me, &them).await;
-    let (gallery, kept_gallery) = (hung.gallery.clone(), hung.kept_gallery.clone());
-
-    let (status, said) = me
-        .post(DELETE_GALLERY, json!({ "rkey": rkey(&gallery) }))
-        .await;
-    assert_eq!((status, said), (200, json!({})));
-    hung.check_gone(&site).await;
-
-    // Not twice, not another's, not by a service token, not from elsewhere.
-    let (status, said) = me
-        .post(DELETE_GALLERY, json!({ "rkey": rkey(&gallery) }))
-        .await;
-    assert_eq!((status, said["error"].as_str()), (400, Some("NotFound")));
-    let (status, said) = them
-        .post(DELETE_GALLERY, json!({ "rkey": rkey(&kept_gallery) }))
-        .await;
-    assert_eq!((status, said["error"].as_str()), (400, Some("NotFound")));
-    assert!(at_pds(&kept_gallery).await);
-    let (status, said) = me.post(DELETE_GALLERY, json!({ "rkey": "a/b" })).await;
-    assert_eq!(
-        (status, said["error"].as_str()),
-        (400, Some("InvalidRequest"))
-    );
-    let [cookie, origin] = me.headers();
-    let bearer = [cookie, origin, ("authorization", "Bearer a.b.c")];
-    let body = json!({ "rkey": rkey(&kept_gallery) });
-    let (status, said) = site
-        .served
-        .post_headed(DELETE_GALLERY, &bearer, &body)
-        .await;
-    assert_eq!((status, said["error"].as_str()), (403, Some("Forbidden")));
-    let (status, said) = site
-        .served
-        .post_headed(DELETE_GALLERY, &[cookie], &body)
-        .await;
-    assert_eq!((status, said["error"].as_str()), (403, Some("Forbidden")));
-    let (status, _) = site.served.post(DELETE_GALLERY, &body).await;
-    assert_eq!(status, 401);
-}
-
-#[tokio::test]
 async fn an_app_commits_a_galleries_deletion_plan_at_its_pds() {
     // Its DID one a PDS signs service tokens for.
     let site = local_site().await;
     let account = net::account().await;
     let other = net::account().await;
-    let me = Browser::new(&site, &account).await;
-    let them = Browser::new(&site, &other).await;
+    let me = Writer::new(&site, &account).await;
+    let them = Writer::new(&site, &other).await;
     let hung = Hung::new(&me, &them).await;
     let ctx = &site.app.ctx;
     let aud = site.app.did.as_deref().unwrap();
@@ -382,85 +290,52 @@ async fn an_app_commits_a_galleries_deletion_plan_at_its_pds() {
 }
 
 #[tokio::test]
-async fn the_web_deletes_an_accounts_grain_data_a_part_at_a_time() {
-    let site = site().await;
+async fn an_account_forgotten_is_purged_from_the_cdn() {
+    let site = local_site().await;
     let stand = cdn::stand().await;
     stand.keep(&site.index, 0);
     let account = net::account().await;
-    let me = Browser::new(&site, &account).await;
+    let me = Writer::new(&site, &account).await;
     let did = account.did.clone();
     let profile = json!({ "displayName": "me", "createdAt": NOW });
-    let body =
-        json!({ "collection": "social.grain.actor.profile", "rkey": "self", "record": profile });
-    let (status, _) = me.post("/xrpc/social.grain.repo.putRecord", body).await;
-    assert_eq!(status, 200);
-    let gallery = me
-        .make(
-            "social.grain.gallery",
-            json!({ "title": "fog", "createdAt": NOW }),
-        )
-        .await;
-    let photo = me.photo().await;
+    let profile = me.put("social.grain.actor.profile", "self", profile).await;
+    let gallery = json!({ "title": "fog", "createdAt": NOW });
+    let gallery = me.make("social.grain.gallery", gallery).await;
+    let photo = photo(&me).await;
     let image = site.index.shown_images(&photo).unwrap().pop().unwrap();
-    me.item(&gallery, &photo).await;
-    me.item(&gallery, &photo).await;
+    let items = [
+        item(&me, &gallery, &photo).await,
+        item(&me, &gallery, &photo).await,
+    ];
     let follow = json!({ "subject": "did:plc:someone", "createdAt": NOW });
-    me.make("social.grain.graph.follow", follow).await;
+    let follow = me.make("social.grain.graph.follow", follow).await;
     // What grain keeps for it.
-    let (status, _) = me
-        .post(
-            "/xrpc/social.grain.graph.muteActor",
-            json!({ "actor": "did:plc:someone" }),
-        )
-        .await;
+    let mute = json!({ "actor": "did:plc:someone" });
+    let (status, _) = me.post("social.grain.graph.muteActor", mute).await;
     assert_eq!(status, 200);
     // Not another account's.
     let (status, said) = me
-        .post(DELETE_ACCOUNT, json!({ "did": "did:plc:someone" }))
+        .post(DELETE_ACCOUNT_LXM, json!({ "did": "did:plc:someone" }))
         .await;
     assert_eq!((status, said["error"].as_str()), (403, Some("Forbidden")));
-    let (status, said) = me
-        .post(DELETE_ACCOUNT, json!({ "did": did, "limit": 0 }))
-        .await;
-    assert_eq!(
-        (status, said["error"].as_str()),
-        (400, Some("InvalidRequest"))
-    );
 
-    // One at a time, though the collection holds two: one of the items,
-    // then the rest.
-    let (status, step) = me
-        .post(DELETE_ACCOUNT, json!({ "did": did, "limit": 1 }))
-        .await;
-    assert_eq!(status, 200, "{step}");
-    assert_eq!(step, json!({ "deleted": 1, "done": false }));
-    assert!(site.index.tracks(&did));
-    let headers = me.headers();
-    let res = reqwest::Client::new()
-        .post(format!("{}{DELETE_ACCOUNT}", site.served.base))
-        .header(headers[0].0, headers[0].1)
-        .header(headers[1].0, headers[1].1)
-        .json(&json!({ "did": did }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(res.status().as_u16(), 200);
-    let cleared: Vec<String> = res
-        .headers()
-        .get_all("set-cookie")
+    // Deleted at its PDS, as an app deletes them, then forgotten.
+    let mut going = vec![profile, gallery.clone(), photo, follow];
+    going.extend(items);
+    let deletes: Vec<Value> = going
         .iter()
-        .map(|v| v.to_str().unwrap().to_string())
+        .map(|uri| {
+            let (_, collection, rkey) = grain_serve::index::record_uri(uri).unwrap();
+            json!({ "$type": "com.atproto.repo.applyWrites#delete",
+                    "collection": collection, "rkey": rkey })
+        })
         .collect();
-    assert!(
-        cleared.iter().any(|c| c.contains("Max-Age=0")),
-        "logged out: {cleared:?}"
-    );
-    let step: Value = res.json().await.unwrap();
-    assert_eq!(step["done"], true);
-    assert_eq!(step["deleted"], 5);
+    let input = json!({ "repo": did, "writes": deletes });
+    me.at_pds("com.atproto.repo.applyWrites", input).await;
     assert_eq!(grain_collections(&did).await, Vec::<String>::new());
+    let (status, step) = me.post(DELETE_ACCOUNT_LXM, json!({ "did": did })).await;
+    assert_eq!((status, step), (200, json!({ "deleted": 0, "done": true })));
     assert!(!site.index.tracks(&did));
-    assert!(site.index.web_session(&did).unwrap().is_none());
     let mutes: i64 = site.index.read(|db| {
         db.query_row("SELECT count(*) FROM mute WHERE did = ?1", [&did], |r| {
             r.get(0)
@@ -472,9 +347,6 @@ async fn the_web_deletes_an_accounts_grain_data_a_part_at_a_time() {
     // Its photo is purged from the CDN, at every preset.
     let purged = stand.urls(&did, &image.cid);
     stand.until(|s| s.purged() == purged).await;
-    // The session gone, the cookie names no one.
-    let (status, _) = me.post(DELETE_ACCOUNT, json!({ "did": did })).await;
-    assert_eq!(status, 401);
 }
 
 #[tokio::test]
@@ -607,10 +479,6 @@ async fn a_server_with_no_index_writes_nothing() {
     let served = common::served_app(App::bare(ctx)).await;
     for (method, body) in [
         (DELETE_ACCOUNT, json!({ "did": "did:plc:someone" })),
-        (
-            "/xrpc/social.grain.gallery.deleteGallery",
-            json!({ "rkey": "3l3qo2vuowo2a" }),
-        ),
         (
             "/xrpc/social.grain.graph.muteActor",
             json!({ "actor": "did:plc:someone" }),

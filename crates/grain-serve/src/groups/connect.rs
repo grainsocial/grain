@@ -125,7 +125,7 @@ pub async fn client_metadata(State(app): State<Arc<App>>) -> Result<Json<Value>,
         "token_endpoint_auth_method": "private_key_jwt",
         "token_endpoint_auth_signing_alg": "ES256",
         "dpop_bound_access_tokens": true,
-        "jwks": crate::login::jwks(&groups.key),
+        "jwks": super::jwks(&groups.key),
     })))
 }
 

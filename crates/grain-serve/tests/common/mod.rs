@@ -68,7 +68,7 @@ impl Served {
         self.answer(path, res).await
     }
 
-    /// A query sent with `headers`, such as a session cookie.
+    /// A query sent with `headers`, such as a service token.
     pub async fn get_headed(&self, path: &str, headers: &[(&str, &str)]) -> (u16, Value) {
         let mut res = self.http.get(format!("{}{path}", self.base));
         for (k, v) in headers {
@@ -77,8 +77,7 @@ impl Served {
         self.answer(path, res).await
     }
 
-    /// A procedure sent with `headers`, such as a session cookie and the
-    /// page's origin.
+    /// A procedure sent with `headers`, such as a service token.
     pub async fn post_headed(
         &self,
         path: &str,

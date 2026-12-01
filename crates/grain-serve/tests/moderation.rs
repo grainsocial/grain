@@ -284,7 +284,7 @@ async fn only_an_admin_with_a_token_for_the_method_moderates() {
         );
         let said = format!("{} is not an admin of this server", w.someone.did);
         assert_eq!(out["message"], said);
-        // No token is no one, the web's cookie or not.
+        // No token is no one.
         let (status, out) = match &body {
             None => w.served.get(path).await,
             Some(body) => w.served.post(path, body).await,
@@ -307,7 +307,7 @@ async fn only_an_admin_with_a_token_for_the_method_moderates() {
     let headers = [("authorization", bearer.as_str())];
     let (status, answered, _) = w.served.get_answered(DEFINITIONS, &headers).await;
     assert_eq!(status, 200);
-    let unshared = (vec!["authorization", "cookie"], Some("private, no-store"));
+    let unshared = (vec!["authorization"], Some("private, no-store"));
     assert_eq!(common::caching(&answered), unshared);
 }
 

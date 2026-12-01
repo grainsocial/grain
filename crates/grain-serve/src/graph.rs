@@ -11,8 +11,8 @@
 //! blocked, it lists with `getMutes` and `getBlocks`
 //! ([`crate::read::graph`]).
 //!
-//! The apps call them with a service token, the web with its cookie from a
-//! page of the site ([`crate::viewer::writer`]).
+//! The apps and the web call them with a service token
+//! ([`crate::viewer::writer`]).
 
 use crate::App;
 use crate::xrpc::Failure;

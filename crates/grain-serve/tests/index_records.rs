@@ -58,7 +58,7 @@ async fn caller_with(extra: &[(&str, &str)]) -> Caller {
         did: Some(AUD.into()),
         cdn: Default::default(),
         bsky_appview: None,
-        web: None,
+        public_url: None,
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),

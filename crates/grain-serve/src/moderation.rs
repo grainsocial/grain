@@ -2,7 +2,7 @@
 //!
 //! Anyone signed in reports an account or a record
 //! (`com.atproto.moderation.createReport`), with a service token from
-//! their PDS or the web's cookie; the report is filed under the label its
+//! their PDS; the report is filed under the label its
 //! reason asks for ([`grain::labels::label_for`]). Anyone reads the labels
 //! grain gives out (`com.atproto.label.queryLabels`), and what each of them
 //! means (`social.grain.moderation.describeLabels`), as a Bluesky labeler's
@@ -97,8 +97,7 @@ fn parse<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Failure> {
 
 /// The admin calling `lxm`, with a service token for it from their PDS,
 /// and the DID this server gives out labels as: its own. A caller who is
-/// not an admin is refused, as is one who sends no token: the web's
-/// cookie does not reach these methods.
+/// not an admin is refused, as is one who sends no token.
 async fn admin<'a>(
     app: &'a App,
     headers: &HeaderMap,

@@ -64,9 +64,6 @@ env:
   GRAIN_APNS_TEAM_ID: YN68LN9T7Z
   GRAIN_APNS_TOPIC: social.grain.grain
   GRAIN_FCM_PROJECT_ID: grain-android-4d6d5
-  # Until when the web carries the session cookies browsers held before
-  # grain-serve, which last 30 days (crates/grain-serve/src/login/carryover.rs).
-  GRAIN_CARRY_COOKIES_UNTIL: "2026-12-15T00:00:00Z"
 steps:
   - name: tools
     run: |

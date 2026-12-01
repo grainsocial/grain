@@ -4,8 +4,8 @@
 //! story views read it back as `viewer.viewed`, and `getAuthors` as each
 //! author's `unviewedCount` ([`crate::read::story`]).
 //!
-//! The apps call it with a service token, the web with its cookie from a
-//! page of the site ([`crate::viewer::writer`]).
+//! The apps and the web call it with a service token
+//! ([`crate::viewer::writer`]).
 
 use crate::App;
 use crate::xrpc::Failure;

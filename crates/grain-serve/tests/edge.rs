@@ -2,18 +2,12 @@
 //! stand-in CDN warmed with what a live path puts, and a stand-in Bunny
 //! purging what leaves the index or is taken down ([`cdn`]). The paths
 //! themselves tell it as their own tests show: the stream's in
-//! `jetstream.rs`, the web's writes here, `refreshRecords`' in
-//! `refresh_records.rs`, a takedown in `moderation.rs`, and an account
-//! deleting its data in `deletes.rs`.
-
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
+//! `jetstream.rs`, `refreshRecords`' in `refresh_records.rs`, a takedown
+//! in `moderation.rs`, and an account deleting its data in `deletes.rs`.
 
 mod cdn;
 mod common;
-mod web;
 
-use base64::Engine;
 use cdn::{AVATARS, BROKEN, FAILING, HANGING, KEY, PHOTO, STORY, Stand, stand};
 use grain::env::{Ctx, Env};
 use grain_serve::cdn::Cdn;
@@ -31,8 +25,6 @@ const ALICE: &str = "did:plc:alice";
 const BOB: &str = "did:plc:bob";
 const ONE: &str = "bafkreidwslb22nkaxoadyaqlhlxgntmiq4jdenhkbrxhcq6avxlt75br5u";
 const TWO: &str = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";
-/// One pixel, as a PNG.
-const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 fn blob(cid: &str) -> Value {
     json!({"$type": "blob", "ref": {"$link": cid}, "mimeType": "image/jpeg", "size": 1000})
@@ -441,42 +433,4 @@ async fn only_grain_s_own_cdn_is_kept_and_only_if_asked() {
     let want = s.urls(ALICE, TWO);
     s.until(|s| s.purged() == want).await;
     assert_eq!(s.asked().len(), warmed.len(), "not warmed");
-}
-
-#[tokio::test]
-async fn the_webs_writes_warm_what_they_make() {
-    let s = stand().await;
-    let site = web::site().await;
-    s.keep(&site.index, 4);
-    let account = net::account().await;
-    let mut jar = web::Jar::default();
-    site.log_in(&mut jar, &account).await;
-    let headers = [("cookie", jar.header()), ("origin", site.url.clone())];
-    let headers: Vec<(&str, &str)> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let png = base64::engine::general_purpose::STANDARD
-        .decode(PNG)
-        .unwrap();
-    let mut typed = headers.clone();
-    typed.push(("content-type", "image/png"));
-    let path = "/xrpc/social.grain.repo.uploadBlob";
-    let (status, up) = site.served.post_bytes(path, &typed, png).await;
-    assert_eq!(status, 200, "{up}");
-    let cid = up["blob"]["ref"]["$link"].as_str().unwrap().to_string();
-    let made =
-        |collection: &str, record: Value| json!({ "collection": collection, "record": record });
-    let photo = json!({"photo": up["blob"], "alt": "", "aspectRatio": {"width": 1, "height": 1}, "createdAt": NOW});
-    let story =
-        json!({"media": up["blob"], "aspectRatio": {"width": 1, "height": 1}, "createdAt": NOW});
-    let path = "/xrpc/social.grain.repo.createRecord";
-    for body in [
-        made("social.grain.photo", photo),
-        made("social.grain.story", story),
-    ] {
-        let (status, out) = site.served.post_headed(path, &headers, &body).await;
-        assert_eq!(status, 200, "{out}");
-    }
-    let mut want = Stand::warmed(&account.did, &cid, PHOTO);
-    want.extend(Stand::warmed(&account.did, &cid, STORY));
-    want.sort();
-    s.until(|s| s.asked() == want).await;
 }

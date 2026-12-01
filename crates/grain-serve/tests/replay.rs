@@ -7,14 +7,13 @@
 //! lexicon check that refused `getFeed?actor=<handle>`, fails here.
 //!
 //! The calls and their answers are `replay.json`, in order: `from` says
-//! which client sends it and where, `as` who asks (`anyone`; `browser`,
-//! the web signed in with its session cookie; `app`, a view of the next
-//! grain.social or the apps, with a service token from the viewer's PDS
-//! as HUD sends one through it), `call` the method and path, `input` a
-//! procedure's JSON or `bytes` an upload's (base64, sent as `type`), and
-//! `status` and `answer` what grain-serve answered. Each is sent to the
-//! world [`world`] makes, after those before it. `harness/replay.mjs`
-//! fails a client calling a method this does not replay.
+//! which client sends it and where, `as` who asks (`anyone`; `app`, a view
+//! of grain.social or the apps, with a service token from the viewer's
+//! PDS as HUD sends one through it), `call` the method and path, `input` a
+//! procedure's JSON, and `status` and `answer` what grain-serve answered.
+//! Each is sent to the world [`world`] makes, after those before it.
+//! `harness/replay.mjs` fails a client calling a method this does not
+//! replay.
 //!
 //! What differs from run to run is written as a name in braces: the
 //! viewer's DID and handle (`{viewer}`, `{viewer.handle}`), the server's
@@ -38,13 +37,13 @@
 mod net;
 
 mod common;
-mod web;
+mod site;
 
 use base64::Engine;
 use grain::session;
 use grain_serve::index::groups::{Group, Member};
 use serde_json::{Map, Value, json};
-use web::{Jar, Site};
+use site::{Site, Writer};
 
 /// The calls and their answers, in the binary, so that a run kept for
 /// this binary is one of these.
@@ -65,7 +64,6 @@ const RECENT: u64 = 40 * 86_400;
 /// Who asks, and how they say so.
 struct Askers {
     site: Site,
-    jar: Jar,
     me: session::Session,
     ctx: grain::env::Ctx,
     viewer: net::Account,
@@ -121,15 +119,13 @@ async fn the_clients_requests_are_answered_as_recorded() {
 }
 
 /// The site, its index holding a few accounts' records, and its viewer: an
-/// account on the reference PDS, signed in to the web and holding a
-/// session for service tokens. The site is `did:web:localhost` with its
-/// port ([`web::local_site`]), the one `did:web` with a port the PDS
-/// takes as a service token's audience.
+/// account on the reference PDS holding a session for service tokens,
+/// which has written a few records of its own ([`Askers::wrote`]). The
+/// site is `did:web:localhost` with its port ([`site::local_site`]), the
+/// one `did:web` with a port the PDS takes as a service token's audience.
 async fn world() -> Askers {
-    let site = web::local_site().await;
+    let site = site::local_site().await;
     let viewer = net::account().await;
-    let mut jar = Jar::default();
-    site.log_in(&mut jar, &viewer).await;
     let dir = tempfile::tempdir().unwrap();
     let ctx = net::ctx(dir.path(), &[]);
     let me = session::create(&ctx, &viewer.did, &viewer.password)
@@ -137,7 +133,6 @@ async fn world() -> Askers {
         .unwrap();
     let askers = Askers {
         site,
-        jar,
         me,
         ctx,
         viewer,
@@ -146,6 +141,7 @@ async fn world() -> Askers {
         _dir: dir,
     };
     askers.seed();
+    askers.wrote().await;
     askers
 }
 
@@ -327,6 +323,85 @@ impl Askers {
         index.set_handle(GROUP, "riders.groups.test").unwrap();
     }
 
+    /// What the viewer wrote before the calls, as a client writes: at its
+    /// PDS, the server told of it (`refreshRecords`). A gallery of one
+    /// photo with its EXIF in one commit, its rkeys `{tid1}` to `{tid4}`,
+    /// minted by the client; its profile; a story; and a favorite of
+    /// Alice's gallery.
+    async fn wrote(&self) {
+        let me = Writer::new(&self.site, &self.viewer).await;
+        let jpeg = |b64: &str| {
+            base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .unwrap()
+        };
+        let picture = jpeg("/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==");
+        let picture = me.upload(picture, "image/jpeg").await;
+        let (did, now) = (&self.viewer.did, &self.now);
+        let [photo, exif, gallery, item] = [0, 1, 2, 3].map(|n| self.tids[n].as_str());
+        let photo_uri = format!("at://{did}/social.grain.photo/{photo}");
+        let create = |collection: &str, rkey: &str, mut value: Value| {
+            value["$type"] = collection.into();
+            value["createdAt"] = now.as_str().into();
+            json!({
+                "$type": "com.atproto.repo.applyWrites#create",
+                "collection": collection,
+                "rkey": rkey,
+                "value": value,
+            })
+        };
+        let dawn = json!({
+            "features": [{"$type": "app.bsky.richtext.facet#tag", "tag": "dawn"}],
+            "index": {"byteStart": 9, "byteEnd": 14},
+        });
+        let writes = [
+            create(
+                "social.grain.photo",
+                photo,
+                json!({"alt": "", "aspectRatio": {"width": 3, "height": 2}, "photo": picture}),
+            ),
+            create(
+                "social.grain.photo.exif",
+                exif,
+                json!({"make": "FUJIFILM", "model": "X100V", "photo": photo_uri}),
+            ),
+            create(
+                "social.grain.gallery",
+                gallery,
+                json!({
+                    "title": "Harbor",
+                    "description": "boats at #dawn",
+                    "facets": [dawn],
+                    "location": {"value": VENUE, "name": "Ocean Beach"},
+                }),
+            ),
+            create(
+                "social.grain.gallery.item",
+                item,
+                json!({
+                    "gallery": format!("at://{did}/social.grain.gallery/{gallery}"),
+                    "item": photo_uri,
+                    "position": 0,
+                }),
+            ),
+        ];
+        let input = json!({"repo": did, "writes": writes});
+        let applied = me.at_pds("com.atproto.repo.applyWrites", input).await;
+        let results = applied["results"].as_array().unwrap();
+        let uris: Vec<&str> = results.iter().map(|r| r["uri"].as_str().unwrap()).collect();
+        me.refresh(&uris).await;
+        let profile = json!({"displayName": "Viewer", "description": "photos", "createdAt": now});
+        me.put("social.grain.actor.profile", "self", profile).await;
+        let media = jpeg("/9j/4AAQSkZJRgABAQEASABIAAD/2Q==");
+        let media = me.upload(media, "image/jpeg").await;
+        let story =
+            json!({"media": media, "aspectRatio": {"width": 9, "height": 16}, "createdAt": now});
+        me.make("social.grain.story", story).await;
+        let fog = format!("at://{ALICE}/social.grain.gallery/fog");
+        let favorite = json!({"subject": fog, "createdAt": now});
+        me.make("social.grain.favorite", favorite).await;
+    }
+
     /// What a run's own values are written as, longest first, so that one
     /// inside another is named as the longer.
     fn names(&self) -> Vec<(String, String)> {
@@ -362,12 +437,6 @@ impl Askers {
         let mut headers: Vec<(String, String)> = Vec::new();
         match asker {
             "anyone" => {}
-            "browser" => {
-                headers.push(("cookie".into(), self.jar.header()));
-                if method == "POST" {
-                    headers.push(("origin".into(), self.site.url.clone()));
-                }
-            }
             "app" => {
                 let nsid = path["/xrpc/".len()..].split('?').next().unwrap();
                 let aud = format!("{}#grain_appview", self.site.app.did.as_deref().unwrap());
@@ -387,14 +456,6 @@ impl Askers {
         let served = &self.site.served;
         match method {
             "GET" => served.get_headed(&path, &headers).await,
-            "POST" if call.get("bytes").is_some() => {
-                let bytes = base64::engine::general_purpose::STANDARD
-                    .decode(call["bytes"].as_str().unwrap())
-                    .unwrap();
-                let mut headers = headers;
-                headers.push(("content-type", call["type"].as_str().unwrap()));
-                served.post_bytes(&path, &headers, bytes).await
-            }
             "POST" => {
                 let input = filled(call.get("input").unwrap_or(&json!({})), names, last);
                 served.post_headed(&path, &headers, &input).await

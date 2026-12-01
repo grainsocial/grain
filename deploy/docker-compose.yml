@@ -55,12 +55,6 @@ services:
       # The Bluesky appview typeahead fills out its own with. Empty, none.
       - --bsky-appview
       - ${GRAIN_BSKY_APPVIEW-https://public.api.bsky.app}
-      - --sign-up-pds
-      - ${GRAIN_SIGN_UP_PDS:-}
-      # Until when the web carries the cookies browsers held before
-      # grain-serve, an RFC 3339 time. Empty, none.
-      - --carry-cookies-until
-      - ${GRAIN_CARRY_COOKIES_UNTIL:-}
       # Groups on group hosts (docs/groups.md). Each empty is the public
       # URL: where group hosts fetch serve's group client document
       # (/oauth/group-client-metadata.json) and tell it of their spaces'

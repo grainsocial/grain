@@ -4,9 +4,9 @@
 //! grain is two kinds of client. The `grain` command line is the loopback
 //! client `http://localhost`, a public client the browser comes back to on
 //! 127.0.0.1, its sessions kept in its files ([`crate::session::Files`]).
-//! grain-serve is a confidential client, whose metadata document it serves
-//! itself and whose key signs an assertion of who it is with every request
-//! to the authorization server.
+//! grain-serve is a confidential client of group hosts alone, whose
+//! metadata document it serves itself and whose key signs an assertion of
+//! who it is with every request to the host.
 
 use crate::env::Ctx;
 use crate::session::{Grant, Session};

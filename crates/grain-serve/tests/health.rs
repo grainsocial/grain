@@ -48,9 +48,9 @@ async fn health_names_the_version() {
 async fn queries_say_they_vary_by_who_asks_and_other_routes_do_not() {
     let s = common::served().await;
     let (_, answered, _) = s.get_answered("/xrpc/_health", &[]).await;
-    let anyones = (vec!["authorization", "cookie"], None);
+    let anyones = (vec!["authorization"], None);
     assert_eq!(common::caching(&answered), anyones);
-    let (_, answered, _) = s.get_answered("/oauth/session", &[]).await;
+    let (_, answered, _) = s.get_answered("/healthz", &[]).await;
     assert_eq!(common::caching(&answered), (vec![], None));
 }
 

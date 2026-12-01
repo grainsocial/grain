@@ -12,9 +12,9 @@
 //
 // It reads grain's own, under lexicons/social/grain, less those grain-serve
 // does not serve (UNSERVED), which are kept as published rather than
-// brought up to the guide: unspecced/, and the admin methods grain-serve
-// does not answer. The other namespaces under lexicons/ are copies of
-// others' schemas, theirs to keep.
+// brought up to the guide: unspecced/, the admin methods grain-serve
+// does not answer, and the old pages' writes. The other namespaces under
+// lexicons/ are copies of others' schemas, theirs to keep.
 
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -37,6 +37,13 @@ const UNSERVED = [
   "admin/removeRepos.json",
   "admin/searchRecords.json",
   "admin/startScan.json",
+  // The old pages' writes, by their session cookie, which grain-serve
+  // made at the account's PDS with the session it held for it: gone with
+  // those pages and their login on 2026-12-01. Every client now writes at
+  // its own PDS and calls sync.refreshRecords (and gallery.getDeletionPlan
+  // before deleting a gallery).
+  "repo/",
+  "gallery/deleteGallery.json",
 ];
 const unserved = (file) => {
   const at = relative(dir, file).split("\\").join("/");
@@ -69,13 +76,6 @@ const base =
       return null;
     }
   })();
-
-// Closed unions kept on purpose: applyWrites' are com.atproto.repo's, a
-// write of a kind the server does not know being one it cannot apply.
-const closed = new Set([
-  "social.grain.repo.applyWrites#main.input.writes[]",
-  "social.grain.repo.applyWrites#main.output.results[]",
-]);
 
 // Arrays of bare values kept on purpose: refreshRecords takes `uris` as
 // opensocial's fyi.opensocial.refreshRecords does, so a client such as
@@ -234,7 +234,7 @@ for (const [file, doc] of docs) {
         s.const === undefined
       )
         say(path, "a string without a format needs a maxLength");
-      if (s.type === "union" && s.closed && !closed.has(path)) say(path, "unions stay open");
+      if (s.type === "union" && s.closed) say(path, "unions stay open");
       // A handle shown beside the account's DID, as Bluesky's views show
       // one, names no one by it.
       const props = Object.entries(s.properties ?? {});

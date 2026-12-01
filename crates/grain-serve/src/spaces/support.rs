@@ -1,7 +1,5 @@
 //! Whether a PDS serves permissioned spaces, and so whether its accounts
-//! can take part in groups:
-//! `social.grain.server.getSpaceSupport`, and what a login asks
-//! for ([`crate::login`]).
+//! can take part in groups: `social.grain.server.getSpaceSupport`.
 //!
 //! `community.lexicon.service.describe` is asked first, and its list of
 //! methods trusted when a PDS answers it. The reference PDS does not serve

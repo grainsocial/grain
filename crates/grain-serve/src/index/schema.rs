@@ -76,18 +76,12 @@
 //!   shown in the app or not, and from anyone or only from accounts it
 //!   follows. A kind with no row reaches it every way, from anyone.
 //!
-//! - `oauth_key`, the keys grain-serve's OAuth client holds, by key ID, as
-//!   private JWKs: `pds-client-auth-key` signs what proves the client to
-//!   each PDS, which binds every session to it, so a new one signs every
-//!   web login out; `web-cookie` signs the web's cookies, and a new one
-//!   signs every browser out;
-//! - `carried_cookie_key`, the key the cookies a browser held before
-//!   grain-serve were sealed under, read by [`crate::login::carryover`]
-//!   until it is removed;
-//! - `web_session`, the OAuth session of each account logged in to the
-//!   web ([`grain::session::Session`], as JSON), with `since`, when its
-//!   login was kept with none before it, in microseconds since the epoch:
-//!   a cookie signed before then names no one.
+//! - `oauth_key`, the keys grain-serve holds, by key ID, as private JWKs:
+//!   `pds-client-auth-key` signs what proves its client to each group
+//!   host, which binds every group's session to it, so a new one ends
+//!   every group's session; `groups` is the secret that signs its URLs of
+//!   groups' pictures and the tokens group hosts notify it with
+//!   ([`crate::groups::KID`]).
 //!
 //! `classification` is neither: the classifiers' last scores of each
 //! subject ([`crate::index::classify`]), which scoring again would make,
@@ -113,7 +107,7 @@
 /// Each step of the schema, run once, in order, by `PRAGMA user_version`.
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17,
 ];
 
 const V1: &str = "
@@ -447,7 +441,8 @@ INSERT OR IGNORE INTO mention (did, uri)
     AND json_type(g.facets, t.path || '.did') = 'text';
 ";
 
-/// The web's logins: the OAuth client's keys and the sessions it holds.
+/// The web's logins: the OAuth client's keys and the sessions it held
+/// (`web_session`, dropped by [`V17`]).
 const V7: &str = "
 CREATE TABLE oauth_key (kid TEXT PRIMARY KEY, jwk TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE web_session (
@@ -489,9 +484,9 @@ pub fn unhidden(uri: &str) -> String {
     )
 }
 
-/// The key that opens the session cookies browsers held before grain-serve
-/// set its own, for as long as [`crate::login::carryover`] carries them:
-/// one row, if any, of 32 bytes.
+/// The key that opened the session cookies browsers held before
+/// grain-serve set its own, while the web carried them: one row, if any,
+/// of 32 bytes. Dropped by [`V17`].
 const V8: &str = "
 CREATE TABLE carried_cookie_key (key BLOB NOT NULL CHECK (length(key) = 32));
 ";
@@ -640,4 +635,15 @@ const V16: &str = "
 CREATE TABLE group_galleries (
   group_did TEXT PRIMARY KEY, galleries TEXT NOT NULL, did TEXT NOT NULL,
   set_at TEXT NOT NULL) WITHOUT ROWID;
+";
+
+/// No web login: since 2026-12-01 grain.social's web signs people in
+/// itself and calls grain-serve with service tokens, so the sessions
+/// grain-serve held at PDSes for it, the key of the cookies it carried
+/// from before, and the key its own cookies were signed with (`web-cookie`
+/// in `oauth_key`) go. Every other key in `oauth_key` stays as it is.
+const V17: &str = "
+DROP TABLE web_session;
+DROP TABLE carried_cookie_key;
+DELETE FROM oauth_key WHERE kid = 'web-cookie';
 ";

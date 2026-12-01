@@ -3,8 +3,8 @@
 //! token and the platform whose service delivers to it, a row each of an
 //! account's devices. Nothing rebuilds them from the network.
 //!
-//! The paths that put what accounts write as they write it (the stream,
-//! `refreshRecords` and the web's writes) say which records were new to the
+//! The paths that put what accounts write as they write it (the stream
+//! and `refreshRecords`) say which records were new to the
 //! index ([`Index::arrived`]), for the sender ([`crate::push::send`]) to
 //! push. Backfill does not: what it puts is old news.
 

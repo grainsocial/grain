@@ -673,7 +673,6 @@ fn a_purge_takes_what_grain_keeps_for_the_account_and_leaves_what_admins_hold() 
         .put(&uri("social.grain.gallery"), CID, &gallery("Fog"))
         .unwrap();
     let mine = [
-        "INSERT INTO web_session VALUES (?1, '{}', 0, 0)",
         "INSERT INTO preference VALUES (?1, 'theme', '\"dark\"', '')",
         "INSERT INTO notification_seen VALUES (?1, '')",
         "INSERT INTO notification_pref VALUES (?1, 'follows', 1, 1, 0)",
@@ -708,7 +707,6 @@ fn a_purge_takes_what_grain_keeps_for_the_account_and_leaves_what_admins_hold() 
         index.read(|db| db.query_row(&sql, [did], |r| r.get(0)).unwrap())
     };
     for table in [
-        "web_session",
         "preference",
         "notification_seen",
         "notification_pref",

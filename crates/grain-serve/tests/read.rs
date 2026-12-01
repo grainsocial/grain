@@ -57,7 +57,7 @@ async fn world_of(cdn: Cdn, bsky_appview: Option<String>) -> World {
         did: Some(AUD.into()),
         cdn,
         bsky_appview,
-        web: None,
+        public_url: None,
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),
@@ -1034,7 +1034,7 @@ async fn the_viewer_is_who_their_token_says() {
         let (_, answered, _) = w.served.get_answered(&path, &headers).await;
         assert_eq!(
             common::caching(&answered),
-            (vec!["authorization", "cookie"], cache),
+            (vec!["authorization"], cache),
             "{headers:?}"
         );
     }
@@ -1057,7 +1057,7 @@ async fn the_viewer_is_who_their_token_says() {
         did: None,
         cdn: Cdn::default(),
         bsky_appview: None,
-        web: None,
+        public_url: None,
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),
@@ -1188,7 +1188,7 @@ async fn the_feeds_are_named_by_uri() {
         did: None,
         cdn: Cdn::default(),
         bsky_appview: None,
-        web: None,
+        public_url: None,
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),

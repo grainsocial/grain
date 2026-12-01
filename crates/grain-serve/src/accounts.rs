@@ -16,17 +16,12 @@
 //! records about it.
 //!
 //! **Deleting its grain data.** `social.grain.server.deleteAccount`, as
-//! knotless's `dev.knotless.deleteAccountData` does. Asked by the web's
-//! cookie, from a page of the site, grain-serve deletes the account's
-//! records in every `social.grain.*` collection at its PDS itself, with
-//! the session it keeps for it, up to `limit` a call, so the page can show
-//! how far it has got and a run cut short carries on; once none is left,
-//! it logs the browser out of the account, the session revoked at the PDS,
-//! and forgets it: [`Index::purge`], and the account no longer tracked.
-//! Asked with a service token, as the apps ask once they have deleted the
-//! records at their own PDS, it deletes nothing, and forgets the account
-//! only once its PDS lists no grain collection. The atproto account, and
-//! other apps' records in it, a Bluesky cross-post among them, stay.
+//! knotless's `dev.knotless.deleteAccountData` does, asked with a service
+//! token once the asker has deleted its records at its own PDS: it
+//! deletes nothing, and forgets the account ([`Index::purge`], and the
+//! account no longer tracked) only once its PDS lists no grain
+//! collection. The atproto account, and other apps' records in it, a
+//! Bluesky cross-post among them, stay.
 //!
 //! **Planning it for an app.** `social.grain.server.getAccountDeletionPlan`
 //! answers the asking account the next deletes of one
@@ -39,7 +34,6 @@
 
 use crate::App;
 use crate::index::Index;
-use crate::login::upstream;
 use crate::xrpc::Failure;
 use atproto::AtUri;
 use atproto_client::identity;
@@ -48,8 +42,7 @@ use atproto_client::xrpc::{self, Pages, Xrpc};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::{HeaderMap, StatusCode};
 use grain::env::Ctx;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -65,12 +58,13 @@ pub const GET_ACCOUNT_DELETION_PLAN: &str = "social.grain.server.getAccountDelet
 /// What every grain collection's name starts with.
 pub const PREFIX: &str = "social.grain.";
 
-/// The records one `listRecords` reads, and one `applyWrites` deletes.
+/// The records one `listRecords` reads.
 const PAGE: usize = 100;
 
-/// The most records one call deletes unless it says, and the most it may.
-const LIMIT: u64 = 400;
-const MOST: u64 = 1000;
+/// A PDS failing to answer: 502, why told.
+fn upstream(e: anyhow::Error) -> Failure {
+    Failure::new(StatusCode::BAD_GATEWAY, "UpstreamFailure", format!("{e:#}"))
+}
 
 /// The order collections go in: what hangs off a gallery before the
 /// gallery, and the profile last, so that what is left between calls
@@ -221,10 +215,10 @@ pub async fn deletions(
 #[derive(Deserialize)]
 struct Input {
     did: String,
-    limit: Option<u64>,
 }
 
-/// What one call did.
+/// What `deleteAccount` did: as its lexicon has it, the records it
+/// deleted, none since the asker deletes them, and that none is left.
 #[derive(Serialize, Debug, Default, Clone, Copy, PartialEq)]
 pub struct Step {
     /// The records it deleted.
@@ -287,7 +281,7 @@ async fn rkeys(pages: &mut Pages<Listed>) -> Result<Option<Vec<String>>, Failure
 }
 
 /// `social.grain.server.getAccountDeletionPlan`: the next deletes, at most
-/// [`crate::write::MOST_WRITES`] as one commit takes, of the asker's
+/// [`crate::gallery::MOST_WRITES`] as one commit takes, of the asker's
 /// records in every grain collection its PDS lists, in the order they go,
 /// read from the PDS as anyone reads it; none once nothing is left.
 pub async fn get_account_deletion_plan(
@@ -298,7 +292,7 @@ pub async fn get_account_deletion_plan(
     let did = did.ok_or_else(Failure::authentication_required)?;
     crate::viewer::unshared();
     let pds = pds_of(&app.ctx, &did).await?;
-    let most = crate::write::MOST_WRITES;
+    let most = crate::gallery::MOST_WRITES;
     let mut writes: Vec<Value> = Vec::new();
     'collections: for collection in collections(&pds, &did).await? {
         let limit = (most - writes.len()).min(PAGE) as u32;
@@ -317,49 +311,10 @@ pub async fn get_account_deletion_plan(
     Ok(Json(json!({ "writes": writes })))
 }
 
-/// Deletes up to `budget` of `did`'s grain records at its PDS, with
-/// its web session, a collection at a time, a page at a time.
-async fn delete_some(app: &App, did: &str, budget: u64) -> Result<Step, Failure> {
-    let session = crate::login::session(app, did).await?;
-    let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), session.service());
-    let mut step = Step::default();
-    for collection in collections(&pds, did).await? {
-        loop {
-            if step.deleted >= budget {
-                return Ok(step);
-            }
-            let limit = (budget - step.deleted).min(PAGE as u64) as u32;
-            let params = [("repo", did), ("collection", collection.as_str())];
-            let pages = pds.pages(LIST_RECORDS, &params, "records", None);
-            let mut pages = pages.limit(limit);
-            let rkeys = rkeys(&mut pages).await?.unwrap_or_default();
-            if rkeys.is_empty() {
-                break;
-            }
-            let writes: Vec<Value> = rkeys
-                .iter()
-                .map(|rkey| {
-                    json!({
-                        "$type": "com.atproto.repo.applyWrites#delete",
-                        "collection": collection,
-                        "rkey": rkey,
-                    })
-                })
-                .collect();
-            let body = json!({ "repo": did, "writes": writes });
-            crate::write::at_pds(app, did, "com.atproto.repo.applyWrites", &body).await?;
-            step.deleted += writes.len() as u64;
-        }
-    }
-    step.done = true;
-    Ok(step)
-}
-
 /// Forgets `did`, whose grain records are gone: what the index holds of
-/// it, and its web session, revoked at its PDS first.
-async fn forget(app: &App, did: &str) -> Result<(), Failure> {
+/// it.
+fn forget(app: &App, did: &str) -> Result<(), Failure> {
     let index = app.index.as_deref().expect("deleteAccount holds an index");
-    crate::login::end_session(app, did).await?;
     let purged = index.purge(did)?;
     index.untrack(did)?;
     tracing::info!(%did, purged, "an account deleted its grain data");
@@ -371,7 +326,7 @@ pub async fn delete_account(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<Response, Failure> {
+) -> Result<Json<Step>, Failure> {
     if app.index.is_none() {
         let why = "this server keeps no index";
         let refused = Failure::new(StatusCode::NOT_IMPLEMENTED, "MethodNotImplemented", why);
@@ -379,40 +334,18 @@ pub async fn delete_account(
     }
     let did = crate::viewer::writer(&app, &headers, DELETE_ACCOUNT).await?;
     let input: Input = serde_json::from_slice(&body)
-        .map_err(|e| Failure::invalid(format!("the input is not {{did, limit}}: {e}")))?;
+        .map_err(|e| Failure::invalid(format!("the input is not {{did}}: {e}")))?;
     if input.did != did {
         let why = format!("{did} asks, but names {}", input.did);
         return Err(Failure::new(StatusCode::FORBIDDEN, "Forbidden", why));
     }
-    if headers.contains_key(header::AUTHORIZATION) {
-        if holds_any(&app.ctx, &did).await? {
-            let why = format!("{did} still holds grain records: delete them first");
-            return Err(Failure::new(StatusCode::BAD_REQUEST, "RecordsRemain", why));
-        }
-        forget(&app, &did).await?;
-        let step = Step {
-            deleted: 0,
-            done: true,
-        };
-        return Ok(Json(step).into_response());
+    if holds_any(&app.ctx, &did).await? {
+        let why = format!("{did} still holds grain records: delete them first");
+        return Err(Failure::new(StatusCode::BAD_REQUEST, "RecordsRemain", why));
     }
-    let limit = input.limit.unwrap_or(LIMIT);
-    if !(1..=MOST).contains(&limit) {
-        return Err(Failure::invalid(format!(
-            "limit is 1 to {MOST}, not {limit}"
-        )));
-    }
-    let step = delete_some(&app, &did, limit).await?;
-    if !step.done {
-        return Ok(Json(step).into_response());
-    }
-    // Logged out first, which revokes the session and sets the cookies to
-    // the next account the browser holds, if any; then forgotten.
-    let out = crate::login::logout(State(app.clone()), headers).await?;
-    forget(&app, &did).await?;
-    let (parts, _) = out.into_parts();
-    Ok(Response::from_parts(
-        parts,
-        axum::body::Body::from(json!(step).to_string()),
-    ))
+    forget(&app, &did)?;
+    Ok(Json(Step {
+        deleted: 0,
+        done: true,
+    }))
 }

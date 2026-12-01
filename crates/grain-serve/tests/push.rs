@@ -39,7 +39,7 @@ async fn world() -> World {
         did: Some(AUD.into()),
         cdn: Cdn::default(),
         bsky_appview: None,
-        web: None,
+        public_url: None,
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),

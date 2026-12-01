@@ -139,7 +139,8 @@ optional and nothing removed, renamed, retyped, made required or
 narrowed. A bound or a DID that a published field lacks is left as it is,
 for the same reason. Fix anything either says, or say why not.
 
-It reads grain's own schemas, less `unspecced/` and the admin methods
+It reads grain's own schemas, less `unspecced/`, the admin methods and the
+old pages' writes (`social.grain.repo.*`, `gallery.deleteGallery`) that
 grain-serve does not serve (`UNSERVED` in the script), which stay as
 published rather than be brought up to the guide; the other namespaces
 under `lexicons/` are copies of others' schemas. What this branch has that
@@ -331,10 +332,11 @@ it is not the only server that serves spaces: pds.js and
 [zds](https://tangled.org/zat.dev/zds) do too, and zds is the stricter, so
 it is the one that finds our assumptions:
 
-- It validates the requested OAuth scope against the `scope` in our published
-  client metadata document. Scopes asked for only of PDSes that serve spaces
-  widen the request past that document unless they are registered on the
-  client too: `REGISTERED` in `crates/grain-serve/src/login.rs` holds them all.
+- It validates the requested OAuth scope against the `scope` in the client's
+  published metadata document. Scopes asked for only of PDSes that serve
+  spaces widen the request past that document unless they are registered on
+  the client too: for the apps' client, `REGISTERED` in
+  `crates/grain-serve/src/apps.rs` holds them all.
 - Space reads name the repo `repo`, never `did`. pds.js hosts one account and
   falls back to it, which hides the difference.
 - `com.atproto.space.listRepos` is credential-only. A session does not work
@@ -420,12 +422,11 @@ write small.
 
 The record tables (`gallery`, `photo`, `favorite`, `repo`, ...) are
 re-derivable: backfill fetches them from the network. These are not:
-`oauth_key` (change it and every web session is void; its `groups` key is
-the groups secret, which signs the URLs of groups' pool pictures and the
-tokens group hosts notify grain-serve with: change it and those out there
-fail until renewed), `web_session`,
-`carried_cookie_key` (the key of the previous server's session cookies, read until
-`--carry-cookies-until`), `push_token`, `preference`, `notification_pref`,
+`oauth_key` (`pds-client-auth-key` is the key grain-serve's client of group
+hosts signs with: change it and every group's session is void; its `groups`
+key is the groups secret, which signs the URLs of groups' pool pictures and
+the tokens group hosts notify grain-serve with: change it and those out
+there fail until renewed), `push_token`, `preference`, `notification_pref`,
 `notification_seen`, `label`, `mute`, `report`, `story_view`,
 `space_support`, `group_session` (each group's session an admin of it gave
 Grain at its host: lose it and the group is not connected until an admin

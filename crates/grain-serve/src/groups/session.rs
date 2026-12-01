@@ -1,18 +1,16 @@
 //! The session as a group that its admin gave Grain at the group's host
 //! ([`super::connect`]), as the index keeps it (`group_session`): its
 //! tokens and the DPoP key they are bound to, what the host granted, and
-//! who approved it. Refreshed as the web's sessions are
-//! ([`crate::login::session`]), by atproto-client's client, one refresh a
+//! who approved it. Refreshed by atproto-client's client, one refresh a
 //! group at a time: when about to lapse, or when the host refused its
 //! access token, as a refresh token is spent once and a second refresh
 //! with it ends the grant. A refresh the host refuses, as it refuses one
 //! revoked, ends it ([`oauth::Error::ends_session`]): the group is not
 //! connected, and is read again as such ([`end`]).
 
-use super::Groups;
+use super::{Groups, store_error};
 use crate::App;
 use crate::index::Index;
-use crate::login::store_error;
 use anyhow::{Result, bail};
 use atproto_client::oauth::{self, SessionStore, StoreError};
 use atproto_client::space;

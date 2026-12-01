@@ -307,7 +307,6 @@ try {
       // Where an admin lands back from connecting a group: its page on the
       // web.
       ["--site-url", shell],
-      ["--sign-up-pds", net.pds],
     ].flat(),
     {
       env: {
