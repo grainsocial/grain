@@ -384,6 +384,15 @@ async fn groups_are_listed_a_page_at_a_time() {
     // one the index does not know, none.
     let body = w.ok(LIST, &format!("member={ALICE}")).await;
     assert_eq!(found(&body, "groups"), [HILLS, GROUP]);
+    // An `@` before a handle, as `/profile/@handle/members` passes it on.
+    let body = w.ok(LIST, "member=%40alice.test").await;
+    assert_eq!(found(&body, "groups"), [HILLS, GROUP]);
+    let body = w.ok_as(MEMBERS, "group=@riders.groups.test").await;
+    assert_eq!(found(&body, "admins"), [w.did.as_str(), CAROL]);
+    let body = w
+        .ok("social.grain.group.getRules", "group=@riders.groups.test")
+        .await;
+    assert_eq!(body["group"]["did"], GROUP, "{body}");
     let body = w.ok(LIST, "member=nobody.test").await;
     assert_eq!(body["groups"], json!([]));
 }

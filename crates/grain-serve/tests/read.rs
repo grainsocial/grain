@@ -1304,6 +1304,9 @@ async fn following_is_the_viewers_follows() {
     let body = w.feed_as("following", "").await;
     has(&body, &[&alice]);
     assert!(!uris(&body).contains(&carol));
+    // The web's home page names the viewer as `actor`, empty while it
+    // has yet to learn who they are; Following reads no actor.
+    has(&w.feed_as("following", "actor=").await, &[&alice]);
 }
 
 #[tokio::test]
@@ -1323,8 +1326,19 @@ async fn an_actors_galleries_are_theirs_by_when_they_say() {
 
     let body = w.feed_as("actor", &format!("actor={ALICE}")).await;
     has(&body, &[&future, &old]);
-    let body = w.feed("actor", "actor=did:plc:nobody").await;
-    assert_eq!(body, json!({"items": []}));
+    // A handle, as the web's gallery page passes on its URL's, in any
+    // case and after an `@`: the DID the index knows it has.
+    for actor in ["alice.test", "Alice.test", "%40alice.test"] {
+        has(
+            &w.feed("actor", &format!("actor={actor}")).await,
+            &[&future, &old],
+        );
+    }
+    // An account the index does not know has no galleries.
+    for actor in ["did:plc:nobody", "nobody.test", "", "not%20a%20handle"] {
+        let body = w.feed("actor", &format!("actor={actor}")).await;
+        assert_eq!(body, json!({"items": []}), "{actor}");
+    }
     assert_eq!(w.feed("actor", "").await, json!({"items": []}));
     w.index.take_down(ALICE).unwrap();
     assert_eq!(
@@ -1874,11 +1888,16 @@ async fn suggestions_are_bluesky_follows_then_the_most_followed() {
     assert_eq!(body["items"][1]["followersCount"], 2);
     let body = w.ok(SUGGESTED, &format!("actor={ALICE}&limit=1")).await;
     assert_eq!(found(&body, "items"), [BOB]);
+    // A handle, as before the lexicon held `actor` to a DID.
+    for actor in ["alice.test", "%40alice.test"] {
+        let body = w.ok(SUGGESTED, &format!("actor={actor}&limit=1")).await;
+        assert_eq!(found(&body, "items"), [BOB], "{actor}");
+    }
     // With no Bluesky follows, the most followed.
     let body = w.ok(SUGGESTED, &format!("actor={DAVE}")).await;
     assert_eq!(found(&body, "items"), [GROUP, BOB, CAROL]);
 
-    for query in ["", "actor=did:plc:alice&limit=21"] {
+    for query in ["", "actor=did:plc:alice&limit=21", "actor=nobody.test"] {
         let (status, _) = w.get(&format!("/xrpc/{SUGGESTED}?{query}")).await;
         assert_eq!(status, 400, "{query}");
     }

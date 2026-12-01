@@ -159,7 +159,6 @@ async fn answer(
         ));
     };
     let viewer = crate::viewer::viewer(&app, &headers, nsid).await?;
-    let params = checked(nsid, &uri)?;
     index.read(|db| {
         let reader = Reader {
             db,
@@ -169,6 +168,7 @@ async fn answer(
             service: app.did.as_deref(),
             groups: app.groups.as_ref().map(|g| g.browser.as_str()),
         };
+        let params = reader.checked(nsid, &uri)?;
         method(&reader, &params).map(Json)
     })
 }
@@ -224,37 +224,82 @@ static CHECKER: LazyLock<Checker> = LazyLock::new(|| {
 /// the reference server holds them ([`Checker::params`]): each as its
 /// lexicon types it, its default where it is left out, and one the
 /// lexicon refuses (a `limit` out of bounds, a required one missing, a
-/// malformed `at-uri`) refused in the reference's words. An `actor`
-/// written with an `@` before its handle is taken without it first
-/// ([`unprefixed`]).
+/// malformed `at-uri`) refused in the reference's words. An
+/// `at-identifier` written with an `@` before its handle is taken
+/// without it first ([`taken`]).
 pub fn checked(nsid: &str, uri: &Uri) -> Result<Params, Failure> {
-    let unprefixed = unprefixed(uri);
-    Ok(Params(
-        CHECKER.params(nsid, unprefixed.as_ref().unwrap_or(uri))?,
-    ))
+    held(nsid, uri, None)
 }
 
-/// `uri` with the one `@` taken from before the handle its `actor` names,
-/// if it has one: the pages pass on the `actor` of a `/profile/@handle`
-/// link as it is written, and the lexicon's `at-identifier` takes no `@`.
-fn unprefixed(uri: &Uri) -> Option<Uri> {
-    let query = uri.query()?;
-    query.split('&').find_map(at_handle)?;
-    let pairs = query.split('&').map(|pair| match at_handle(pair) {
-        Some(handle) => Cow::Owned(format!("actor={handle}")),
-        None => Cow::Borrowed(pair),
-    });
-    let query = pairs.collect::<Vec<_>>().join("&");
-    format!("{}?{query}", uri.path()).parse().ok()
+/// The parameters the lexicons type as a `did` that grain took as a handle
+/// too before they were held to them, by method: the web passes the
+/// actor feed a `/profile/{handle}/gallery/…` page's handle as it is
+/// written. Each is made the DID the index finds the handle has before the
+/// check ([`Reader::checked`]). One naming no account the index knows is
+/// left out where the third is true, as the actor feed answered such an
+/// `actor` with no galleries, and otherwise left for the check to refuse.
+const RESOLVED: &[(&str, &str, bool)] = &[
+    ("social.grain.feed.getFeed", "actor", true),
+    ("social.grain.actor.getSuggestedFollows", "actor", false),
+];
+
+/// [`checked`], each of [`RESOLVED`] made a DID by `reader` where it can.
+fn held(nsid: &str, uri: &Uri, reader: Option<&Reader>) -> Result<Params, Failure> {
+    let taken = rewritten(nsid, uri, reader)?;
+    Ok(Params(CHECKER.params(nsid, taken.as_ref().unwrap_or(uri))?))
 }
 
-/// The handle the query's pair `pair` names as `actor` after an `@`, if it
-/// is one.
-fn at_handle(pair: &str) -> Option<&str> {
-    let value = pair.strip_prefix("actor=")?;
-    value
-        .strip_prefix('@')
-        .or_else(|| value.strip_prefix("%40"))
+/// `uri` with each of its parameters as the check is to see it
+/// ([`taken`]), if any differs from what it says.
+fn rewritten(nsid: &str, uri: &Uri, reader: Option<&Reader>) -> Result<Option<Uri>, Failure> {
+    let Some(query) = uri.query() else {
+        return Ok(None);
+    };
+    let declared = CHECKER.lexicons().def(nsid);
+    let declared = declared.map_or(&Value::Null, |d| &d["parameters"]["properties"]);
+    let mut changed = false;
+    let mut pairs = Vec::new();
+    for (name, value) in form_urlencoded::parse(query.as_bytes()) {
+        let def = &declared[&*name];
+        let kept = taken(nsid, &name, def, value.clone(), reader)?;
+        changed |= kept.as_ref() != Some(&value);
+        pairs.extend(kept.map(|kept| (name, kept)));
+    }
+    if !changed {
+        return Ok(None);
+    }
+    let mut query = form_urlencoded::Serializer::new(String::new());
+    let query = query.extend_pairs(&pairs).finish();
+    Ok(format!("{}?{query}", uri.path()).parse().ok())
+}
+
+/// The parameter `name` of `nsid`, declared as `def` and given as `value`,
+/// as the check is to see it, or none to leave it out: one of [`RESOLVED`]
+/// that is not a DID made the one its handle has, which `reader` finds; an
+/// `at-identifier` without the `@`s before it, as `/profile/@handle` links
+/// pass it on and the reads took it before; anything else as given.
+fn taken<'a>(
+    nsid: &str,
+    name: &str,
+    def: &Value,
+    value: Cow<'a, str>,
+    reader: Option<&Reader>,
+) -> Result<Option<Cow<'a, str>>, Failure> {
+    let resolved = RESOLVED.iter().find(|(m, p, _)| *m == nsid && *p == name);
+    if let (Some(&(_, _, left_out)), Some(reader)) = (resolved, reader) {
+        if value.starts_with("did:") {
+            return Ok(Some(value));
+        }
+        return Ok(match reader.resolve(&value)? {
+            Some(did) => Some(Cow::Owned(did)),
+            None if left_out => None,
+            None => Some(value),
+        });
+    }
+    if def["format"] == "at-identifier" && value.starts_with('@') {
+        return Ok(Some(Cow::Owned(value.trim_start_matches('@').to_string())));
+    }
+    Ok(Some(value))
 }
 
 /// A query's parameters, once held to its lexicon ([`checked`]).
@@ -340,6 +385,12 @@ pub fn list<S: AsRef<str>>(items: &[S]) -> String {
 }
 
 impl Reader<'_> {
+    /// [`checked`], each of [`RESOLVED`] that names a handle the index
+    /// knows made the handle's DID first.
+    pub fn checked(&self, nsid: &str, uri: &Uri) -> Result<Params, Failure> {
+        held(nsid, uri, Some(self))
+    }
+
     /// The caller, for a method only an account may call.
     pub fn signed_in(&self) -> Result<&str, Failure> {
         self.viewer.ok_or_else(Failure::authentication_required)

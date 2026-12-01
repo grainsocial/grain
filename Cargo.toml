@@ -22,6 +22,7 @@ anyhow = "1"
 axum = "0.8"
 base64 = "0.22"
 bytes = "1"
+form_urlencoded = "1"
 futures = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 png = "0.18.1"
