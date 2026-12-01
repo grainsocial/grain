@@ -170,6 +170,7 @@ impl Ctx {
             resolvers.collect(),
         )
         .cache(Arc::new(Disk::new(env.cache_dir.clone(), env.identity_ttl)))
+        .gone(crate::identity::gone().clone())
         .sending(crate::telemetry::sender());
         // Tests and dev serve handles and did:web documents on http.
         let on_http = env.did_web_scheme == "http"

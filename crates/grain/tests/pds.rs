@@ -8,8 +8,8 @@ use common::*;
 use atproto_client::service_auth;
 use atproto_client::xrpc::Auth;
 use grain::identity;
+use grain::keys;
 use grain::session::{self, Grant, Session};
-use grain::{crypto, keys};
 use serde_json::{Value, json};
 
 /// A 1x1 PNG, as a photo's smallest blob.
@@ -132,7 +132,7 @@ async fn service_tokens_from_an_app_password() {
     };
     let token = app.service_token(&ctx, aud, lxm, None).await.unwrap();
     assert_eq!(verify(token.clone(), aud, lxm).await.unwrap(), a.did);
-    let (_, claims) = crypto::jwt_parts(&token).unwrap();
+    let (_, claims) = atproto::jose::parts(&token).unwrap();
     assert_eq!(
         (claims["iss"].as_str(), claims["lxm"].as_str()),
         (Some(a.did.as_str()), Some(lxm))
@@ -145,7 +145,7 @@ async fn service_tokens_from_an_app_password() {
     let exp = keys::now_secs() + 600;
     let lasting = main.service_token(&ctx, aud, lxm, Some(exp)).await;
     let lasting = lasting.unwrap();
-    let (_, claims) = crypto::jwt_parts(&lasting).unwrap();
+    let (_, claims) = atproto::jose::parts(&lasting).unwrap();
     assert_eq!(claims["exp"], exp);
     assert_eq!(verify(lasting, aud, lxm).await.unwrap(), a.did);
 }
@@ -197,8 +197,9 @@ async fn password_sessions_are_kept_refreshed_and_forgotten() {
     let alone = common::ctx(dir.path(), &[("GRAIN_IDENTIFIER", a.handle.as_str())]);
     let why = session::ensure(&alone, &id).await.unwrap_err();
     assert!(why.to_string().contains("set GRAIN_PASSWORD"), "{why:#}");
-
-    assert!(session::logout(&ctx, &a.handle).await.unwrap());
+    // Its refresh refused, it is forgotten: there is nothing to log out of.
+    assert!(session::load(&ctx, &a.did).is_none());
+    assert!(!session::logout(&ctx, &a.handle).await.unwrap());
     assert!(session::load(&ctx, &a.did).is_none());
 }
 
@@ -214,9 +215,8 @@ async fn blobs_go_up_and_come_back() {
         .upload_blob(PNG.to_vec(), "image/png", &me.auth())
         .await
         .unwrap();
-    assert_eq!(blob.kind, "blob");
     assert_eq!(blob.mime_type, "image/png");
-    assert_eq!(blob.size, PNG.len() as u64);
+    assert_eq!(blob.size, Some(PNG.len() as u64));
     // Referenced by a record, as a photo's is, it is the account's to serve.
     let record = json!({
         "$type": "app.bsky.feed.post",
@@ -235,8 +235,9 @@ async fn blobs_go_up_and_come_back() {
         )
         .await
         .unwrap();
-    let back = pds.get_blob(&me.did, &blob.link.cid).await.unwrap();
-    assert_eq!(back, PNG);
+    let back = pds.get_blob(&me.did, &blob.cid.to_string()).await.unwrap();
+    assert_eq!(back.bytes, PNG);
+    assert_eq!(back.mime_type.as_deref(), Some("image/png"));
 
     // A blob it does not have is refused as XRPC refuses.
     let missing = "bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

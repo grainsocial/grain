@@ -3,7 +3,7 @@
 //! trip on it, across processes as the command line runs.
 //!
 //! What grain adds to it: one PDS for everyone when [`Env::service`] names
-//! one, an account its PDS said is gone looked up again ([`heard`]), and
+//! one, an account its PDS said is gone looked up again ([`gone`]), and
 //! the handles shown beside DIDs, kept only once verified ([`handle`]).
 //!
 //! [`Env::service`]: crate::env::Env::service
@@ -13,13 +13,12 @@ use crate::keys::now_secs;
 use crate::store;
 use anyhow::{Result, anyhow};
 use atproto::did;
-use atproto_client::identity::{Cache, Identity, fresh};
-use atproto_client::xrpc::XrpcError;
+use atproto_client::identity::{Cache, Gone, Identity, fresh};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 /// The DID of the server reached at `public_url`, an `https://` or
@@ -56,58 +55,12 @@ pub async fn resolve_pds(ctx: &Ctx, did: &str) -> Result<String> {
     Ok(atproto_client::identity::pds(did, &doc, ctx.env.guard())?)
 }
 
-/// A PDS that said an account is not there, as the one it left says once
-/// it moves: the DID it named, if it named one, and when.
-struct Gone {
-    server: String,
-    did: Option<String>,
-    at: u64,
-}
-
-/// What PDSes said is not there, newest last, a few hundred at most.
-static GONE: Mutex<Vec<Gone>> = Mutex::new(Vec::new());
-
-/// Notes `refused`, from `server`, if it says an account is not there:
-/// a document kept before then as naming that PDS is read again.
-pub fn heard(server: &str, refused: &XrpcError) {
-    let missing = matches!(
-        refused.error.as_str(),
-        "RepoNotFound" | "RepoDeactivated" | "AccountDeactivated"
-    ) || refused.message.starts_with("Could not find repo");
-    if !missing {
-        return;
-    }
-    let did = refused
-        .message
-        .split_whitespace()
-        .find(|w| w.starts_with("did:"));
-    let mut gone = GONE.lock().unwrap();
-    if gone.len() >= 256 {
-        gone.remove(0);
-    }
-    gone.push(Gone {
-        server: origin(server),
-        did: did.map(str::to_string),
-        at: now_secs(),
-    });
-}
-
-/// Whether `doc`, `did`'s document kept `at`, names a PDS that has said
-/// since that its account is not there.
-fn gone(did: &str, doc: &Value, at: u64) -> bool {
-    let Some(pds) = did::pds(doc) else {
-        return false;
-    };
-    let server = origin(&pds);
-    GONE.lock()
-        .unwrap()
-        .iter()
-        .any(|g| g.server == server && g.at >= at && g.did.as_deref().is_none_or(|d| d == did))
-}
-
-/// `url`'s scheme, host and port, as a server is told apart.
-fn origin(url: &str) -> String {
-    reqwest::Url::parse(url).map_or_else(|_| url.to_string(), |u| u.origin().ascii_serialization())
+/// What PDSes said of accounts they no longer have, heard by
+/// [`crate::telemetry::Telemetry`] of every refusal this process is
+/// answered: [`Ctx::resolver`] reads a document naming one of them again.
+pub fn gone() -> &'static Gone {
+    static GONE: LazyLock<Gone> = LazyLock::new(Gone::default);
+    &GONE
 }
 
 /// Something kept, and when, in seconds since the epoch.
@@ -121,9 +74,10 @@ type Kepts<T> = BTreeMap<String, Kept<T>>;
 
 /// The resolver's [`Cache`] on disk, under the cache directory: DID
 /// documents in `documents.json`, whose each handle is in
-/// `handle-dids.json`, each taken as standing `kept_for`. A document
-/// naming a PDS that has since said its account is not there ([`heard`])
-/// is not.
+/// `handle-dids.json`, each taken as standing `kept_for`, a handle found
+/// to be no one's kept as that. A DID found to have no document is not
+/// kept, and is asked again: one may be made a moment later, as an
+/// account's first records arrive before its document is read.
 pub struct Disk {
     dir: PathBuf,
     kept_for: Duration,
@@ -173,13 +127,15 @@ fn drop_from<T: Serialize + serde::de::DeserializeOwned>(path: &Path, key: &str)
 }
 
 impl Cache for Disk {
-    fn document(&self, did: &str, now: u64) -> Option<Value> {
+    fn document(&self, did: &str, now: u64) -> Option<Option<Arc<Value>>> {
         let kept = kept::<Value>(&self.documents(), did, now, self.kept_for)?;
-        (!gone(did, &kept.value, kept.at)).then_some(kept.value)
+        Some(Some(Arc::new(kept.value)))
     }
 
-    fn keep_document(&self, did: &str, doc: &Value, now: u64) {
-        keep(&self.documents(), did, doc.clone(), now);
+    fn keep_document(&self, did: &str, doc: Option<&Arc<Value>>, now: u64) {
+        if let Some(doc) = doc {
+            keep(&self.documents(), did, Value::clone(doc), now);
+        }
     }
 
     fn handle(&self, handle: &str, now: u64) -> Option<Option<String>> {
@@ -194,20 +150,6 @@ impl Cache for Disk {
     fn forget(&self, key: &str) {
         drop_from::<Value>(&self.documents(), key);
         drop_from::<Option<String>>(&self.handles(), key);
-    }
-}
-
-/// Drops from the cache under `cache_dir` each document naming a PDS that
-/// has said its account is not there, for a process ending on that error:
-/// the next reads it again rather than wait out the cache.
-pub fn forget_gone(cache_dir: &Path) {
-    let path = cache_dir.join("documents.json");
-    if let Some(mut cache) = store::read::<Kepts<Value>>(&path) {
-        let before = cache.len();
-        cache.retain(|did, kept| !gone(did, &kept.value, kept.at));
-        if cache.len() < before {
-            let _ = store::write(&path, &cache, false);
-        }
     }
 }
 
@@ -244,6 +186,7 @@ pub async fn handles<'a>(
 mod tests {
     use super::*;
     use crate::env::Env;
+    use atproto_client::xrpc::XrpcError;
     use serde_json::json;
 
     fn doc(did: &str, pds: &str) -> Value {
@@ -251,78 +194,49 @@ mod tests {
     }
 
     #[test]
-    fn an_account_gone_from_its_pds_is_read_again() {
+    fn the_disk_keeps_documents_and_absences() {
         let dir = tempfile::tempdir().unwrap();
         let disk = Disk::new(dir.path().into(), Duration::from_secs(60));
         let now = now_secs();
-        for (did, pds) in [
-            ("did:plc:moved", "https://old.test/"),
-            ("did:plc:stays", "https://old.test"),
-            ("did:plc:other", "https://other.test"),
-        ] {
-            disk.keep_document(did, &doc(did, pds), now);
-        }
-        let kept = |did: &str| disk.document(did, now).is_some();
-        assert!(kept("did:plc:moved"));
+        let moved = Arc::new(doc("did:plc:moved", "https://old.test/"));
+        disk.keep_document("did:plc:moved", Some(&moved), now);
+        disk.keep_document("did:plc:nobody", None, now);
+        assert_eq!(disk.document("did:plc:moved", now), Some(Some(moved)));
+        assert_eq!(disk.document("did:plc:nobody", now), None, "not kept");
+        assert_eq!(disk.document("did:plc:unasked", now), None);
         // Past its time, it is not.
         assert!(disk.document("did:plc:moved", now + 60).is_none());
 
-        let refused = |error: &str, message: &str| XrpcError {
-            status: 400,
-            error: error.into(),
-            message: message.into(),
-            reset: None,
-            nsid: None,
-        };
-        // Neither another error nor another server's says anything of it.
-        heard("https://old.test", &refused("InvalidRequest", "bad cursor"));
-        heard("https://elsewhere.test", &refused("RepoNotFound", ""));
-        assert!(kept("did:plc:moved"));
-        heard(
-            "https://old.test/xrpc/com.atproto.repo.listRecords",
-            &refused("InvalidRequest", "Could not find repo: did:plc:moved"),
-        );
-        assert!(!kept("did:plc:moved"));
-        assert!(kept("did:plc:stays"));
-        forget_gone(dir.path());
-        let left: Kepts<Value> = store::read(&dir.path().join("documents.json")).unwrap();
-        assert_eq!(
-            left.keys().collect::<Vec<_>>(),
-            ["did:plc:other", "did:plc:stays"]
-        );
-        forget_gone(dir.path());
-        // With no cache at all, there is nothing to drop.
-        forget_gone(&dir.path().join("none"));
-
-        // Naming no DID, it is every account kept as there.
-        heard(
-            "https://old.test",
-            &refused("AccountDeactivated", "Account is deactivated"),
-        );
-        assert!(!kept("did:plc:stays"));
-        assert!(kept("did:plc:other"));
-        // A document naming no PDS is gone from none.
-        disk.keep_document("did:plc:none", &json!({"id": "did:plc:none"}), now);
-        assert!(kept("did:plc:none"));
-        assert_eq!(origin("not a url"), "not a url");
-        for _ in 0..300 {
-            heard("https://many.test", &refused("RepoNotFound", ""));
-        }
-        assert_eq!(GONE.lock().unwrap().len(), 256);
-
-        disk.keep_handle("alice.test", Some("did:plc:other"), now);
+        disk.keep_handle("alice.test", Some("did:plc:moved"), now);
         disk.keep_handle("nobody.test", None, now);
         assert_eq!(
             disk.handle("alice.test", now),
-            Some(Some("did:plc:other".into()))
+            Some(Some("did:plc:moved".into()))
         );
         assert_eq!(disk.handle("nobody.test", now), Some(None));
         assert_eq!(disk.handle("unasked.test", now), None);
         disk.forget("alice.test");
-        disk.forget("did:plc:other");
+        disk.forget("did:plc:moved");
         disk.forget("never.kept");
         assert_eq!(disk.handle("alice.test", now), None);
-        assert!(!kept("did:plc:other"));
+        assert_eq!(disk.document("did:plc:moved", now), None);
+    }
+
+    /// A PDS saying an account is not there, to any call this process
+    /// makes, is heard by [`gone`].
+    #[test]
+    fn a_pds_saying_an_account_is_gone_is_heard() {
+        use atproto_client::sender::Sender;
+        let doc = doc("did:plc:gone", "https://gone.test");
+        let kept_at = now_secs();
+        assert!(!gone().stale("did:plc:gone", &doc, kept_at));
+        let body = br#"{"error":"InvalidRequest","message":"Could not find repo: did:plc:gone"}"#;
+        let refused = XrpcError::from_answer(400, &Default::default(), body, kept_at);
+        let url = "https://gone.test/xrpc/com.atproto.repo.listRecords"
+            .parse()
+            .unwrap();
+        crate::telemetry::Telemetry.refused(&url, &refused);
+        assert!(gone().stale("did:plc:gone", &doc, kept_at));
     }
 
     #[tokio::test]

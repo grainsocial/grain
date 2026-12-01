@@ -361,11 +361,7 @@ type Ranked = (String, String, usize, Vec<String>, Vec<String>);
 /// where `pins` asks, and otherwise the first thirty, with their cells
 /// and the covers of their latest galleries.
 pub fn get_locations(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    let pins = match p.get("pins") {
-        None | Some("false") => false,
-        Some("true") => true,
-        Some(_) => return Err(Failure::invalid("pins must be a boolean")),
-    };
+    let pins = p.flag("pins").unwrap_or(false);
     let spots: Vec<Spot> = r.all(&places_sql(), [])?;
     let mut keys: Vec<String> = Vec::new();
     let mut places: std::collections::HashMap<String, Place> = Default::default();

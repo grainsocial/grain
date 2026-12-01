@@ -12,6 +12,7 @@
 use super::records::Json;
 use super::schema::{shown, unhidden};
 use super::{Applied, Index, record_uri};
+use atproto::blob::BlobRef;
 use rusqlite::Connection;
 use tokio::sync::mpsc::{Sender, error::TrySendError};
 
@@ -60,10 +61,10 @@ fn read(db: &Connection, sql: &str, param: &str) -> rusqlite::Result<Vec<Image>>
 /// blob in its second; none where it has no blob.
 fn image(r: &rusqlite::Row) -> rusqlite::Result<Option<Image>> {
     let (did, blob): (String, Option<Json>) = (r.get(0)?, r.get(1)?);
-    let cid = blob.as_ref().and_then(|b| b.0["ref"]["$link"].as_str());
-    Ok(cid.map(|cid| Image {
+    let blob = blob.and_then(|b| BlobRef::from_json(&b.0));
+    Ok(blob.map(|blob| Image {
         did,
-        cid: cid.to_string(),
+        cid: blob.cid.to_string(),
     }))
 }
 

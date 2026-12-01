@@ -302,6 +302,7 @@ async fn more_than_four_photos_are_a_bluesky_gallery_and_a_story_is_its_photo() 
         format!("at://{did}/social.grain.gallery/3zzzzzzzzzzzz"),
         format!("at://{did}/social.grain.photo/3zzzzzzzzzzzz"),
         format!("at://{did}"),
+        format!("at://{did}/social.grain.gallery"),
         "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/social.grain.gallery/3zzzzzzzzzzzz".to_string(),
     ] {
         let (status, said) = b.cross_post(&subject).await;

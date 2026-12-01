@@ -1,40 +1,49 @@
-//! XRPC failures as grain-serve answers them: a status and atproto's
-//! `{error, message}`.
+//! XRPC failures as grain-serve answers them: atproto-server's [`Error`],
+//! a status and atproto's `{error, message}`, as the reference server
+//! answers them, which the index failing converts to.
 
-use axum::Json;
+use atproto_server::Error;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde_json::json;
 
-/// A call refused, or one that failed on the way.
+/// A call refused, or one that failed on the way: atproto-server's
+/// [`Error`], which `?` makes of the index failing to answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Failure {
-    pub status: StatusCode,
-    /// The error's name: one the method's lexicon declares, or one of
-    /// XRPC's own, such as `InvalidRequest`.
-    pub error: &'static str,
-    pub message: String,
-}
+pub struct Failure(pub Error);
 
 impl Failure {
+    /// `status`, named `error`: one the method's lexicon declares, or one
+    /// of XRPC's own, such as `InvalidRequest`.
     pub fn new(status: StatusCode, error: &'static str, message: impl Into<String>) -> Failure {
-        Failure {
-            status,
-            error,
-            message: message.into(),
-        }
+        Failure(Error::new(status, error, message))
     }
 
     /// A method only an account may call, called by no one: 401
     /// `AuthenticationRequired`.
     pub fn authentication_required() -> Failure {
-        let why = "a service token is required";
-        Failure::new(StatusCode::UNAUTHORIZED, "AuthenticationRequired", why)
+        Failure(Error::authentication_required(
+            "a service token is required",
+        ))
     }
 
     /// A request that does not say what it must: 400 `InvalidRequest`.
     pub fn invalid(message: impl Into<String>) -> Failure {
-        Failure::new(StatusCode::BAD_REQUEST, "InvalidRequest", message)
+        Failure(Error::invalid_request(message))
+    }
+}
+
+impl From<Error> for Failure {
+    fn from(e: Error) -> Failure {
+        Failure(e)
+    }
+}
+
+/// Its status, name and message, as [`Error`] holds them.
+impl std::ops::Deref for Failure {
+    type Target = Error;
+
+    fn deref(&self) -> &Error {
+        &self.0
     }
 }
 
@@ -42,27 +51,15 @@ impl Failure {
 impl From<rusqlite::Error> for Failure {
     fn from(e: rusqlite::Error) -> Failure {
         tracing::error!(error = %e, "reading the index");
-        let why = "the index failed to answer";
-        Failure::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "InternalServerError",
-            why,
-        )
+        Failure(Error::internal("the index failed to answer"))
     }
 }
 
-/// The answer, which for a failure of this server's own (5xx) carries
-/// its message for the line logged of the request
-/// ([`crate::telemetry::Cause`]).
+/// The answer, which keeps the [`Error`] for the line logged of the
+/// request ([`crate::telemetry`]).
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
-        let body = json!({ "error": self.error, "message": self.message });
-        let mut res = (self.status, Json(body)).into_response();
-        if self.status.is_server_error() {
-            let cause = crate::telemetry::Cause(format!("{}: {}", self.error, self.message));
-            res.extensions_mut().insert(cause);
-        }
-        res
+        self.0.into_response()
     }
 }
 
@@ -72,8 +69,9 @@ mod tests {
 
     #[test]
     fn the_index_failing_is_the_servers_fault() {
-        let failure = Failure::from(rusqlite::Error::InvalidQuery);
-        assert_eq!(failure.status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(failure.error, "InternalServerError");
+        let Failure(e) = Failure::from(rusqlite::Error::InvalidQuery);
+        assert_eq!(e.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(e.error, "InternalServerError");
+        assert_eq!(e.body()["message"], "Internal Server Error");
     }
 }

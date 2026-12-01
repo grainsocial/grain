@@ -70,7 +70,7 @@ pub fn archive_sql() -> String {
 /// first, those that have expired as well as those that stand.
 pub fn get_archive(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let did = r.actor(p)?;
-    let limit = p.limit(50, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(false)?;
     let params = params![did, r.viewer, at, after, (limit + 1) as i64];
     let rows = r.rows::<Story>(&archive_sql(), params)?;

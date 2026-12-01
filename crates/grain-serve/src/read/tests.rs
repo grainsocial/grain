@@ -28,29 +28,31 @@ fn the_reads_read_by_index() {
 }
 
 fn params(pairs: &[(&str, &str)]) -> Params {
-    Params(
-        pairs
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect(),
-    )
+    let pairs = pairs.iter().map(|(k, v)| (k.to_string(), Value::from(*v)));
+    Params(pairs.collect())
+}
+
+/// The parameters `query` gives `nsid`, held to its lexicon.
+fn asked(nsid: &str, query: &str) -> Result<Params, String> {
+    let uri: Uri = format!("/xrpc/{nsid}?{query}").parse().unwrap();
+    checked(nsid, &uri).map_err(|f| f.message.clone())
 }
 
 #[test]
 fn a_limit_is_held_to_its_bounds() {
-    let limit = |v: &str| {
-        params(&[("limit", v)])
-            .limit(30, 100)
-            .map_err(|f| f.message)
-    };
-    assert_eq!(params(&[]).limit(30, 100), Ok(30));
+    let followers = "social.grain.graph.getFollowers";
+    let limit = |v: &str| asked(followers, &format!("actor=a.test&limit={v}")).map(|p| p.limit());
     assert_eq!(limit("100"), Ok(100));
-    assert_eq!(limit("0").unwrap_err(), "limit can not be less than 1");
+    assert_eq!(asked(followers, "actor=a.test").unwrap().limit(), 50);
+    assert_eq!(
+        limit("0").unwrap_err(),
+        "Error: limit can not be less than 1"
+    );
     assert_eq!(
         limit("101").unwrap_err(),
-        "limit can not be greater than 100"
+        "Error: limit can not be greater than 100"
     );
-    assert_eq!(limit("ten").unwrap_err(), "limit must be an integer");
+    assert!(limit("ten").is_err());
 }
 
 #[test]
@@ -66,7 +68,7 @@ fn a_cursor_names_the_last_rows_key_and_uri() {
     );
     let bad = params(&[("cursor", "12")]).after(false).unwrap_err();
     assert_eq!(
-        (bad.error, bad.message.as_str()),
+        (&*bad.error, bad.message.as_str()),
         ("InvalidRequest", "malformed cursor")
     );
 
@@ -78,11 +80,22 @@ fn a_cursor_names_the_last_rows_key_and_uri() {
 
 #[test]
 fn parameters_are_held_to_their_formats() {
-    let p = params(&[("gallery", "not a uri")]);
+    let gallery = asked("social.grain.gallery.getGallery", "gallery=not+a+uri");
+    assert!(gallery.unwrap_err().contains("gallery"));
+    let missing = asked("social.grain.story.getStory", "").unwrap_err();
+    assert_eq!(missing, "Error: Params must have the property \"story\"");
+    let p = asked("social.grain.gallery.searchGalleries", "q=x&fuzzy=false").unwrap();
+    assert_eq!((p.flag("fuzzy"), p.limit()), (Some(false), 30));
+    let none = params(&[]);
+    let why = none.required("story").unwrap_err();
     assert_eq!(
-        p.at_uri("gallery").unwrap_err().message,
-        "gallery must be a valid at-uri"
+        why.message,
+        "Error: Params must have the property \"story\""
     );
-    let missing = p.required("story").unwrap_err().message;
-    assert_eq!(missing, "Params must have the property \"story\"");
+    let labels = "com.atproto.label.queryLabels";
+    let p = asked(labels, "uriPatterns=a&uriPatterns=b").unwrap();
+    assert_eq!(
+        (p.all("uriPatterns"), p.integer("limit")),
+        (vec!["a", "b"], Some(50))
+    );
 }

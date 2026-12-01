@@ -41,8 +41,9 @@ use crate::App;
 use crate::index::Index;
 use crate::login::upstream;
 use crate::xrpc::Failure;
+use atproto::AtUri;
 use atproto_client::identity;
-use atproto_client::xrpc::Xrpc;
+use atproto_client::xrpc::{self, Pages, Xrpc};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
@@ -115,9 +116,7 @@ pub enum Asked {
 pub async fn gone(ctx: &Ctx, did: &str) -> Asked {
     let doc = match ctx.resolver.document_now(did).await {
         Ok(doc) => doc,
-        Err(identity::Error::Status {
-            status: 404 | 410, ..
-        }) => return Asked::Gone,
+        Err(identity::Error::NoSuchDid(_)) => return Asked::Gone,
         Err(e) => return Asked::Unknown(format!("{:#}", anyhow::Error::from(e))),
     };
     let pds = match identity::pds(did, &doc, ctx.env.guard()) {
@@ -278,44 +277,22 @@ async fn holds_any(ctx: &Ctx, did: &str) -> Result<bool, Failure> {
     Ok(!collections(&pds, did).await?.is_empty())
 }
 
-/// A page of `did`'s records in `collection` at `pds`, at most `limit`,
-/// from `cursor`: their record keys, and where the next page starts, none
-/// past the last.
-async fn list(
-    pds: &Xrpc,
-    did: &str,
-    collection: &str,
-    limit: usize,
-    cursor: Option<&str>,
-) -> Result<(Vec<String>, Option<String>), Failure> {
-    #[derive(Deserialize)]
-    struct Listed {
-        records: Vec<Listing>,
-        cursor: Option<String>,
-    }
-    #[derive(Deserialize)]
-    struct Listing {
-        uri: String,
-    }
-    let limit = limit.to_string();
-    let mut asked = vec![
-        ("repo", did),
-        ("collection", collection),
-        ("limit", limit.as_str()),
-    ];
-    asked.extend(cursor.map(|c| ("cursor", c)));
-    let listed: Listed = pds
-        .query("com.atproto.repo.listRecords", &asked, None)
-        .await
-        .map_err(|e| upstream(anyhow::Error::from(e).context("com.atproto.repo.listRecords")))?;
-    let rkeys: Vec<String> = listed
-        .records
-        .iter()
-        .filter_map(|r| r.uri.rsplit('/').next())
-        .map(str::to_string)
-        .collect();
-    let next = listed.cursor.filter(|_| !rkeys.is_empty());
-    Ok((rkeys, next))
+/// What lists an account's records in a collection.
+const LIST_RECORDS: &str = "com.atproto.repo.listRecords";
+
+/// A record as [`LIST_RECORDS`] lists it, by its URI.
+#[derive(Deserialize)]
+struct Listed {
+    uri: String,
+}
+
+/// The record keys of the next page of `pages`, a listing of
+/// [`LIST_RECORDS`]; none past the last.
+async fn rkeys(pages: &mut Pages<'_, Listed>) -> Result<Option<Vec<String>>, Failure> {
+    let unlisted = |e: xrpc::Error| upstream(anyhow::Error::from(e).context(LIST_RECORDS));
+    let page = pages.next().await.map_err(unlisted)?;
+    let rkey = |r: Listed| AtUri::parse(&r.uri).ok()?.rkey().map(str::to_string);
+    Ok(page.map(|page| page.into_iter().filter_map(rkey).collect()))
 }
 
 /// `social.grain.server.getAccountDeletionPlan`: the next deletes, at most
@@ -333,21 +310,19 @@ pub async fn get_account_deletion_plan(
     let most = crate::write::MOST_WRITES;
     let mut writes: Vec<Value> = Vec::new();
     'collections: for collection in collections(&pds, &did).await? {
-        let mut cursor: Option<String> = None;
-        loop {
+        let limit = (most - writes.len()).min(PAGE).to_string();
+        let params = [
+            ("repo", did.as_str()),
+            ("collection", collection.as_str()),
+            ("limit", &limit),
+        ];
+        let mut pages = pds.pages(LIST_RECORDS, &params, "records", None);
+        while let Some(rkeys) = rkeys(&mut pages).await? {
+            let room = most - writes.len();
+            let rkeys = rkeys.into_iter().take(room);
+            writes.extend(rkeys.map(|rkey| json!({ "collection": collection, "rkey": rkey })));
             if writes.len() >= most {
                 break 'collections;
-            }
-            let limit = (most - writes.len()).min(PAGE);
-            let (rkeys, next) = list(&pds, &did, &collection, limit, cursor.as_deref()).await?;
-            writes.extend(
-                rkeys
-                    .iter()
-                    .map(|rkey| json!({ "collection": collection, "rkey": rkey })),
-            );
-            match next {
-                Some(next) => cursor = Some(next),
-                None => break,
             }
         }
     }
@@ -365,8 +340,14 @@ async fn delete_some(app: &App, did: &str, budget: u64) -> Result<Step, Failure>
             if step.deleted >= budget {
                 return Ok(step);
             }
-            let limit = (budget - step.deleted).min(PAGE as u64) as usize;
-            let (rkeys, _) = list(&pds, did, &collection, limit, None).await?;
+            let limit = (budget - step.deleted).min(PAGE as u64).to_string();
+            let params = [
+                ("repo", did),
+                ("collection", collection.as_str()),
+                ("limit", &limit),
+            ];
+            let mut pages = pds.pages(LIST_RECORDS, &params, "records", None);
+            let rkeys = rkeys(&mut pages).await?.unwrap_or_default();
             if rkeys.is_empty() {
                 break;
             }

@@ -476,7 +476,7 @@ pub fn router(app: Arc<App>) -> Router {
     .route("/healthz", get(status::healthz))
     .route("/_status", get(status::status))
     .route("/xrpc/_health", get(health))
-    .route(did::PATH, get(did::did_document))
+    .route(atproto_server::did::PATH, get(did::did_document))
     .route(&format!("/xrpc/{}", sync::LXM), post(sync::refresh_records))
     .route(
         &format!("/xrpc/{}", sync::INDEX_LXM),
@@ -568,12 +568,8 @@ pub fn router(app: Arc<App>) -> Router {
 }
 
 /// A method the server does not serve, as atproto's XRPC servers refuse it.
-async fn not_implemented() -> (StatusCode, Json<Value>) {
-    let refused = json!({
-        "error": "MethodNotImplemented",
-        "message": "Method Not Implemented",
-    });
-    (StatusCode::NOT_IMPLEMENTED, Json(refused))
+async fn not_implemented() -> atproto_server::Error {
+    atproto_server::Error::of(StatusCode::NOT_IMPLEMENTED)
 }
 
 /// `/xrpc/_health`, as atproto services answer it: the running version.

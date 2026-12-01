@@ -156,7 +156,7 @@ async fn apns_is_sent_an_alert_signed_by_the_team() {
     let (signed, sig) = jwt.rsplit_once('.').unwrap();
     let sig = URL_SAFE_NO_PAD.decode(sig).unwrap();
     assert!(public.verify(signed.as_bytes(), &sig));
-    let (header, claims) = grain::crypto::jwt_parts(&jwt).unwrap();
+    let (header, claims) = atproto::jose::parts(&jwt).unwrap();
     assert_eq!(claims["iss"], "TEAM456");
     assert!(claims["iat"].as_u64().unwrap() > 0);
     assert_eq!(header, json!({"alg": "ES256", "kid": "KEY123"}));
@@ -315,7 +315,7 @@ async fn fcm_is_sent_data_with_a_token_the_account_earns() {
     assert_eq!(form[0].0, "grant_type");
     assert_eq!(form[0].1, "urn:ietf:params:oauth:grant-type:jwt-bearer");
     let assertion = &form[1].1;
-    let (header, claims) = grain::crypto::jwt_parts(assertion).unwrap();
+    let (header, claims) = atproto::jose::parts(assertion).unwrap();
     assert_eq!(header, json!({"alg": "RS256", "typ": "JWT"}));
     assert_eq!(claims["iss"], "push@grain-test.iam.gserviceaccount.com");
     assert_eq!(claims["scope"], fcm::SCOPE);

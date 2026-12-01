@@ -83,7 +83,7 @@ const RELOGIN: &str =
 /// scope, how to grant it.
 pub fn failed(err: &anyhow::Error) -> String {
     let said = format!("grain: {err:#}");
-    match oauth::out_of_scope(&said) {
+    match oauth::out_of_scope(err) {
         true => format!("{said}\ngrain: {RELOGIN}"),
         false => said,
     }
@@ -300,6 +300,7 @@ fn report_line(r: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use atproto_client::xrpc::XrpcError;
     use serde_json::json;
 
     #[test]
@@ -313,9 +314,9 @@ mod tests {
 
     #[test]
     fn a_refusal_for_want_of_scope_says_to_log_in_again() {
-        let said = failed(&anyhow::anyhow!(
-            "InvalidToken (403): Scope does not permit it"
-        ));
+        let body = br#"{"error":"InvalidToken","message":"Scope does not permit it"}"#;
+        let refused = XrpcError::from_answer(403, &Default::default(), body, 0);
+        let said = failed(&anyhow::Error::new(refused));
         assert!(
             said.ends_with("run `grain login` again to allow this"),
             "{said}"

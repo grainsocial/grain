@@ -27,6 +27,7 @@ use crate::App;
 use crate::index::{PutError, record_uri, records};
 use crate::login;
 use crate::xrpc::Failure;
+use atproto_client::xrpc::XrpcError;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
@@ -111,28 +112,16 @@ fn index(app: &App) -> &crate::index::Index {
         .expect("a server that logs in keeps an index")
 }
 
-/// What a call to the PDS sends.
-enum Input<'a> {
-    Json(&'a Value),
-    Bytes(&'a Bytes, &'a str),
-}
-
-/// Calls `nsid` at `did`'s PDS with its web session ([`with_session`]).
-async fn call(app: &App, did: &str, nsid: &str, input: Input<'_>) -> Result<Value, Failure> {
+/// Calls the procedure `nsid` at `did`'s PDS with `body`, with its web
+/// session ([`with_session`]).
+async fn call(app: &App, did: &str, nsid: &str, body: &Value) -> Result<Value, Failure> {
     let sent = with_session(app, did, nsid, |session| {
         let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), session.service());
-        let input = &input;
         async move {
-            let auth = session.auth();
-            let sent = match input {
-                Input::Json(body) => pds.procedure(nsid, Some(body), Some(&auth)).await,
-                Input::Bytes(bytes, mime) => {
-                    let bytes = bytes.to_vec();
-                    pds.procedure_bytes(nsid, &[], bytes, mime, Some(&auth))
-                        .await
-                }
-            };
-            anyhow::Ok(sent?)
+            anyhow::Ok(
+                pds.procedure(nsid, Some(body), Some(&session.auth()))
+                    .await?,
+            )
         }
     });
     sent.await?.map_err(|e| refused(nsid, e))
@@ -140,9 +129,9 @@ async fn call(app: &App, did: &str, nsid: &str, input: Input<'_>) -> Result<Valu
 
 /// Runs `call`, which calls `nsid` at `did`'s PDS, with `did`'s web
 /// session: refreshed and run once more if the PDS refuses its access
-/// token, the session ended if it refuses the fresh one too, and
-/// [`out_of_scope`] if it refuses for want of scope. Any other failure is
-/// the call's, for the caller to answer.
+/// token ([`XrpcError::token_refused`]), the session ended if it refuses
+/// the fresh one too, and [`out_of_scope`] if it refuses for want of
+/// scope. Any other failure is the call's, for the caller to answer.
 pub async fn with_session<T, F, Fut>(
     app: &App,
     did: &str,
@@ -163,9 +152,7 @@ where
         if oauth::out_of_scope(&e) {
             return Err(out_of_scope(app, &session, nsid, &e)?);
         }
-        let token = grain::telemetry::refusal(&e).is_some_and(|x| {
-            ["InvalidToken", "ExpiredToken", "invalid_token"].contains(&x.error.as_str())
-        });
+        let token = grain::telemetry::refusal(&e).is_some_and(XrpcError::token_refused);
         if token && again {
             again = false;
             session = login::refreshed(app, did, session.access_jwt()).await?;
@@ -334,7 +321,7 @@ pub async fn create(
         }),
     );
     let nsid = "com.atproto.repo.createRecord";
-    let out = call(app, did, nsid, Input::Json(&body)).await?;
+    let out = call(app, did, nsid, &body).await?;
     let (uri, cid) = written(did, collection, &out)?;
     keep(app, did, uri, cid, &value, rev_of(&out));
     Ok((uri.to_string(), cid.to_string()))
@@ -394,7 +381,7 @@ pub async fn put(
             "swapCommit": swap_commit,
         }),
     );
-    let out = call(app, did, "com.atproto.repo.putRecord", Input::Json(&body)).await?;
+    let out = call(app, did, "com.atproto.repo.putRecord", &body).await?;
     let (uri, cid) = written(did, collection, &out)?;
     keep(app, did, uri, cid, &value, rev_of(&out));
     Ok((uri.to_string(), cid.to_string()))
@@ -428,7 +415,7 @@ pub async fn delete_record(
         }),
     );
     let nsid = "com.atproto.repo.deleteRecord";
-    let out = call(&app, &did, nsid, Input::Json(&body)).await?;
+    let out = call(&app, &did, nsid, &body).await?;
     forget(&app, &uri, rev_of(&out));
     Ok(Json(json!({})))
 }
@@ -455,7 +442,7 @@ fn uri_of(did: &str, collection: &str, rkey: &str) -> Result<String, Failure> {
 /// the writes here do: refreshed once if refused, and the PDS's refusal
 /// answered as theirs are.
 pub async fn at_pds(app: &App, did: &str, nsid: &str, body: &Value) -> Result<Value, Failure> {
-    call(app, did, nsid, Input::Json(body)).await
+    call(app, did, nsid, body).await
 }
 
 /// `input`, an object, naming `did`'s repo, without the fields it left out.
@@ -546,7 +533,7 @@ pub async fn apply_writes(
         made.push((kind, write.collection, kept));
     }
     let body = json!({ "repo": did, "writes": sent });
-    let out = call(&app, &did, PDS_APPLY, Input::Json(&body)).await?;
+    let out = call(&app, &did, PDS_APPLY, &body).await?;
     let answered = out["results"].as_array().filter(|r| r.len() == made.len());
     let Some(answered) = answered else {
         let why = format!("the PDS answered {} writes with {out}", made.len());
@@ -608,16 +595,13 @@ pub async fn upload_blob(
         .and_then(|v| v.to_str().ok())
         .ok_or_else(|| Failure::invalid("an upload names its Content-Type"))?;
     let nsid = "com.atproto.repo.uploadBlob";
-    let out = call(&app, &did, nsid, Input::Bytes(&body, mime)).await?;
-    if !out["blob"].is_object() {
-        let why = format!("the PDS answered an upload with {out}");
-        return Err(Failure::new(
-            StatusCode::BAD_GATEWAY,
-            "UpstreamFailure",
-            why,
-        ));
-    }
-    Ok(Json(json!({ "blob": out["blob"] })))
+    let sent = with_session(&app, &did, nsid, |session| {
+        let pds = grain::telemetry::xrpc(app.ctx.guarded.clone(), session.service());
+        let body = body.clone();
+        async move { anyhow::Ok(pds.upload_blob(body, mime, &session.auth()).await?) }
+    });
+    let blob = sent.await?.map_err(|e| refused(nsid, e))?;
+    Ok(Json(json!({ "blob": blob.to_json() })))
 }
 
 #[cfg(test)]
@@ -661,6 +645,7 @@ mod tests {
                 message: "no".into(),
                 reset: None,
                 nsid: None,
+                authenticate: None,
             })
         };
         // Refused, and refreshed meanwhile by another call: the fresh one
@@ -686,6 +671,7 @@ mod tests {
                 message: "no".into(),
                 reset: None,
                 nsid: None,
+                authenticate: None,
             })
         };
         let cases = [
@@ -702,7 +688,7 @@ mod tests {
         ];
         for (e, status, error) in cases {
             let failure = refused("com.atproto.repo.createRecord", e);
-            assert_eq!((failure.status.as_u16(), failure.error), (status, error));
+            assert_eq!((failure.status.as_u16(), &*failure.error), (status, error));
         }
     }
 

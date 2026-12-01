@@ -26,6 +26,7 @@ use super::space::{self, Reading};
 use crate::App;
 use crate::index::groups::{Group, Member, PoolRecord, Request, Rule};
 use anyhow::{Result, anyhow};
+use atproto::blob::BlobRef;
 use atproto::space::SpaceRecordUri;
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
@@ -317,7 +318,8 @@ fn profile(did: &str, records: &[Value]) -> Group {
             Some("org.atgrp.about") => {
                 kept.display_name = text(&v["displayName"]);
                 kept.description = text(&v["description"]);
-                kept.avatar = grain::space::blob_cid(&v["avatar"]).map(str::to_string);
+                let avatar = BlobRef::from_json(&v["avatar"]);
+                kept.avatar = avatar.map(|blob| blob.cid.to_string());
                 kept.url = text(&v["website"]);
             }
             Some("org.atgrp.config") => kept.join_policy = text(&v["joinPolicy"]),
@@ -744,13 +746,17 @@ mod tests {
 
     #[test]
     fn the_profile_is_its_about_and_config() {
+        let cid = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
+        let avatar =
+            json!({"$type": "blob", "ref": {"$link": cid}, "mimeType": "image/jpeg", "size": 1});
         let about = json!({"collection": "org.atgrp.about", "rkey": "self",
-            "value": {"displayName": "Riders", "website": "https://riders.example"}});
+            "value": {"displayName": "Riders", "website": "https://riders.example", "avatar": avatar}});
         let config = json!({"collection": "org.atgrp.config", "rkey": "self",
             "value": {"joinPolicy": "approval"}});
         let g = profile("did:plc:g", &[about, config]);
         assert_eq!(g.display_name.as_deref(), Some("Riders"));
         assert_eq!(g.url.as_deref(), Some("https://riders.example"));
+        assert_eq!(g.avatar.as_deref(), Some(cid));
         assert_eq!(g.join_policy.as_deref(), Some("approval"));
         assert_eq!(g.galleries, "none");
         assert!(g.rules.is_empty(), "rules are the members space's");

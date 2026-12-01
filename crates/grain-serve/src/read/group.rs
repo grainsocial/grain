@@ -23,6 +23,8 @@ use super::views::put;
 use super::{Params, Reader, list, page};
 use crate::cdn::AVATAR;
 use crate::xrpc::Failure;
+use atproto::AtUri;
+use atproto::blob::BlobRef;
 use axum::http::StatusCode;
 use rusqlite::params;
 use rusqlite::types::Value as Sql;
@@ -688,8 +690,9 @@ impl Reader<'_> {
                         let photo = photos
                             .iter()
                             .find(|p| p.did == g.did && p.rkey == rkey_of(item))?;
-                        let cid = grain::space::blob_cid(&photo.value["photo"])?;
-                        let url = self.cdn.space_url(group, "pool", &g.did, cid);
+                        let blob = BlobRef::from_json(&photo.value["photo"])?;
+                        let cid = blob.cid.to_string();
+                        let url = self.cdn.space_url(group, "pool", &g.did, &cid);
                         let mut view = json!({
                             "$type": "social.grain.photo.defs#photoView",
                             "uri": format!("at://{}/{PHOTO}/{}", g.did, photo.rkey),
@@ -793,7 +796,7 @@ fn members_pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
     if !member {
         return Ok(empty());
     }
-    let limit = p.limit(30, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(false)?;
     let (did, rkey) = pool_cursor(&after);
     let over = (limit + 1) as i64;
@@ -816,13 +819,12 @@ fn members_pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
 /// author and key, as [`MEMBERS_POOL_SQL`] compares them; one naming no
 /// gallery, itself for both.
 fn pool_cursor(after: &str) -> (String, String) {
-    match after.strip_prefix("at://") {
-        Some(rest) => {
-            let mut parts = rest.split('/');
-            let did = parts.next().unwrap_or_default().to_string();
-            (did, parts.next_back().unwrap_or_default().to_string())
+    match AtUri::parse(after) {
+        Ok(at) => {
+            let rkey = at.rkey().unwrap_or_default().to_string();
+            (at.authority().to_string(), rkey)
         }
-        None => (after.to_string(), after.to_string()),
+        Err(_) => (after.to_string(), after.to_string()),
     }
 }
 
@@ -839,7 +841,7 @@ enum Found {
 /// left out.
 pub fn groups_feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let viewer = r.signed_in()?;
-    let limit = p.limit(30, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(false)?;
     let over = (limit + 1) as i64;
     let public: Vec<(String, String, String)> =
@@ -927,7 +929,7 @@ pub fn get_rules(r: &Reader, p: &Params) -> Result<Value, Failure> {
 /// stand alone. What anyone does about them is done at the group's host.
 pub fn get_members(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let g = group_param(r, p)?;
-    let limit = p.limit(50, 100)?;
+    let limit = p.limit();
     let mut answer = json!({"group": r.group_ref(&g)?, "admins": [], "members": []});
     let Some((state, s)) = r.viewer_state(&g)? else {
         return Ok(answer);
@@ -1008,7 +1010,7 @@ pub fn get_members(r: &Reader, p: &Params) -> Result<Value, Failure> {
 /// that account is in whose galleries are members-only, where a new
 /// gallery may be posted, of those whose face the viewer sees.
 pub fn list_groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    let limit = p.limit(50, 100)?;
+    let limit = p.limit();
     if let Some(member) = p.get("member") {
         let Some(did) = r.resolve(member)? else {
             return Ok(json!({"groups": []}));

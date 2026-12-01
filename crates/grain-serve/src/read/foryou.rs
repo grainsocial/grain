@@ -122,7 +122,7 @@ impl Rankings {
 /// For You, for the viewer, from the offset `cursor` names.
 pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let viewer = r.signed_in()?;
-    let limit = p.limit(PAGE, 100)?.min(PAGE);
+    let limit = p.limit().min(PAGE);
     let offset: usize = match p.get("cursor") {
         None => 0,
         Some(c) => c

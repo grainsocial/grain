@@ -9,7 +9,6 @@
 //! a member writes their own records into a group's pool at their own PDS.
 
 use atproto::space::{SpaceRecordUri, SpaceRef};
-use serde_json::Value;
 
 /// A group's members-only pool's space type (`social.grain.group.pool`):
 /// one a group, keyed `self`, anchored on the group, where each member
@@ -60,18 +59,9 @@ pub fn record(space: &SpaceRef, author: &str, collection: &str, rkey: &str) -> S
     .to_string()
 }
 
-/// A blob's CID, as a record references it: `{ref: {$link}}` as JSON
-/// writes a CID, or `{ref: {"/": ...}}` as DAG-JSON does, which some space
-/// reads answer with.
-pub fn blob_cid(blob: &Value) -> Option<&str> {
-    let link = &blob["ref"];
-    link["$link"].as_str().or_else(|| link["/"].as_str())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn spaces_are_named() {
@@ -95,14 +85,5 @@ mod tests {
             "at:space/did:plc:g/org.atgrp.members/self/did:plc:g/org.atgrp.rule/3k"
         );
         assert!(SpaceRecordUri::parse(&rule).is_ok());
-    }
-
-    #[test]
-    fn blobs_are_read_by_either_spelling() {
-        let lex = json!({"ref": {"$link": "bafy1"}});
-        let dag = json!({"ref": {"/": "bafy2"}});
-        assert_eq!(blob_cid(&lex), Some("bafy1"));
-        assert_eq!(blob_cid(&dag), Some("bafy2"));
-        assert_eq!(blob_cid(&json!({})), None);
     }
 }

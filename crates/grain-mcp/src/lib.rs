@@ -135,7 +135,7 @@ fn answer(res: anyhow::Result<Value>) -> Result<CallToolResult, McpError> {
 /// scope, how the user grants it.
 fn failed(err: &anyhow::Error) -> String {
     let said = format!("{err:#}");
-    match grain::oauth::out_of_scope(&said) {
+    match grain::oauth::out_of_scope(err) {
         true => format!("{said}\n\n{LOG_IN_AGAIN}"),
         false => said,
     }
@@ -237,10 +237,11 @@ impl Server {
     /// it ([`HUMAN`]).
     async fn not_child_safety(&self, appview: &Appview, target: &str) -> anyhow::Result<()> {
         let target = target.trim().trim_start_matches('@');
-        let authority = match target.strip_prefix("at://") {
-            Some(path) => path.split('/').next().unwrap_or_default(),
-            None => target,
+        let uri = match target.starts_with("at://") {
+            true => Some(atproto::AtUri::parse(target)?),
+            false => None,
         };
+        let authority = uri.as_ref().map_or(target, atproto::AtUri::authority);
         let did = moderation::account(&self.ctx, authority).await?;
         if !clear(appview, &did).await {
             anyhow::bail!("{HUMAN}");
@@ -489,9 +490,10 @@ mod tests {
 
     #[test]
     fn refusals_for_want_of_scope_say_how_to_log_in_again() {
-        let said = failed(&anyhow::anyhow!(
-            "InvalidToken (403): Scope does not permit it"
-        ));
+        let body = br#"{"error":"InvalidToken","message":"Scope does not permit it"}"#;
+        let refused =
+            atproto_client::xrpc::XrpcError::from_answer(403, &Default::default(), body, 0);
+        let said = failed(&anyhow::Error::new(refused));
         assert!(said.ends_with(LOG_IN_AGAIN), "{said}");
         assert_eq!(failed(&anyhow::anyhow!("no")), "no");
     }

@@ -19,14 +19,12 @@
 //! Public, and read by pages on other sites, so any origin may read it.
 
 use crate::App;
+use atproto_server::auth::ServiceAuth;
+use atproto_server::did::{DidDocument, document};
 use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use serde_json::{Value, json};
 use std::sync::Arc;
-
-/// Where the document is.
-pub const PATH: &str = "/.well-known/did.json";
 
 /// The service PDSes proxy grain's calls to.
 pub const APPVIEW: &str = "#grain_appview";
@@ -37,39 +35,17 @@ pub const LABELER: &str = "#atproto_labeler";
 /// The service Leaflet asks for grain's accounts and galleries to mention.
 pub const MENTION_SEARCH: &str = "#mention_search";
 
-/// The account that sent `token`, a service token for calling `lxm` on
-/// this server, `did`, checked at `now`: one naming it by its DID, or by
-/// its DID and [`APPVIEW`], as a PDS proxying an app's call does.
-pub async fn verify(
-    resolver: &atproto_client::identity::Resolver,
-    token: &str,
-    did: &str,
-    lxm: &str,
-    now: u64,
-) -> Result<String, atproto_client::service_auth::Error> {
-    let appview = format!("{did}{APPVIEW}");
-    let auds = [did, appview.as_str()];
-    let verified = atproto_client::service_auth::verify_any(resolver, token, &auds, lxm, now);
-    Ok(verified.await?.0)
-}
-
-/// The DID document of `did`, its services at `endpoint`.
-pub fn document(did: &str, endpoint: &str) -> Value {
-    let service =
-        |id: &str, kind: &str| json!({"id": id, "type": kind, "serviceEndpoint": endpoint});
-    json!({
-        "@context": ["https://www.w3.org/ns/did/v1"],
-        "id": did,
-        "service": [
-            service(APPVIEW, "GrainAppView"),
-            service(LABELER, "AtprotoLabeler"),
-            service(MENTION_SEARCH, "MentionSearchService"),
-        ],
-    })
+/// What checks the service tokens calling `app`, if it has a DID: one
+/// naming it by its DID, or by its DID and [`APPVIEW`], as a PDS proxying
+/// an app's call does.
+pub fn auth(app: &App) -> Option<ServiceAuth> {
+    let did = app.did.as_deref()?;
+    Some(ServiceAuth::new(app.ctx.resolver.clone(), did).service(APPVIEW))
 }
 
 /// `/.well-known/did.json`: the server's DID document, or 404 for a server
-/// with no public URL, which has no DID.
+/// with no public URL, which has no DID. It signs nothing, so it names no
+/// key.
 pub async fn did_document(State(app): State<Arc<App>>) -> Response {
     let Some(did) = &app.did else {
         let why = "this server has no public URL, and so no DID";
@@ -77,9 +53,11 @@ pub async fn did_document(State(app): State<Arc<App>>) -> Response {
     };
     let host = atproto::did::web_host(did).expect("a did:web this server made");
     let endpoint = format!("{}://{host}", app.ctx.env.did_web_scheme);
-    let headers = [
-        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
-        (header::CACHE_CONTROL, "public, max-age=3600"),
+    let services = [
+        (APPVIEW, "GrainAppView", endpoint.as_str()),
+        (LABELER, "AtprotoLabeler", endpoint.as_str()),
+        (MENTION_SEARCH, "MentionSearchService", endpoint.as_str()),
     ];
-    (headers, axum::Json(document(did, &endpoint))).into_response()
+    let cached = [(header::CACHE_CONTROL, "public, max-age=3600")];
+    (cached, DidDocument(document(did, None, &services))).into_response()
 }

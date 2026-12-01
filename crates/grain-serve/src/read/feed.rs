@@ -46,7 +46,7 @@ pub fn describe_feeds(r: &Reader, _: &Params) -> Result<Value, Failure> {
 
 /// `social.grain.feed.getFeed`: a page of the feed `feed` names.
 pub fn get_feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    let uri = p.at_uri("feed")?;
+    let uri = p.required("feed")?;
     let did = service(r)?;
     let prefix = format!("at://{did}/{COLLECTION}/");
     let name = uri.strip_prefix(&prefix).unwrap_or_default();
@@ -110,7 +110,7 @@ pub fn chronological(from: &str, uri: &str, key: &str, tie: &str, filter: &str) 
 /// The galleries of `sql`, a [`chronological`] page, with `own` the
 /// feed's parameters from `?5`.
 pub fn run(r: &Reader, p: &Params, sql: &str, own: Vec<Sql>) -> Result<Value, Failure> {
-    let limit = p.limit(30, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(false)?;
     let mut bound = vec![
         r.viewer.map_or(Sql::Null, |v| Sql::Text(v.into())),

@@ -221,7 +221,7 @@ pub async fn send(req: reqwest::RequestBuilder, resend: u32) -> reqwest::Result<
 
 /// What each request atproto-client makes goes through ([`sender`]): each
 /// attempt logged and handed the trace on as [`send`] does, and each
-/// refusal of an XRPC call told to [`crate::identity::heard`].
+/// refusal of an XRPC call told to [`crate::identity::gone`].
 #[derive(Debug)]
 pub struct Telemetry;
 
@@ -246,7 +246,7 @@ impl Sender for Telemetry {
     }
 
     fn refused(&self, url: &reqwest::Url, error: &XrpcError) {
-        crate::identity::heard(url.as_str(), error);
+        crate::identity::gone().heard(url, error);
     }
 }
 
@@ -264,10 +264,17 @@ pub fn xrpc(http: impl Into<Http>, base: &str) -> Xrpc {
 }
 
 /// The refusal an XRPC call failed with, inside `err`, if that is what it
-/// failed with.
+/// failed with: on its own, or as an app-password session's failure.
 pub fn refusal(err: &anyhow::Error) -> Option<&XrpcError> {
-    let failed = err.downcast_ref::<atproto_client::xrpc::Error>();
-    (failed.and_then(atproto_client::xrpc::Error::xrpc)).or_else(|| err.downcast_ref())
+    use atproto_client::{password, xrpc};
+    let failed = err.downcast_ref::<xrpc::Error>().or_else(|| {
+        let session = err.downcast_ref::<password::Error>();
+        session.and_then(|e| match e {
+            password::Error::Xrpc(e) => Some(e),
+            _ => None,
+        })
+    });
+    (failed.and_then(xrpc::Error::xrpc)).or_else(|| err.downcast_ref())
 }
 
 struct Call {
@@ -619,6 +626,18 @@ pub(crate) mod tests {
     use std::cell::RefCell;
     use std::sync::{Arc, Mutex, Once};
     use tracing_subscriber::layer::SubscriberExt;
+
+    #[test]
+    fn a_refusal_is_found_inside_a_password_sessions_failure() {
+        use atproto_client::{password, xrpc};
+        let body = br#"{"error":"AuthenticationRequired","message":"no"}"#;
+        let refused = XrpcError::from_answer(401, &Default::default(), body, 0);
+        let failed = password::Error::Xrpc(xrpc::Error::from(refused));
+        let found = refusal(&anyhow::Error::new(failed)).map(|e| e.status);
+        assert_eq!(found, Some(401));
+        let none = password::Error::NoSession("did:plc:a".into());
+        assert!(refusal(&anyhow::Error::new(none)).is_none());
+    }
 
     thread_local! {
         /// What is logged on this thread while `logged` runs.

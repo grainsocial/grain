@@ -116,9 +116,9 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "atproto"
-version = "0.4.3"
+version = "0.5.1"
 source = "sparse+https://knotless.dev/cargo/did:plc:bcgltzqazw5tb6k2g3ttenbj/3mzr5vldibtui/"
-checksum = "0eefab92b923b5ca527f1e1f251ddcc8001d2d568a435bc9d8220bd2c1ceae8e"
+checksum = "57e665182bd8a7e099bcfcaf7a5daf9301f1ef72e7077ef56cc23fa546b9804a"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -127,6 +127,7 @@ dependencies = [
  "k256",
  "p256 0.14.0",
  "rand_core 0.6.4",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "unicode-segmentation",
@@ -134,20 +135,36 @@ dependencies = [
 
 [[package]]
 name = "atproto-client"
-version = "0.6.0"
+version = "0.10.0"
 source = "sparse+https://knotless.dev/cargo/did:plc:bcgltzqazw5tb6k2g3ttenbj/3mzr5vldibtui/"
-checksum = "224e5ba76374157d99c1f1f91816fef07f54e3b1a1ccd4a1025e51f5bfabc75b"
+checksum = "2e73c19ed42750556054f4478964e665da63af5d720db75120331ee5fbdfca66"
 dependencies = [
  "atproto",
  "bytes",
  "futures-util",
  "hickory-resolver",
  "http",
+ "httpdate",
  "reqwest",
  "serde",
  "serde_json",
  "tokio",
  "tokio-tungstenite",
+ "zstd 0.14.5",
+]
+
+[[package]]
+name = "atproto-server"
+version = "0.2.0"
+source = "sparse+https://knotless.dev/cargo/did:plc:bcgltzqazw5tb6k2g3ttenbj/3mzr5vldibtui/"
+checksum = "c99a6fb68cd1cb9f2eab0bf5f97f5d38f9963c887c5b685da7ee2b9f26515b4c"
+dependencies = [
+ "atproto",
+ "atproto-client",
+ "axum",
+ "http-body-util",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1076,7 +1093,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-segmentation",
- "zstd",
+ "zstd 0.13.6",
 ]
 
 [[package]]
@@ -1085,6 +1102,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "atproto",
+ "atproto-client",
  "grain",
  "grain-serve",
  "reqwest",
@@ -1104,6 +1122,7 @@ dependencies = [
  "anyhow",
  "atproto",
  "atproto-client",
+ "atproto-server",
  "axum",
  "base64 0.22.1",
  "bytes",
@@ -1126,7 +1145,7 @@ dependencies = [
  "tokio-tungstenite",
  "tracing",
  "unicode-segmentation",
- "zstd",
+ "zstd 0.13.6",
 ]
 
 [[package]]
@@ -3871,27 +3890,45 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zstd"
-version = "0.13.3"
+version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e91ee311a569c327171651566e07972200e76fcfe2242a4fa446149a3881c08a"
+checksum = "b04655dc7bf4abd8ebe23dac6bef20fceea52a29ad19e37a4101b3951d7e8b45"
 dependencies = [
- "zstd-safe",
+ "zstd-safe 7.4.2",
+]
+
+[[package]]
+name = "zstd"
+version = "0.14.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "465cb081cac3a28a84ef547702dba1fe0f4a9f22e4e57a0b675ceee028c2af80"
+dependencies = [
+ "zstd-safe 8.4.0",
 ]
 
 [[package]]
 name = "zstd-safe"
-version = "7.2.4"
+version = "7.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f49c4d5f0abb602a93fb8736af2a4f4dd9512e36f7f570d66e65ff867ed3b9d"
+checksum = "df2575690b2a3eccad509fe7898cdde32a5afca06a06449ff4dcfb318c7b7281"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "8.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b09bddd92c53b91833f4df03e0ea07e02d8367cfcd15a3b9acda94fc273f793"
 dependencies = [
  "zstd-sys",
 ]
 
 [[package]]
 name = "zstd-sys"
-version = "2.0.16+zstd.1.5.7"
+version = "2.2.0+zstd.1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91e19ebc2adc8f83e43039e79776e3fda8ca919132d68a1fed6a5faca2683748"
+checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
 dependencies = [
  "cc",
  "pkg-config",

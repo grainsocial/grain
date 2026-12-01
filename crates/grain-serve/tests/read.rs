@@ -339,11 +339,15 @@ async fn a_profile_not_shown_says_why() {
 
     for (query, message) in [
         ("actor=nobody.test", "Profile not found"),
+        ("actor=@nobody.test", "Profile not found"),
+        // The `@` taken off the actor wherever it stands among the params.
+        ("unknown=1&actor=@nobody.test", "Profile not found"),
         (
             "actor=not%20a%20handle",
-            "actor must be a valid did or a handle",
+            "Error: actor must be a valid at-identifier",
         ),
-        ("", "Params must have the property \"actor\""),
+        ("actor=alice.local", "actor must be a valid did or a handle"),
+        ("", "Error: Params must have the property \"actor\""),
     ] {
         let (code, body) = w
             .get(&format!("/xrpc/social.grain.actor.getProfile?{query}"))
@@ -618,7 +622,7 @@ async fn who_favorited_a_gallery_is_paged() {
         .await;
     assert_eq!(
         (status, body["message"].as_str()),
-        (400, Some("limit can not be greater than 100"))
+        (400, Some("Error: limit can not be greater than 100"))
     );
 }
 
@@ -1175,7 +1179,7 @@ async fn the_feeds_are_named_by_uri() {
     let (status, body) = w.get("/xrpc/social.grain.feed.getFeed?feed=recent").await;
     assert_eq!(
         (status, body["message"].as_str()),
-        (400, Some("feed must be a valid at-uri"))
+        (400, Some("Error: feed must be a valid at-uri"))
     );
 
     // A server with no DID names no feeds.
@@ -1678,8 +1682,8 @@ async fn accounts_are_found_by_their_words() {
 
     for (query, message) in [
         ("q=test&cursor=nope", "malformed cursor"),
-        ("q=test&fuzzy=maybe", "fuzzy must be a boolean"),
-        ("", "Params must have the property \"q\""),
+        ("q=test&fuzzy=maybe", "Error: fuzzy must be a boolean"),
+        ("", "Error: Params must have the property \"q\""),
     ] {
         let (status, body) = w.get(&format!("/xrpc/{SEARCH_ACTORS}?{query}")).await;
         assert_eq!(
@@ -2019,6 +2023,6 @@ async fn places_are_counted_and_named_as_their_galleries_say() {
         .await;
     assert_eq!(
         (status, body["message"].as_str()),
-        (400, Some("pins must be a boolean"))
+        (400, Some("Error: pins must be a boolean"))
     );
 }

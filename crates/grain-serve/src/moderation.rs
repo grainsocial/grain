@@ -234,10 +234,10 @@ pub async fn create_report(
     Ok(Json(out))
 }
 
-/// The parameters `uri` gives, as the queries read them.
-fn params(uri: &Uri) -> Params {
-    let query = axum::extract::Query::<Vec<(String, String)>>::try_from_uri(uri);
-    Params(query.map(|q| q.0).unwrap_or_default())
+/// The parameters `uri` gives the query `nsid`, held to its lexicon
+/// ([`crate::read::checked`]).
+fn params(nsid: &str, uri: &Uri) -> Result<Params, Failure> {
+    crate::read::checked(nsid, uri)
 }
 
 /// A cursor naming the id of the last row a page held.
@@ -251,21 +251,12 @@ fn cursor(params: &Params) -> Result<Option<i64>, Failure> {
 /// first. Anyone may ask.
 pub async fn query_labels(State(app): State<Arc<App>>, uri: Uri) -> Result<Json<Value>, Failure> {
     let index = index(&app)?;
-    let params = params(&uri);
-    let named = |name: &str| -> Vec<&str> {
-        let each = params.0.iter().filter(|(k, _)| k == name);
-        each.map(|(_, v)| v.as_str()).collect()
-    };
-    let (patterns, sources) = (named("uriPatterns"), named("sources"));
-    if patterns.is_empty() {
-        return Err(Failure::invalid(
-            "Params must have the property \"uriPatterns\"",
-        ));
-    }
+    let params = params("com.atproto.label.queryLabels", &uri)?;
+    let (patterns, sources) = (params.all("uriPatterns"), params.all("sources"));
     if let Some(wrong) = sources.iter().find(|s| !atproto::syntax::is_did(s)) {
         return Err(Failure::invalid(format!("{wrong}: a source is a did")));
     }
-    let limit = params.limit(50, 250)?;
+    let limit = params.limit();
     let after = cursor(&params)?.unwrap_or(0);
     let mut found = index.query_labels(&patterns, &sources, after, limit + 1)?;
     let more = found.len() > limit;
@@ -335,7 +326,7 @@ pub async fn get_subject_status(
 ) -> Result<Json<Value>, Failure> {
     let index = index(&app)?;
     let (_, src) = admin(&app, &headers, GET_STATUS).await?;
-    let params = params(&uri);
+    let params = params(GET_STATUS, &uri)?;
     let (subject, applied) = match (params.get("did"), params.get("uri")) {
         (Some(did), _) => {
             if !atproto::syntax::is_did(did) {
@@ -345,7 +336,7 @@ pub async fn get_subject_status(
             (subject, index.taken_down(did)?)
         }
         (None, Some(_)) => {
-            let uri = params.at_uri("uri")?;
+            let uri = params.required("uri")?;
             let cid = index.record_cid(uri)?.ok_or_else(|| {
                 let why = format!("the index holds no record at {uri}");
                 Failure::new(StatusCode::BAD_REQUEST, "RecordNotFound", why)
@@ -373,12 +364,12 @@ pub async fn list_reports(
 ) -> Result<Json<Value>, Failure> {
     let index = index(&app)?;
     admin(&app, &headers, LIST_REPORTS).await?;
-    let params = params(&uri);
+    let params = params(LIST_REPORTS, &uri)?;
     let filter = Filter {
         status: Some(params.get("status").unwrap_or("open")),
         label: params.get("label"),
     };
-    let limit = params.limit(50, 100)?;
+    let limit = params.limit();
     let (mut reports, total) = index.reports(filter, cursor(&params)?, limit + 1)?;
     let more = reports.len() > limit;
     reports.truncate(limit);
@@ -400,9 +391,8 @@ pub async fn get_report(
 ) -> Result<Json<Value>, Failure> {
     let index = index(&app)?;
     admin(&app, &headers, GET_REPORT).await?;
-    let params = params(&uri);
-    let id = params.get("id").map(str::parse::<i64>);
-    let Some(Ok(id)) = id else {
+    let params = params(GET_REPORT, &uri)?;
+    let Some(id) = params.integer("id") else {
         return Err(Failure::invalid("id is a report's id"));
     };
     match index.report(id)? {
@@ -557,7 +547,7 @@ pub async fn get_review_subject(
 ) -> Result<Json<Value>, Failure> {
     let index = index(&app)?;
     admin(&app, &headers, GET_SUBJECT).await?;
-    let params = params(&uri);
+    let params = params(GET_SUBJECT, &uri)?;
     let did = params.required("did")?;
     if !atproto::syntax::is_did(did) {
         return Err(Failure::invalid("did must be a valid did"));

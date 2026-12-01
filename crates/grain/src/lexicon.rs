@@ -118,25 +118,11 @@ pub fn cut(text: &str, graphemes: usize) -> &str {
     }
 }
 
-/// The TLDs atproto refuses a handle in: `handle.invalid` is what an
-/// account whose handle does not resolve back is shown as.
-const DISALLOWED_TLDS: [&str; 8] = [
-    "alt",
-    "arpa",
-    "example",
-    "internal",
-    "invalid",
-    "local",
-    "localhost",
-    "onion",
-];
-
 /// A handle that may name an account: well formed, and in none of the
-/// TLDs atproto refuses.
+/// TLDs atproto refuses (`handle.invalid` is what an account whose handle
+/// does not resolve back is shown as).
 pub fn valid_handle(value: &str) -> bool {
-    let tld = value.rsplit('.').next().unwrap_or_default();
-    atproto::syntax::is_handle(value)
-        && !DISALLOWED_TLDS.contains(&tld.to_ascii_lowercase().as_str())
+    atproto::syntax::is_handle(value) && atproto::syntax::is_valid_tld(value)
 }
 
 #[cfg(test)]

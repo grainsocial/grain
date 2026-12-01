@@ -170,7 +170,7 @@ impl<'a> Reading<'a> {
             .procedure(lxm, Some(&input), None)
             .await?;
         let jwt = got["credential"].as_str().context("no credential")?;
-        let (_, claims) = grain::crypto::jwt_parts(jwt)?;
+        let (_, claims) = atproto::jose::parts(jwt)?;
         let credential = Credential {
             jwt: jwt.to_string(),
             key: Arc::new(key),

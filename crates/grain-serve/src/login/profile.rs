@@ -100,7 +100,7 @@ pub fn from_bluesky(bsky: &Value, grain: Option<&Value>) -> Value {
 }
 
 fn failed(f: Failure) -> anyhow::Error {
-    anyhow::anyhow!("{}: {}", f.error, f.message)
+    anyhow::Error::new(f.0)
 }
 
 /// The record at `did`/`collection`/`rkey` as its PDS has it, with its

@@ -64,7 +64,7 @@ pub fn favorites_sql() -> (String, String) {
 /// `social.grain.gallery.getFavorites`: who favorited the gallery.
 pub fn get_favorites(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let uri = r.record_uri(p, "gallery")?;
-    let limit = p.limit(50, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(false)?;
     let (rows_sql, count_sql) = favorites_sql();
     let rows: Vec<(String, String, String)> = r.all(

@@ -1447,8 +1447,8 @@ async fn a_pool_is_read_member_by_member_as_its_notices_say() {
     let rkey = grain::keys::tid();
     w.write_pool(&carol, &pool, "app.example.note", &rkey, note)
         .await;
-    let cid = grain::space::blob_cid(&text).unwrap();
-    let url = w.app.cdn.space_url(&group, "pool", &carol.account.did, cid);
+    let cid = atproto::blob::BlobRef::from_json(&text).unwrap().cid;
+    let url = (w.app.cdn).space_url(&group, "pool", &carol.account.did, &cid.to_string());
     let res = w.http.get(url.unwrap()).send().await.unwrap();
     assert_eq!(res.status(), 404);
 

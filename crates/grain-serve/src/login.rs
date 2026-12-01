@@ -59,8 +59,8 @@ use crate::index::Index;
 use crate::xrpc::Failure;
 use atproto::oauth::{Callback, ClientKeys, WebClient, client_jwk};
 use atproto_client::oauth::{
-    self as atproto_oauth, Authorization, Authorize, Client, Credentials, Login, PENDING_FOR,
-    SessionStore, StoreError,
+    self as atproto_oauth, Authorization, Authorize, Client, Credentials, PENDING_FOR,
+    SessionStore, StoreError, Unkept,
 };
 use axum::Json;
 use axum::extract::{RawQuery, State};
@@ -74,8 +74,7 @@ use grain::session::{Grant, Session};
 use grain::{identity, keys, oauth};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// Where the client's metadata is: its client ID, under the public URL.
 pub const METADATA: &str = "/oauth-client-metadata.json";
@@ -133,8 +132,6 @@ pub struct Web {
     /// What signs the cookies, and nothing else.
     cookie_key: P256Key,
     pub sign_up_pds: String,
-    /// A lock for each account whose session is being refreshed.
-    refreshing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// What carries the cookies browsers held before, while it does.
     carryover: Option<carryover::Carryover>,
 }
@@ -173,7 +170,6 @@ impl Web {
             key,
             cookie_key,
             sign_up_pds: sign_up_pds.trim_end_matches('/').to_string(),
-            refreshing: Mutex::new(HashMap::new()),
             carryover: None,
         })
     }
@@ -240,9 +236,10 @@ pub(crate) fn store_error(e: impl std::fmt::Display) -> StoreError {
 }
 
 /// The web's sessions as the index keeps them (`web_session`): what the
-/// client refreshes and revokes. A login is kept there by [`keep`] once it
-/// is checked, not by the client; and a session refreshed once it has
-/// ended is not kept again, but refused [`StoreError::Ended`].
+/// client refreshes and revokes, each under its account's DID. A login is
+/// kept there by [`keep`] once it is checked, not by the client; and a
+/// session refreshed once it has ended is not kept again, but refused
+/// [`StoreError::Ended`].
 struct Kept(Arc<Index>);
 
 impl SessionStore for Kept {
@@ -251,8 +248,8 @@ impl SessionStore for Kept {
         Ok(kept.and_then(|k| k.session.oauth().cloned()))
     }
 
-    fn put(&self, session: &atproto_oauth::Session) -> Result<(), StoreError> {
-        let kept = self.0.web_session(&session.did).map_err(store_error)?;
+    fn put(&self, did: &str, session: &atproto_oauth::Session) -> Result<(), StoreError> {
+        let kept = self.0.web_session(did).map_err(store_error)?;
         let Some(mut kept) = kept.map(|k| k.session) else {
             return Err(StoreError::Ended);
         };
@@ -274,22 +271,6 @@ impl SessionStore for Kept {
     fn delete(&self, did: &str) -> Result<(), StoreError> {
         self.0.end_web_session(did).map(drop).map_err(store_error)
     }
-}
-
-/// Whether `e`, a refresh failing, ends its session: its server refused
-/// it, or is no longer the account's, it holds no refresh token, or no
-/// session is kept to refresh, or it ended meanwhile.
-pub(crate) fn ends(e: &atproto_oauth::Error) -> bool {
-    use atproto_oauth::Error;
-    matches!(
-        e,
-        Error::OAuth(_)
-            | Error::Issuer(_)
-            | Error::WrongAccount { .. }
-            | Error::NoSession(_)
-            | Error::NoRefresh(_)
-            | Error::Ended(_)
-    )
 }
 
 fn web(app: &App) -> Result<&Web, Failure> {
@@ -396,6 +377,7 @@ pub async fn client_metadata(State(app): State<Arc<App>>) -> Result<Json<Value>,
         redirect_uris: &[&web.callback()],
         scope: REGISTERED,
         keys: ClientKeys::Uri(&jwks),
+        logo_uri: None,
     }
     .metadata();
     let unfit = |e: atproto::oauth::OAuthError| {
@@ -570,7 +552,7 @@ pub async fn callback(
 
 /// Keeps `login`, a session redeemed but not yet kept, named, once it is
 /// checked: revoked unless it is kept. Returns the account.
-async fn keep(app: &App, web: &Web, login: Login) -> anyhow::Result<String> {
+async fn keep(app: &App, web: &Web, login: Unkept) -> anyhow::Result<String> {
     let session = Session {
         did: login.session.did.clone(),
         handle: String::new(),
@@ -739,32 +721,22 @@ pub fn ended() -> Failure {
 
 async fn fresh(app: &App, did: &str, refused: Option<&str>) -> Result<Session, Failure> {
     let web = web(app)?;
-    let stale = |s: &Session| s.expiring() || refused == Some(s.access_jwt());
     let index = index(app);
-    let kept = index.web_session(did)?.ok_or_else(ended)?;
-    if !stale(&kept.session) {
-        return Ok(kept.session);
+    let kept = index.web_session(did)?.ok_or_else(ended)?.session;
+    if !kept.expiring() && refused != Some(kept.access_jwt()) {
+        return Ok(kept);
     }
-    let lock = {
-        let mut refreshing = web.refreshing.lock().unwrap();
-        refreshing.retain(|_, held| Arc::strong_count(held) > 1);
-        refreshing.entry(did.to_string()).or_default().clone()
+    // One by app password has nothing to refresh with: the client keeps
+    // none such, and it ends.
+    let refreshed = match refused {
+        Some(token) => web.client.refused(did, token).await,
+        None => web.client.session(did).await,
     };
-    let _turn = lock.lock().await;
-    // Whoever refreshed while this waited left a session that lasts.
-    let stored = index.web_session(did)?.ok_or_else(ended)?.session;
-    if !stale(&stored) {
-        return Ok(stored);
-    }
-    if stored.oauth().is_none() {
-        index.end_web_session(did)?;
-        return Err(ended());
-    }
-    match web.client.refresh(did).await {
+    match refreshed {
         // Logged out of while it was refreshed, it stays logged out of
         // ([`Kept`]).
         Ok(_) => Ok(index.web_session(did)?.ok_or_else(ended)?.session),
-        Err(e) if ends(&e) => {
+        Err(e) if e.ends_session() => {
             tracing::info!(%did, error = %e, "a web session's refresh refused");
             index.end_web_session(did)?;
             Err(ended())
@@ -861,20 +833,5 @@ mod tests {
             assert!(registered.contains(&scope), "{scope}");
         }
         assert!(!REGISTERED.contains("  ") && !REGISTERED.ends_with(' '));
-    }
-
-    #[test]
-    fn refreshes_that_end_a_session() {
-        use atproto_oauth::Error;
-        let refused = atproto::oauth::Refusal {
-            error: "invalid_grant".into(),
-            description: None,
-        };
-        assert!(ends(&Error::OAuth(refused)));
-        assert!(ends(&Error::NoSession("did:plc:a".into())));
-        assert!(ends(&Error::NoRefresh("did:plc:a".into())));
-        assert!(ends(&Error::Ended("did:plc:a".into())));
-        assert!(!ends(&Error::Store(StoreError::Failed("disk full".into()))));
-        assert!(!ends(&Error::UnknownState));
     }
 }

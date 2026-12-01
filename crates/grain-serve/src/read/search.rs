@@ -83,10 +83,9 @@ pub fn query(q: &str, prefix: Prefix) -> Option<String> {
 /// unless `fuzzy` is false.
 fn searched(p: &Params) -> Result<Option<String>, Failure> {
     let q = p.required("q")?;
-    let prefix = match p.get("fuzzy") {
-        None | Some("true") => Prefix::Every,
-        Some("false") => Prefix::No,
-        Some(_) => return Err(Failure::invalid("fuzzy must be a boolean")),
+    let prefix = match p.flag("fuzzy") {
+        Some(false) => Prefix::No,
+        _ => Prefix::Every,
     };
     Ok(query(q, prefix))
 }
@@ -179,7 +178,7 @@ fn profiles(r: &Reader, dids: &[&str], described: bool) -> rusqlite::Result<Vec<
 /// `social.grain.actor.searchActors`.
 pub fn search_actors(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let q = searched(p)?;
-    let limit = p.limit(30, 100)?;
+    let limit = p.limit();
     let from = offset(p)?;
     let (dids, more) = ranked(r, &actors_sql(), q, limit, from)?;
     let dids: Vec<&str> = dids.iter().map(String::as_str).collect();
@@ -194,7 +193,7 @@ pub fn search_actors(r: &Reader, p: &Params) -> Result<Value, Failure> {
 /// `social.grain.gallery.searchGalleries`.
 pub fn search_galleries(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let q = searched(p)?;
-    let limit = p.limit(30, 100)?;
+    let limit = p.limit();
     let from = offset(p)?;
     let (uris, more) = ranked(r, &galleries_sql(), q, limit, from)?;
     let uris: Vec<&str> = uris.iter().map(String::as_str).collect();
@@ -205,7 +204,7 @@ pub fn search_galleries(r: &Reader, p: &Params) -> Result<Value, Failure> {
 /// matches what is typed so far.
 pub fn typeahead_grain(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let q = query(p.required("q")?, Prefix::Last);
-    let limit = p.limit(5, 10)?;
+    let limit = p.limit();
     let (dids, _) = ranked(r, &actors_sql(), q, limit, 0)?;
     let dids: Vec<&str> = dids.iter().map(String::as_str).collect();
     Ok(json!({"actors": profiles(r, &dids, false)?}))
@@ -227,8 +226,8 @@ pub async fn typeahead(
     let Some(appview) = &app.bsky_appview else {
         return Ok(Json(answer));
     };
-    let p = super::params(&uri);
-    let (q, limit) = (p.get("q").unwrap_or_default(), p.limit(5, 10)?);
+    let p = super::checked(NSID, &uri)?;
+    let (q, limit) = (p.get("q").unwrap_or_default(), p.limit());
     let n = limit.to_string();
     let url = format!("{appview}/xrpc/app.bsky.actor.searchActorsTypeahead");
     let asked = app

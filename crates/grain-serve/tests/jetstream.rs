@@ -346,10 +346,9 @@ async fn the_index_follows_writes_as_they_come() {
     asks.recv().await.unwrap();
     wait_until(|| gallery_of(&index, ALICE).is_some_and(|g| g.record.title == "Fog, edited")).await;
     assert_eq!(gallery_of(&index, ALICE).unwrap().cid, EDITED);
-    assert_eq!(
-        index.host_status(ALICE).unwrap().as_deref(),
-        Some("deactivated")
-    );
+    // The account's event comes after the edit, and may be applied after
+    // the edit is seen.
+    wait_until(|| index.host_status(ALICE).unwrap().as_deref() == Some("deactivated")).await;
     edited.store(true, Ordering::SeqCst);
     assert!(asks.recv().await.unwrap().ends_with("&cursor=5"));
     wait_until(|| gallery_of(&index, ALICE).is_none()).await;

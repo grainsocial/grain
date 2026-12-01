@@ -355,7 +355,7 @@ async fn sessions_refresh_one_at_a_time_and_end_when_refused() {
         .unwrap();
     let failure = login::session(&astray, &a.did).await.unwrap_err();
     assert_eq!(
-        (failure.status.as_u16(), failure.error),
+        (failure.status.as_u16(), &*failure.error),
         (502, "UpstreamFailure")
     );
     assert!(site.index.web_session(&a.did).unwrap().is_some());
@@ -363,7 +363,7 @@ async fn sessions_refresh_one_at_a_time_and_end_when_refused() {
     // A refresh token already spent is refused, which ends the session.
     let failure = login::session(&site.app, &a.did).await.unwrap_err();
     assert_eq!(
-        (failure.status.as_u16(), failure.error),
+        (failure.status.as_u16(), &*failure.error),
         (401, "AuthenticationRequired")
     );
     assert!(site.index.web_session(&a.did).unwrap().is_none());

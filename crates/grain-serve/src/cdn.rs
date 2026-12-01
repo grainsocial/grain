@@ -19,6 +19,7 @@
 //! while ([`Cdn::space_url`]).
 
 use anyhow::{Context, bail};
+use atproto::blob::BlobRef;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::Value;
@@ -152,11 +153,11 @@ impl Cdn {
         self.signing.is_some()
     }
 
-    /// The URL of the blob `blob`, a record's `{ref: {$link}}`, in `did`'s
-    /// repo, drawn at `preset`; none where it names no CID.
+    /// The URL of the blob `blob`, a record's blob ref, in `did`'s repo,
+    /// drawn at `preset`; none where it is no blob ref.
     pub fn url(&self, did: &str, blob: &Value, preset: &str) -> Option<String> {
-        let cid = blob["ref"]["$link"].as_str()?;
-        Some(self.at(did, cid, preset))
+        let blob = BlobRef::from_json(blob)?;
+        Some(self.at(did, &blob.cid.to_string(), preset))
     }
 
     /// The URL of the blob `cid` in `did`'s repo, drawn at `preset`.
@@ -223,8 +224,11 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// A raw CID, as a blob's is.
+    const CID: &str = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
+
     fn blob() -> Value {
-        json!({"$type": "blob", "ref": {"$link": "bafkreiblob"}, "mimeType": "image/jpeg", "size": 1})
+        json!({"$type": "blob", "ref": {"$link": CID}, "mimeType": "image/jpeg", "size": 1})
     }
 
     #[test]
@@ -256,7 +260,7 @@ mod tests {
         )
         .unwrap();
         let url = cdn.url("did:plc:alice", &blob(), AVATAR).unwrap();
-        let path = "/avatar/plain/did:plc:alice/bafkreiblob";
+        let path = format!("/avatar/plain/did:plc:alice/{CID}");
         let mac = hmac_sha256(b"secret", &[b"hello", path.as_bytes()]);
         let sig = URL_SAFE_NO_PAD.encode(mac);
         assert_eq!(url, format!("https://cdn.grain.social/{sig}{path}.jpg"));
@@ -272,7 +276,7 @@ mod tests {
         // The CDN may keep a browser's at its bare URL too, from before
         // it was named; a twin, only at its own.
         let bare = url.strip_suffix(".jpg").unwrap().to_string();
-        let cached = cdn.cached_at("did:plc:alice", "bafkreiblob", AVATAR);
+        let cached = cdn.cached_at("did:plc:alice", CID, AVATAR);
         assert_eq!(cached, [bare, url]);
         assert_eq!(
             cdn.cached_at("did:plc:alice", "bafkreiblob", AVATAR_OG),
@@ -287,7 +291,7 @@ mod tests {
         assert!(!cdn.own());
         assert_eq!(
             cdn.url("did:plc:alice", &blob(), THUMBNAIL).unwrap(),
-            "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreiblob@jpeg"
+            format!("https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/{CID}@jpeg")
         );
         // Bluesky's has no twins: their namesakes draw them.
         assert_eq!(

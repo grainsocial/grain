@@ -33,7 +33,7 @@ use atproto::record_proof;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, StatusCode};
 use grain::crypto::PublicKey;
 use grain::env::Ctx;
 use grain::repo::MAX_PROOF;
@@ -417,7 +417,7 @@ pub async fn index_records(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<ReadBack>, Failure> {
-    let (Some(index), Some(aud)) = (&app.index, &app.did) else {
+    let (Some(index), Some(auth)) = (&app.index, crate::did::auth(&app)) else {
         let why = "this server keeps no index, or has no DID to take service tokens for";
         return Err(Failure::new(
             StatusCode::NOT_IMPLEMENTED,
@@ -425,15 +425,11 @@ pub async fn index_records(
             why,
         ));
     };
-    let token = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .ok_or_else(Failure::authentication_required)?;
+    let token = atproto_server::auth::bearer(&headers).map_err(crate::viewer::invalid_token)?;
+    let token = token.ok_or_else(Failure::authentication_required)?;
     let now = grain::keys::now_secs();
-    let did = crate::did::verify(&app.ctx.resolver, token, aud, INDEX_LXM, now)
-        .await
-        .map_err(|e| Failure::new(StatusCode::UNAUTHORIZED, "InvalidToken", format!("{e:#}")))?;
+    let caller = auth.verify(token, INDEX_LXM, now).await;
+    let did = caller.map_err(crate::viewer::invalid_token)?.did;
     let input = input(&body)?;
     if input.uris.is_empty() {
         return Err(Failure::invalid(format!(
@@ -558,7 +554,7 @@ mod tests {
             for (method, answer) in [(Method::Index, index), (Method::Refresh, refresh)] {
                 let said = made().to_string();
                 let failure = made().answer(method);
-                assert_eq!((failure.status.as_u16(), failure.error), answer, "{said}");
+                assert_eq!((failure.status.as_u16(), &*failure.error), answer, "{said}");
                 assert_eq!(failure.message, said);
             }
         }
@@ -567,10 +563,10 @@ mod tests {
             (Method::Refresh, "Unreachable", "Unreachable"),
         ] {
             let failure = unresolved(refused().into(), method);
-            assert_eq!((failure.status.as_u16(), failure.error), (400, unaskable));
+            assert_eq!((failure.status.as_u16(), &*failure.error), (400, unaskable));
             let no_pds = anyhow::anyhow!("did:plc:a names no #atproto_pds service");
             let failure = unresolved(no_pds, method);
-            assert_eq!((failure.status.as_u16(), failure.error), (502, gone));
+            assert_eq!((failure.status.as_u16(), &*failure.error), (502, gone));
         }
     }
 

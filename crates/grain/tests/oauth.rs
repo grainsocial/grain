@@ -72,7 +72,7 @@ async fn scoped(ctx: &Ctx, me: &Session) {
         .upload_blob(b"words".to_vec(), "text/plain", &me.auth())
         .await
         .unwrap_err();
-    assert!(oauth::out_of_scope(&why), "{why:#}");
+    assert!(oauth::out_of_scope(&why.into()));
 }
 
 #[tokio::test]
@@ -83,7 +83,7 @@ async fn a_command_line_login_refreshes_and_logs_out() {
     let ctx = ctx(dir.path(), &[("GRAIN_BROWSER", browser.as_str())]);
 
     let pending = oauth::start(&ctx, &format!("@{}", a.handle)).await.unwrap();
-    assert!(pending.redirect_uri.starts_with("http://127.0.0.1:"));
+    assert!(pending.redirect_uri().starts_with("http://127.0.0.1:"));
     oauth::open(&ctx, &pending.url);
     let first = pending.finish(&ctx).await.unwrap();
     assert_eq!(
@@ -146,6 +146,22 @@ async fn a_refused_login_says_so() {
     assert!(session::load(&ctx, &a.did).is_none());
 }
 
+#[tokio::test]
+async fn a_login_that_cannot_be_named_is_revoked_and_forgotten() {
+    let a = account().await;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx(dir.path(), &[]);
+    let pending = oauth::start(&ctx, &a.handle).await.unwrap();
+    let url = pending.url.clone();
+    // Finished where the PDS, on loopback over http, may not be asked
+    // who it is.
+    let strict = common::ctx(dir.path(), &[("GRAIN_ALLOW_PRIVATE", "0")]);
+    let (finished, ()) = tokio::join!(pending.finish(&strict), approve(&a, "", &url));
+    let why = finished.unwrap_err();
+    assert!(why.to_string().contains("is not on https"), "{why:#}");
+    assert!(session::load(&ctx, &a.did).is_none());
+}
+
 /// A confidential client at the harness's client hostname, which serves
 /// its metadata document and keeps the query the browser comes back with.
 struct Confidential {
@@ -170,6 +186,7 @@ async fn confidential(ctx: &Ctx) -> Confidential {
         redirect_uris: &[&redirect_uri],
         scope: oauth::SCOPE,
         keys: ClientKeys::Jwks(&jwks),
+        logo_uri: None,
     }
     .metadata()
     .unwrap();
@@ -209,15 +226,13 @@ impl Confidential {
             .expect("the browser came back")
     }
 
-    /// The session the browser's return grants, named.
+    /// The session the browser's return grants, kept under its account's
+    /// DID, named.
     async fn redeemed(&self, ctx: &Ctx) -> Session {
-        let granted = self
-            .client
-            .callback(&self.came_back())
-            .await
-            .unwrap()
-            .session;
+        let unkept = self.client.callback_unkept(&self.came_back()).await;
+        let granted = unkept.unwrap().session;
         let did = granted.did.clone();
+        self.client.replace(&did, &granted).await.unwrap();
         let grant = Grant::OAuth {
             session: granted,
             asked: Some(oauth::SCOPE.into()),
@@ -264,7 +279,7 @@ async fn a_confidential_client_logs_in_refreshes_and_revokes() {
     // Revoked, it is forgotten; put back, it no longer refreshes.
     c.client.revoke(&a.did).await.unwrap();
     assert_eq!(c.sessions.get(&a.did).unwrap(), None);
-    c.sessions.put(&fresh).unwrap();
+    c.sessions.put(&a.did, &fresh).unwrap();
     let why = c.client.refresh(&a.did).await.unwrap_err();
     assert!(why.refusal().is_some(), "{why}");
 }

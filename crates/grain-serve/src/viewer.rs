@@ -16,6 +16,8 @@
 
 use crate::App;
 use crate::xrpc::Failure;
+use atproto_server::Error;
+use atproto_server::auth::bearer;
 use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
@@ -38,23 +40,45 @@ tokio::task_local! {
 /// The account calling `lxm`, from `headers`; none for a caller who
 /// says nothing, or whose cookie no longer holds, whom the queries answer
 /// as anyone. One whose token does not hold is refused, as Bluesky's
-/// appview refuses them, rather than answered as no one.
+/// appview refuses them, rather than answered as no one: checked as the
+/// reference checks one ([`atproto_server::auth::ServiceAuth`]), named
+/// [`invalid_token`].
 pub async fn viewer(app: &App, headers: &HeaderMap, lxm: &str) -> Result<Option<String>, Failure> {
-    let Some(value) = headers.get(header::AUTHORIZATION) else {
+    if !headers.contains_key(header::AUTHORIZATION) {
         return Ok(asked(crate::login::viewer(app, headers)));
+    }
+    let token = match bearer(headers).map_err(invalid_token)? {
+        Some(token) => token,
+        // A kind the reference passes over (`Basic`, `DPoP`), which this
+        // server takes none of.
+        None => {
+            let why = "authorization is a Bearer service token";
+            return Err(invalid_token(Error::authentication_required(why)));
+        }
     };
-    let refused = |why: String| Failure::new(StatusCode::UNAUTHORIZED, "InvalidToken", why);
-    let token = value.to_str().ok().and_then(|v| v.strip_prefix("Bearer "));
-    let token = token.ok_or_else(|| refused("authorization is a Bearer service token".into()))?;
-    let Some(aud) = &app.did else {
-        return Err(refused(
-            "this server has no DID to take service tokens for".into(),
-        ));
+    let Some(auth) = crate::did::auth(app) else {
+        let why = "this server has no DID to take service tokens for";
+        return Err(invalid_token(Error::authentication_required(why)));
     };
     let now = grain::keys::now_secs();
-    let did = crate::did::verify(&app.ctx.resolver, token, aud, lxm, now).await;
-    did.map(|did| asked(Some(did)))
-        .map_err(|e| refused(format!("{e:#}")))
+    let caller = auth.verify(token, lxm, now).await;
+    caller.map(|c| asked(Some(c.did))).map_err(invalid_token)
+}
+
+/// A service token refused, as grain-serve names every such refusal:
+/// 401 `InvalidToken`, in the reference's words. One that could not be
+/// judged now, its issuer's document not read, is the server's failure.
+pub fn invalid_token(e: Error) -> Failure {
+    match e.status.is_server_error() {
+        true => Failure(e),
+        false => Failure(
+            Error {
+                status: StatusCode::UNAUTHORIZED,
+                ..e
+            }
+            .named("InvalidToken"),
+        ),
+    }
 }
 
 /// `did`, kept as who asks the query being answered, if it is someone.
@@ -120,4 +144,30 @@ pub async fn writer(app: &App, headers: &HeaderMap, lxm: &str) -> Result<String,
         return Err(Failure::new(StatusCode::FORBIDDEN, "Forbidden", why));
     }
     did.ok_or_else(Failure::authentication_required)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_token_refused_is_named_invalid_token() {
+        let app = App::bare(grain::env::Ctx::new(grain::env::Env::from_vars(|_| None)));
+        // Malformed, of a kind taken by none, and a token this server,
+        // with no DID, takes none of.
+        for authorization in ["Bearer a b", "Basic YWxpY2U6c2VjcmV0", "Bearer abc"] {
+            let mut headers = HeaderMap::new();
+            let given = HeaderValue::from_static(authorization);
+            headers.insert(header::AUTHORIZATION, given);
+            let refused = viewer(&app, &headers, "x.y.z").await.unwrap_err();
+            assert_eq!(
+                (refused.status, &*refused.error),
+                (StatusCode::UNAUTHORIZED, "InvalidToken"),
+                "{authorization}"
+            );
+        }
+        // One that could not be judged now is the server's failure.
+        let failed = invalid_token(Error::internal("no answer"));
+        assert_eq!(failed.status, StatusCode::INTERNAL_SERVER_ERROR);
+    }
 }

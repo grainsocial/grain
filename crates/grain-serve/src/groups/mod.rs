@@ -67,7 +67,7 @@ pub use grain::space::POOL;
 pub const KID: &str = "groups";
 
 /// Locks by key, each held while one task does what may not be done twice
-/// at once: a group's read, or its session's refresh.
+/// at once: a group's read.
 #[derive(Default)]
 struct Locks(Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>);
 
@@ -100,7 +100,6 @@ pub struct Groups {
     key: P256Key,
     /// What signs each notify registration's token ([`notify::token`]).
     secret: Vec<u8>,
-    refreshing: Locks,
     reading: Locks,
     /// The credentials held, by space.
     credentials: Mutex<HashMap<String, space::Credential>>,
@@ -121,7 +120,6 @@ impl Groups {
             client: client.expect("a P-256 key signs a client's assertions"),
             key,
             secret: crate::cdn::hmac_sha256(secret, &[b"grain-serve group notices"]).to_vec(),
-            refreshing: Locks::default(),
             reading: Locks::default(),
             credentials: Mutex::new(HashMap::new()),
         }

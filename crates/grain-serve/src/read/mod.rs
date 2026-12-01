@@ -34,14 +34,17 @@ use crate::cdn::Cdn;
 use crate::index::records::Record;
 use crate::index::{Row, row};
 use crate::xrpc::Failure;
-use axum::extract::{Query, State};
+use atproto::AtUri;
+use atproto_server::lexicon::Checker;
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::{Json, Router, routing::get};
 use grain::lexicon;
 use rusqlite::Connection;
 use rusqlite::types::FromSql;
-use serde_json::Value;
-use std::sync::Arc;
+use serde_json::{Map, Value};
+use std::borrow::Cow;
+use std::sync::{Arc, LazyLock};
 
 /// What a query reads with: the index, where blobs are drawn, and who is
 /// asking.
@@ -155,8 +158,8 @@ async fn answer(
             why,
         ));
     };
-    let params = params(&uri);
     let viewer = crate::viewer::viewer(&app, &headers, nsid).await?;
+    let params = checked(nsid, &uri)?;
     index.read(|db| {
         let reader = Reader {
             db,
@@ -170,60 +173,130 @@ async fn answer(
     })
 }
 
-/// The parameters `uri` gives, none where it gives none that parse.
-fn params(uri: &Uri) -> Params {
-    Params(
-        Query::try_from_uri(uri)
-            .map(|Query(q)| q)
-            .unwrap_or_default(),
-    )
+/// The lexicons of the queries whose parameters are held to them here
+/// ([`checked`]): grain's, and those of atproto's it answers.
+const QUERIES: &[&str] = &[
+    include_str!("../../../../lexicons/com/atproto/admin/getSubjectStatus.json"),
+    include_str!("../../../../lexicons/com/atproto/label/queryLabels.json"),
+    include_str!("../../../../lexicons/social/grain/actor/getFavorites.json"),
+    include_str!("../../../../lexicons/social/grain/actor/getProfile.json"),
+    include_str!("../../../../lexicons/social/grain/actor/getSuggestedFollows.json"),
+    include_str!("../../../../lexicons/social/grain/actor/searchActors.json"),
+    include_str!("../../../../lexicons/social/grain/actor/searchActorsTypeahead.json"),
+    include_str!("../../../../lexicons/social/grain/admin/getReport.json"),
+    include_str!("../../../../lexicons/social/grain/admin/getReviewSubject.json"),
+    include_str!("../../../../lexicons/social/grain/admin/listReports.json"),
+    include_str!("../../../../lexicons/social/grain/comment/getThread.json"),
+    include_str!("../../../../lexicons/social/grain/feed/describeFeeds.json"),
+    include_str!("../../../../lexicons/social/grain/feed/getFeed.json"),
+    include_str!("../../../../lexicons/social/grain/gallery/getCameras.json"),
+    include_str!("../../../../lexicons/social/grain/gallery/getCrossPost.json"),
+    include_str!("../../../../lexicons/social/grain/gallery/getDeletionPlan.json"),
+    include_str!("../../../../lexicons/social/grain/gallery/getFavorites.json"),
+    include_str!("../../../../lexicons/social/grain/gallery/getGallery.json"),
+    include_str!("../../../../lexicons/social/grain/gallery/getLocations.json"),
+    include_str!("../../../../lexicons/social/grain/gallery/searchGalleries.json"),
+    include_str!("../../../../lexicons/social/grain/graph/getBlocks.json"),
+    include_str!("../../../../lexicons/social/grain/graph/getFollowers.json"),
+    include_str!("../../../../lexicons/social/grain/graph/getFollowing.json"),
+    include_str!("../../../../lexicons/social/grain/graph/getKnownFollowers.json"),
+    include_str!("../../../../lexicons/social/grain/graph/getMutes.json"),
+    include_str!("../../../../lexicons/social/grain/group/getMembers.json"),
+    include_str!("../../../../lexicons/social/grain/group/getRules.json"),
+    include_str!("../../../../lexicons/social/grain/group/listGroups.json"),
+    include_str!("../../../../lexicons/social/grain/notification/getUnreadCount.json"),
+    include_str!("../../../../lexicons/social/grain/notification/listNotifications.json"),
+    include_str!("../../../../lexicons/social/grain/server/getSitemap.json"),
+    include_str!("../../../../lexicons/social/grain/story/getArchive.json"),
+    include_str!("../../../../lexicons/social/grain/story/getAuthors.json"),
+    include_str!("../../../../lexicons/social/grain/story/getStories.json"),
+    include_str!("../../../../lexicons/social/grain/story/getStory.json"),
+];
+
+/// What holds each of [`QUERIES`]' parameters to its lexicon.
+static CHECKER: LazyLock<Checker> = LazyLock::new(|| {
+    let docs = QUERIES.iter().map(|doc| serde_json::from_str(doc));
+    let docs = docs.map(|doc| doc.expect("a query's lexicon is JSON"));
+    Checker::new(atproto::lexicon::Lexicons::new(docs))
+});
+
+/// The parameters `uri` gives the query `nsid`, held to its lexicon as
+/// the reference server holds them ([`Checker::params`]): each as its
+/// lexicon types it, its default where it is left out, and one the
+/// lexicon refuses (a `limit` out of bounds, a required one missing, a
+/// malformed `at-uri`) refused in the reference's words. An `actor`
+/// written with an `@` before its handle is taken without it first
+/// ([`unprefixed`]).
+pub fn checked(nsid: &str, uri: &Uri) -> Result<Params, Failure> {
+    let unprefixed = unprefixed(uri);
+    Ok(Params(
+        CHECKER.params(nsid, unprefixed.as_ref().unwrap_or(uri))?,
+    ))
 }
 
-/// A query's parameters, as its URL names them.
+/// `uri` with the one `@` taken from before the handle its `actor` names,
+/// if it has one: the pages pass on the `actor` of a `/profile/@handle`
+/// link as it is written, and the lexicon's `at-identifier` takes no `@`.
+fn unprefixed(uri: &Uri) -> Option<Uri> {
+    let query = uri.query()?;
+    query.split('&').find_map(at_handle)?;
+    let pairs = query.split('&').map(|pair| match at_handle(pair) {
+        Some(handle) => Cow::Owned(format!("actor={handle}")),
+        None => Cow::Borrowed(pair),
+    });
+    let query = pairs.collect::<Vec<_>>().join("&");
+    format!("{}?{query}", uri.path()).parse().ok()
+}
+
+/// The handle the query's pair `pair` names as `actor` after an `@`, if it
+/// is one.
+fn at_handle(pair: &str) -> Option<&str> {
+    let value = pair.strip_prefix("actor=")?;
+    value
+        .strip_prefix('@')
+        .or_else(|| value.strip_prefix("%40"))
+}
+
+/// A query's parameters, once held to its lexicon ([`checked`]).
 #[derive(Debug, Default, Clone)]
-pub struct Params(pub Vec<(String, String)>);
+pub struct Params(pub Map<String, Value>);
 
 /// The cursor a page starts from when it is the first: past every key a
 /// row has, whichever way the rows run.
 const PAST_THE_END: &str = "\u{10FFFF}";
 
 impl Params {
+    /// The string parameter `name`, if given.
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.0
-            .iter()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.as_str())
+        self.0.get(name).and_then(Value::as_str)
     }
 
-    /// The parameter `name`, which the call must give.
+    /// The string parameter `name`, which the method's lexicon requires.
     pub fn required(&self, name: &str) -> Result<&str, Failure> {
-        let why = || Failure::invalid(format!("Params must have the property \"{name}\""));
+        let why = || Failure::invalid(format!("Error: Params must have the property \"{name}\""));
         self.get(name).ok_or_else(why)
     }
 
-    /// The `at-uri` parameter `name`, which the call must give.
-    pub fn at_uri(&self, name: &str) -> Result<&str, Failure> {
-        let uri = self.required(name)?;
-        match atproto::lexicon::is_at_uri(uri) {
-            true => Ok(uri),
-            false => Err(Failure::invalid(format!("{name} must be a valid at-uri"))),
-        }
+    /// The boolean parameter `name`, or its default, if given either.
+    pub fn flag(&self, name: &str) -> Option<bool> {
+        self.0.get(name).and_then(Value::as_bool)
     }
 
-    /// `limit`: `default` where the call gives none, and otherwise from 1
-    /// to `max`, as the method's lexicon bounds it.
-    pub fn limit(&self, default: usize, max: usize) -> Result<usize, Failure> {
-        let Some(given) = self.get("limit") else {
-            return Ok(default);
-        };
-        match given.parse::<i64>() {
-            Err(_) => Err(Failure::invalid("limit must be an integer")),
-            Ok(n) if n < 1 => Err(Failure::invalid("limit can not be less than 1")),
-            Ok(n) if n as usize > max => Err(Failure::invalid(format!(
-                "limit can not be greater than {max}"
-            ))),
-            Ok(n) => Ok(n as usize),
-        }
+    /// The integer parameter `name`, or its default, if given either.
+    pub fn integer(&self, name: &str) -> Option<i64> {
+        self.0.get(name).and_then(Value::as_i64)
+    }
+
+    /// Each string the array parameter `name` gives.
+    pub fn all(&self, name: &str) -> Vec<&str> {
+        let each = self.0.get(name).and_then(Value::as_array).into_iter();
+        each.flatten().filter_map(Value::as_str).collect()
+    }
+
+    /// `limit`: from 1 to the most the method's lexicon bounds it to, and
+    /// its default where the call gives none.
+    pub fn limit(&self) -> usize {
+        self.integer("limit").unwrap_or_default() as usize
     }
 
     /// Where a page of rows ordered by a sort key and then their URI picks
@@ -285,12 +358,12 @@ impl Reader<'_> {
         Ok(dids.into_iter().next().map(|(did,)| did))
     }
 
-    /// The `actor` parameter, as the DID it names; refused where it names
-    /// no account the index knows, as Bluesky refuses one.
+    /// The `actor` parameter, as the DID it names; refused where it is a
+    /// handle in a TLD atproto refuses, or names no account the index
+    /// knows, as Bluesky refuses one.
     pub fn actor(&self, params: &Params) -> Result<String, Failure> {
         let actor = params.required("actor")?;
-        if !(atproto::syntax::is_did(actor) || lexicon::valid_handle(actor.trim_start_matches('@')))
-        {
+        if !(atproto::syntax::is_did(actor) || lexicon::valid_handle(actor)) {
             return Err(Failure::invalid("actor must be a valid did or a handle"));
         }
         self.resolve(actor)?
@@ -300,11 +373,16 @@ impl Reader<'_> {
     /// The `at-uri` parameter `name`, its authority made a DID where it is
     /// a handle the index knows, as records are kept by their DID's URI.
     pub fn record_uri(&self, params: &Params, name: &str) -> Result<String, Failure> {
-        let uri = params.at_uri(name)?;
-        let rest = &uri["at://".len()..];
-        let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
-        Ok(match self.resolve(authority)? {
-            Some(did) if !path.is_empty() => format!("at://{did}/{path}"),
+        let uri = params.required(name)?;
+        let at = AtUri::parse(uri)
+            .ok()
+            .filter(|at| at.collection().is_some());
+        let did = at
+            .as_ref()
+            .map(|at| self.resolve(at.authority()))
+            .transpose()?;
+        Ok(match (at, did.flatten()) {
+            (Some(at), Some(did)) => uri.replacen(at.authority(), &did, 1),
             _ => uri.to_string(),
         })
     }

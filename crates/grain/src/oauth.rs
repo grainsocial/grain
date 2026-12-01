@@ -12,13 +12,10 @@ use crate::env::Ctx;
 use crate::session::{Grant, Session};
 use anyhow::{Context, Result};
 use atproto::oauth::{loopback_client_id, parse_loopback_client_id};
-use atproto_client::oauth::{Authorize, Client, Credentials};
-use atproto_client::xrpc::Nonces;
-use reqwest::Url;
+use atproto_client::oauth::{Authorize, Client, Credentials, Loopback};
+use atproto_client::xrpc::{Nonces, XrpcError};
 use serde::Deserialize;
 use std::sync::{Arc, LazyLock};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
 
 const CALLBACK: &str = "/callback";
 
@@ -74,12 +71,11 @@ pub(crate) fn scope_named(id: &str) -> Option<String> {
     parse_loopback_client_id(id).ok().map(|c| c.scope)
 }
 
-/// Whether `err` is a PDS refusing a call for want of scope, the reference
-/// PDS's `InvalidToken` saying so or OAuth's `ScopeMissingError`: from the
-/// call itself, or carried in the words of a server it went through.
-pub fn out_of_scope(err: &impl std::fmt::Display) -> bool {
-    let said = format!("{err:#}");
-    said.contains("Scope does not permit") || said.contains("ScopeMissingError")
+/// Whether `err` is a PDS refusing a call for want of scope
+/// ([`XrpcError::scope_missing`]), or grain-serve saying so of one it
+/// made for the account.
+pub fn out_of_scope(err: &anyhow::Error) -> bool {
+    crate::telemetry::refusal(err).is_some_and(XrpcError::scope_missing)
 }
 
 /// The loopback client's ID, which names its scope and redirect. The
@@ -129,8 +125,7 @@ pub struct Pending {
     /// The page where the user approves the login.
     pub url: String,
     /// Where the browser comes back to.
-    pub redirect_uri: String,
-    listener: TcpListener,
+    back: Loopback,
     client: Client,
 }
 
@@ -138,23 +133,16 @@ pub struct Pending {
 /// its `@`: pushes the authorization request and listens for the
 /// browser's return.
 pub async fn start(ctx: &Ctx, identifier: &str) -> Result<Pending> {
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let port = listener.local_addr()?.port();
-    let redirect_uri = format!("http://127.0.0.1:{port}{CALLBACK}");
+    let back = Loopback::bind(CALLBACK).await?;
     let client = loopback(ctx);
     let scope = loopback_scope();
     let ask = Authorize {
-        redirect_uri: &redirect_uri,
+        redirect_uri: back.redirect_uri(),
         scope: &scope,
         ..Authorize::default()
     };
     let url = client.authorize(identifier, &ask).await?.url;
-    Ok(Pending {
-        url,
-        redirect_uri,
-        listener,
-        client,
-    })
+    Ok(Pending { url, back, client })
 }
 
 /// What the browser shows once it is back.
@@ -162,54 +150,31 @@ const DONE: &str = "<!doctype html><meta charset=utf-8><title>grain</title>\
 <p>Back to grain: you can close this tab and return to your terminal.";
 
 impl Pending {
+    /// Where the browser comes back to.
+    pub fn redirect_uri(&self) -> &str {
+        self.back.redirect_uri()
+    }
+
     /// Waits for the browser, trades the code for tokens, and stores the
-    /// session, named: one that cannot be named is revoked and forgotten.
+    /// session, named, in place of the account's: one that cannot be
+    /// named is revoked and forgotten.
     pub async fn finish(self, ctx: &Ctx) -> Result<Session> {
-        let query = returned(&self.listener).await?;
-        let granted = self.client.callback(&query).await?.session;
-        let kept = crate::session::load(ctx, &granted.did);
-        let kept = kept.context("the session granted was not kept")?;
+        let query = self.back.returned(|_| DONE.to_string()).await?;
+        let granted = self.client.callback_unkept(&query).await?.session;
+        let did = granted.did.clone();
+        self.client.replace(&did, &granted).await?;
+        let kept = crate::session::load(ctx, &did).context("the session granted was not kept")?;
         let session = match named(ctx, kept).await {
             Ok(session) => session,
             Err(e) => {
                 // As far as its server lets: a token it cannot revoke now
                 // expires on its own.
-                let _ = self.client.revoke(&granted.did).await;
+                let _ = self.client.revoke(&did).await;
                 return Err(e);
             }
         };
         crate::session::save(ctx, &session)?;
         Ok(session)
-    }
-}
-
-/// The query the browser comes back to `listener` with. Anything else it
-/// asks the listener for, such as an icon, is not found.
-async fn returned(listener: &TcpListener) -> Result<String> {
-    loop {
-        let (mut stream, _) = listener.accept().await?;
-        let mut buf = vec![0; 16 * 1024];
-        let n = stream.read(&mut buf).await?;
-        let head = String::from_utf8_lossy(&buf[..n]);
-        let target = head.split(' ').nth(1).unwrap_or_default();
-        let url = Url::parse(&format!("http://127.0.0.1{target}"))
-            .ok()
-            .filter(|u| u.path() == CALLBACK);
-        let Some(url) = url else {
-            stream
-                .write_all(
-                    b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
-                )
-                .await?;
-            continue;
-        };
-        let reply = format!(
-            "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\n\
-             content-length: {}\r\nconnection: close\r\n\r\n{DONE}",
-            DONE.len()
-        );
-        stream.write_all(reply.as_bytes()).await?;
-        return Ok(url.query().unwrap_or_default().to_string());
     }
 }
 
@@ -250,6 +215,7 @@ mod tests {
             refresh_token: None,
             scope: "atproto".into(),
             expires_at: None,
+            endpoints: None,
         };
         let asked = asked.map(String::from);
         let grant = Grant::OAuth { session, asked };
@@ -286,18 +252,19 @@ mod tests {
 
     #[test]
     fn refusals_for_want_of_scope() {
-        let refused = atproto_client::xrpc::XrpcError {
-            status: 403,
-            error: "InvalidToken".into(),
-            message: "Scope does not permit create on social.grain.photo".into(),
-            reset: None,
-            nsid: None,
+        let refused = |status, body: &str| {
+            let headers = Default::default();
+            XrpcError::from_answer(status, &headers, body.as_bytes(), 0)
         };
-        let err = anyhow::Error::new(refused).context("posting");
+        let words = r#"{"error":"InvalidToken","message":"Scope does not permit create on social.grain.photo"}"#;
+        let err = anyhow::Error::new(refused(403, words)).context("posting");
         assert!(out_of_scope(&err));
-        assert!(out_of_scope(&"ScopeMissingError (403): no"));
+        let grain = refused(403, r#"{"error":"ScopeMissingError","message":"no"}"#);
+        assert!(out_of_scope(&anyhow::Error::new(grain)));
+        let theirs = refused(403, r#"{"error":"Forbidden","message":"not yours"}"#);
+        assert!(!out_of_scope(&anyhow::Error::new(theirs)));
         assert!(!out_of_scope(&anyhow::anyhow!(
-            "Forbidden (403): not yours"
+            "ScopeMissingError (403): no"
         )));
     }
 
@@ -327,23 +294,5 @@ mod tests {
         );
         assert_eq!(scope_named(&id), Some(loopback));
         assert_eq!(scope_named("https://grain.social/client.json"), None);
-    }
-
-    #[tokio::test]
-    async fn the_browser_comes_back_to_the_listener() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let origin = format!("http://{}", listener.local_addr().unwrap());
-        // The browser comes back, asking first for an icon.
-        let browser = tokio::spawn(async move {
-            let http = reqwest::Client::new();
-            let icon = http.get(format!("{origin}/favicon.ico")).send().await;
-            assert_eq!(icon.unwrap().status(), 404);
-            let back = format!("{origin}{CALLBACK}?state=s&code=c&iss=https%3A%2F%2Fa.test");
-            let done = http.get(back).send().await.unwrap();
-            done.text().await.unwrap()
-        });
-        let query = returned(&listener).await.unwrap();
-        assert!(browser.await.unwrap().contains("Back to grain"));
-        assert_eq!(query, "state=s&code=c&iss=https%3A%2F%2Fa.test");
     }
 }

@@ -15,10 +15,6 @@ use rusqlite::trace::{TraceEvent, TraceEventCodes};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-/// Why a response failed, for the line logged for it.
-#[derive(Clone)]
-pub struct Cause(pub String);
-
 /// The route a request matched, as the routing finds it.
 #[derive(Clone, Default)]
 struct Route(Arc<OnceLock<String>>);
@@ -54,7 +50,11 @@ async fn observe(mut req: Request, next: Next) -> Response {
     let mut res = telemetry::traced(trace.clone(), next.run(req)).await;
     let id = HeaderValue::try_from(trace.as_str()).expect("hex is a header value");
     res.headers_mut().insert("x-trace-id", id);
-    let cause = res.extensions().get::<Cause>();
+    // Why a response of this server's own failure (5xx) failed: the
+    // message its caller is not told ([`atproto_server::Error::internal`]).
+    let failed = res.extensions().get::<atproto_server::Error>();
+    let cause = failed.filter(|e| e.status.is_server_error());
+    let cause = cause.map(|e| format!("{}: {}", e.error, e.message));
     let bytes = axum::body::HttpBody::size_hint(res.body()).exact();
     telemetry::served(&telemetry::Served {
         route: route.0.get().map(String::as_str),
@@ -65,7 +65,7 @@ async fn observe(mut req: Request, next: Next) -> Response {
         bytes,
         took: started.elapsed(),
         trace: &trace,
-        cause: cause.map(|c| c.0.as_str()),
+        cause: cause.as_deref(),
     });
     res
 }

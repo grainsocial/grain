@@ -10,6 +10,7 @@ rust-version.workspace = true
 grain.workspace = true
 atproto.workspace = true
 atproto-client.workspace = true
+atproto-server.workspace = true
 aes-gcm.workspace = true
 anyhow.workspace = true
 axum.workspace = true

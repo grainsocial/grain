@@ -2,12 +2,14 @@
 //! atproto names records with, as the `atproto` crate writes and reads
 //! them, from one clock that only goes forward in this process.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use atproto::tid::TidClock;
 pub use atproto::tid::tid_from;
 
-static LAST_MICROS: AtomicU64 = AtomicU64::new(0);
+/// This process's clock, its id the process's.
+static CLOCK: LazyLock<TidClock> = LazyLock::new(|| TidClock::new(u64::from(std::process::id())));
 
 pub fn now_micros() -> u64 {
     SystemTime::now()
@@ -35,14 +37,7 @@ pub fn now_iso() -> String {
 
 /// A TID that sorts after every TID this process made before it.
 pub fn tid() -> String {
-    let now = now_micros();
-    let micros = LAST_MICROS
-        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |last| {
-            Some(now.max(last + 1))
-        })
-        .map(|last| now.max(last + 1))
-        .expect("the update closure always returns Some");
-    tid_from(micros, u64::from(std::process::id()))
+    CLOCK.next()
 }
 
 /// The timestamp in a TID, or `None` if `tid` is not one.

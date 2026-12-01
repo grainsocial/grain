@@ -186,7 +186,7 @@ pub fn get_favorites(r: &Reader, p: &Params) -> Result<Value, Failure> {
             "an account's favorites are its own to list",
         ));
     }
-    let limit = p.limit(30, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(false)?;
     let rows: Vec<(String, String)> = r.all(
         &favorites_sql(),
@@ -244,7 +244,7 @@ pub const FOLLOWERS_SQL: &str = "SELECT subject, count(DISTINCT did) FROM follow
 /// grain, those they follow on Bluesky first, then the most followed.
 pub fn get_suggested_follows(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let actor = r.actor(p)?;
-    let limit = p.limit(10, 20)?;
+    let limit = p.limit();
     let mut dids: Vec<String> = r
         .all::<(String,)>(&bsky_follows_sql(), params![actor, limit as i64])?
         .into_iter()

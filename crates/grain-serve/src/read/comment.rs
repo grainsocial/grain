@@ -33,7 +33,7 @@ pub fn thread_sql() -> (String, String) {
 /// `social.grain.comment.getThread`.
 pub fn get_thread(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let subject = r.record_uri(p, "subject")?;
-    let limit = p.limit(20, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(true)?;
     let (rows_sql, count_sql) = thread_sql();
     let rows = r.rows::<Comment>(

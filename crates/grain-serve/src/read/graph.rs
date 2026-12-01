@@ -93,7 +93,7 @@ impl Way {
 
 fn listing(r: &Reader, p: &Params, way: Way) -> Result<Value, Failure> {
     let did = r.actor(p)?;
-    let limit = p.limit(50, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(false)?;
     let (rows_sql, count_sql) = way.sql();
     let rows: Vec<(String, String, String)> = r.all(
@@ -136,7 +136,7 @@ pub fn known_sql() -> String {
 pub fn get_known_followers(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let did = r.actor(p)?;
     let viewer = r.signed_in()?;
-    let limit = p.limit(50, 50)?;
+    let limit = p.limit();
     if did == viewer {
         return Ok(json!({ "items": [] }));
     }
@@ -182,7 +182,7 @@ fn named(r: &Reader, dids: &[&str]) -> rusqlite::Result<Vec<Value>> {
 /// with the block's record, which only an account may ask.
 pub fn get_blocks(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let viewer = r.signed_in()?;
-    let limit = p.limit(50, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(false)?;
     let rows: Vec<(String, String, String)> =
         r.all(BLOCKS_SQL, params![viewer, at, after, (limit + 1) as i64])?;
@@ -201,7 +201,7 @@ pub fn get_blocks(r: &Reader, p: &Params) -> Result<Value, Failure> {
 /// only an account may ask.
 pub fn get_mutes(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let viewer = r.signed_in()?;
-    let limit = p.limit(50, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(false)?;
     let rows: Vec<(String, String)> =
         r.all(MUTES_SQL, params![viewer, at, after, (limit + 1) as i64])?;

@@ -331,7 +331,7 @@ const ITEMS_SQL: &str = "SELECT * FROM gallery_item i
 /// notifications, the latest first, each said read or not.
 pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let viewer = r.signed_in()?;
-    let limit = p.limit(20, 100)?;
+    let limit = p.limit();
     let (at, after) = p.after(false)?;
     let seen = seen(r.db, viewer)?;
     let mut stmt = r.db.prepare_cached(&list_sql())?;

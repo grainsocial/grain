@@ -88,14 +88,7 @@ fn entry(path: String, lastmod: Option<String>) -> Value {
 /// `social.grain.server.getSitemap`.
 pub fn get_sitemap(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let kind = p.required("kind")?;
-    let page: i64 = match p.get("page") {
-        None => 0,
-        Some(n) => n
-            .parse()
-            .ok()
-            .filter(|n| *n >= 0)
-            .ok_or_else(|| Failure::invalid("page must be an integer, 0 or more"))?,
-    };
+    let page = p.integer("page").unwrap_or(0);
     let offset = page.saturating_mul(PAGE);
     type Rows = Vec<(String, String, Option<String>, Option<String>)>;
     let (entries, count) = match kind {

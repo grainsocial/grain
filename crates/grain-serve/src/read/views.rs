@@ -15,6 +15,7 @@ use crate::index::Row;
 use crate::index::records::{
     Comment, Gallery, GalleryItem, Json, Photo, PhotoExif, Profile, Story,
 };
+use atproto::label::Label;
 use grain::lexicon;
 use rusqlite::params;
 use serde_json::{Map, Value, json};
@@ -149,9 +150,15 @@ impl Reader<'_> {
             self.all(LABELS_SQL, params![list(uris), grain::keys::now_iso()])?;
         let mut labels: HashMap<String, Vec<Value>> = HashMap::new();
         for (src, uri, val, cts, exp) in rows {
-            let mut label = json!({"src": src, "uri": uri, "val": val, "neg": false, "cts": cts});
-            put(&mut label, "exp", exp);
-            labels.entry(uri).or_default().push(label);
+            let label = Label {
+                neg: Some(false),
+                exp,
+                ..Label::new(&src, &uri, &val, &cts)
+            };
+            labels
+                .entry(uri)
+                .or_default()
+                .push(label.to_value().to_json());
         }
         Ok(labels)
     }
@@ -172,7 +179,7 @@ impl Reader<'_> {
                 .find(|r| r.0 == uri)
                 .copied()
                 .unwrap_or_default();
-            let label = json!({"src": did, "uri": uri, "val": val, "cts": at});
+            let label = Label::new(did, &uri, &val, at).to_value().to_json();
             labels.entry(uri).or_default().push(label);
         }
         Ok(labels)

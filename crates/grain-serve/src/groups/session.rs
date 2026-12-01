@@ -2,15 +2,16 @@
 //! ([`super::connect`]), as the index keeps it (`group_session`): its
 //! tokens and the DPoP key they are bound to, what the host granted, and
 //! who approved it. Refreshed as the web's sessions are
-//! ([`crate::login::session`]): when about to lapse, or when the host
-//! refused its access token, one refresh a group at a time, as a refresh
-//! token is spent once and a second refresh with it ends the grant. A
-//! refresh the host refuses, as it refuses one revoked, ends it: the group
-//! is not connected, and is read again as such ([`end`]).
+//! ([`crate::login::session`]), by atproto-client's client, one refresh a
+//! group at a time: when about to lapse, or when the host refused its
+//! access token, as a refresh token is spent once and a second refresh
+//! with it ends the grant. A refresh the host refuses, as it refuses one
+//! revoked, ends it ([`oauth::Error::ends_session`]): the group is not
+//! connected, and is read again as such ([`end`]).
 
 use crate::App;
 use crate::index::Index;
-use crate::login::{ends, store_error};
+use crate::login::store_error;
 use anyhow::{Result, bail};
 use atproto_client::oauth::{self, SessionStore, StoreError};
 use grain::session::Session;
@@ -42,13 +43,13 @@ impl Ended {
 pub(crate) struct Connected(pub(crate) Arc<Index>);
 
 impl SessionStore for Connected {
-    fn get(&self, did: &str) -> Result<Option<oauth::Session>, StoreError> {
-        let kept = self.0.group_session(did).map_err(store_error)?;
+    fn get(&self, group: &str) -> Result<Option<oauth::Session>, StoreError> {
+        let kept = self.0.group_session(group).map_err(store_error)?;
         Ok(kept.and_then(|k| k.session.oauth().cloned()))
     }
 
-    fn put(&self, session: &oauth::Session) -> Result<(), StoreError> {
-        let kept = self.0.group_session(&session.did).map_err(store_error)?;
+    fn put(&self, group: &str, session: &oauth::Session) -> Result<(), StoreError> {
+        let kept = self.0.group_session(group).map_err(store_error)?;
         let Some(mut kept) = kept.map(|k| k.session) else {
             return Err(StoreError::Ended);
         };
@@ -62,8 +63,11 @@ impl SessionStore for Connected {
         }
     }
 
-    fn delete(&self, did: &str) -> Result<(), StoreError> {
-        self.0.disconnect_group(did).map(drop).map_err(store_error)
+    fn delete(&self, group: &str) -> Result<(), StoreError> {
+        self.0
+            .disconnect_group(group)
+            .map(drop)
+            .map_err(store_error)
     }
 }
 
@@ -76,10 +80,6 @@ pub async fn fresh(app: &App, group: &str, refused: Option<&str>) -> Result<Opti
     let (Some(index), Some(groups)) = (&app.index, &app.groups) else {
         return Ok(None);
     };
-    // One at a time: whoever refreshed while this waited left a session
-    // that lasts.
-    let lock = groups.refreshing.of(group);
-    let _turn = lock.lock().await;
     let Some(stored) = index.group_session(group)?.map(|k| k.session) else {
         return Ok(None);
     };
@@ -91,12 +91,17 @@ pub async fn fresh(app: &App, group: &str, refused: Option<&str>) -> Result<Opti
     }
     let client = groups.client.clone();
     let client = client.sessions(Arc::new(Connected(index.clone())));
-    match client.refresh(group).await {
+    // Whoever refreshed while this waited left a session that lasts.
+    let refreshed = match refused {
+        Some(token) => client.refused(group, token).await,
+        None => client.session(group).await,
+    };
+    match refreshed {
         Ok(_) => Ok(index.group_session(group)?.map(|k| k.session)),
         // Disconnected while it was refreshed, it stays so.
         Err(oauth::Error::Ended(_)) => Ok(None),
         Err(oauth::Error::NoSession(_)) => Ok(None),
-        Err(e) if ends(&e) => {
+        Err(e) if e.ends_session() => {
             tracing::info!(%group, error = %e, "a group's session refused");
             end(app, group)?;
             Err(Ended.into())
@@ -177,6 +182,7 @@ pub(crate) mod tests {
             refresh_token: Some("refresh".into()),
             scope: "atproto".into(),
             expires_at: Some(0),
+            endpoints: None,
         };
         let grant = Grant::OAuth {
             session,
@@ -196,11 +202,11 @@ pub(crate) mod tests {
         let first = by_oauth("did:plc:g", "1");
         let refreshed = by_oauth("did:plc:g", "2").oauth().unwrap().clone();
         assert_eq!(kept.get("did:plc:g").unwrap(), None);
-        let ended = kept.put(&refreshed).unwrap_err();
+        let ended = kept.put("did:plc:g", &refreshed).unwrap_err();
         assert!(matches!(ended, StoreError::Ended), "not connected");
         index.connect_group(&first, "atproto", None).unwrap();
         assert_eq!(kept.get("did:plc:g").unwrap().as_ref(), first.oauth());
-        kept.put(&refreshed).unwrap();
+        kept.put("did:plc:g", &refreshed).unwrap();
         let now = index.group_session("did:plc:g").unwrap().unwrap();
         assert_eq!(
             (now.session.access_jwt(), now.scope.as_str()),
@@ -213,7 +219,7 @@ pub(crate) mod tests {
             .connect_group(&session("did:plc:g", 0), "atproto", None)
             .unwrap();
         assert_eq!(kept.get("did:plc:g").unwrap(), None);
-        let ended = kept.put(&refreshed).unwrap_err();
+        let ended = kept.put("did:plc:g", &refreshed).unwrap_err();
         assert!(matches!(ended, StoreError::Ended));
     }
 

@@ -3,9 +3,11 @@
 //! config directory and refreshed in place.
 //!
 //! An OAuth session is atproto-client's ([`login::Session`]), held here
-//! beside its account's handle; the command line's files are its loopback
-//! client's store of them ([`Files`]). A session grain kept before it moved
-//! onto atproto-client still reads as one ([`Before`]).
+//! beside its account's handle, as an app password's is
+//! ([`password::Session`]); the command line's files are its clients'
+//! store of both ([`Files`]), each kept under its account's DID. A
+//! session grain kept before it moved onto atproto-client still reads as
+//! one ([`Before`]).
 
 use crate::env::Ctx;
 use crate::identity;
@@ -16,13 +18,14 @@ use anyhow::{Context, Result, bail};
 use atproto::jose;
 use atproto_client::identity::Identity;
 use atproto_client::oauth::{self as login, SessionStore, StoreError};
+use atproto_client::password;
 use atproto_client::service_auth;
 use atproto_client::xrpc::Auth;
 use base64::Engine;
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// A session, and the account it is of.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -33,7 +36,10 @@ pub struct Session {
     pub grant: Grant,
 }
 
-/// What a session calls its account's PDS with.
+/// What a session calls its account's PDS with. An OAuth session is far
+/// the larger, and the common one: boxing it would change every match
+/// on it for no gain.
+#[allow(clippy::large_enum_variant)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Grant {
@@ -67,6 +73,24 @@ impl Session {
         match &mut self.grant {
             Grant::OAuth { session, .. } => Some(session),
             Grant::Password { .. } => None,
+        }
+    }
+
+    /// The app-password session it is, if it is one.
+    pub fn password(&self) -> Option<password::Session> {
+        match &self.grant {
+            Grant::Password {
+                service,
+                access_jwt,
+                refresh_jwt,
+            } => Some(password::Session {
+                did: self.did.clone(),
+                handle: self.handle.clone(),
+                pds: service.clone(),
+                access_jwt: access_jwt.clone(),
+                refresh_jwt: refresh_jwt.clone(),
+            }),
+            Grant::OAuth { .. } => None,
         }
     }
 
@@ -111,14 +135,33 @@ impl Session {
         Ok(service_auth::token(&pds, &self.auth(), aud, Some(lxm), exp).await?)
     }
 
-    /// Whether the access token expires within a minute.
+    /// Whether the access token is to be refreshed before a call, as
+    /// atproto-client's clients judge it ([`login::stale`],
+    /// [`password::stale`]).
     pub fn expiring(&self) -> bool {
+        let now = crate::keys::now_secs();
         match &self.grant {
-            Grant::OAuth { session, .. } => session
-                .expires_at
-                .is_some_and(|at| at < crate::keys::now_secs() + 60),
-            Grant::Password { access_jwt, .. } => expiring(access_jwt),
+            Grant::OAuth { session, .. } => login::stale(session, now),
+            Grant::Password { .. } => self.password().is_some_and(|s| password::stale(&s, now)),
         }
+    }
+}
+
+impl From<password::Session> for Session {
+    fn from(session: password::Session) -> Session {
+        let password::Session {
+            did,
+            handle,
+            pds,
+            access_jwt,
+            refresh_jwt,
+        } = session;
+        let grant = Grant::Password {
+            service: pds,
+            access_jwt,
+            refresh_jwt,
+        };
+        Session { did, handle, grant }
     }
 }
 
@@ -209,6 +252,7 @@ impl From<Before> for Session {
                     refresh_token: Some(refresh_jwt),
                     scope: scope.unwrap_or_else(|| atproto::oauth::ATPROTO.into()),
                     expires_at: Some(o.expires_at),
+                    endpoints: None,
                 };
                 Grant::OAuth {
                     session,
@@ -230,9 +274,11 @@ fn path(ctx: &Ctx, did: &str) -> PathBuf {
     file(&ctx.env.config_dir, did)
 }
 
-/// The command line's sessions, a file each under the config directory:
-/// as the loopback client's store, its OAuth ones. One kept in place of
-/// another keeps its handle and the scope it was asked for.
+/// The command line's sessions, a file each under the config directory,
+/// each kept under its account's DID: as its clients' store, its OAuth
+/// ones ([`oauth::loopback`]) and its app passwords' ([`passwords`]). An
+/// OAuth one kept in place of another keeps its handle and the scope it
+/// was asked for.
 pub struct Files(PathBuf);
 
 impl Files {
@@ -251,8 +297,8 @@ impl SessionStore for Files {
         Ok(kept.and_then(|s| s.oauth().cloned()))
     }
 
-    fn put(&self, session: &login::Session) -> Result<(), StoreError> {
-        let path = file(&self.0, &session.did);
+    fn put(&self, did: &str, session: &login::Session) -> Result<(), StoreError> {
+        let path = file(&self.0, did);
         let kept: Option<Session> = store::read(&path);
         let (handle, asked) = match kept {
             Some(Session {
@@ -280,6 +326,29 @@ impl SessionStore for Files {
     }
 }
 
+impl password::SessionStore for Files {
+    fn get(&self, did: &str) -> Result<Option<password::Session>, StoreError> {
+        let kept: Option<Session> = store::read(&file(&self.0, did));
+        Ok(kept.and_then(|s| s.password()))
+    }
+
+    fn put(&self, did: &str, session: &password::Session) -> Result<(), StoreError> {
+        let session = Session::from(session.clone());
+        store::write(&file(&self.0, did), &session, true).map_err(store_error)
+    }
+
+    fn delete(&self, did: &str) -> Result<(), StoreError> {
+        SessionStore::delete(self, did)
+    }
+}
+
+/// The command line's app-password client, keeping its sessions in its
+/// files.
+pub fn passwords(ctx: &Ctx) -> password::Client {
+    let files = Arc::new(Files::new(ctx));
+    password::Client::new(ctx.guarded.clone(), ctx.resolver.clone()).sessions(files)
+}
+
 pub fn load(ctx: &Ctx, did: &str) -> Option<Session> {
     store::read(&path(ctx, did))
 }
@@ -294,60 +363,34 @@ pub fn save(ctx: &Ctx, session: &Session) -> Result<()> {
     store::write(&path(ctx, &session.did), session, true)
 }
 
+/// Logs in as `identifier` with `password`, keeping the session in place
+/// of the one kept for the account, which, an app password's, is deleted
+/// at its PDS.
 pub async fn login(ctx: &Ctx, identifier: &str, password: &str) -> Result<Session> {
-    let session = create(ctx, identifier, password).await?;
-    save(ctx, &session)?;
-    Ok(session)
-}
-
-/// What a PDS answers `createSession` and `refreshSession` with.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Tokens {
-    did: String,
-    handle: String,
-    access_jwt: String,
-    refresh_jwt: String,
-}
-
-impl Tokens {
-    /// The session they are, from the PDS `service`.
-    fn at(self, service: &str) -> Session {
-        let grant = Grant::Password {
-            service: service.to_string(),
-            access_jwt: self.access_jwt,
-            refresh_jwt: self.refresh_jwt,
-        };
-        Session {
-            did: self.did,
-            handle: self.handle,
-            grant,
-        }
-    }
+    let client = passwords(ctx);
+    let session = client.create(identifier, password).await?;
+    client.replace(&session.did, &session).await?;
+    Ok(session.into())
 }
 
 /// A session for `identifier` from its password, kept nowhere.
 pub async fn create(ctx: &Ctx, identifier: &str, password: &str) -> Result<Session> {
-    let id = identity::resolve(ctx, identifier).await?;
-    let tokens: Tokens = xrpc(ctx.http.clone(), &id.pds)
-        .procedure(
-            "com.atproto.server.createSession",
-            Some(&json!({ "identifier": identifier, "password": password })),
-            None,
-        )
-        .await?;
-    Ok(tokens.at(&id.pds))
+    Ok(passwords(ctx).create(identifier, password).await?.into())
 }
 
-/// Removes the stored session, revoking an OAuth one's tokens. Returns
-/// whether there was one.
+/// Removes the stored session, revoking an OAuth one's tokens and
+/// deleting an app password's at its PDS. Returns whether there was one.
 pub async fn logout(ctx: &Ctx, identifier: &str) -> Result<bool> {
     let id = identity::resolve(ctx, identifier).await?;
     let had = path(ctx, &id.did).exists();
     // Revoked as far as its server lets: a token it cannot revoke now
     // expires on its own, and the session is forgotten here whatever came
     // of it.
-    let _ = oauth::loopback(ctx).revoke(&id.did).await;
+    match load(ctx, &id.did).map(|s| s.grant) {
+        Some(Grant::OAuth { .. }) => drop(oauth::loopback(ctx).revoke(&id.did).await),
+        Some(Grant::Password { .. }) => drop(passwords(ctx).revoke(&id.did).await),
+        None => {}
+    }
     remove(ctx, &id.did);
     Ok(had)
 }
@@ -360,7 +403,7 @@ pub async fn ensure(ctx: &Ctx, id: &Identity) -> Result<Session> {
         if !stored.expiring() {
             return Ok(stored);
         }
-        if let Ok(fresh) = refresh(ctx, &stored).await {
+        if let Ok(fresh) = refreshed(ctx, &id.did).await {
             return Ok(fresh);
         }
     }
@@ -398,55 +441,17 @@ pub async fn me(ctx: &Ctx) -> Result<Session> {
     ensure(ctx, &id).await
 }
 
-/// `stored` with new tokens, kept in its place. Refresh tokens are used
-/// once, so processes refresh one at a time, and one that finds the
-/// session changed since it was read takes that.
-async fn refresh(ctx: &Ctx, stored: &Session) -> Result<Session> {
-    let _lock = Lock::acquire(path(ctx, &stored.did).with_extension("lock")).await?;
-    if let Some(now) = load(ctx, &stored.did)
-        && now.grant != stored.grant
-    {
-        return Ok(now);
+/// `did`'s session as kept, refreshed first if it is to be, by its
+/// client. Refresh tokens are spent once, so processes refresh one at a
+/// time, and one that finds the session refreshed meanwhile takes that.
+async fn refreshed(ctx: &Ctx, did: &str) -> Result<Session> {
+    let _lock = Lock::acquire(path(ctx, did).with_extension("lock")).await?;
+    let kept = load(ctx, did).context("no session is kept")?;
+    match kept.grant {
+        Grant::OAuth { .. } => drop(oauth::loopback(ctx).session(did).await?),
+        Grant::Password { .. } => drop(passwords(ctx).session(did).await?),
     }
-    match &stored.grant {
-        Grant::OAuth { .. } => {
-            oauth::loopback(ctx).refresh(&stored.did).await?;
-            load(ctx, &stored.did).context("the session refreshed was not kept")
-        }
-        Grant::Password {
-            service,
-            refresh_jwt,
-            ..
-        } => {
-            let tokens: Tokens = xrpc(ctx.http.clone(), service)
-                .procedure(
-                    "com.atproto.server.refreshSession",
-                    None,
-                    Some(&Auth::bearer(refresh_jwt)),
-                )
-                .await?;
-            let session = tokens.at(service);
-            save(ctx, &session)?;
-            Ok(session)
-        }
-    }
-}
-
-/// Whether a JWT expires within a minute, or cannot be read.
-pub fn expiring(jwt: &str) -> bool {
-    #[derive(Deserialize)]
-    struct Claims {
-        exp: u64,
-    }
-    let claims = jwt
-        .split('.')
-        .nth(1)
-        .and_then(|p| URL_SAFE_NO_PAD.decode(p).ok())
-        .and_then(|b| serde_json::from_slice::<Claims>(&b).ok());
-    match claims {
-        Some(c) => c.exp < crate::keys::now_secs() + 60,
-        None => true,
-    }
+    load(ctx, did).context("the session refreshed was not kept")
 }
 
 #[cfg(test)]
@@ -454,16 +459,17 @@ mod tests {
     use super::*;
     use crate::crypto::P256Key;
     use crate::env::Env;
-    use serde_json::Value;
+    use serde_json::{Value, json};
 
     fn jwt(exp: u64) -> String {
-        let body = URL_SAFE_NO_PAD.encode(format!("{{\"exp\":{exp}}}"));
-        format!("h.{body}.s")
+        let claims = jose::b64(format!("{{\"exp\":{exp}}}"));
+        format!("{}.{claims}.s", jose::b64("{}"))
     }
 
     #[test]
     fn expiry() {
         let now = crate::keys::now_secs();
+        let expiring = |jwt: &str| password_session("", jwt).expiring();
         assert!(!expiring(&jwt(now + 3600)));
         assert!(expiring(&jwt(now + 10)));
         assert!(expiring("garbage"));
@@ -483,6 +489,7 @@ mod tests {
             refresh_token: Some("refresh-old".into()),
             scope: oauth::loopback_scope(),
             expires_at: Some(expires_at),
+            endpoints: None,
         };
         Session {
             did: "did:plc:alice".into(),
@@ -680,7 +687,7 @@ mod tests {
         // A login's, kept with no handle until it is named.
         let session = oauth_session("http://pds.test", 1);
         let granted = session.oauth().unwrap().clone();
-        files.put(&granted).unwrap();
+        files.put(did, &granted).unwrap();
         assert_eq!(files.get(did).unwrap(), Some(granted.clone()));
         assert_eq!(load(&ctx, did).unwrap().handle, "");
         // Refreshed in place, it keeps its handle and what was asked.
@@ -696,7 +703,7 @@ mod tests {
             access_token: "new".into(),
             ..granted.clone()
         };
-        files.put(&fresh).unwrap();
+        files.put(did, &fresh).unwrap();
         let kept = load(&ctx, did).unwrap();
         assert_eq!(kept.handle, "alice.test");
         assert!(matches!(&kept.grant, Grant::OAuth { asked: Some(a), .. } if a == "atproto"));
@@ -705,16 +712,29 @@ mod tests {
         // is no OAuth session.
         save(&ctx, &password_session("http://pds.test", "x")).unwrap();
         assert_eq!(files.get(did).unwrap(), None);
-        files.put(&granted).unwrap();
+        files.put(did, &granted).unwrap();
         assert_eq!(load(&ctx, did).unwrap().handle, "alice.test");
         files.delete(did).unwrap();
+        assert!(load(&ctx, did).is_none());
+
+        // An app password's is kept as one, and no OAuth one is.
+        let passwords: &dyn password::SessionStore = &files;
+        let kept = password_session("http://pds.test", "x");
+        let session = kept.password().unwrap();
+        assert_eq!(oauth_session("", 0).password(), None);
+        passwords.put(did, &session).unwrap();
+        assert_eq!(load(&ctx, did), Some(kept));
+        assert_eq!(passwords.get(did).unwrap(), Some(session));
+        files.put(did, &granted).unwrap();
+        assert_eq!(passwords.get(did).unwrap(), None);
+        passwords.delete(did).unwrap();
         assert!(load(&ctx, did).is_none());
 
         // Not deleted for want of a directory it can be written in.
         std::fs::create_dir_all(path(&ctx, did)).unwrap();
         std::fs::write(path(&ctx, did).join("x"), "").unwrap();
         assert!(files.delete(did).is_err());
-        assert!(files.put(&granted).is_err());
+        assert!(files.put(did, &granted).is_err());
     }
 
     #[tokio::test]
@@ -736,10 +756,10 @@ mod tests {
         save(&ctx, &lasting).unwrap();
         assert_eq!(ensure(&ctx, &alice).await.unwrap(), lasting);
 
-        // Asked to refresh one that is no longer the one kept, it takes
-        // the one kept, with no word to any server.
+        // Refreshed by another process while this one waited, it is
+        // taken, with no word to any server.
+        assert_eq!(refreshed(&ctx, &alice.did).await.unwrap(), lasting);
         let expiring = oauth_session("http://127.0.0.1:1", 0);
-        assert_eq!(refresh(&ctx, &expiring).await.unwrap(), lasting);
         // One that does not refresh leaves a login to do.
         save(&ctx, &expiring).unwrap();
         assert!(ensure(&ctx, &alice).await.is_err());

@@ -17,10 +17,11 @@
 use super::gallery::gallery_sql;
 use super::story::story_sql;
 use super::views::{gallery_title, put};
-use super::{Params, Reader, params};
+use super::{Params, Reader, checked};
 use crate::App;
 use crate::index::records::{self, Gallery, Photo, Story};
 use crate::xrpc::Failure;
+use atproto::AtUri;
 use axum::Json;
 use axum::extract::State;
 use axum::http::{StatusCode, Uri};
@@ -59,7 +60,7 @@ pub async fn get_cross_post(State(app): State<Arc<App>>, uri: Uri) -> Result<Jso
             why,
         ));
     };
-    let params = params(&uri);
+    let params = checked(NSID, &uri)?;
     index.read(|db| {
         let reader = Reader {
             db,
@@ -84,9 +85,11 @@ fn not_found() -> Failure {
 /// The post sharing the `subject`, linked to on `site`.
 fn cross_post(r: &Reader, p: &Params, site: &str) -> Result<Value, Failure> {
     let uri = r.record_uri(p, "subject")?;
-    let mut parts = uri["at://".len()..].splitn(3, '/');
-    let (Some(did), Some(collection), Some(rkey)) = (parts.next(), parts.next(), parts.next())
-    else {
+    let at = AtUri::parse(&uri).ok();
+    let parts = at
+        .as_ref()
+        .map(|at| (at.authority(), at.collection(), at.rkey()));
+    let Some((did, Some(collection), Some(rkey))) = parts else {
         return Err(not_found());
     };
     // Linked to by handle, as the pages are, where it has a good one.
