@@ -3,9 +3,10 @@
 # against @atproto/pds and a PLC directory from harness/pds.mjs, failing
 # under harness/cov.json's lines or functions. Then that every XRPC answer
 # grain-serve's tests received is as its lexicon says (harness/answers.mjs),
-# and that the check would name a wrong one (harness/answers-test.sh); and
-# that no query they ran scans the network at prod's size
-# (harness/plans.mjs).
+# and that the check would name a wrong one (harness/answers-test.sh); that
+# no query they ran scans the network at prod's size (harness/plans.mjs);
+# and that every method a client calls is among those the replay of the
+# clients' requests sends (harness/replay.mjs).
 #
 # The test binaries named `spaces` run against the reference PDS on the
 # permissioned spaces alpha, built from an atproto commit, as knotless's
@@ -123,3 +124,10 @@ steps:
       # unless its SQL says so.
       export PATH=/opt/node/bin:$PATH
       node harness/plans.mjs target/llvm-cov-target/cov-report/plans
+  - name: replay
+    run: |
+      # Every method the web, next/ and the apps call is one the replay of
+      # their requests (crates/grain-serve/tests/replay.rs) sends, read from
+      # their sources each time, as no test binary holds them.
+      export PATH=/opt/node/bin:$PATH
+      node harness/replay.mjs

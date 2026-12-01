@@ -25,11 +25,19 @@ export default defineConfig({
   preview: { proxy },
   test: { include: ["test/**/*.test.ts"] },
   // next/ is checked by its own svelte-check (next.yml), in HUD's style,
-  // and an asset catalog's JSON is Xcode's, written as it writes it.
+  // an asset catalog's JSON is Xcode's, written as it writes it, and the
+  // replay's calls and answers are written as the test records them
+  // (crates/grain-serve/tests/replay.rs).
   lint: {
     ignorePatterns: ["web/src/lib/lexicons/**", ".lexicons/**", "next/**"],
   },
   fmt: {
-    ignorePatterns: ["web/src/lib/lexicons/**", ".lexicons/**", "next/**", "ios/**/*.xcassets/**"],
+    ignorePatterns: [
+      "web/src/lib/lexicons/**",
+      ".lexicons/**",
+      "next/**",
+      "ios/**/*.xcassets/**",
+      "crates/grain-serve/tests/replay.json",
+    ],
   },
 });

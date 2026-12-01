@@ -83,6 +83,15 @@ instrumented, through `harness/cov.mjs`, and fails:
   `-- scans: photo, as only the operator asks`, where review sees it; a
   sort, `-- sorts: photo, …`. To see the plans while fixing one, run its tests
   with `GRAIN_PLANS=<dir>` and `node harness/plans.mjs <dir>`.
+- on any request grain's clients send that grain-serve answers otherwise
+  than it did when recorded (`crates/grain-serve/tests/replay.rs`): the
+  calls of the web, the next grain.social's views and pages and the apps,
+  in the shapes they send them (a handle where a lexicon says DID, an `@`,
+  an empty value, a limit left out), each with its answer, in
+  `replay.json`. A change meant to answer one otherwise records it anew
+  (`GRAIN_REPLAY=record just t --test replay`), and the pull shows the
+  answers it changes. `harness/replay.mjs` fails a method a client calls
+  that `replay.json` does not: add the call as the client sends it.
 
 A run that passed is kept in `/opt/testcache` on the runner
 (`COV_STORE`): a test binary the same byte for byte as one that passed,
