@@ -61,10 +61,13 @@ over what a read of its spaces finds). A group with a pool and no mode
 kept is members-only, so a mode lost shows less, not more; and a read
 that finds the pool gone at its host drops the mode, so a pool made again
 starts members-only. Either way the group keeps what it holds: its
-public galleries (each with a submission) to anyone who sees it, and its
-pool's to its members, each marked by its `space`; only new galleries go
-the way set, as Post to sends them (`viewer.post`: into the pool, or
-public beside a submission).
+pool's galleries to its members, each marked by its `space`, and its
+public galleries (each with a submission) to them too, and to anyone
+else who sees it only while it is public. A members-only group's page
+shows anyone else no galleries and no count, its public ones staying on
+their authors' pages and in the public feeds, as public records; only
+new galleries go the way set, as Post to sends them (`viewer.post`: into
+the pool, or public beside a submission).
 
 ## Who sees a group's face
 

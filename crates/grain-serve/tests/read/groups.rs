@@ -789,14 +789,18 @@ async fn an_admin_makes_a_pooled_groups_galleries_public_and_members_only_again(
     let pool = json!({"pool": GROUP});
     assert_eq!(body["group"]["viewer"]["post"], pool, "{body}");
     // Its page keeps both kinds, the pool's marked by its space, to a
-    // member; to anyone else, its public galleries alone, and their count.
+    // member; to anyone else, none, its public galleries staying on their
+    // authors' pages, and no count.
     let body = w.feed_as("actor", &query).await;
     assert_eq!(uris(&body, "items"), [erins.as_str(), alices.as_str()]);
     assert!(body["items"][0].get("space").is_none(), "{body}");
     assert_eq!(body["items"][1]["space"], grain::space::pool(GROUP));
     let body = w.feed("actor", &query).await;
+    assert_eq!(body["items"], json!([]), "{body}");
+    assert_eq!(w.ok(PROFILE, &query).await["galleryCount"], 0);
+    let erin = format!("actor={ERIN}");
+    let body = w.feed("actor", &erin).await;
     assert_eq!(uris(&body, "items"), [erins.as_str()]);
-    assert_eq!(w.ok(PROFILE, &query).await["galleryCount"], 1);
     // The Groups feed holds both too.
     let body = w.feed_as("groups", "").await;
     assert_eq!(uris(&body, "items"), [erins.as_str(), alices.as_str()]);
@@ -810,6 +814,7 @@ async fn an_admin_makes_a_pooled_groups_galleries_public_and_members_only_again(
     assert_eq!(body["group"]["viewer"]["canSetGalleryMode"], true, "{body}");
     assert_eq!(body["group"]["viewer"]["canPost"], true, "{body}");
     assert_eq!(body["galleryCount"], 2, "{body}");
+    assert_eq!(w.ok(PROFILE, &query).await["galleryCount"], 1);
     let submission = json!({"submission": GROUP});
     assert_eq!(body["group"]["viewer"]["post"], submission, "{body}");
     let body = w.feed_as("actor", &query).await;
@@ -821,12 +826,15 @@ async fn an_admin_makes_a_pooled_groups_galleries_public_and_members_only_again(
     let body = w.ok_as(PROFILE, &query).await;
     assert_eq!(body["group"]["galleries"], "public", "{body}");
 
-    // And members-only again, at once.
+    // And members-only again, at once: its public galleries leave its page
+    // to anyone else again.
     let set = json!({"group": GROUP, "mode": "members"});
     assert_eq!(w.call_as(SET, set).await.0, 200);
     let body = w.ok_as(PROFILE, &query).await;
     assert_eq!(body["group"]["galleries"], "members", "{body}");
     assert_eq!(body["group"]["viewer"]["post"], pool, "{body}");
+    let body = w.feed("actor", &query).await;
+    assert_eq!(body["items"], json!([]), "{body}");
 
     // Made public, then its pool gone at its host: its mode goes with it,
     // and a pool made again starts members-only.

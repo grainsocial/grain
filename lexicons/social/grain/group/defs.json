@@ -42,7 +42,7 @@
         },
         "galleries": {
           "type": "string",
-          "description": "The group's gallery mode, where its new galleries go: public galleries (ordinary galleries with a social.grain.group.submission), members-only ones (the social.grain.group.pool space), or none yet, for a group Grain is not connected to. A group with a pool goes either way (social.grain.group.setGalleryMode), and keeps the galleries it holds of both kinds: its public ones to anyone who sees it, its pool's to its members.",
+          "description": "The group's gallery mode, where its new galleries go: public galleries (ordinary galleries with a social.grain.group.submission), members-only ones (the social.grain.group.pool space), or none yet, for a group Grain is not connected to. A group with a pool goes either way (social.grain.group.setGalleryMode), and keeps the galleries it holds of both kinds: its pool's to its members, and its public ones to its members and, while it is public, to anyone who sees it.",
           "knownValues": ["public", "members", "none"]
         },
         "rules": {

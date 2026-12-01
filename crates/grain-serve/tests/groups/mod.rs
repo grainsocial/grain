@@ -802,7 +802,7 @@ async fn a_members_only_group_is_read_through_the_session_its_admin_gave() {
     assert_ne!(status, 200, "not to one outside it");
 
     // A members-only pool's size is its members' to know: anyone else is
-    // told of its public galleries alone, of which it has none.
+    // told of none, a members-only group's public galleries too.
     let (_, out) = w.get(None, &path).await;
     assert_eq!(out["galleryCount"], 0, "{out}");
     let (_, out) = w.get(Some(&carol), &path).await;

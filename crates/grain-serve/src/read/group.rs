@@ -710,11 +710,12 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// How many galleries `g` holds that the viewer may know of: its
-    /// public ones, and, for a `member`, its pool's, whichever way it keeps
-    /// new ones.
+    /// How many galleries `g` holds that the viewer may know of: for a
+    /// `member`, its public ones and its pool's, whichever way it keeps new
+    /// ones; for anyone else, its public ones while it keeps new ones so,
+    /// and none while it keeps them members-only.
     pub fn pool_count(&self, g: &Kept, member: bool) -> rusqlite::Result<i64> {
-        if g.galleries == "none" {
+        if g.galleries == "none" || (!member && g.galleries == "members") {
             return Ok(0);
         }
         let count = |sql: &str| self.db.query_row(sql, [&g.did], |r| r.get::<_, i64>(0));
@@ -835,9 +836,11 @@ impl Reader<'_> {
 }
 
 /// A group's pool, the feed of the group `g` as an actor: its public
-/// galleries to anyone who sees its face, and its members-only ones to its
-/// members besides, whichever way it keeps new ones, the latest put in
-/// first, each without its group, as in the group's own pages.
+/// galleries to anyone who sees its face while it keeps new ones public,
+/// and to its members alone while it keeps them members-only, with its
+/// members-only ones to its members besides, the latest put in first,
+/// each without its group, as in the group's own pages. A members-only
+/// group's public galleries stay on their authors' own pages.
 pub fn pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
     if !r.sees_face(g)? || g.galleries == "none" {
         return Ok(empty());
@@ -846,6 +849,9 @@ pub fn pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
         Some(v) => r.standing(&g.did, v)?.member,
         None => false,
     };
+    if !member && g.galleries == "members" {
+        return Ok(empty());
+    }
     let (at, after) = p.after(false)?;
     let over = (p.limit() + 1) as i64;
     let bound = params![r.viewer, at, after, over, g.did];
