@@ -389,11 +389,16 @@ async fn a_gallery_is_hydrated_whole() {
             "iSO": 400_000_000, "make": "RICOH", "model": "GR III", "flash": "",
         }),
     );
+    // ISO and focal length as HUD's composer wrote them until December
+    // 2026, unscaled: read as they are, not as 0.
     w.put(
         ALICE,
         "social.grain.photo.exif",
         "p2",
-        json!({"photo": second, "createdAt": NOW, "exposureTime": 2_500_000}),
+        json!({
+            "photo": second, "createdAt": NOW, "exposureTime": 2_500_000,
+            "iSO": 1250, "focalLengthIn35mmFormat": 44,
+        }),
     );
     w.label(&gallery, "gore", false, NOW);
     // Who favorited it: the viewer, whom the facepile leaves out, an
@@ -517,7 +522,14 @@ async fn a_gallery_is_hydrated_whole() {
         )
     );
     assert!(exif.get("flash").is_none());
-    assert_eq!(items[1]["exif"]["exposureTime"], "2.5s");
+    assert_eq!(
+        (
+            &items[1]["exif"]["exposureTime"],
+            &items[1]["exif"]["focalLengthIn35mmFormat"],
+            &items[1]["exif"]["iSO"]
+        ),
+        (&json!("2.5s"), &json!("44mm"), &json!(1250))
+    );
     assert_eq!(
         first["gallery"]["item"],
         format!("at://{ALICE}/social.grain.gallery.item/p1")

@@ -509,12 +509,25 @@ fn gallery_record(g: &Gallery) -> Value {
 
 /// The EXIF a photo carries, as an `exifView`: its decimals, scaled by a
 /// million in the record, read as a photographer writes them, and what is
-/// zero or empty left out.
+/// zero, negative or empty left out.
 pub fn exif_view(e: &Row<PhotoExif>) -> Value {
     const SCALE: f64 = 1_000_000.0;
     let r = &e.record;
     let mut view = json!({"uri": e.uri, "cid": e.cid, "photo": r.photo, "createdAt": r.created_at});
-    let given = |v: Option<i64>| v.filter(|v| *v != 0).map(|v| v as f64 / SCALE);
+    let given = |v: Option<i64>| v.filter(|v| *v > 0).map(|v| v as f64 / SCALE);
+    // An ISO or a 35mm focal length is never under 1, so one stored under
+    // a million was written unscaled, as HUD's composer wrote them until
+    // December 2026 and another client did in April 2026: it is read as
+    // it is.
+    let whole = |v: Option<i64>| {
+        v.filter(|v| *v > 0).map(|v| {
+            if v < 1_000_000 {
+                v
+            } else {
+                (v as f64 / SCALE).round() as i64
+            }
+        })
+    };
     let text = |v: &Option<String>| v.clone().filter(|v| !v.is_empty());
     put(&mut view, "dateTimeOriginal", text(&r.date_time_original));
     let exposure = given(r.exposure_time).map(|s| match s >= 1.0 {
@@ -531,9 +544,9 @@ pub fn exif_view(e: &Row<PhotoExif>) -> Value {
     put(
         &mut view,
         "focalLengthIn35mmFormat",
-        given(r.focal_length_in35mm_format).map(|f| format!("{}mm", f.round())),
+        whole(r.focal_length_in35mm_format).map(|f| format!("{f}mm")),
     );
-    put(&mut view, "iSO", given(r.iso).map(|i| i.round() as i64));
+    put(&mut view, "iSO", whole(r.iso));
     put(&mut view, "lensMake", text(&r.lens_make));
     put(&mut view, "lensModel", text(&r.lens_model));
     put(&mut view, "make", text(&r.make));
