@@ -3,7 +3,8 @@
 // hud-next does and refuses all it would refuse): that each view is a
 // place.hud.view of Grain's named for its file (grain-*.json), and no two
 // answer the same method; that each footer link and sign-in screen link to
-// a path opens a page or a route; that each permission set it names
+// a path opens a page or a route; that the first route naming a record is
+// its own screen; that each permission set it names
 // (`permissions`) is one of grain's lexicons and grants the collections
 // under its namespace the views write (with the parts they share,
 // parts/), in the repository and in spaces of a type under it (HUD asks
@@ -82,6 +83,17 @@ for (const k of ["text", "legal"])
   for (const [, href] of (app?.signIn?.[k] ?? "").matchAll(/\]\(([^)]*)\)/g))
     if (href.startsWith("/") ? href.startsWith("//") || (!own.has(href) && !routed(href)) : !href.startsWith("https://"))
       fail.push(`grain.social.json signIn.${k}: no page or route has ${href}`);
+
+// A record's screen is the first route whose call names it, as the shells
+// find it: so a gallery just posted opens there, and that route's path
+// ends at the record (not its favorited-by).
+const naming = new Map(); // at:// pattern -> first route's path
+for (const r of app?.routes ?? [])
+  for (const uri of JSON.stringify(r.call ?? {}).match(/at:\/\/[^"]*\}/g) ?? [])
+    if (!naming.has(uri)) naming.set(uri, r.path);
+for (const [uri, path] of naming)
+  if (!path.split("?")[0].endsWith(`/${uri.split("/").at(-1)}`))
+    fail.push(`grain.social.json routes: ${path} is the first route naming ${uri}, so a record just written opens there, not on its own screen`);
 
 for (const k of ["register", "unregister"]) {
   const m = app?.push?.[k];

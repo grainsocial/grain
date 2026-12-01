@@ -446,16 +446,6 @@
 			}
 		},
 		{
-			"path": "/profile/{actor}/gallery/{rkey}/favorited-by",
-			"call": {
-				"name": "query",
-				"args": {
-					"method": "social.grain.gallery.getFavorites",
-					"params": { "gallery": "at://{actor}/social.grain.gallery/{rkey}" }
-				}
-			}
-		},
-		{
 			"path": "/profile/{actor}/gallery/{rkey}",
 			"call": {
 				"name": "query",
@@ -470,6 +460,16 @@
 			"call": {
 				"name": "get_record",
 				"args": { "uri": "at://{actor}/social.grain.gallery/{rkey}" }
+			}
+		},
+		{
+			"path": "/profile/{actor}/gallery/{rkey}/favorited-by",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.gallery.getFavorites",
+					"params": { "gallery": "at://{actor}/social.grain.gallery/{rkey}" }
+				}
 			}
 		},
 		{
