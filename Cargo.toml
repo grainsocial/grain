@@ -26,7 +26,7 @@ form_urlencoded = "1"
 futures = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 png = "0.18.1"
-p256 = { version = "0.13", features = ["ecdsa"] }
+p256 = { version = "0.14", features = ["ecdsa"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 ring = "0.17"
 reqwest = { version = "0.12", default-features = false, features = [
