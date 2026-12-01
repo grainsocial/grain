@@ -99,8 +99,12 @@ const SELF_LABELS_SQL: &str = "SELECT uri, val FROM self_label WHERE uri IN (SEL
 const VIEWER_FAVORITES_SQL: &str = "SELECT subject, uri FROM favorite
                    WHERE did = ?1 AND subject IN (SELECT value FROM json_each(?2)) ORDER BY uri";
 
-/// A post of `?1`'s that links to its record `?2`.
-const CROSS_POST_SQL: &str = "SELECT p.uri FROM bsky_post p WHERE p.did = ?1 AND p.text LIKE '%/profile/%' || ?2 || '%' LIMIT 1";
+/// A post of `?1`'s that links to its record `?2`, among those of its posts
+/// that link to a profile at all (`bsky_post_link`): a few of the many
+/// Bluesky posts an account writes.
+const CROSS_POST_SQL: &str = "SELECT p.uri FROM bsky_post p INDEXED BY bsky_post_link
+                    WHERE p.did = ?1 AND p.text LIKE '%/profile/%'
+                      AND p.text LIKE '%/profile/%' || ?2 || '%' LIMIT 1";
 
 /// How many favorited each of `?1`.
 const FAV_COUNTS_SQL: &str = "SELECT subject, count(DISTINCT did) FROM favorite

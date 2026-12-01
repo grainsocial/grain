@@ -112,7 +112,9 @@
 
 /// Each step of the schema, run once, in order, by `PRAGMA user_version`.
 /// A step is only ever appended: one that has run is never changed.
-pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
+pub const MIGRATIONS: &[&str] = &[
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15,
+];
 
 const V1: &str = "
 CREATE TABLE gallery (
@@ -614,4 +616,14 @@ CREATE INDEX group_notice_uri ON group_notice (uri);
 /// ([`crate::read::group::face_public`]).
 const V14: &str = "
 ALTER TABLE group_view ADD COLUMN meta_refused INTEGER NOT NULL DEFAULT 0;
+";
+
+/// The Bluesky posts that link to a profile, by author: the few a
+/// gallery's or story's cross-post is found among
+/// ([`crate::read::views`]), where reading every post of its author for
+/// each gallery a feed shows took seconds for an account that posts a
+/// lot. Made once by reading every post's text (of 6.8M on prod, 38k
+/// link to a profile).
+const V15: &str = "
+CREATE INDEX bsky_post_link ON bsky_post (did) WHERE text LIKE '%/profile/%';
 ";
