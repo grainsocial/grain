@@ -403,16 +403,17 @@ minimum shows a full-screen "Update Grain" that cannot be dismissed. Each app
 remembers the last minimum it read, so a blocked build stays blocked offline.
 
 The numbers are build numbers, not marketing versions: `ios.minimumBuild` is
-`CFBundleVersion` (`CURRENT_PROJECT_VERSION` in `ios/project.yml`, as it was in
-grain-ios's), `android.minimumVersionCode` is `versionCode`
+`CFBundleVersion`, which Xcode Cloud's run counter writes when it archives
+(`ios/README.md`, "Build numbers"), `android.minimumVersionCode` is `versionCode`
 (`android/app/build.gradle.kts`). `0` blocks nothing. Raise one
 only once the build it names is live in its store, or people are told to
 install an update they cannot get. The new apps are grain-ios's and
 grain-android's own (`social.grain.grain`, `social.grain`), numbered past
-them: iOS from build 100 (grain-ios's Xcode Cloud builds reached 72 and more;
-`ios/README.md`, "Build numbers"), Android from `versionCode` 16 (grain-android
-shipped 15). Once a new build is live in its store, raise its minimum to it in
-both files, and every grain-ios or grain-android build is asked to update.
+them: iOS from build 102 (Xcode Cloud's counter, shared with grain-ios's
+builds, which reached 74, set past a Mac upload's 101), Android from
+`versionCode` 16 (grain-android shipped 15). Once a new build is live in its
+store, raise its minimum to it in both files, and every grain-ios or
+grain-android build is asked to update.
 
 ## Production debugging
 
