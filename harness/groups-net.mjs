@@ -135,7 +135,8 @@ export async function images({ plc, port }) {
   const server = createServer(async (req, res) => {
     const parts = new URL(req.url, "http://images").pathname.split("/");
     const plain = parts.indexOf("plain");
-    const [did, cid] = [parts[plain + 1], parts[plain + 2]?.replace(/@\w+$/, "")];
+    // A browser's URL ends in `.jpg` past what is signed (crates/grain-serve/src/cdn.rs).
+    const [did, cid] = [parts[plain + 1], parts[plain + 2]?.replace(/(@\w+|\.jpg)$/, "")];
     if (plain < 0 || !did || !cid) return res.writeHead(404).end();
     try {
       const blob = await fetch(

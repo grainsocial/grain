@@ -1,0 +1,140 @@
+# grain.social used as people use it, as `just e2e` runs it: the web's
+# build behind a HUD server, grain-serve as the appview its views call, and
+# the reference PDS and PLC, in Chromium, signing in through the PDS's own
+# approval page, then each write the screens make, each read back on the
+# screen and from the PDS (harness/e2e/flows.spec.mjs). check.yml and
+# test.yml check grain-serve, web.yml the web and its views; this, that
+# they work together. Each flow that fails leaves the page as it was then
+# among the check's outputs, as a picture, beside what the servers said.
+#
+# HUD is built as web.yml builds it, from HUD's public repository at the
+# tag of the version the app file names (`"hud": ">=0.32.0"`: v0.32.0), and
+# kept in /opt/hud, built again only when that version moves. HUD's front
+# is on 443, at client.grain.internal, which /etc/hosts puts at 127.0.0.1
+# (harness/e2e/setup.mjs says why).
+#
+# Node, the packages, Chromium, the libraries it needs and the builds are
+# kept between runs as main's runs, or a feature/ branch's, leave them:
+# nothing is fetched again until what it is made from changes.
+image: rust:1.98
+runners: [runner.knotless.dev]
+# Every push to main or a feature/ branch, and pulls into either that
+# change the web, the server its views call, the lexicons between them, the
+# harness they run over, or this file. A pull changing none passes at once,
+# noted as skipped.
+on:
+  push: { refs: [refs/heads/main, refs/heads/feature/*] }
+  pull:
+    base: [refs/heads/main, refs/heads/feature/*]
+    paths:
+      [
+        web/**,
+        lexicons/social/grain/**,
+        crates/grain/**,
+        crates/grain-serve/**,
+        Cargo.toml,
+        Cargo.lock,
+        harness/e2e/**,
+        harness/pds.mjs,
+        harness/tls-proxy.mjs,
+        harness/groups-net.mjs,
+        harness/package.json,
+        harness/package-lock.json,
+        .knotless/workflows/e2e.yml,
+      ]
+cache:
+  [
+    target,
+    /usr/local/cargo/registry,
+    /usr/local/rustup,
+    /opt/node,
+    /opt/hud,
+    /opt/browsers,
+    /opt/chromium-debs,
+    web/node_modules,
+    harness/node_modules,
+  ]
+env:
+  PLAYWRIGHT_BROWSERS_PATH: /opt/browsers
+steps:
+  # Node into /opt/node, and the web's and the harness's packages when
+  # their lockfiles change, each kept in the cache.
+  - uses: chadtmiller.com/steps/node@1
+    with: { version: 24.22.1 }
+  - uses: chadtmiller.com/steps/npm-ci@1
+    name: web packages
+    with: { dir: web }
+  - uses: chadtmiller.com/steps/npm-ci@1
+    name: harness
+    with: { dir: harness }
+  - name: hud
+    timeout: 45
+    run: |
+      set -e
+      export PATH=/opt/node/bin:$PATH
+      tag=v$(node -p "require('./web/grain.social.json').hud.replace(/^>=/, '')")
+      if [ "$(cat /opt/hud/VERSION 2>/dev/null)" != "$tag" ]; then
+        git init -q /tmp/hud
+        git -C /tmp/hud fetch -q --depth 1 https://knotless.dev/chadtmiller.com/hud "refs/tags/$tag"
+        git -C /tmp/hud checkout -q FETCH_HEAD
+        (cd /tmp/hud/web && npm ci --no-audit --no-fund && npm run build)
+        (cd /tmp/hud && cargo build --release --locked -p hud)
+        # /opt/hud is the cache's mount: emptied, not removed.
+        mkdir -p /opt/hud && rm -f /opt/hud/hud /opt/hud/COMMIT /opt/hud/VERSION
+        cp /tmp/hud/target/release/hud /opt/hud/hud
+        echo "$tag" > /opt/hud/VERSION
+        rm -rf /tmp/hud
+      fi
+  - name: chromium
+    run: |
+      export PATH=/opt/node/bin:$PATH
+      cd harness
+      # The browser, into /opt/browsers once for each Playwright version.
+      npx playwright install chromium
+      # The libraries it needs, which `install-deps` would fetch with apt on
+      # every run: their .debs are kept, fetched again only when this
+      # Playwright or this Debian asks for others, and installed offline.
+      pkgs=$(npx playwright install-deps --dry-run chromium | sed -n "s/.*--no-install-recommends \([^\"']*\).*/\1/p")
+      [ -n "$pkgs" ] || { echo "no packages in: $(npx playwright install-deps --dry-run chromium)"; exit 1; }
+      debs=/opt/chromium-debs
+      want="$(. /etc/os-release && echo "$VERSION_ID") $pkgs"
+      if [ "$(cat $debs/.want 2>/dev/null)" != "$want" ]; then
+        mkdir -p $debs && rm -rf "${debs:?}"/* && mkdir -p $debs/partial
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends --download-only -o Dir::Cache::archives=$debs $pkgs
+        echo "$want" > $debs/.want
+      fi
+      dpkg -i $debs/*.deb > /dev/null
+  - name: build
+    run: |
+      export PATH=/opt/node/bin:$PATH
+      cargo build --locked -p grain-serve --bin grain-serve
+      cd web && npm run build
+  - name: flows
+    run: |
+      export PATH=/opt/node/bin:$PATH
+      # HUD's front, which HUD reaches the web's client document at.
+      grep -q 'client\.grain\.internal' /etc/hosts || echo "127.0.0.1 client.grain.internal" >> /etc/hosts
+      rm -rf target/e2e
+      status=0
+      (cd harness && E2E_HUD=/opt/hud/hud npx playwright test -c e2e/playwright.config.mjs) || status=$?
+      if [ $status -ne 0 ]; then
+        # What each failed page held, and the browser said; then what the
+        # servers said, the last of it, less the web's own files.
+        for context in target/e2e/results/*/error-context.md; do
+          [ -f "$context" ] && { echo "--- $context"; head -c 6000 "$context"; echo; }
+        done
+        for log in target/e2e/logs/*.log; do
+          [ -f "$log" ] && { echo "--- $log"; grep -v '"url.path":"/_app/' "$log" | tail -n 80 | cut -c1-600; }
+        done
+      fi
+      # The page each failed flow ended on, named for the flow, and the logs.
+      if [ -n "${KNOTLESS_RUN_OUTPUTS:-}" ] && [ -d target/e2e ]; then
+        for shot in target/e2e/results/*/test-failed-*.png; do
+          [ -f "$shot" ] && cp "$shot" "$KNOTLESS_RUN_OUTPUTS/$(basename "$(dirname "$shot")").png"
+        done
+        for log in target/e2e/logs/*.log; do
+          [ -f "$log" ] && cp "$log" "$KNOTLESS_RUN_OUTPUTS/$(basename "$log")"
+        done
+      fi
+      exit $status

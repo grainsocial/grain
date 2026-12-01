@@ -120,6 +120,35 @@ them, in `read`'s `tests/read/groups.rs`.
 pds` in the background, then `just t <cargo test args>` on that PDS. Never
 run `just cov` here: the check runs it.
 
+## The end-to-end flows
+
+The `e2e` check (`.knotless/workflows/e2e.yml`) runs grain.social as
+production does and drives it in Chromium with Playwright
+(`harness/e2e/`): `setup.mjs` makes the world (the stock PDS and PLC from
+`harness/pds.mjs`; grain-serve as `did:web:grain.social`, the appview the
+views call; a HUD server on Grain's views, sign-in on, handing the rest to
+the web's build, `node serve.js`, through `HUD_WEB`; an image CDN, and a
+group host with no groups in the place of grain's), and `flows.spec.mjs`
+signs in through the web's sign-in screen, HUD's page and the PDS's
+approval page, then makes, favorites, comments on, edits and deletes a
+gallery, follows, edits a profile and signs out, reading each write back
+on the screen and at the PDS, and fails on any call grain-serve or HUD
+logged as failed. HUD is built from its tag of the version the app file
+names, as the `web` check builds it, and kept in `/opt/hud`.
+
+HUD's front is on 443, at an https origin with no port, as grain.social's
+is: only there does `@hud/shell` name the web by its client document
+(`<origin>/client-metadata.json`) rather than register it, and only for
+that client does HUD run the app file's account setup (a Grain profile
+from the Bluesky one) and treat the web as its own. On the runner it is
+`harness/tls-proxy.mjs` at `client.grain.internal`, which the check puts
+at 127.0.0.1 in `/etc/hosts`; here, portless's proxy, as `just groups`
+has it (`harness/README.md`). A failed flow's screenshot and the servers'
+logs are among the check's outputs, and its log prints the page's
+accessibility snapshot, what the browser said, and the servers' logs.
+`just e2e <HUD checkout>` runs it here; leave it to the check, as it
+builds grain-serve, HUD and the web.
+
 ## Lexicons
 
 A new or changed schema under `lexicons/social/grain` follows the Lexicon

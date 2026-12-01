@@ -61,6 +61,19 @@ answers:
 plans:
     node harness/plans.mjs target/llvm-cov-target/cov-report/plans
 
+# grain.social end to end, as CI's e2e check runs it (harness/e2e): the
+# web's build behind HUD, grain-serve as its appview, over the stock PDS,
+# driven in Chromium; HUD's front on 443 through portless's proxy, as
+# `just groups` has it (harness/README.md). `just e2e <HUD checkout>
+# [<group-host checkout>]`, HUD's at the version web/grain.social.json
+# names, its web built, on harness/.node-version's Node. CI runs it: here,
+# only for a loop the runner is too slow for.
+e2e hud group_host=(env_var('HOME') + "/code/group-host"):
+    {{cargo}} build -p grain-serve --bin grain-serve
+    cd {{hud}} && {{cargo}} build -p hud
+    cd web && npm run build
+    hud="$(cd {{hud}} && pwd)/target/debug/hud"; portless="$(cd {{group_host}} && pwd)/harness/node_modules/.bin/portless"; cd harness && env -u GRAIN_DEV_ENV E2E_HUD="$hud" E2E_PORTLESS="$portless" npx playwright test -c e2e/playwright.config.mjs
+
 # Builds grain-serve's image on a host and restarts it there
 # (deploy/README.md).
 deploy *args:
