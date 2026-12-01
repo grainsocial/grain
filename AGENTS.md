@@ -474,8 +474,10 @@ fail until renewed), `web_session`,
 `space_support`, `group_session` (each group's session an admin of it gave
 Grain at its host: lose it and the group is not connected until an admin
 connects it again), `group_notice` (what a read of a group found it did to
-an account, as notifications: not found again), and `takedown`, which is
-where an admin takedown lives.
+an account, as notifications: not found again), `group_galleries` (whether
+an admin made a group with a pool public: lose it and such groups are
+members-only again), and `takedown`, which is where an admin takedown
+lives.
 
 `takedown` is the trap: it reads as moderation bookkeeping beside tables
 backfill fills again, but each row is administrator intent that nothing

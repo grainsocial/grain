@@ -18,7 +18,7 @@
 //! - the viewer, where they stand: their role and what it lets them do,
 //!   and whether they asked to join.
 
-use super::feed::{chronological, empty, listed, run};
+use super::feed::{chronological, empty, listed};
 use super::moderation::shown;
 use super::views::put;
 use super::{Params, Reader, list, page};
@@ -28,7 +28,6 @@ use atproto::AtUri;
 use atproto::blob::BlobRef;
 use axum::http::StatusCode;
 use rusqlite::params;
-use rusqlite::types::Value as Sql;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -62,6 +61,9 @@ pub struct Kept {
     /// Whether its face is anyone's ([`face_public`]); else its members'
     /// alone.
     pub public: bool,
+    /// Whether it has a members-only pool Grain reads, whichever way its
+    /// galleries are kept now.
+    pub pool: bool,
 }
 
 /// SQL that holds where the group `v`, a row of `group_view`, shows its
@@ -78,7 +80,7 @@ pub fn face_public(v: &str) -> String {
 fn groups_sql() -> String {
     format!(
         "SELECT v.did, v.handle, v.display_name, v.description, v.avatar, v.join_policy,
-           v.galleries, v.member_count, v.roles, v.url, {} FROM group_view v
+           v.galleries, v.member_count, v.roles, v.url, {}, v.pool IS NOT NULL FROM group_view v
          WHERE v.did IN (SELECT value FROM json_each(?1))",
         face_public("v")
     )
@@ -108,10 +110,10 @@ const REQUESTS_SQL: &str = "SELECT did, handle, message, created_at FROM group_r
 const GROUPS_OF_SQL: &str = "SELECT m.group_did FROM group_member m
     JOIN group_view v ON v.did = m.group_did WHERE m.did = ?1 AND v.galleries != 'none'";
 
-/// The groups `?1` is in whose galleries are members-only, but those
-/// `?1` muted.
-const MEMBERS_ONLY_UNMUTED_SQL: &str = "SELECT m.group_did FROM group_member m
-    JOIN group_view v ON v.did = m.group_did WHERE m.did = ?1 AND v.galleries = 'members'
+/// The groups `?1` is in that have a members-only pool, whichever way
+/// their galleries are kept now, but those `?1` muted.
+const POOLS_UNMUTED_SQL: &str = "SELECT m.group_did FROM group_member m
+    JOIN group_view v ON v.did = m.group_did WHERE m.did = ?1 AND v.pool IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM mute WHERE did = ?1 AND subject = m.group_did)";
 
 /// A page of every group whose face `?4` may see, the one whose pool
@@ -126,13 +128,14 @@ fn list_sql() -> String {
     )
 }
 
-/// The submissions of each of `?1`, into a group that pools public
-/// galleries, by a member of it, that it did not take down.
+/// The submissions of each of `?1`, into a group Grain reads, by a member
+/// of it, that it did not take down: a group keeps its public galleries
+/// whichever way it keeps new ones.
 fn submitted_sql() -> String {
     format!(
         "SELECT s.gallery, s.group_did, s.uri FROM group_submission s
          JOIN group_view v ON v.did = s.group_did
-         WHERE s.gallery IN (SELECT value FROM json_each(?1)) AND v.galleries = 'public'
+         WHERE s.gallery IN (SELECT value FROM json_each(?1)) AND v.galleries != 'none'
            AND {} ORDER BY s.created_at, s.uri",
         pooled("s")
     )
@@ -340,6 +343,7 @@ impl Reader<'_> {
             String,
             Option<String>,
             bool,
+            bool,
         );
         let rows: Vec<Row> = self.all(&groups_sql(), [list(dids)])?;
         Ok(rows
@@ -357,6 +361,7 @@ impl Reader<'_> {
                     roles,
                     website,
                     public,
+                    pool,
                 )| {
                     let kept = Kept {
                         did: did.clone(),
@@ -369,6 +374,7 @@ impl Reader<'_> {
                         member_count: count,
                         website,
                         public,
+                        pool,
                         roles: serde_json::from_str(&roles).unwrap_or(Value::Null),
                     };
                     (did, kept)
@@ -514,15 +520,30 @@ impl Reader<'_> {
             let connect = format!("{url}{}?group={}", crate::groups::connect::PATH, g.did);
             put(&mut state, "connectUrl", Some(connect));
         }
-        // Grain reads `g`'s public galleries: its admins may make them
-        // members-only, connecting it again to make its pool.
+        // Grain reads `g`'s public galleries, and it has no pool: its admins
+        // may make them members-only, connecting it again to make its pool.
+        // Once it has one, they set its gallery mode either way
+        // ([`set_gallery_mode`]).
+        //
+        // [`set_gallery_mode`]: crate::groups::gallery_mode::set_gallery_mode
         let configures = g.configures(&s.roles);
-        if let (Some(url), "public", true) = (self.groups, g.galleries.as_str(), configures) {
+        if let (Some(url), "public", true, false) =
+            (self.groups, g.galleries.as_str(), configures, g.pool)
+        {
             let path = crate::groups::connect::PATH;
             let members_only = format!("{url}{path}?group={}&galleries=members", g.did);
             put(&mut state, "membersOnlyUrl", Some(members_only));
         }
+        if configures && g.pool {
+            state["canSetGalleryMode"] = true.into();
+        }
         Ok(Some((state, s)))
+    }
+
+    /// Whether `viewer` may set how `g`'s galleries are kept: their roles
+    /// in it, as the index last read them, configure it.
+    pub fn configures(&self, g: &Kept, viewer: &str) -> rusqlite::Result<bool> {
+        Ok(g.configures(&self.standing(&g.did, viewer)?.roles))
     }
 
     /// `g` as a `groupView`: with its `first` members, none where 0. One
@@ -689,17 +710,19 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// How many galleries `g`'s pool holds.
-    pub fn pool_count(&self, g: &Kept) -> rusqlite::Result<i64> {
-        match g.galleries.as_str() {
-            "public" => self
-                .db
-                .query_row(&public_count_sql(), [&g.did], |r| r.get(0)),
-            "members" => self
-                .db
-                .query_row(&members_count_sql(), [&g.did], |r| r.get(0)),
-            _ => Ok(0),
+    /// How many galleries `g` holds that the viewer may know of: its
+    /// public ones, and, for a `member`, its pool's, whichever way it keeps
+    /// new ones.
+    pub fn pool_count(&self, g: &Kept, member: bool) -> rusqlite::Result<i64> {
+        if g.galleries == "none" {
+            return Ok(0);
         }
+        let count = |sql: &str| self.db.query_row(sql, [&g.did], |r| r.get::<_, i64>(0));
+        let pooled = match member && g.pool {
+            true => count(&members_count_sql())?,
+            false => 0,
+        };
+        Ok(count(&public_count_sql())? + pooled)
     }
 
     /// The galleries of `rows`, in `group`'s members-only pool, as
@@ -770,6 +793,7 @@ impl Reader<'_> {
                     "commentCount": comments.iter().filter(on).count(),
                     "creator": creators[&g.did],
                     "items": shown,
+                    "space": crate::groups::pool(group),
                 });
                 let about = g.value["description"].as_str();
                 put(&mut view, "description", about.map(|d| grain::lexicon::cut(d, super::views::DESCRIPTION)));
@@ -811,50 +835,30 @@ impl Reader<'_> {
 }
 
 /// A group's pool, the feed of the group `g` as an actor: its public
-/// galleries to anyone who sees its face, its members-only ones to its
-/// members, each without its group, as in the group's own pages.
+/// galleries to anyone who sees its face, and its members-only ones to its
+/// members besides, whichever way it keeps new ones, the latest put in
+/// first, each without its group, as in the group's own pages.
 pub fn pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
-    if !r.sees_face(g)? {
+    if !r.sees_face(g)? || g.galleries == "none" {
         return Ok(empty());
     }
-    let mut answer = match g.galleries.as_str() {
-        "public" => run(r, p, &public_pool_sql(), vec![Sql::Text(g.did.clone())])?,
-        "members" => members_pool(r, p, g)?,
-        _ => empty(),
-    };
-    let items = answer["items"].as_array_mut().into_iter().flatten();
-    for view in items.filter_map(Value::as_object_mut) {
-        view.remove("inGroup");
-    }
-    Ok(answer)
-}
-
-/// A page of `g`'s members-only pool, for a member; nothing for anyone
-/// else.
-fn members_pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
     let member = match r.viewer {
         Some(v) => r.standing(&g.did, v)?.member,
         None => false,
     };
-    if !member {
-        return Ok(empty());
-    }
-    let limit = p.limit();
     let (at, after) = p.after(false)?;
-    let (did, rkey) = pool_cursor(&after);
-    let over = (limit + 1) as i64;
-    let rows = pooled_rows(r, &members_pool_sql(), params![g.did, at, did, rkey, over])?;
-    let keyed: Vec<(String, String, Pooled)> = rows
-        .into_iter()
-        .map(|row| {
-            let uri = format!("at://{}/{GALLERY}/{}", row.did, row.rkey);
-            (row.created_at.clone(), uri, row)
-        })
-        .collect();
-    let (keyed, cursor) = page(keyed, limit, |(at, uri, _)| (at.as_str(), uri.as_str()));
-    let rows: Vec<Pooled> = keyed.into_iter().map(|(_, _, row)| row).collect();
-    let mut answer = json!({"items": r.pool_galleries(&g.did, &rows)?});
-    put(&mut answer, "cursor", cursor);
+    let over = (p.limit() + 1) as i64;
+    let bound = params![r.viewer, at, after, over, g.did];
+    let public: Vec<(String, String, String)> = r.all(&public_pool_sql(), bound)?;
+    let pools = match member && g.pool {
+        true => vec![g.did.clone()],
+        false => Vec::new(),
+    };
+    let mut answer = merged(r, p, public, &pools)?;
+    let items = answer["items"].as_array_mut().into_iter().flatten();
+    for view in items.filter_map(Value::as_object_mut) {
+        view.remove("inGroup");
+    }
     Ok(answer)
 }
 
@@ -871,8 +875,8 @@ fn pool_cursor(after: &str) -> (String, String) {
     }
 }
 
-/// A gallery the Groups feed found: in a public pool, by its URI, or in
-/// the members-only pool of a group.
+/// A gallery found for a page: in a public pool, by its URI, or in the
+/// members-only pool of a group.
 enum Found {
     Public(String),
     Pooled(String, Pooled),
@@ -884,18 +888,34 @@ enum Found {
 /// left out.
 pub fn groups_feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let viewer = r.signed_in()?;
+    let (at, after) = p.after(false)?;
+    let over = (p.limit() + 1) as i64;
+    let public: Vec<(String, String, String)> =
+        r.all(&super::feed::groups_sql(), params![viewer, at, after, over])?;
+    let pools: Vec<(String,)> = r.all(POOLS_UNMUTED_SQL, [viewer])?;
+    let pools: Vec<String> = pools.into_iter().map(|(g,)| g).collect();
+    merged(r, p, public, &pools)
+}
+
+/// A page of galleries, the latest put in first: those of `public`, a
+/// [`super::feed::chronological`] page of submissions (`uri`, `key`,
+/// `tie`), and those in the members-only pools of `pools` past the same
+/// cursor, each of these with its group.
+fn merged(
+    r: &Reader,
+    p: &Params,
+    public: Vec<(String, String, String)>,
+    pools: &[String],
+) -> Result<Value, Failure> {
     let limit = p.limit();
     let (at, after) = p.after(false)?;
     let over = (limit + 1) as i64;
-    let public: Vec<(String, String, String)> =
-        r.all(&super::feed::groups_sql(), params![viewer, at, after, over])?;
     let mut found: Vec<(String, String, Found)> = public
         .into_iter()
         .map(|(uri, key, tie)| (key, tie, Found::Public(uri)))
         .collect();
     let (did, rkey) = pool_cursor(&after);
-    let pools: Vec<(String,)> = r.all(MEMBERS_ONLY_UNMUTED_SQL, [viewer])?;
-    for (group,) in pools {
+    for group in pools {
         let rows = pooled_rows(r, &members_pool_sql(), params![group, at, did, rkey, over])?;
         for row in rows {
             let uri = format!("at://{}/{GALLERY}/{}", row.did, row.rkey);
@@ -1098,7 +1118,7 @@ pub fn queries() -> Vec<String> {
         MEMBERS_SQL,
         REQUESTS_SQL,
         GROUPS_OF_SQL,
-        MEMBERS_ONLY_UNMUTED_SQL,
+        POOLS_UNMUTED_SQL,
     ]
     .map(String::from)
     .to_vec();

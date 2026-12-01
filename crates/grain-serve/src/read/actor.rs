@@ -144,8 +144,8 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
         }
         // A members-only pool's size is its members' to know, as its
         // galleries are; and a face its members' alone shows no counts.
-        if member || (face && group.galleries != "members") {
-            v.insert("galleryCount".into(), r.pool_count(&group)?.into());
+        if member || face {
+            v.insert("galleryCount".into(), r.pool_count(&group, member)?.into());
         } else {
             v.remove("galleryCount");
         }

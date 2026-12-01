@@ -168,8 +168,72 @@
 												"href": {
 													"$": "joins.profile.group.viewer.membersOnlyUrl"
 												},
-												"confirm": "Make galleries members-only?\n\nOnly members will see new galleries. Current ones stay public, on their owners' profiles only.\n\nYou can't undo this.",
-												"answer": "Make members-only"
+												"confirm": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Galleries already in the group stay, still public.\n\nYou can make galleries public again later. You'll approve this once at your group host.",
+												"answer": "Continue to host"
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": "joins.profile.group.viewer.canSetGalleryMode",
+										"where": {
+											"joins.profile.group.galleries": {
+												"$is": "members"
+											}
+										}
+									},
+									"children": [
+										{
+											"component": "Action",
+											"props": {
+												"label": "Make galleries public",
+												"confirm": "Make galleries public?\n\nNew galleries posted here are public, on the poster's profile and the group's page. Members-only galleries already here stay members-only: members still see them.\n\nYou can make galleries members-only again any time.",
+												"answer": "Make public",
+												"reload": true,
+												"call": {
+													"method": "social.grain.group.setGalleryMode",
+													"service": "did:web:grain.social#grain_appview",
+													"input": {
+														"group": {
+															"$": "actor.did"
+														},
+														"mode": "public"
+													}
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": "joins.profile.group.viewer.canSetGalleryMode",
+										"where": {
+											"joins.profile.group.galleries": {
+												"$is": "public"
+											}
+										}
+									},
+									"children": [
+										{
+											"component": "Action",
+											"props": {
+												"label": "Make galleries members-only",
+												"confirm": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Public galleries already in the group stay public.\n\nYou can make galleries public again any time.",
+												"answer": "Make members-only",
+												"reload": true,
+												"call": {
+													"method": "social.grain.group.setGalleryMode",
+													"service": "did:web:grain.social#grain_appview",
+													"input": {
+														"group": {
+															"$": "actor.did"
+														},
+														"mode": "members"
+													}
+												}
 											}
 										}
 									]
@@ -1837,6 +1901,11 @@
 														},
 														"labels": {
 															"$": "labels"
+														},
+														"?badge": {
+															"when": "space",
+															"icon": "lock",
+															"label": "Members"
 														},
 														"open": {
 															"query": "social.grain.gallery.getGallery",

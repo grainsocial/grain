@@ -107,6 +107,10 @@
           "type": "ref",
           "ref": "social.grain.group.defs#galleryGroupView",
           "description": "The org.atgrp group this gallery is in, if any (the first, where it is in several)."
+        },
+        "space": {
+          "type": "string",
+          "description": "The permissioned space the gallery is in, as an at:space/ URI: a group's members-only pool (social.grain.group.pool), whose members alone see it. Absent for a public gallery."
         }
       }
     },

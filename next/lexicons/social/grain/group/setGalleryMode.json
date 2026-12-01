@@ -1,0 +1,52 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.group.setGalleryMode",
+  "description": "Set a group's gallery mode, members-only or public, either way and as often as its admins like, once the group has its members-only pool (social.grain.group.pool), which an admin makes once at the group's host (viewerState.membersOnlyUrl). The mode decides only where new galleries go: the pool is kept as it is, and the galleries already in the group stay as they were, its public ones to anyone who sees it, its pool's to its members. Grain's alone.",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Set where a group's new galleries go. For a viewer whose roles in the group hold group.configure (viewerState.canSetGalleryMode).",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["group", "mode"],
+          "properties": {
+            "group": { "type": "string", "format": "did" },
+            "mode": {
+              "type": "string",
+              "maxLength": 16,
+              "knownValues": ["members", "public"],
+              "description": "Where new galleries go: the group's pool, for its members alone, or its members' public galleries. Galleries already in the group keep theirs."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["mode"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "knownValues": ["members", "public"],
+              "description": "The group's gallery mode now, as groupView.galleries says it."
+            }
+          }
+        }
+      },
+      "errors": [
+        { "name": "NotFound", "description": "Grain keeps no group of that DID." },
+        {
+          "name": "Forbidden",
+          "description": "The viewer's roles in the group do not configure it."
+        },
+        {
+          "name": "NoPool",
+          "description": "The group has no members-only pool yet: an admin makes its galleries members-only at its host first."
+        }
+      ]
+    }
+  }
+}

@@ -28,7 +28,9 @@
 //! ([`Reading::make_pool`]) before keeping it over the one Grain held,
 //! which reads the pool it made. A host that refuses to make it, as the
 //! approver's roles may not make spaces, leaves the group as it was,
-//! `?connect=pool-refused`.
+//! `?connect=pool-refused`. Once it has its pool, an admin sets its
+//! gallery mode, public or members-only, with no approval at all
+//! ([`super::gallery_mode`]).
 
 use super::space::Reading;
 use crate::App;
@@ -342,6 +344,12 @@ pub async fn callback(
         // Kept over the session Grain held, which is ended at the host.
         let replaced = index.group_session(&group)?;
         index.connect_group(&session, &scope, member.as_deref())?;
+        // Members-only from now, over a mode of public kept from a pool
+        // its host since deleted.
+        if asked.members_only {
+            let chose = member.as_deref().unwrap_or(&group);
+            index.set_gallery_mode(&group, "members", chose)?;
+        }
         if let Some(old) = replaced.and_then(|k| k.session.oauth().cloned()) {
             groups.client.discard(old).await;
         }

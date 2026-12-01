@@ -494,6 +494,10 @@ pub fn router(app: Arc<App>) -> Router {
             &format!("/xrpc/{}", graph::MUTE_GROUP),
             post(graph::mute_group),
         )
+        .route(
+            &format!("/xrpc/{}", groups::gallery_mode::LXM),
+            post(groups::gallery_mode::set_gallery_mode),
+        )
         .route(&format!("/xrpc/{}", push::REGISTER), post(push::register))
         .route(
             &format!("/xrpc/{}", push::UNREGISTER),

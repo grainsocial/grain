@@ -9396,6 +9396,20 @@
   },
   {
     "answer": {
+      "error": "Forbidden",
+      "message": "only an admin of the group sets its gallery mode"
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.group.setGalleryMode",
+    "from": "next: a group's gallery mode made public, by one who is no admin of it (views/grain-app.json)",
+    "input": {
+      "group": "did:plc:group",
+      "mode": "public"
+    },
+    "status": 403
+  },
+  {
+    "answer": {
       "createdAt": "{recent}",
       "id": 2,
       "reasonType": "com.atproto.moderation.defs#reasonOther",

@@ -33,22 +33,38 @@ where anyone may read that. One whose session is revoked or lapses
 (unrefreshed for the host's grant life) is not connected again until an
 admin connects it.
 
-## Making a group's galleries members-only
+## Members-only or public galleries
 
-A connected group whose galleries are public offers those who configure
-it Make galleries members-only (`viewer.membersOnlyUrl`), which connects
-it again in one approval: `/groups/connect?group=<did>&galleries=members`
-asks for `space:social.grain.group.pool?manage=create` beside the
-reads, and the callback makes the group's pool, `social.grain.group.pool`
-keyed `self`, its members reading and writing it, with the session as the
-group (`com.atproto.space.createSpace`) before keeping it. That session
-reads the pool it made: a group host keeps a read of a space the group
-has yet to make, as group-host's main does since 7bcc3ec, which is why
-this needs no second approval. The page is told `?connect=members-only`, or
-`pool-refused` where the host would not make it (the approver's roles
-may not make spaces), the group as it was. It is one way: the group's
-public galleries leave its page, staying on their authors', and nothing
-in Grain makes the pool public again.
+A connected group whose galleries are public, and which has no pool yet,
+offers those who configure it Make galleries members-only
+(`viewer.membersOnlyUrl`), which connects it again in one approval:
+`/groups/connect?group=<did>&galleries=members` asks for
+`space:social.grain.group.pool?manage=create` beside the reads, and the
+callback makes the group's pool, `social.grain.group.pool` keyed `self`,
+its members reading and writing it, with the session as the group
+(`com.atproto.space.createSpace`) before keeping it. That session reads
+the pool it made: a group host keeps a read of a space the group has yet
+to make, as group-host's main does since 7bcc3ec, which is why this needs
+no second approval. The page is told `?connect=members-only`, or
+`pool-refused` where the host would not make it (the approver's roles may
+not make spaces), the group as it was.
+
+Grain never deletes the pool, nor closes it to writes: a space deleted is
+deleted for good (its host answers `SpaceDeleted` after), and one closed
+to a member's writes takes them out of its writer set until they write
+again, so either would lose the galleries in it. Which way a group's new
+galleries go, its gallery mode, is Grain's to say, as an app chooses what
+of a space it shows: once it has a pool, its admins set it public or
+members-only again at once (`social.grain.group.setGalleryMode`, offered
+as `viewer.canSetGalleryMode`), kept in the index (`group_galleries`,
+over what a read of its spaces finds). A group with a pool and no mode
+kept is members-only, so a mode lost shows less, not more; and a read
+that finds the pool gone at its host drops the mode, so a pool made again
+starts members-only. Either way the group keeps what it holds: its
+public galleries (each with a submission) to anyone who sees it, and its
+pool's to its members, each marked by its `space`; only new galleries go
+the way set, as Post to sends them (`viewer.post`: into the pool, or
+public beside a submission).
 
 ## Who sees a group's face
 

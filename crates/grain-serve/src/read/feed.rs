@@ -185,12 +185,12 @@ fn hashtag(r: &Reader, p: &Params) -> Result<Value, Failure> {
 }
 
 /// Groups: the galleries in the public pools of the groups the viewer
-/// `?1` is in, the part of the Groups feed ([`super::group::groups_feed`])
-/// the index holds as galleries.
+/// `?1` is in, whichever way each keeps new ones, the part of the Groups
+/// feed ([`super::group::groups_feed`]) the index holds as galleries.
 pub fn groups_sql() -> String {
     let filter = format!(
         "s.group_did IN (SELECT m.group_did FROM group_member m WHERE m.did = ?1)
-         AND EXISTS (SELECT 1 FROM group_view v WHERE v.did = s.group_did AND v.galleries = 'public')
+         AND EXISTS (SELECT 1 FROM group_view v WHERE v.did = s.group_did AND v.galleries != 'none')
          AND g.did = s.did AND {} AND {}",
         super::group::pooled("s"),
         seen("g")

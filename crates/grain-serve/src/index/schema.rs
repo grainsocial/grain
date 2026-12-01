@@ -113,7 +113,7 @@
 /// Each step of the schema, run once, in order, by `PRAGMA user_version`.
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16,
 ];
 
 const V1: &str = "
@@ -544,10 +544,11 @@ DROP TABLE space_invite;
 ///   was last refreshed (`refreshed_at`). A group without one is not
 ///   connected;
 /// - `group_view`: its profile, how it connected Grain (`galleries`:
-///   `public`, `members` with its pool's space in `pool`, or `none`), how
-///   many are in it, its roles (JSON: each role's key to its name, whether
-///   joining gives it, and the actions it grants), when its pool last moved
-///   (`active_at`) and when it was read (`synced_at`);
+///   `public`, `members` where it has a pool, its space in `pool`, and an
+///   admin did not make it public since (`group_galleries`, V16), or
+///   `none`), how many are in it, its roles (JSON: each role's key to its
+///   name, whether joining gives it, and the actions it grants), when its
+///   pool last moved (`active_at`) and when it was read (`synced_at`);
 /// - `group_rule`, its rules in order; `group_member`, who is in it with
 ///   their roles' keys (JSON), whether they wrote their confirmation, and
 ///   whether their PDS serves spaces; `group_request`, who asked to join;
@@ -626,4 +627,17 @@ ALTER TABLE group_view ADD COLUMN meta_refused INTEGER NOT NULL DEFAULT 0;
 /// link to a profile).
 const V15: &str = "
 CREATE INDEX bsky_post_link ON bsky_post (did) WHERE text LIKE '%/profile/%';
+";
+
+/// A group's gallery mode, members-only or public, as an admin of it last
+/// set it (`group_galleries`): `galleries`, `members` or `public`, who set
+/// it (`did`) and when (`set_at`). It counts only while the group has a
+/// pool (`group_view.pool`), which Grain never deletes, so a group can go
+/// back and forth; one with a pool and no row is members-only. Nothing on
+/// the network says it again: a row lost is a group back to members-only,
+/// the side that shows less.
+const V16: &str = "
+CREATE TABLE group_galleries (
+  group_did TEXT PRIMARY KEY, galleries TEXT NOT NULL, did TEXT NOT NULL,
+  set_at TEXT NOT NULL) WITHOUT ROWID;
 ";

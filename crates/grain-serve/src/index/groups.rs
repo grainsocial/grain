@@ -23,9 +23,11 @@ pub struct Group {
     pub avatar: Option<String>,
     pub url: Option<String>,
     pub join_policy: Option<String>,
-    /// `public`, `members` or `none`, for a group not connected.
+    /// `public`, `members` or `none`, for a group not connected: `members`
+    /// where Grain reads its pool, which [`Index::keep_group`] keeps as the
+    /// gallery mode an admin of it set ([`Index::set_gallery_mode`]).
     pub galleries: String,
-    /// Its members-only pool's space, for `members`.
+    /// Its members-only pool's space, where it has one.
     pub pool: Option<String>,
     pub member_count: Option<i64>,
     /// Each role's key to `{name, default, actions}`.
@@ -182,7 +184,25 @@ impl Index {
         // while it has a pool Grain reads.
         if group.pool.is_none() {
             tx.execute(DROP_POOL, [g])?;
+            // A pool its host no longer has takes the group's gallery mode
+            // with it: one made again starts members-only. A group not
+            // connected says nothing of its pool, and keeps its mode.
+            if group.galleries != "none" {
+                let dropped = "DELETE FROM group_galleries WHERE group_did = ?1";
+                tx.execute(dropped, [g])?;
+            }
         }
+        // A group with a pool is members-only unless an admin made it
+        // public since: the pool stays, whichever they chose.
+        let chosen = "SELECT galleries FROM group_galleries WHERE group_did = ?1";
+        let chosen: Option<String> = match group.pool {
+            Some(_) => tx
+                .prepare_cached(chosen)?
+                .query_row([g], |r| r.get(0))
+                .optional()?,
+            None => None,
+        };
+        let galleries = chosen.as_deref().unwrap_or(&group.galleries);
         tx.execute(
             &format!(
                 "INSERT INTO group_view (did, handle, display_name, description, avatar, url,
@@ -198,7 +218,7 @@ impl Index {
                 group.avatar,
                 group.url,
                 group.join_policy,
-                group.galleries,
+                galleries,
                 group.pool,
                 group.member_count,
                 group.roles.to_string(),
@@ -236,6 +256,23 @@ impl Index {
             )?;
         }
         tx.commit()
+    }
+
+    /// Keeps `mode`, `members` or `public`, as the gallery mode `did`, an
+    /// admin of `group`, set for it, which counts while it has a pool: at
+    /// once, if it has one now. Whether it has one.
+    pub fn set_gallery_mode(&self, group: &str, mode: &str, did: &str) -> rusqlite::Result<bool> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        tx.execute(
+            "INSERT OR REPLACE INTO group_galleries (group_did, galleries, did, set_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![group, mode, did, grain::keys::now_iso()],
+        )?;
+        let pooled = "UPDATE group_view SET galleries = ?2 WHERE did = ?1 AND pool IS NOT NULL";
+        let changed = tx.execute(pooled, [group, mode])?;
+        tx.commit()?;
+        Ok(changed > 0)
     }
 
     /// Keeps `records` as `did`'s in `group`'s pool, in place of what was

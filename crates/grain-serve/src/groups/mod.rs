@@ -19,7 +19,8 @@
 //! how it is joined (`config`) from its meta space; its rules, roles,
 //! memberships, confirmations and labels from its members space, which
 //! only members read, so its rules are shown to its members alone; and,
-//! where its galleries are members-only, its pool: each member's
+//! where it has a members-only pool, whichever way it keeps new galleries
+//! now, that pool: each member's
 //! galleries, photos, items, favorites and comments there, and the
 //! group's labels on them. Its admins' requests to join come from
 //! `org.atgrp.listJoinRequests`, where the session was granted it. A group
@@ -31,7 +32,8 @@
 //! on; a slow read of every group catches anything missed. The queries
 //! answer from the index alone ([`crate::read::group`]).
 //!
-//! A group's galleries are connected one of two ways:
+//! A group's galleries are kept two ways, and a group keeps those of both
+//! it holds whichever way it keeps new ones ([`gallery_mode`]):
 //!
 //! - public galleries: a member's ordinary public gallery, and a
 //!   `social.grain.group.submission` naming the group beside it in their
@@ -43,6 +45,7 @@
 //!   [`image`], at URLs grain-serve signs for a while.
 
 pub mod connect;
+pub mod gallery_mode;
 pub mod image;
 pub mod notify;
 pub mod session;
