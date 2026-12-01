@@ -1942,6 +1942,15 @@
 																				},
 																				"about": {
 																					"$": "title"
+																				},
+																				"shows": {
+																					"query": "social.grain.comment.getThread",
+																					"params": {
+																						"subject": {
+																							"$": "uri"
+																						}
+																					},
+																					"sheet": true
 																				}
 																			}
 																		},
