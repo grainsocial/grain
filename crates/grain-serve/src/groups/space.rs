@@ -317,13 +317,17 @@ impl<'a> Reading<'a> {
     }
 
     /// The repos that write in `space` now, but the group's own, as its
-    /// host lists them.
+    /// host lists them; the space read as at the newest revision listed.
     pub async fn writers(&self, space: &str) -> Result<Vec<String>> {
         let reader = self.reader(space)?;
         let listed = reader.writers(None, MOST_PAGES).await;
         let listed = listed.with_context(|| format!("the writers of {space}"))?;
+        let listed = whole(listed, "the writers")?;
+        if let Some(newest) = listed.iter().map(WriterUpdate::space_rev).max() {
+            self.groups.seen(space, newest);
+        }
         let mut out: Vec<String> = Vec::new();
-        for update in whole(listed, "the writers")? {
+        for update in listed {
             match update {
                 WriterUpdate::Write(w) if w.repo != self.group && !out.contains(&w.repo) => {
                     out.push(w.repo)

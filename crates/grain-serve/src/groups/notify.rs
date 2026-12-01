@@ -46,27 +46,49 @@ pub fn notifications(app: &Arc<App>) -> Option<Notifications> {
 }
 
 /// Reads what `update`, a notice of a change to `space`, says changed. A
-/// notice of a kind not known says nothing.
+/// notice of a kind not known says nothing; one that came after a notice
+/// grain-serve missed ([`Groups::missed`]) reads the group whole.
 pub async fn apply(app: &App, space: &SpaceRef, update: &SpaceUpdate) -> anyhow::Result<()> {
     let group = space.authority.as_str();
     let connected = app.index.as_ref().map(|i| i.group_session(group));
     if !matches!(connected, Some(Ok(Some(_)))) {
         return Ok(());
     }
+    let named = space.to_string();
+    let missed = app
+        .groups
+        .as_ref()
+        .is_some_and(|g| g.missed(&named, update));
     match update {
-        SpaceUpdate::Writer(w) if space.kind == super::POOL && w.repo() != group => {
+        SpaceUpdate::Other(_) => Ok(()),
+        SpaceUpdate::Writer(w) if !missed && space.kind == super::POOL && w.repo() != group => {
             let gone = matches!(w, WriterUpdate::Removed(_));
             super::sync::pool_repo(app, group, w.repo(), gone).await
         }
-        SpaceUpdate::Writer(_) => super::sync::group_part(app, group).await,
-        // A registration lapsed or a space gone: what was missed is read
-        // whole, the space's registration made again as it goes.
-        SpaceUpdate::RegistrationExpired { .. } | SpaceUpdate::SpaceDeleted => {
-            let held = |g: &Arc<Groups>| g.credentials.forget_space(&space.to_string());
-            app.groups.iter().for_each(held);
-            super::sync::group(app, group).await
+        SpaceUpdate::Writer(_) if !missed => super::sync::group_part(app, group).await,
+        // A registration lapsed, a space gone, or a notice after one
+        // missed: what was missed is read whole, the space's registration
+        // made again as it goes, and the space then taken as at the
+        // notice's revision.
+        _ => {
+            app.groups
+                .iter()
+                .for_each(|g| g.credentials.forget_space(&named));
+            super::sync::group(app, group).await?;
+            if let (Some(groups), Some(rev)) = (&app.groups, revision(update)) {
+                groups.seen(&named, rev);
+            }
+            Ok(())
         }
-        SpaceUpdate::Other(_) => Ok(()),
+    }
+}
+
+/// The space's revision `update` says it is at, if it says.
+fn revision(update: &SpaceUpdate) -> Option<&str> {
+    match update {
+        SpaceUpdate::Writer(w) => Some(w.space_rev()),
+        SpaceUpdate::RegistrationExpired { space_rev } => Some(space_rev),
+        SpaceUpdate::SpaceDeleted | SpaceUpdate::Other(_) => None,
     }
 }
 
@@ -95,6 +117,42 @@ mod tests {
         use base64::Engine;
         let before = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac);
         assert_eq!(token(&groups, a), before);
+    }
+
+    #[test]
+    fn a_notice_after_one_missed_is_told() {
+        let ctx = grain::env::Ctx::new(grain::env::Env::from_vars(|_| None));
+        let groups = Groups::new(
+            &ctx,
+            "https://grain.test",
+            grain::crypto::P256Key::generate(),
+            b"s",
+        );
+        let space = "at:space/did:plc:g/x.y.z/self";
+        let wrote = |rev: &str, prev: Option<&str>| {
+            let mut w = json!({"$type": "com.atproto.space.defs#repoWrite", "repo": "did:plc:a",
+                "repoRev": rev, "data": {"$bytes": "LQ8ty3iUor9cbpB7YIHwOzjr7V9P+yOiOatCVXE2rdY"},
+                "spaceRev": rev});
+            if let Some(prev) = prev {
+                w["prevSpaceRev"] = prev.into();
+            }
+            SpaceUpdate::from_json(&w).unwrap()
+        };
+        let (a, b, c) = ("3l2fhtq5xwk2a", "3l2fhtq5xwk2b", "3l2fhtq5xwk2c");
+        // Read as at `a`: the next notice in step, the one after it not.
+        groups.seen(space, a);
+        assert!(!groups.missed(space, &wrote(b, Some(a))));
+        assert!(groups.missed(space, &wrote(c, Some(a))));
+        assert_eq!(revision(&wrote(c, Some(a))), Some(c));
+        // A space heard of first after another's: whatever came before
+        // it was missed.
+        assert!(groups.missed("at:space/did:plc:h/x.y.z/self", &wrote(b, Some(a))));
+        let lapsed = json!({"$type": "com.atproto.space.notifySpaceUpdate#registrationExpired", "spaceRev": c});
+        let lapsed = SpaceUpdate::from_json(&lapsed).unwrap();
+        assert!(groups.missed(space, &lapsed));
+        assert_eq!(revision(&lapsed), Some(c));
+        assert_eq!(revision(&SpaceUpdate::SpaceDeleted), None);
+        assert!(!groups.missed(space, &SpaceUpdate::SpaceDeleted));
     }
 
     #[tokio::test]

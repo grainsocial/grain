@@ -27,7 +27,7 @@ use crate::App;
 use crate::index::groups::{Group, Member, PoolRecord, Request, Rule};
 use anyhow::{Result, anyhow};
 use atproto::blob::BlobRef;
-use atproto::space::SpaceRecordUri;
+use atproto::space::{SpaceLabel, SpaceRecordUri, SpaceRef, standing_labels};
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -256,7 +256,8 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
                 kept.galleries = "members".into();
                 kept.pool = Some(pool.clone());
                 let labels = r.records(&pool, did, Some(LABEL)).await?;
-                kept.labels.extend(standing(&labels));
+                let pooled = grain::space::space(did, super::POOL);
+                kept.labels.extend(standing(&pooled, &labels));
                 for m in &mut kept.members {
                     m.spaces = posts_in_spaces(app, &m.did).await;
                 }
@@ -423,7 +424,7 @@ async fn members(app: &App, r: &Reading<'_>, kept: &mut Group) -> Result<()> {
         })
         .collect();
     kept.roles = Value::Object(roles);
-    kept.labels = standing(&labels);
+    kept.labels = standing(&grain::space::space(&did, grain::space::MEMBERS), &labels);
     Ok(())
 }
 
@@ -509,23 +510,22 @@ fn subject(uri: &str) -> String {
     }
 }
 
-/// The labels `records` leave standing, `(subject, value)`: each one's
-/// latest word, the latest record by its key.
-fn standing(records: &[Value]) -> Vec<(String, String)> {
-    let mut records: Vec<&Value> = records.iter().collect();
-    records.sort_by(|a, b| b["rkey"].as_str().cmp(&a["rkey"].as_str()));
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for r in records {
-        let v = &r["value"];
-        let (Some(uri), Some(val)) = (v["uri"].as_str(), v["val"].as_str()) else {
-            continue;
-        };
-        let uri = subject(uri);
-        if seen.insert((uri.clone(), val.to_string())) && v["neg"] != true {
-            out.push((uri, val.to_string()));
-        }
-    }
+/// The labels `records`, label records of the group's in `space`, leave
+/// standing, `(subject, value)`, as `atproto::space::standing_labels`
+/// reads them: of each subject, version and value, the one made latest,
+/// until it expires; none on a record of another space.
+fn standing(space: &SpaceRef, records: &[Value]) -> Vec<(String, String)> {
+    let labels: Vec<SpaceLabel> = records
+        .iter()
+        .filter_map(|r| SpaceLabel::from_json(&r["value"]).ok())
+        .collect();
+    let now = grain::keys::now_secs();
+    let standing = standing_labels(space, &labels, now).into_iter();
+    let mut out: Vec<(String, String)> =
+        standing.map(|l| (subject(&l.uri), l.val.clone())).collect();
+    // Two versions of one subject labelled alike are one label of it here.
+    out.sort();
+    out.dedup();
     out
 }
 
@@ -739,17 +739,42 @@ mod tests {
         let old =
             "at://did:plc:g/space/social.grain.group.pool/self/did:plc:a/social.grain.gallery/3k";
         assert_eq!(subject(old), old, "the old form names no record in a space");
-        let label = |rkey: &str, val: &str, neg: bool| json!({"rkey": rkey, "value": {"uri": space, "val": val, "neg": neg}});
-        let standing_now = standing(&[
-            label("1", "!takedown", false),
-            label("2", "!takedown", true),
-        ]);
-        assert!(standing_now.is_empty(), "the later word takes it off");
-        let on = standing(&[
-            label("2", "!takedown", false),
-            label("1", "!takedown", true),
-        ]);
-        assert_eq!(on.len(), 1);
+        let pool = grain::space::space("did:plc:g", grain::space::POOL);
+        let label = |uri: &str, cid: Option<&str>, cts: &str, exp: Option<&str>| {
+            let mut v = json!({"$type": LABEL, "uri": uri, "val": "!takedown", "cts": cts});
+            if let Some(cid) = cid {
+                v["cid"] = cid.into();
+            }
+            if let Some(exp) = exp {
+                v["exp"] = exp.into();
+            }
+            json!({"collection": LABEL, "value": v})
+        };
+        let elsewhere =
+            "at:space/did:plc:h/social.grain.group.pool/self/did:plc:a/social.grain.gallery/3k";
+        let cid = "bafyreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
+        let standing_now = standing(
+            &pool,
+            &[
+                // Its later word, lapsed, takes it off.
+                label(space, None, "2026-01-01T00:00:00Z", None),
+                label(
+                    space,
+                    None,
+                    "2026-02-01T00:00:00Z",
+                    Some("2026-03-01T00:00:00Z"),
+                ),
+                // Of another space's record: none of this pool's.
+                label(elsewhere, None, "2026-01-01T00:00:00Z", None),
+                // An account's, and a version's, which stand.
+                label("did:plc:a", None, "2026-01-01T00:00:00Z", None),
+                label("did:plc:b", Some(cid), "2026-01-01T00:00:00Z", None),
+                label("did:plc:b", None, "2026-01-01T00:00:00Z", None),
+                json!({"collection": LABEL, "value": {"uri": "did:plc:c", "val": "x"}}),
+            ],
+        );
+        let on = |s: &str| (s.to_string(), "!takedown".to_string());
+        assert_eq!(standing_now, [on("did:plc:a"), on("did:plc:b")]);
     }
 
     #[test]

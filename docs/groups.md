@@ -87,8 +87,14 @@ over any Grain profile someone made by signing in to Grain as the group.
   `space::Notifications` only on a server that reads groups: each call
   checked against the alpha's lexicons, a token not of ours refused 400
   `InvalidRequest`. Each credential grain-serve buys (atproto-client's
-  `space::Reader`) registers it there and is renewed within ten minutes;
-  every group is read whole again hourly besides (`sync::BACKSTOP`);
+  `space::Reader`) registers it there and is renewed within ten minutes.
+  It keeps the last revision it saw of each space (atproto's
+  `SpaceCheckpoint`, from the writer set as it reads it and each notice
+  in step): a notice whose `prevSpaceRev` is not that one came after one
+  it missed, and reads the group whole. Every group is read whole again
+  hourly besides (`sync::BACKSTOP`). A group's labels stand as atproto's
+  `space::standing_labels` reads them: of a subject, the latest made,
+  until it expires, and none on another space's records;
 - `/group-picture/...` at `--group-pictures`: a members-only pool's
   pictures, at URLs it signs for a while, which HUD loads.
 

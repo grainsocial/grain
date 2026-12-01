@@ -50,6 +50,7 @@ pub mod space;
 pub mod sync;
 
 use crate::App;
+use atproto::space::{SpaceCheckpoint, SpaceUpdate};
 use atproto_client::oauth::Client;
 use axum::Router;
 use axum::routing::get;
@@ -102,6 +103,9 @@ pub struct Groups {
     reading: Locks,
     /// The credentials held, by space.
     credentials: Arc<space::Credentials>,
+    /// Where grain-serve is in each space it has heard of: the last
+    /// revision it saw, so that a notice after one it missed is told.
+    checkpoints: Mutex<HashMap<String, SpaceCheckpoint>>,
 }
 
 impl Groups {
@@ -121,6 +125,7 @@ impl Groups {
             secret: crate::cdn::hmac_sha256(secret, &[b"grain-serve group notices"]).to_vec(),
             reading: Locks::default(),
             credentials: Arc::default(),
+            checkpoints: Mutex::default(),
         }
     }
 
@@ -145,6 +150,29 @@ impl Groups {
     /// Forgets the credentials held for `group`'s spaces.
     fn forget_credentials(&self, group: &str) {
         self.credentials.forget_group(group);
+    }
+
+    /// Whether `update`, a notice of `space`'s, is one to read the group
+    /// whole for: it came after an update grain-serve missed (its
+    /// `prevSpaceRev` is not the revision last seen), or grain-serve's
+    /// registration lapsed. One in step moves the checkpoint on.
+    fn missed(&self, space: &str, update: &SpaceUpdate) -> bool {
+        let now = grain::keys::now_secs();
+        let mut held = self.checkpoints.lock().unwrap();
+        let checkpoint = held
+            .entry(space.to_string())
+            .or_insert_with(|| SpaceCheckpoint::new(None, now));
+        checkpoint.observe(update, now).is_some()
+    }
+
+    /// Notes that grain-serve read `space` as it stood at `space_rev`.
+    fn seen(&self, space: &str, space_rev: &str) {
+        let now = grain::keys::now_secs();
+        let mut held = self.checkpoints.lock().unwrap();
+        let checkpoint = held
+            .entry(space.to_string())
+            .or_insert_with(|| SpaceCheckpoint::new(None, now));
+        checkpoint.advance(space_rev, now);
     }
 }
 
