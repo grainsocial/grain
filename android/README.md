@@ -1,6 +1,6 @@
 # Grain on Android
 
-The next version of grain-android (`social.grain`, versionCode 16, 0.9.0),
+The next version of grain-android (`social.grain`, versionCode 17, 0.9.1),
 the Android counterpart of the web shell in `web/` and of `ios/`: Grain's
 tabs along the foot (Home, Explore, Notifications, Profile), each a stack of
 HUD's server-resolved views drawn natively by HUD's Android kit

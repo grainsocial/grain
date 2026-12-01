@@ -42,11 +42,13 @@ android {
         // grain-android's app, so Google Play takes this as its next version:
         // a versionCode past grain-android's 15 (0.8.0), which
         // web/static/app-version.json's android.minimumVersionCode lets in.
+        // minSdk is grain-android's, Android 8 (hudkit's since HUD 0.33.1),
+        // so every phone grain-android ran on is offered it.
         applicationId = "social.grain"
-        minSdk = 28
+        minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.9.0"
+        versionCode = 17
+        versionName = "0.9.1"
     }
 
     signingConfigs {
