@@ -390,7 +390,7 @@ async fn configures(
             .any(|s| s == admin || s.starts_with(&format!("{admin}?")));
         return Ok(manages);
     };
-    let mut r = Reading::with(app, group, session.clone()).await?;
+    let r = Reading::with(app, group, session.clone()).await?;
     match r.records(&super::members(group), group, None).await {
         Ok(records) => Ok(super::sync::configures(&records, member)),
         Err(e) if super::space::no_such_space(&e) => Ok(false),

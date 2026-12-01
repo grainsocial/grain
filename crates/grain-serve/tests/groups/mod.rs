@@ -1000,7 +1000,8 @@ async fn a_public_group_holds_its_members_submissions_until_it_takes_one_down() 
     // A notice of a members-only pool, which it keeps none of, reads
     // nothing.
     let pool = grain::space::pool(&group);
-    let write = json!({"$type": "com.atproto.space.defs#repoWrite", "repo": alice.account.did});
+    let write = json!({"$type": "com.atproto.space.defs#repoWrite", "repo": alice.account.did,
+        "repoRev": grain::keys::tid(), "data": {"$bytes": "AAAA"}, "spaceRev": grain::keys::tid()});
     assert_eq!(w.notice(&pool, write).await, 200);
 
     // A member's gallery and their submission of it; and one by somebody
@@ -1529,7 +1530,8 @@ async fn a_refused_token_is_refreshed_and_a_host_gone_leaves_what_was_read() {
     w.connect(&alice, &group).await;
     w.stop_host();
     let meta = grain::space::meta(&group);
-    let lapsed = json!({"$type": "com.atproto.space.notifySpaceUpdate#registrationExpired"});
+    let lapsed = json!({"$type": "com.atproto.space.notifySpaceUpdate#registrationExpired",
+        "spaceRev": grain::keys::tid()});
     assert_eq!(w.notice(&meta, lapsed).await, 200);
     sync::renew(&w.app, RENEW_WITHIN).await;
     assert!(sync::group(&w.app, &group).await.is_err());

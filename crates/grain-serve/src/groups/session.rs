@@ -9,6 +9,7 @@
 //! revoked, ends it ([`oauth::Error::ends_session`]): the group is not
 //! connected, and is read again as such ([`end`]).
 
+use super::Groups;
 use crate::App;
 use crate::index::Index;
 use crate::login::store_error;
@@ -31,9 +32,11 @@ impl std::fmt::Display for Ended {
 impl std::error::Error for Ended {}
 
 impl Ended {
-    /// Whether `e` is, or was caused by, a session ending.
+    /// Whether `e` is, or was caused by, a session ending: anywhere along
+    /// its chain, as inside a space read's failure to get a delegation
+    /// token (`space::Error::Delegation`).
     pub fn of(e: &anyhow::Error) -> bool {
-        e.downcast_ref::<Ended>().is_some()
+        e.downcast_ref::<Ended>().is_some() || e.chain().any(|c| c.is::<Ended>())
     }
 }
 
@@ -80,6 +83,16 @@ pub async fn fresh(app: &App, group: &str, refused: Option<&str>) -> Result<Opti
     let (Some(index), Some(groups)) = (&app.index, &app.groups) else {
         return Ok(None);
     };
+    fresh_in(index, groups, group, refused).await
+}
+
+/// [`fresh`], of the groups `groups` reads into `index`.
+pub async fn fresh_in(
+    index: &Arc<Index>,
+    groups: &Groups,
+    group: &str,
+    refused: Option<&str>,
+) -> Result<Option<Session>> {
     let Some(stored) = index.group_session(group)?.map(|k| k.session) else {
         return Ok(None);
     };
@@ -99,11 +112,10 @@ pub async fn fresh(app: &App, group: &str, refused: Option<&str>) -> Result<Opti
     match refreshed {
         Ok(_) => Ok(index.group_session(group)?.map(|k| k.session)),
         // Disconnected while it was refreshed, it stays so.
-        Err(oauth::Error::Ended(_)) => Ok(None),
-        Err(oauth::Error::NoSession(_)) => Ok(None),
+        Err(oauth::Error::Ended(_) | oauth::Error::NoSession(_)) => Ok(None),
         Err(e) if e.ends_session() => {
             tracing::info!(%group, error = %e, "a group's session refused");
-            end(app, group)?;
+            end_in(Some(index), Some(groups), group)?;
             Err(Ended.into())
         }
         Err(e) => Err(anyhow::Error::from(e).context("refreshing a group's session")),
@@ -114,12 +126,16 @@ pub async fn fresh(app: &App, group: &str, refused: Option<&str>) -> Result<Opti
 /// bought. The group is not connected until an admin connects it again;
 /// the caller reads it again as such.
 pub fn end(app: &App, group: &str) -> Result<()> {
-    if let Some(index) = &app.index
+    end_in(app.index.as_deref(), app.groups.as_deref(), group)
+}
+
+fn end_in(index: Option<&Index>, groups: Option<&Groups>, group: &str) -> Result<()> {
+    if let Some(index) = index
         && index.disconnect_group(group)?
     {
         tracing::info!(%group, "a group is no longer connected");
     }
-    app.groups.iter().for_each(|g| g.forget_credentials(group));
+    groups.iter().for_each(|g| g.forget_credentials(group));
     Ok(())
 }
 

@@ -12,7 +12,6 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use base64::Engine;
 use grain_serve::App;
 use grain_serve::groups::{Groups, session, sync};
 use grain_serve::index::Index;
@@ -40,13 +39,19 @@ impl Host {
 
 /// The host's answer to `call`, else `default`.
 fn scripted(script: &Script, call: &str, default: Value) -> Response {
+    let (status, body) = next(script, call, default);
+    (StatusCode::from_u16(status).unwrap(), Json(body)).into_response()
+}
+
+/// The status and body the script says to answer `call` with, else
+/// `default`.
+fn next(script: &Script, call: &str, default: Value) -> (u16, Value) {
     let mut script = script.lock().unwrap();
-    let (status, body) = match script.get_mut(call) {
+    match script.get_mut(call) {
         Some(queue) if queue.len() > 1 => queue.pop_front().unwrap(),
         Some(queue) => queue.front().cloned().unwrap(),
         None => (200, default),
-    };
-    (StatusCode::from_u16(status).unwrap(), Json(body)).into_response()
+    }
 }
 
 /// The origin a request was made to.
@@ -59,16 +64,36 @@ fn did_of(origin: &str) -> String {
     format!("did:web:{}", host.replace(':', "%3A"))
 }
 
-/// A credential, as the host signs one: only its expiry is read, two
-/// minutes on, so that a read of a group buys its pool's again.
+/// A credential in a script: the host signs one for the space and key
+/// asked with ([`signed`]).
 fn credential() -> String {
-    let b64 = |v: Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v.to_string());
-    let exp = grain::keys::now_secs() + 120;
-    format!(
-        "{}.{}.sig",
-        b64(json!({"alg": "ES256"})),
-        b64(json!({ "exp": exp }))
+    "signed".into()
+}
+
+/// A credential for `space`, bound to `key`, as the host signs one, two
+/// minutes on, so that a read of a group buys its pool's again.
+fn signed(space: &str, key: &str) -> String {
+    use atproto::space_auth::{Kind, Make, create};
+    let make = Make {
+        iss: space.split('/').nth(1).unwrap_or_default(),
+        sub: space,
+        key_id: Some(key),
+        lifetime: Some(120),
+        ..Make::default()
+    };
+    let signer = grain::crypto::P256Key::generate();
+    create(
+        Kind::Credential,
+        &make,
+        signer.keypair(),
+        grain::keys::now_secs(),
     )
+    .unwrap()
+}
+
+/// A record's CID, as a listing gives one.
+fn cid() -> String {
+    atproto::Cid::of_cbor(b"a record").to_string()
 }
 
 /// A host listening on `ports` many ports.
@@ -168,7 +193,12 @@ async fn host(ports: usize) -> Host {
         let space = input["space"].as_str().unwrap_or_default();
         let kind = space.split('/').nth(2).unwrap_or_default();
         let call = format!("authorizeSpaceSync {kind}");
-        scripted(&script, &call, json!({"credential": credential()}))
+        let (status, mut body) = next(&script, &call, json!({"credential": credential()}));
+        if body["credential"] == credential() {
+            let key = input["credentialKey"].as_str().unwrap_or_default();
+            body["credential"] = signed(space, key).into();
+        }
+        (StatusCode::from_u16(status).unwrap(), Json(body)).into_response()
     };
     let app =
         Router::new()
@@ -357,7 +387,7 @@ async fn a_group_is_read_whatever_its_host_and_members_answer() {
     w.declare(group);
     let scope = json!({"scope": format!("atproto {ADMIN} {ASKS}")});
     host.answer("token authorization_code", &[(200, scope)]);
-    let record = |collection: &str, rkey: &str, value: Value| json!({"collection": collection, "rkey": rkey, "cid": "bafy", "value": value});
+    let record = |collection: &str, rkey: &str, value: Value| json!({"collection": collection, "rkey": rkey, "cid": cid(), "value": value});
     let members = json!({"records": [
         record("org.atgrp.rule", "a", json!({"title": "Ride ready", "order": 1})),
         record("org.atgrp.rule", "b", json!({"text": "A rule with no title"})),
@@ -372,7 +402,7 @@ async fn a_group_is_read_whatever_its_host_and_members_answer() {
     let writers = |dids: &[&str]| {
         let repos: Vec<Value> = dids
             .iter()
-            .map(|d| json!({"$type": "com.atproto.space.defs#repoWrite", "repo": d}))
+            .map(|d| json!({"$type": "com.atproto.space.defs#repoWrite", "repo": d, "repoRev": grain::keys::tid(), "data": {"$bytes": "AAAA"}, "spaceRev": grain::keys::tid()}))
             .collect();
         json!({ "repos": repos })
     };
@@ -482,19 +512,53 @@ async fn a_group_that_cannot_be_read_is_passed_over() {
     sync::minute(&w.app).await;
     sync::all(&w.app).await;
     assert!(!w.index.keeps_group(lost).unwrap());
-    // Notices of what is no space, or of a group not connected, read
-    // nothing.
+    // A notice of what is no space is refused; one of a group not
+    // connected reads nothing.
     let groups = w.app.groups.as_deref().unwrap();
     let meta = grain::space::meta(lost);
-    for space in ["nonsense", meta.as_str()] {
+    for (space, status) in [("nonsense", 400), (meta.as_str(), 200)] {
         let token = grain_serve::groups::notify::token(groups, space);
-        let update = json!({"$type": "com.atproto.space.notifySpaceUpdate#registrationExpired"});
+        let update = json!({"$type": "com.atproto.space.notifySpaceUpdate#registrationExpired", "spaceRev": grain::keys::tid()});
         let body = json!({"space": space, "token": token, "update": update});
         let path = "/xrpc/com.atproto.space.notifySpaceUpdate";
-        assert_eq!(w.served.post(path, &body).await.0, 200);
+        assert_eq!(w.served.post(path, &body).await.0, status, "{space}");
     }
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert!(!w.index.keeps_group(lost).unwrap());
+}
+
+#[tokio::test]
+async fn a_credential_the_session_cannot_be_refreshed_for_fails_and_keeps_it() {
+    let host = host(1).await;
+    let group = &host.dids[0];
+    let w = serve().await;
+    w.declare(group);
+    let scope = json!({"scope": format!("atproto {ADMIN} {ASKS}")});
+    host.answer("token authorization_code", &[(200, scope)]);
+    assert_eq!(w.connect(group).await, "connected");
+    let r = grain_serve::groups::space::Reading::new(&w.app, group)
+        .await
+        .unwrap();
+
+    // The session lapses while it is read, and its host fails the
+    // refresh: no delegation token, so no new credential, and the group
+    // stays connected.
+    let kept = w.index.group_session(group).unwrap().unwrap();
+    let mut lapsed = kept.session.clone();
+    lapsed.oauth_mut().unwrap().expires_at = Some(0);
+    let member = kept.member.as_deref();
+    w.index.connect_group(&lapsed, &kept.scope, member).unwrap();
+    host.answer("token refresh_token", &[error(500, "Unavailable")]);
+    let meta = grain::space::meta(group);
+    let failed = r.credential(&meta, 3600).await.unwrap_err();
+    assert!(
+        failed.to_string().contains("no delegation token"),
+        "{failed:#}"
+    );
+    assert!(!session::Ended::of(&failed), "{failed:#}");
+    let asked = r.as_group::<Value>("com.atproto.server.getSession", &[]);
+    assert!(!session::Ended::of(&asked.await.unwrap_err()));
+    assert!(w.connected(group));
 }
 
 #[tokio::test]
@@ -556,7 +620,7 @@ async fn a_group_whose_face_turns_members_only_is_kept_so_and_read_still() {
     let w = serve().await;
     w.declare(group);
     let about = |name: &str| {
-        let about = json!({"collection": "org.atgrp.about", "rkey": "self", "cid": "bafy", "value": {"displayName": name}});
+        let about = json!({"collection": "org.atgrp.about", "rkey": "self", "cid": cid(), "value": {"displayName": name}});
         (200, json!({ "records": [about] }))
     };
     let meta = format!("listRecords org.atgrp.meta {group}");

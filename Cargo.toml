@@ -44,7 +44,7 @@ sha2 = "0.10"
 skrifa = "0.44.0"
 tempfile = "3"
 unicode-segmentation = "1"
-zstd = { version = "0.13", default-features = false }
+zstd = { version = "0.14", default-features = false }
 tokio = { version = "1", features = [
   "rt",
   "rt-multi-thread",

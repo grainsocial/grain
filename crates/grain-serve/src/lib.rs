@@ -470,101 +470,100 @@ pub fn check_index(path: &std::path::Path) -> anyhow::Result<String> {
 /// handed everything else ([`pages`]).
 pub fn router(app: Arc<App>) -> Router {
     let pages = app.pages.as_deref().map(pages::pages).unwrap_or_default();
-    groups::routes(spaces::routes(moderation::routes(og::routes(
-        read::routes(Router::new()),
-    ))))
-    .route("/healthz", get(status::healthz))
-    .route("/_status", get(status::status))
-    .route("/xrpc/_health", get(health))
-    .route(atproto_server::did::PATH, get(did::did_document))
-    .route(&format!("/xrpc/{}", sync::LXM), post(sync::refresh_records))
-    .route(
-        &format!("/xrpc/{}", sync::INDEX_LXM),
-        post(sync::index_records),
-    )
-    .route(
-        &format!("/xrpc/{}", notification::UPDATE_SEEN),
-        post(notification::update_seen),
-    )
-    .route(&format!("/xrpc/{}", graph::MUTE), post(graph::mute_actor))
-    .route(
-        &format!("/xrpc/{}", graph::UNMUTE),
-        post(graph::unmute_actor),
-    )
-    .route(
-        &format!("/xrpc/{}", graph::MUTE_GROUP),
-        post(graph::mute_group),
-    )
-    .route(&format!("/xrpc/{}", push::REGISTER), post(push::register))
-    .route(
-        &format!("/xrpc/{}", push::UNREGISTER),
-        post(push::unregister),
-    )
-    .route(
-        &format!("/xrpc/{}", story::MARK_VIEWED),
-        post(story::mark_viewed),
-    )
-    .route(
-        &format!("/xrpc/{}", preferences::GET),
-        get(preferences::get_preferences),
-    )
-    .route(
-        &format!("/xrpc/{}", preferences::PUT),
-        post(preferences::put_preferences),
-    )
-    .route(
-        &format!("/xrpc/{}", preferences::SET),
-        post(preferences::set_preference),
-    )
-    .route(
-        &format!("/xrpc/{}", preferences::DISMISS_INVITE),
-        post(preferences::dismiss_invite),
-    )
-    .route(
-        "/xrpc/social.grain.repo.createRecord",
-        post(write::create_record),
-    )
-    .route("/xrpc/social.grain.repo.putRecord", post(write::put_record))
-    .route(
-        "/xrpc/social.grain.repo.deleteRecord",
-        post(write::delete_record),
-    )
-    .route(
-        "/xrpc/social.grain.repo.applyWrites",
-        post(write::apply_writes),
-    )
-    .route(
-        "/xrpc/social.grain.repo.uploadBlob",
-        post(write::upload_blob).layer(DefaultBodyLimit::max(write::MOST_BYTES)),
-    )
-    .route(
-        &format!("/xrpc/{}", gallery::DELETE_GALLERY),
-        post(gallery::delete_gallery),
-    )
-    .route(
-        &format!("/xrpc/{}", accounts::DELETE_ACCOUNT),
-        post(accounts::delete_account),
-    )
-    .route(
-        &format!("/xrpc/{}", accounts::GET_ACCOUNT_DELETION_PLAN),
-        get(accounts::get_account_deletion_plan),
-    )
-    .route(login::METADATA, get(login::client_metadata))
-    .route(login::JWKS, get(login::client_jwks))
-    .route(login::APP_METADATA, get(login::app_client_metadata))
-    .route("/oauth/login", post(login::login))
-    .route(login::CALLBACK, get(login::callback))
-    .route("/oauth/switch", post(login::switch))
-    .route("/oauth/logout", post(login::logout))
-    .route("/oauth/session", get(login::whoami))
-    .route("/xrpc/{*method}", any(not_implemented))
-    .merge(pages)
-    .layer(axum::middleware::from_fn_with_state(
-        app.clone(),
-        login::carryover::carry,
-    ))
-    .layer(axum::middleware::from_fn(viewer::answers))
-    .with_state(app)
+    let routes = spaces::routes(moderation::routes(og::routes(read::routes(Router::new()))));
+    groups::routes(routes, &app)
+        .route("/healthz", get(status::healthz))
+        .route("/_status", get(status::status))
+        .route("/xrpc/_health", get(health))
+        .route(atproto_server::did::PATH, get(did::did_document))
+        .route(&format!("/xrpc/{}", sync::LXM), post(sync::refresh_records))
+        .route(
+            &format!("/xrpc/{}", sync::INDEX_LXM),
+            post(sync::index_records),
+        )
+        .route(
+            &format!("/xrpc/{}", notification::UPDATE_SEEN),
+            post(notification::update_seen),
+        )
+        .route(&format!("/xrpc/{}", graph::MUTE), post(graph::mute_actor))
+        .route(
+            &format!("/xrpc/{}", graph::UNMUTE),
+            post(graph::unmute_actor),
+        )
+        .route(
+            &format!("/xrpc/{}", graph::MUTE_GROUP),
+            post(graph::mute_group),
+        )
+        .route(&format!("/xrpc/{}", push::REGISTER), post(push::register))
+        .route(
+            &format!("/xrpc/{}", push::UNREGISTER),
+            post(push::unregister),
+        )
+        .route(
+            &format!("/xrpc/{}", story::MARK_VIEWED),
+            post(story::mark_viewed),
+        )
+        .route(
+            &format!("/xrpc/{}", preferences::GET),
+            get(preferences::get_preferences),
+        )
+        .route(
+            &format!("/xrpc/{}", preferences::PUT),
+            post(preferences::put_preferences),
+        )
+        .route(
+            &format!("/xrpc/{}", preferences::SET),
+            post(preferences::set_preference),
+        )
+        .route(
+            &format!("/xrpc/{}", preferences::DISMISS_INVITE),
+            post(preferences::dismiss_invite),
+        )
+        .route(
+            "/xrpc/social.grain.repo.createRecord",
+            post(write::create_record),
+        )
+        .route("/xrpc/social.grain.repo.putRecord", post(write::put_record))
+        .route(
+            "/xrpc/social.grain.repo.deleteRecord",
+            post(write::delete_record),
+        )
+        .route(
+            "/xrpc/social.grain.repo.applyWrites",
+            post(write::apply_writes),
+        )
+        .route(
+            "/xrpc/social.grain.repo.uploadBlob",
+            post(write::upload_blob).layer(DefaultBodyLimit::max(write::MOST_BYTES)),
+        )
+        .route(
+            &format!("/xrpc/{}", gallery::DELETE_GALLERY),
+            post(gallery::delete_gallery),
+        )
+        .route(
+            &format!("/xrpc/{}", accounts::DELETE_ACCOUNT),
+            post(accounts::delete_account),
+        )
+        .route(
+            &format!("/xrpc/{}", accounts::GET_ACCOUNT_DELETION_PLAN),
+            get(accounts::get_account_deletion_plan),
+        )
+        .route(login::METADATA, get(login::client_metadata))
+        .route(login::JWKS, get(login::client_jwks))
+        .route(login::APP_METADATA, get(login::app_client_metadata))
+        .route("/oauth/login", post(login::login))
+        .route(login::CALLBACK, get(login::callback))
+        .route("/oauth/switch", post(login::switch))
+        .route("/oauth/logout", post(login::logout))
+        .route("/oauth/session", get(login::whoami))
+        .route("/xrpc/{*method}", any(not_implemented))
+        .merge(pages)
+        .layer(axum::middleware::from_fn_with_state(
+            app.clone(),
+            login::carryover::carry,
+        ))
+        .layer(axum::middleware::from_fn(viewer::answers))
+        .with_state(app)
 }
 
 /// A method the server does not serve, as atproto's XRPC servers refuse it.

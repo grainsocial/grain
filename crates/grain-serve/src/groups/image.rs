@@ -43,7 +43,7 @@ pub async fn picture(
         return gone();
     };
     let read = async {
-        let mut reading = Reading::new(&app, &group).await?;
+        let reading = Reading::new(&app, &group).await?;
         reading.blob(&space, &repo, &cid).await
     };
     let (mime, bytes) = match read.await {

@@ -50,10 +50,9 @@ pub mod space;
 pub mod sync;
 
 use crate::App;
-use atproto::space::SpaceRef;
 use atproto_client::oauth::Client;
 use axum::Router;
-use axum::routing::{get, post};
+use axum::routing::get;
 use grain::crypto::P256Key;
 use grain::env::Ctx;
 use std::collections::HashMap;
@@ -102,7 +101,7 @@ pub struct Groups {
     secret: Vec<u8>,
     reading: Locks,
     /// The credentials held, by space.
-    credentials: Mutex<HashMap<String, space::Credential>>,
+    credentials: Arc<space::Credentials>,
 }
 
 impl Groups {
@@ -121,7 +120,7 @@ impl Groups {
             key,
             secret: crate::cdn::hmac_sha256(secret, &[b"grain-serve group notices"]).to_vec(),
             reading: Locks::default(),
-            credentials: Mutex::new(HashMap::new()),
+            credentials: Arc::default(),
         }
     }
 
@@ -140,34 +139,28 @@ impl Groups {
     /// When the credential held for `space` lapses, in seconds since the
     /// epoch, if one is held.
     pub fn credential_expires(&self, space: &str) -> Option<u64> {
-        let held = self.credentials.lock().unwrap();
-        held.get(space).map(|c| c.expires)
+        self.credentials.expires(space)
     }
 
     /// Forgets the credentials held for `group`'s spaces.
     fn forget_credentials(&self, group: &str) {
-        let theirs = |space: &str| SpaceRef::parse(space).is_ok_and(|s| s.authority == group);
-        let mut held = self.credentials.lock().unwrap();
-        held.retain(|space, _| !theirs(space));
+        self.credentials.forget_group(group);
     }
 }
 
-/// `router` with the pictures of groups' spaces ([`image`]), connecting a
-/// group ([`connect`]), and hearing of its spaces ([`notify`]).
-pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
-    router
+/// `router` with the pictures of groups' spaces ([`image`]) and
+/// connecting a group ([`connect`]); and, where `app` reads groups,
+/// hearing of their spaces ([`notify`]).
+pub fn routes(router: Router<Arc<App>>, app: &Arc<App>) -> Router<Arc<App>> {
+    let router = router
         .route(image::PATH, get(image::picture))
         .route(connect::METADATA, get(connect::client_metadata))
         .route(connect::PATH, get(connect::connect))
-        .route(connect::CALLBACK, get(connect::callback))
-        .route(
-            &format!("/xrpc/{}", notify::CONFIRM),
-            post(notify::confirm_registration),
-        )
-        .route(
-            &format!("/xrpc/{}", notify::UPDATE),
-            post(notify::notify_space_update),
-        )
+        .route(connect::CALLBACK, get(connect::callback));
+    match notify::notifications(app) {
+        Some(notifications) => router.merge(notifications.router()),
+        None => router,
+    }
 }
 
 /// A group's members-only pool.

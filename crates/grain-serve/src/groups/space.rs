@@ -1,80 +1,172 @@
 //! A group's spaces, read as the permissioned spaces protocol has it
-//! (`com.atproto.space.*`). The session as the group ([`super::session`])
-//! asks its host, the spaces' authority, for a delegation token for a
-//! space (`getDelegationToken`), which buys a credential for it
-//! (`authorizeSpaceSync`), bound to a P-256 key grain-serve makes for it,
-//! and registering grain-serve's notify endpoint ([`super::notify`]) for
-//! as long as it lasts. A group not connected has a credential for a space
-//! anyone may read, with no token and no registration.
+//! (`com.atproto.space.*`), through atproto-client's [`Reader`]. The
+//! session as the group ([`super::session`]) asks its host, the spaces'
+//! authority, for a delegation token for a space ([`AsGroup`], the
+//! readers' [`Delegate`]), which buys a credential for it, bound to a key
+//! made for it, registering grain-serve's notify endpoint
+//! ([`super::notify`]) for as long as it lasts. A group not connected has
+//! a credential for a space anyone may read, with no token and no
+//! registration. Credentials are kept by space ([`Credentials`]), so
+//! that a group's can be forgotten together.
 //!
-//! Each read with a credential names the repo it is of
-//! (`atproto-space-audience`), and is signed by the credential's key over
-//! the two (an HTTP message signature, RFC 9421, as `@atproto/space`'s
-//! `createSpaceSigHeaders` makes it): the group's own repo is read at its
-//! host, a member's at their own PDS.
+//! Each read with a credential names the repo it is of, signed by the
+//! credential's key: the group's own repo is read at its host, a
+//! member's at their own PDS.
 
 use super::{Groups, session};
 use crate::App;
+use crate::index::Index;
 use anyhow::{Context, Result, anyhow};
-use atproto::space_auth;
-use atproto_client::xrpc::{Auth, Xrpc};
+use atproto::cid::Cid;
+use atproto::space::{SpaceRef, WriterUpdate};
+use atproto_client::sender::BoxFuture;
+use atproto_client::space::{self, Account, Credential, CredentialStore, Delegate, Notify, Reader};
+use atproto_client::xrpc::{self, Xrpc};
 use axum::body::Bytes;
-use grain::crypto::P256Key;
 use grain::session::Session;
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 /// The most pages of a list read.
 const MOST_PAGES: usize = 50;
 
-/// How long a credential held must still last to be used, in seconds.
-const LASTS_AT_LEAST: u64 = 60;
+/// The credentials grain-serve holds, one a space, and who reads with it:
+/// the group, or anyone, for a group not connected.
+#[derive(Default)]
+pub struct Credentials(Mutex<HashMap<String, (String, Credential)>>);
 
-/// A credential for a space, the key it is bound to, when it lapses, and
-/// whether it registered grain-serve to be told of the space's changes.
-#[derive(Clone)]
-pub struct Credential {
-    jwt: String,
-    key: Arc<P256Key>,
-    pub expires: u64,
-    notified: bool,
+impl Credentials {
+    /// When the credential held for `space` lapses, in seconds since the
+    /// epoch, if one is held.
+    pub fn expires(&self, space: &str) -> Option<u64> {
+        let held = self.0.lock().unwrap();
+        held.get(space).map(|(_, c)| c.expires())
+    }
+
+    /// Forgets the credential held for `space`.
+    pub fn forget_space(&self, space: &str) {
+        self.0.lock().unwrap().remove(space);
+    }
+
+    /// Forgets the credentials held for `group`'s spaces.
+    pub fn forget_group(&self, group: &str) {
+        let mut held = self.0.lock().unwrap();
+        held.retain(|_, (_, c)| c.space().authority != group);
+    }
 }
 
-impl Credential {
-    /// What lets a read of `audience`'s repo in: the two, signed by the
-    /// credential's key (`atproto::space_auth::sign_request`).
-    fn auth(&self, audience: &str) -> Auth {
-        let authorization = format!("Atproto-Space-Credential {}", self.jwt);
-        let signed = space_auth::sign_request(self.key.keypair(), &authorization, audience)
-            .expect("a credential's key is P-256");
-        Auth::Headers(signed.map(|(k, v)| (k.to_string(), v)).into())
+impl CredentialStore for Credentials {
+    fn get(&self, space: &str, reader: &str) -> Option<Credential> {
+        let held = self.0.lock().unwrap();
+        let theirs = held.get(space).filter(|(r, _)| r == reader);
+        theirs.map(|(_, c)| c.clone())
+    }
+
+    fn put(&self, space: &str, reader: &str, credential: &Credential) {
+        let held = (reader.to_string(), credential.clone());
+        self.0.lock().unwrap().insert(space.to_string(), held);
+    }
+
+    fn forget(&self, space: &str, _: &str) {
+        self.forget_space(space);
     }
 }
 
 /// Whether `e` is a host saying there is no such space for the caller, or
 /// that the session may not read it.
 pub fn no_such_space(e: &anyhow::Error) -> bool {
-    grain::telemetry::refusal(e).is_some_and(|x| {
-        [
-            "SpaceNotFound",
-            "ScopeMissing",
-            "NotAuthorized",
-            "SpaceDeleted",
-        ]
-        .contains(&x.error.as_str())
-    })
+    grain::telemetry::refusal(e).is_some_and(|x| space::denied(x) || x.error == "ScopeMissing")
+}
+
+/// The session as a group, as its spaces' readers ask for delegation
+/// tokens with it: the one Grain keeps, refreshed as it lapses or is
+/// refused, or one given, not kept, which is not refreshed.
+pub struct AsGroup {
+    index: Arc<Index>,
+    groups: Arc<Groups>,
+    group: String,
+    host: Xrpc,
+    session: tokio::sync::Mutex<Session>,
+    kept: bool,
+}
+
+impl AsGroup {
+    /// The host's query `nsid` with the session: refreshed and asked again
+    /// once if the host refused its access token, and [`session::Ended`]
+    /// if it refuses the refresh, or the refreshed one.
+    pub async fn query<T: DeserializeOwned>(
+        &self,
+        nsid: &str,
+        params: &[(&str, &str)],
+    ) -> Result<T> {
+        let mut session = self.session.lock().await;
+        if self.kept {
+            let lasting = session::fresh_in(&self.index, &self.groups, &self.group, None);
+            *session = lasting.await?.ok_or(session::Ended)?;
+        }
+        let asked = self.host.query(nsid, params, Some(&session.auth())).await;
+        match asked {
+            Err(e) if self.kept && e.xrpc().is_some_and(|x| x.status == 401) => {
+                let refused = Some(session.access_jwt());
+                let fresh = session::fresh_in(&self.index, &self.groups, &self.group, refused);
+                *session = fresh.await?.ok_or(session::Ended)?;
+                match self.host.query(nsid, params, Some(&session.auth())).await {
+                    Err(e) if e.xrpc().is_some_and(|x| x.status == 401) => {
+                        Err(anyhow::Error::from(e).context(session::Ended))
+                    }
+                    other => Ok(other?),
+                }
+            }
+            other => other.with_context(|| format!("{nsid} as {}", self.group)),
+        }
+    }
+
+    /// A delegation token for `space`, as [`AsGroup::query`] asks for one.
+    async fn token(&self, space: &SpaceRef) -> Result<String> {
+        #[derive(Deserialize)]
+        struct Token {
+            token: String,
+        }
+        let space = space.to_string();
+        let asked = [("space", space.as_str())];
+        let lxm = "com.atproto.space.getDelegationToken";
+        Ok(self.query::<Token>(lxm, &asked).await?.token)
+    }
+}
+
+impl Delegate for AsGroup {
+    fn delegation_token<'a>(
+        &'a self,
+        space: &'a SpaceRef,
+    ) -> BoxFuture<'a, Result<String, space::Error>> {
+        Box::pin(async move { self.token(space).await.map_err(delegation) })
+    }
+}
+
+/// `e`, why no delegation token came, as a reader's failure: the session
+/// ended, or the host's refusal, each found again along its chain.
+fn delegation(e: anyhow::Error) -> space::Error {
+    if session::Ended::of(&e) {
+        return space::Error::Delegation(Box::new(session::Ended));
+    }
+    match e.downcast::<xrpc::Error>() {
+        Ok(refused) => space::Error::Xrpc(refused),
+        Err(e) => space::Error::Delegation(e.into()),
+    }
 }
 
 /// A group as grain-serve reads its spaces: its host, and the session as
 /// it Grain holds, if it is connected.
 pub struct Reading<'a> {
     app: &'a App,
-    groups: &'a Groups,
+    groups: &'a Arc<Groups>,
     pub group: String,
     /// The group's host: its PDS, as its DID document names it.
     pub host: String,
-    pub session: Option<Session>,
+    as_group: Option<Arc<AsGroup>>,
 }
 
 impl<'a> Reading<'a> {
@@ -82,254 +174,168 @@ impl<'a> Reading<'a> {
     /// about to lapse, and [`session::Ended`] if its host refused that.
     pub async fn new(app: &'a App, group: &str) -> Result<Reading<'a>> {
         let session = session::fresh(app, group, None).await?;
-        Reading::of(app, group, session).await
+        Reading::of(app, group, session, true).await
     }
 
     /// `group`, read with `session`, one Grain has not kept: to see what
     /// a session just granted reads before keeping it.
     pub async fn with(app: &'a App, group: &str, session: Session) -> Result<Reading<'a>> {
-        Reading::of(app, group, Some(session)).await
+        Reading::of(app, group, Some(session), false).await
     }
 
-    async fn of(app: &'a App, group: &str, session: Option<Session>) -> Result<Reading<'a>> {
-        let groups = app.groups.as_deref();
+    async fn of(
+        app: &'a App,
+        group: &str,
+        session: Option<Session>,
+        kept: bool,
+    ) -> Result<Reading<'a>> {
+        let groups = app.groups.as_ref();
         let groups = groups.ok_or_else(|| anyhow!("this server reads no groups"))?;
+        let index = app.index.as_ref().ok_or_else(|| anyhow!("no index"))?;
         let host = grain::identity::resolve_pds(&app.ctx, group).await?;
+        let as_group = session.map(|session| {
+            Arc::new(AsGroup {
+                index: index.clone(),
+                groups: groups.clone(),
+                group: group.to_string(),
+                host: xrpc_at(app, &host),
+                session: tokio::sync::Mutex::new(session),
+                kept,
+            })
+        });
         Ok(Reading {
             app,
             groups,
             group: group.to_string(),
             host,
-            session,
+            as_group,
         })
     }
 
     pub fn connected(&self) -> bool {
-        self.session.is_some()
+        self.as_group.is_some()
     }
 
-    fn xrpc(&self, at: &str) -> Xrpc {
-        grain::telemetry::xrpc(self.app.ctx.guarded.clone(), at)
-    }
-
-    /// The host's query `nsid` with the session as the group: refreshed
-    /// and asked again once if the host refused its access token, and
-    /// [`session::Ended`] if it refuses the refresh.
+    /// The host's query `nsid` with the session as the group
+    /// ([`AsGroup::query`]).
     pub async fn as_group<T: DeserializeOwned>(
-        &mut self,
+        &self,
         nsid: &str,
         params: &[(&str, &str)],
     ) -> Result<T> {
-        let session = self.session.clone().context("the group is not connected")?;
-        let xrpc = self.xrpc(&self.host);
-        match xrpc.query(nsid, params, Some(&session.auth())).await {
-            Err(e) if e.xrpc().is_some_and(|x| x.status == 401) => {
-                let fresh = session::fresh(self.app, &self.group, Some(session.access_jwt()));
-                let fresh = fresh.await?.ok_or(session::Ended)?;
-                let asked = xrpc.query(nsid, params, Some(&fresh.auth())).await;
-                self.session = Some(fresh);
-                match asked {
-                    Err(e) if e.xrpc().is_some_and(|x| x.status == 401) => {
-                        Err(anyhow::Error::from(e).context(session::Ended))
-                    }
-                    other => Ok(other?),
-                }
-            }
-            other => other.with_context(|| format!("{nsid} at {}", self.host)),
-        }
+        let as_group = self
+            .as_group
+            .as_ref()
+            .context("the group is not connected")?;
+        as_group.query(nsid, params).await
+    }
+
+    /// The reader of `space`: as the group, registering grain-serve to be
+    /// told of the space's changes, or, for a group not connected, as
+    /// anyone.
+    fn reader(&self, space: &str) -> Result<Reader> {
+        let named = SpaceRef::parse(space).map_err(|e| anyhow!("{space}: {}", e.0))?;
+        let host = xrpc_at(self.app, &self.host);
+        let reader = Reader::new(named, host).keeping(self.groups.credentials.clone());
+        Ok(match &self.as_group {
+            Some(as_group) => reader
+                .delegated(&self.group, as_group.clone())
+                .notifying(Notify {
+                    endpoint: self.groups.url.clone(),
+                    token: super::notify::token(self.groups, space),
+                }),
+            None => reader,
+        })
     }
 
     /// A credential for `space`, one held while it lasts `within` seconds
-    /// more, else a new one: through the session, registering grain-serve
-    /// to be told of the space's changes, or, for a group not connected,
-    /// as anyone may read it.
-    pub async fn credential(&mut self, space: &str, within: u64) -> Result<Credential> {
-        let now = grain::keys::now_secs();
-        let held = self.groups.credentials.lock().unwrap().get(space).cloned();
-        if let Some(held) = held
-            && held.expires > now + within
-            && held.notified == self.connected()
-        {
+    /// more, else a new one.
+    pub async fn credential(&self, space: &str, within: u64) -> Result<Credential> {
+        let reader = self.reader(space)?;
+        let held = reader.credential().await?;
+        if held.lasts(grain::keys::now_secs(), within) {
             return Ok(held);
         }
-        let key = P256Key::generate();
-        let mut input = json!({"space": space, "credentialKey": key.public().did_key()});
-        if self.connected() {
-            let lxm = "com.atproto.space.getDelegationToken";
-            let token: Value = self.as_group(lxm, &[("space", space)]).await?;
-            let token = token["token"].as_str().context("no delegation token")?;
-            input["delegationToken"] = token.into();
-            input["notify"] = json!({
-                "endpoint": self.groups.url,
-                "token": super::notify::token(self.groups, space),
-            });
-        }
-        let lxm = "com.atproto.space.authorizeSpaceSync";
-        let got: Value = self
-            .xrpc(&self.host)
-            .procedure(lxm, Some(&input), None)
-            .await?;
-        let jwt = got["credential"].as_str().context("no credential")?;
-        let (_, claims) = atproto::jose::parts(jwt)?;
-        let credential = Credential {
-            jwt: jwt.to_string(),
-            key: Arc::new(key),
-            expires: claims["exp"].as_u64().unwrap_or(now),
-            notified: self.connected(),
-        };
-        let mut held = self.groups.credentials.lock().unwrap();
-        held.insert(space.to_string(), credential.clone());
-        Ok(credential)
+        reader.forget().await;
+        Ok(reader.credential().await?)
     }
 
     /// Makes the group's members-only pool with the session as the group
     /// (`com.atproto.space.createSpace`), its members reading and writing
     /// it: a pool the host already has is the one wanted.
     pub async fn make_pool(&self) -> Result<()> {
-        let session = self
-            .session
+        let as_group = self
+            .as_group
             .as_ref()
             .context("the group is not connected")?;
-        let input = json!({
-            "spaceType": grain::space::POOL,
-            "skey": "self",
-            "policy": {
-                "$type": "org.atgrp.policy",
-                "grants": [{"role": "member", "read": true, "write": true}],
-            },
+        let auth = as_group.session.lock().await.auth();
+        let account = Account::new(xrpc_at(self.app, &self.host), auth, &self.group);
+        let policy = json!({
+            "$type": "org.atgrp.policy",
+            "grants": [{"role": "member", "read": true, "write": true}],
         });
-        let lxm = "com.atproto.space.createSpace";
-        let made: Result<Value, _> = self
-            .xrpc(&self.host)
-            .procedure(lxm, Some(&input), Some(&session.auth()))
-            .await;
-        match made {
-            Err(e) if e.xrpc().is_some_and(|x| x.error == "SpaceAlreadyExists") => Ok(()),
-            made => made
-                .map(drop)
-                .with_context(|| format!("{lxm} at {}", self.host)),
-        }
+        let made = account.ensure_space(grain::space::POOL, "self", &policy);
+        made.await
+            .map(drop)
+            .with_context(|| format!("com.atproto.space.createSpace at {}", self.host))
     }
 
     /// Where `repo`'s records in the group's spaces are: the group's own
     /// at its host, a member's at their PDS.
-    async fn server_of(&self, repo: &str) -> Result<String> {
+    async fn server_of(&self, repo: &str) -> Result<Xrpc> {
         if repo == self.group {
-            return Ok(self.host.clone());
+            return Ok(xrpc_at(self.app, &self.host));
         }
-        grain::identity::resolve_pds(&self.app.ctx, repo).await
-    }
-
-    /// The query `nsid` in `space` of `audience`'s repo at `at`, with a
-    /// credential: once more with a new one if the one held was refused,
-    /// as one revoked or lapsed is.
-    async fn read<T: DeserializeOwned>(
-        &mut self,
-        at: &str,
-        nsid: &str,
-        space: &str,
-        audience: &str,
-        params: &[(&str, &str)],
-    ) -> Result<T> {
-        let mut params = params.to_vec();
-        params.push(("space", space));
-        let xrpc = self.xrpc(at);
-        let credential = self.credential(space, LASTS_AT_LEAST).await?;
-        let asked = xrpc
-            .query(nsid, &params, Some(&credential.auth(audience)))
-            .await;
-        match asked {
-            Err(e) if e.xrpc().is_some_and(|x| x.status == 401) => {
-                self.groups.credentials.lock().unwrap().remove(space);
-                let credential = self.credential(space, LASTS_AT_LEAST).await?;
-                let auth = credential.auth(audience);
-                let asked = xrpc.query(nsid, &params, Some(&auth)).await;
-                asked.with_context(|| format!("{nsid} at {at}"))
-            }
-            other => other.with_context(|| format!("{nsid} at {at}")),
-        }
+        let pds = grain::identity::resolve_pds(&self.app.ctx, repo).await?;
+        Ok(xrpc_at(self.app, &pds))
     }
 
     /// Every record of `repo` in `space`, of `collection` or of every
     /// one: `{collection, rkey, cid, value}` each.
     pub async fn records(
-        &mut self,
+        &self,
         space: &str,
         repo: &str,
         collection: Option<&str>,
     ) -> Result<Vec<Value>> {
         let at = self.server_of(repo).await?;
-        let mut cursor: Option<String> = None;
-        let mut out = Vec::new();
-        for _ in 0..MOST_PAGES {
-            let mut params = vec![("repo", repo), ("limit", "100")];
-            params.extend(collection.map(|c| ("collection", c)));
-            if let Some(c) = &cursor {
-                params.push(("cursor", c));
-            }
-            let lxm = "com.atproto.space.listRecords";
-            let page: Value = self.read(&at, lxm, space, repo, &params).await?;
-            let items = page["records"].as_array().cloned().unwrap_or_default();
-            let empty = items.is_empty();
-            out.extend(items);
-            match page["cursor"].as_str() {
-                Some(next) if !empty && cursor.as_deref() != Some(next) => {
-                    cursor = Some(next.to_string())
-                }
-                _ => break,
-            }
-        }
-        Ok(out)
+        let reader = self.reader(space)?;
+        let listed = reader.records(&at, repo, collection, MOST_PAGES).await;
+        let listed = listed.with_context(|| format!("{space} of {repo}"))?;
+        let record = |r: space::Record| json!({"collection": r.collection, "rkey": r.rkey, "cid": r.cid.to_string(), "value": r.value});
+        Ok(listed.items.into_iter().map(record).collect())
     }
 
     /// The repos that write in `space` now, but the group's own, as its
     /// host lists them.
-    pub async fn writers(&mut self, space: &str) -> Result<Vec<String>> {
-        let host = self.host.clone();
-        let group = self.group.clone();
-        let mut cursor: Option<String> = None;
-        let mut out = Vec::new();
-        for _ in 0..MOST_PAGES {
-            let mut params = vec![("limit", "100")];
-            if let Some(c) = &cursor {
-                params.push(("cursor", c));
-            }
-            let lxm = "com.atproto.space.listWriters";
-            let page: Value = self.read(&host, lxm, space, &group, &params).await?;
-            let repos = page["repos"].as_array().cloned().unwrap_or_default();
-            for r in &repos {
-                let writes = r["$type"]
-                    .as_str()
-                    .is_some_and(|t| t.ends_with("#repoWrite"));
-                match r["repo"].as_str() {
-                    Some(did) if writes && did != group && !out.iter().any(|d| d == did) => {
-                        out.push(did.to_string())
-                    }
-                    _ => {}
+    pub async fn writers(&self, space: &str) -> Result<Vec<String>> {
+        let reader = self.reader(space)?;
+        let listed = reader.writers(None, MOST_PAGES).await;
+        let listed = listed.with_context(|| format!("the writers of {space}"))?;
+        let mut out: Vec<String> = Vec::new();
+        for update in listed.items {
+            match update {
+                WriterUpdate::Write(w) if w.repo != self.group && !out.contains(&w.repo) => {
+                    out.push(w.repo)
                 }
-            }
-            match page["cursor"].as_str() {
-                Some(next) if !repos.is_empty() && cursor.as_deref() != Some(next) => {
-                    cursor = Some(next.to_string())
-                }
-                _ => break,
+                _ => {}
             }
         }
         Ok(out)
     }
 
-    /// The file `cid` that `repo` holds in `space`: its type and bytes.
-    pub async fn blob(&mut self, space: &str, repo: &str, cid: &str) -> Result<(String, Bytes)> {
+    /// The file `cid` that `repo` holds in `space`: its type and bytes,
+    /// which are what the CID says.
+    pub async fn blob(&self, space: &str, repo: &str, cid: &str) -> Result<(String, Bytes)> {
+        let cid = Cid::parse(cid).map_err(|e| anyhow!("{cid}: {e}"))?;
         let at = self.server_of(repo).await?;
-        let credential = self.credential(space, LASTS_AT_LEAST).await?;
-        let params = [("space", space), ("repo", repo), ("cid", cid)];
-        let lxm = "com.atproto.space.getBlob";
-        let xrpc = self.xrpc(&at);
-        let (headers, bytes) = xrpc
-            .query_raw(lxm, &params, Some(&credential.auth(repo)))
-            .await?;
-        let mime = headers.get("content-type").and_then(|v| v.to_str().ok());
-        let mime = mime.unwrap_or("application/octet-stream").to_string();
-        Ok((mime, bytes))
+        let blob = self.reader(space)?.blob(&at, repo, &cid).await?;
+        let mime = blob.mime_type.unwrap_or("application/octet-stream".into());
+        Ok((mime, blob.bytes))
     }
+}
+
+/// An XRPC client of the host at `at`, as `app` asks hosts.
+fn xrpc_at(app: &App, at: &str) -> Xrpc {
+    grain::telemetry::xrpc(app.ctx.guarded.clone(), at)
 }

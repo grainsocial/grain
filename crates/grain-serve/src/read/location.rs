@@ -501,6 +501,17 @@ mod tests {
     }
 
     #[test]
+    fn a_cell_is_found_in_its_city() {
+        // A resolution 9 cell in San Francisco, and its parent at a
+        // city's resolution, as h3's cellToParent gives it.
+        let city = "85283083fffffff";
+        assert_eq!(city_of("8928308280fffff").as_deref(), Some(city));
+        // A city's cell, or a coarser one, is its own; no cell is none.
+        assert_eq!(city_of(city).as_deref(), Some(city));
+        assert_eq!(city_of("not a cell"), None);
+    }
+
+    #[test]
     fn a_city_takes_in_the_cells_within_it() {
         // Ocean Beach, a resolution 10 cell, and the city cell it is in.
         let venue = "8a2830959c2ffff";

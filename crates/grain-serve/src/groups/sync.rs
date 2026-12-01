@@ -116,7 +116,7 @@ pub async fn renew(app: &App, within: u64) {
     let Some(index) = &app.index else { return };
     for did in index.connected_groups().unwrap_or_default() {
         let renewed = async {
-            let mut r = Reading::new(app, &did).await?;
+            let r = Reading::new(app, &did).await?;
             r.as_group::<Value>("com.atproto.server.getSession", &[])
                 .await?;
             let mut spaces = vec![super::meta(&did), super::members(&did)];
@@ -203,7 +203,7 @@ fn gone(e: &anyhow::Error) -> bool {
 
 async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     let index = app.index.as_ref().ok_or_else(|| anyhow!("no index"))?;
-    let mut r = Reading::new(app, did).await?;
+    let r = Reading::new(app, did).await?;
     if let Part::Repo(member, gone) = part {
         let pool = index.group_pool(did)?;
         let Some(pool) = pool.filter(|_| r.connected()) else {
@@ -211,7 +211,7 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
         };
         let records = match gone {
             true => Vec::new(),
-            false => pool_records(&mut r, &pool, member).await?,
+            false => pool_records(&r, &pool, member).await?,
         };
         return Ok(index.keep_pool_repo(did, member, &records)?);
     }
@@ -240,8 +240,8 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     let mut kept = profile(did, &records);
     kept.handle = grain::identity::handle(&app.ctx, did).await;
     if r.connected() {
-        members(app, &mut r, &mut kept).await?;
-        kept.requests = requests(index, &mut r).await?;
+        members(app, &r, &mut kept).await?;
+        kept.requests = requests(index, &r).await?;
         let pool = super::pool(did);
         match r.credential(&pool, RENEW_WITHIN).await {
             Ok(_) => {
@@ -261,7 +261,7 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     }
     index.keep_group(&kept)?;
     if let (Part::Whole, Some(pool)) = (part, &kept.pool) {
-        whole_pool(index, &mut r, did, pool).await?;
+        whole_pool(index, &r, did, pool).await?;
     }
     // Its handle, once it resolves to it, for a page naming the group by
     // it to find it.
@@ -280,7 +280,7 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
 /// answer keeps what was kept of theirs, until the next read.
 async fn whole_pool(
     index: &crate::index::Index,
-    r: &mut Reading<'_>,
+    r: &Reading<'_>,
     group: &str,
     pool: &str,
 ) -> Result<()> {
@@ -357,7 +357,7 @@ fn rules(did: &str, records: &[Value]) -> Vec<Rule> {
 /// Who is in the group, with what roles and whether they confirmed it, its
 /// rules, its roles, and its labels on them, from its members space, into
 /// `kept`.
-async fn members(app: &App, r: &mut Reading<'_>, kept: &mut Group) -> Result<()> {
+async fn members(app: &App, r: &Reading<'_>, kept: &mut Group) -> Result<()> {
     let did = kept.did.clone();
     let space = super::members(&did);
     let records = r.records(&space, &did, None).await?;
@@ -421,7 +421,7 @@ async fn members(app: &App, r: &mut Reading<'_>, kept: &mut Group) -> Result<()>
 
 /// Who asked to join the group, where its session may list them; none
 /// where it may not, as its host's word on a member who may not admit.
-async fn requests(index: &crate::index::Index, r: &mut Reading<'_>) -> Result<Vec<Request>> {
+async fn requests(index: &crate::index::Index, r: &Reading<'_>) -> Result<Vec<Request>> {
     let granted = index.group_session(&r.group)?.map(|s| s.scope);
     let asks = granted.is_some_and(|s| s.split(' ').any(|s| s.starts_with(REQUESTS)));
     if !asks {
@@ -468,7 +468,7 @@ async fn requests(index: &crate::index::Index, r: &mut Reading<'_>) -> Result<Ve
 }
 
 /// `member`'s records in `pool`, of the collections grain reads.
-async fn pool_records(r: &mut Reading<'_>, pool: &str, member: &str) -> Result<Vec<PoolRecord>> {
+async fn pool_records(r: &Reading<'_>, pool: &str, member: &str) -> Result<Vec<PoolRecord>> {
     let now = grain::keys::now_iso();
     let records = r.records(pool, member, None).await?;
     Ok(records

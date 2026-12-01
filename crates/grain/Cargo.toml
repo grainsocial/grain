@@ -22,7 +22,6 @@ tokio-tungstenite.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 unicode-segmentation.workspace = true
-zstd.workspace = true
 
 [dev-dependencies]
 axum.workspace = true

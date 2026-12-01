@@ -15,7 +15,6 @@ pub mod labels;
 pub mod lexicon;
 pub mod moderation;
 pub mod oauth;
-pub mod repo;
 pub mod session;
 pub mod space;
 pub mod store;

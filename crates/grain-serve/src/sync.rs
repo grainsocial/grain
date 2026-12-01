@@ -8,7 +8,7 @@
 //! names URIs, never content: each is read with its proof
 //! (`com.atproto.sync.getRecord`) from the PDS the repo's DID document
 //! names, the commit held to the key that document names and the record
-//! to the tree the commit signed ([`atproto::record_proof::verify`]). The record, or
+//! to the tree the commit signed ([`sync::get_record`]). The record, or
 //! its absence, is kept at the commit's revision, as Jetstream's commits
 //! are ([`Index::put_rev`], [`Index::delete_rev`]): Jetstream's copy of the
 //! same revision or an older one then changes nothing, and a deletion read
@@ -28,17 +28,14 @@
 use crate::App;
 use crate::index::{Index, PutError, record_uri, records};
 use crate::xrpc::Failure;
-use anyhow::{Context, bail, ensure};
-use atproto::record_proof;
+use atproto_client::sync::{self, Proof};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use grain::crypto::PublicKey;
 use grain::env::Ctx;
-use grain::repo::MAX_PROOF;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::sync::Arc;
 
 /// The method, as a service token for it names it in `lxm`.
@@ -297,80 +294,13 @@ fn keep(index: &Index, uri: &str, proof: &Proof, method: Method) -> Result<(), R
     Ok(())
 }
 
-/// A record as its repo has it at a revision: its CID and DRISL, or none.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Proof {
-    pub rev: String,
-    pub record: Option<(atproto::Cid, Vec<u8>)>,
-}
-
 /// The record at `collection`/`rkey` in `repo`, read from its PDS with its
-/// proof and proved. A PDS that answers `RecordNotFound` rather than
-/// proving there is none is asked its latest revision, then asked again:
-/// still none, the record is gone as of that revision.
+/// proof and proved ([`sync::get_record`]): a PDS that answers
+/// `RecordNotFound` rather than proving there is none says it is gone as
+/// of its latest revision.
 pub async fn proved(ctx: &Ctx, repo: &Repo, collection: &str, rkey: &str) -> anyhow::Result<Proof> {
-    if let Some(proof) = proof(ctx, repo, collection, rkey).await? {
-        return Ok(proof);
-    }
-    #[derive(Deserialize)]
-    struct Head {
-        rev: String,
-    }
     let pds = grain::telemetry::xrpc(ctx.guarded.clone(), &repo.pds);
-    let params = [("did", repo.did.as_str())];
-    let head: Head = pds
-        .query("com.atproto.sync.getLatestCommit", &params, None)
-        .await
-        .context("its latest revision")?;
-    ensure!(
-        atproto::syntax::is_tid(&head.rev),
-        "a latest revision that is not one: {}",
-        head.rev
-    );
-    let again = proof(ctx, repo, collection, rkey).await?;
-    Ok(again.unwrap_or(Proof {
-        rev: head.rev,
-        record: None,
-    }))
-}
-
-/// [`proved`]'s one read: none where the PDS says `RecordNotFound`.
-async fn proof(
-    ctx: &Ctx,
-    repo: &Repo,
-    collection: &str,
-    rkey: &str,
-) -> anyhow::Result<Option<Proof>> {
-    let url = format!("{}/xrpc/com.atproto.sync.getRecord", repo.pds);
-    let params = [
-        ("did", repo.did.as_str()),
-        ("collection", collection),
-        ("rkey", rkey),
-    ];
-    let req = ctx.guarded.get(&url)?.query(&params);
-    let mut res = req.send().await?;
-    let status = res.status();
-    if !status.is_success() {
-        let said: Value = res.json().await.unwrap_or_default();
-        if said["error"] == "RecordNotFound" {
-            return Ok(None);
-        }
-        bail!("its PDS answered {status}");
-    }
-    let mut car = Vec::new();
-    while let Some(chunk) = res.chunk().await? {
-        car.extend_from_slice(&chunk);
-        ensure!(
-            car.len() <= MAX_PROOF,
-            "a proof of more than {MAX_PROOF} bytes"
-        );
-    }
-    let key = format!("{collection}/{rkey}");
-    let proved = record_proof::verify(&car, &repo.did, &repo.key, &key).context("its proof")?;
-    Ok(Some(Proof {
-        rev: proved.commit.rev,
-        record: proved.record,
-    }))
+    Ok(sync::get_record(&pds, &repo.did, &repo.key, collection, rkey).await?)
 }
 
 #[derive(Deserialize)]
@@ -578,14 +508,15 @@ mod tests {
         let unread = Proof {
             rev: "3l3qo2vuowo2a".into(),
             record: Some((atproto::Cid::of_cbor(&block), block)),
+            commit: None,
         };
         // A record that is not DRISL: refused, or left alone.
-        match keep(&index, &uri, &unread, Method::Index) {
-            Err(ReadBackError::Refused { why, .. }) => {
-                assert_eq!(why, "a record that is not DRISL")
-            }
-            other => panic!("{other:?}"),
-        }
+        let refused = keep(&index, &uri, &unread, Method::Index);
+        let why = "a record that is not DRISL";
+        assert!(
+            matches!(&refused, Err(ReadBackError::Refused { why: w, .. }) if w == why),
+            "{refused:?}"
+        );
         keep(&index, &uri, &unread, Method::Refresh).unwrap();
         // An index that fails fails either.
         index
@@ -606,16 +537,16 @@ mod tests {
         let held = Proof {
             rev: "3l3qo2vuowo2a".into(),
             record: Some((atproto::Cid::of_cbor(&block), block)),
+            commit: None,
         };
         let gone = Proof {
             rev: "3l3qo2vuowo2a".into(),
             record: None,
+            commit: None,
         };
         for (proof, method) in [(&held, Method::Refresh), (&gone, Method::Index)] {
-            match keep(&index, &uri, proof, method) {
-                Err(ReadBackError::Index(_)) => {}
-                other => panic!("{other:?}"),
-            }
+            let failed = keep(&index, &uri, proof, method);
+            assert!(matches!(failed, Err(ReadBackError::Index(_))), "{failed:?}");
         }
     }
 

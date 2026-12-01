@@ -43,6 +43,7 @@ use crate::login::upstream;
 use crate::xrpc::Failure;
 use atproto::AtUri;
 use atproto_client::identity;
+use atproto_client::sync::{self, Status};
 use atproto_client::xrpc::{self, Pages, Xrpc};
 use axum::Json;
 use axum::body::Bytes;
@@ -124,26 +125,16 @@ pub async fn gone(ctx: &Ctx, did: &str) -> Asked {
         Err(e) => return Asked::Unknown(format!("{:#}", anyhow::Error::from(e))),
     };
     let xrpc = grain::telemetry::xrpc(ctx.guarded.clone(), &pds);
-    let asked = [("did", did)];
-    match xrpc
-        .query::<Value>("com.atproto.sync.getRepoStatus", &asked, None)
-        .await
-    {
-        Ok(status) => match (status["active"].as_bool(), status["status"].as_str()) {
-            (Some(true), _) => Asked::Active,
-            (Some(false), Some("deleted")) => Asked::Gone,
-            // Deactivated, suspended or taken down, which can be undone:
-            // the account is still there.
-            (Some(false), why) => {
-                tracing::info!(%did, status = why, "inactive at its host, not deleted");
-                Asked::Active
-            }
-            (None, _) => Asked::Unknown(format!("{pds} answered {status}")),
-        },
-        Err(e) => match e.xrpc() {
-            Some(refused) if refused.error == "RepoNotFound" => Asked::Gone,
-            _ => Asked::Unknown(format!("{:#}", anyhow::Error::from(e))),
-        },
+    match sync::repo_status(&xrpc, did).await {
+        Ok(Status::Gone) => Asked::Gone,
+        Ok(Status::Active { .. }) => Asked::Active,
+        // Deactivated, suspended or taken down, which can be undone: the
+        // account is still there.
+        Ok(Status::Inactive { status }) => {
+            tracing::info!(%did, ?status, "inactive at its host, not deleted");
+            Asked::Active
+        }
+        Err(e) => Asked::Unknown(format!("{:#}", anyhow::Error::from(e))),
     }
 }
 

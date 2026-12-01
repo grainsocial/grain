@@ -264,17 +264,23 @@ pub fn xrpc(http: impl Into<Http>, base: &str) -> Xrpc {
 }
 
 /// The refusal an XRPC call failed with, inside `err`, if that is what it
-/// failed with: on its own, or as an app-password session's failure.
+/// failed with: on its own, or as an app-password session's, a space
+/// read's or a repo sync's failure.
 pub fn refusal(err: &anyhow::Error) -> Option<&XrpcError> {
-    use atproto_client::{password, xrpc};
-    let failed = err.downcast_ref::<xrpc::Error>().or_else(|| {
-        let session = err.downcast_ref::<password::Error>();
-        session.and_then(|e| match e {
-            password::Error::Xrpc(e) => Some(e),
-            _ => None,
-        })
-    });
-    (failed.and_then(xrpc::Error::xrpc)).or_else(|| err.downcast_ref())
+    use atproto_client::{password, space, sync, xrpc};
+    if let Some(e) = err.downcast_ref::<xrpc::Error>() {
+        return e.xrpc();
+    }
+    if let Some(password::Error::Xrpc(e)) = err.downcast_ref::<password::Error>() {
+        return e.xrpc();
+    }
+    if let Some(e) = err.downcast_ref::<space::Error>() {
+        return e.xrpc();
+    }
+    if let Some(e) = err.downcast_ref::<sync::Error>() {
+        return e.xrpc();
+    }
+    err.downcast_ref()
 }
 
 struct Call {
@@ -628,15 +634,26 @@ pub(crate) mod tests {
     use tracing_subscriber::layer::SubscriberExt;
 
     #[test]
-    fn a_refusal_is_found_inside_a_password_sessions_failure() {
-        use atproto_client::{password, xrpc};
-        let body = br#"{"error":"AuthenticationRequired","message":"no"}"#;
-        let refused = XrpcError::from_answer(401, &Default::default(), body, 0);
-        let failed = password::Error::Xrpc(xrpc::Error::from(refused));
-        let found = refusal(&anyhow::Error::new(failed)).map(|e| e.status);
-        assert_eq!(found, Some(401));
+    fn a_refusal_is_found_inside_a_sessions_space_or_syncs_failure() {
+        use atproto_client::{password, space, sync, xrpc};
+        let refused = |status, error: &str| {
+            let body = format!(r#"{{"error":"{error}","message":"no"}}"#);
+            xrpc::Error::from(XrpcError::from_answer(
+                status,
+                &Default::default(),
+                body.as_bytes(),
+                0,
+            ))
+        };
+        let found = |e: anyhow::Error| refusal(&e).map(|e| e.error.clone());
+        let session = password::Error::Xrpc(refused(401, "AuthenticationRequired"));
+        assert_eq!(found(session.into()), Some("AuthenticationRequired".into()));
         let none = password::Error::NoSession("did:plc:a".into());
-        assert!(refusal(&anyhow::Error::new(none)).is_none());
+        assert_eq!(found(none.into()), None);
+        let read = space::Error::Xrpc(refused(400, "SpaceNotFound"));
+        assert_eq!(found(read.into()), Some("SpaceNotFound".into()));
+        let synced = sync::Error::Xrpc(refused(400, "RepoNotFound"));
+        assert_eq!(found(synced.into()), Some("RepoNotFound".into()));
     }
 
     thread_local! {

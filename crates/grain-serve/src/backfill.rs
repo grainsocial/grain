@@ -11,7 +11,7 @@
 //!
 //! Each repo is read from a mirror of the network (microcosm's hubble) as
 //! STAR-lite, zstd'd and streamed, and failing that, from the account's own
-//! PDS as a CAR. Either is checked as it is read ([`grain::repo`]): its
+//! PDS as a CAR. Either is checked as it is read ([`sync::get_repo`]): its
 //! records make the tree its commit signed, and the account's key signed
 //! it. Only the collections the index keeps are kept, and nothing is
 //! written until the whole has checked out.
@@ -34,19 +34,17 @@
 //! (`GRAIN_ALLOW_PRIVATE=1` lifts this for tests and dev).
 
 use crate::index::{Applied, Index, PutError, records};
-use anyhow::{Context, anyhow};
+use anyhow::anyhow;
 use atproto_client::guard::Guarded;
-use bytes::Bytes;
+use atproto_client::sync::{self, Spill, Store};
 use grain::crypto::PublicKey;
 use grain::env::Ctx;
 use grain::identity;
-use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-use std::io::Read;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::time::{Instant, timeout};
 
 /// The collections whose records make their author an account grain
@@ -55,6 +53,16 @@ pub const SIGNALS: [&str; 2] = ["social.grain.actor.profile", "org.atgrp.declara
 
 /// How long a deletion is remembered at most: no repo read is older.
 const DELETIONS_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
+
+/// The most of a repo read: an export's bytes as they come, and decoded,
+/// past any repo the network has.
+const MAX_EXPORT: usize = 16 << 30;
+
+/// How long a host that asks to be left alone (429) is, where it does
+/// not say, and the least and most it is whatever it says.
+const LEFT_ALONE: Duration = Duration::from_secs(60);
+const LEFT_ALONE_LEAST: Duration = Duration::from_secs(1);
+const LEFT_ALONE_MOST: Duration = Duration::from_secs(3600);
 
 /// What backfill is set to do.
 #[derive(Debug, Clone, PartialEq)]
@@ -238,9 +246,11 @@ pub struct Backfill {
 
 impl Backfill {
     pub fn new(index: Arc<Index>, ctx: Ctx, config: Config) -> Arc<Backfill> {
+        // A host that goes quiet for `idle`, asked or sending, is left.
         let http = reqwest::Client::builder()
             .user_agent(concat!("grain/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(Duration::from_secs(10));
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(config.idle);
         let http = Guarded::new(ctx.env.guard(), http)
             .expect("the HTTP client configuration is static")
             .sending(grain::telemetry::sender());
@@ -298,32 +308,9 @@ impl Backfill {
 
     /// Every account `dir` says has records of `collection`.
     async fn who_writes(&self, dir: &str, collection: &str) -> anyhow::Result<Vec<String>> {
-        #[derive(Deserialize)]
-        struct Page {
-            #[serde(default)]
-            repos: Vec<Repo>,
-            cursor: Option<String>,
-        }
-        #[derive(Deserialize)]
-        struct Repo {
-            did: String,
-        }
-        let (mut dids, mut cursor) = (Vec::new(), None::<String>);
-        loop {
-            let base = format!("{dir}/xrpc/com.atproto.sync.listReposByCollection");
-            let params = [("collection", collection), ("limit", "2000")];
-            let from = cursor.iter().map(|c| ("cursor", c.as_str()));
-            let url = reqwest::Url::parse_with_params(&base, params.into_iter().chain(from))?;
-            let req = self.http.get(url.as_str())?;
-            let res = timeout(self.config.idle, req.send()).await??;
-            let page: Page = res.error_for_status()?.json().await?;
-            let more = !page.repos.is_empty();
-            dids.extend(page.repos.into_iter().map(|r| r.did));
-            match page.cursor {
-                Some(next) if more && cursor.as_ref() != Some(&next) => cursor = Some(next),
-                _ => return Ok(dids),
-            }
-        }
+        let xrpc = grain::telemetry::xrpc(self.http.clone(), dir);
+        let repos = sync::list_repos_by_collection(&xrpc, collection);
+        Ok(repos.all().await?.into_iter().map(|r| r.did).collect())
     }
 
     /// Reads `did`'s repo and makes it the index's, keeping in its queue
@@ -359,14 +346,14 @@ impl Backfill {
             return Ok(None);
         }
         let mirrored = match &self.config.mirror {
-            Some(mirror) => self.fetch(mirror, did, &key, true).await,
+            Some(mirror) => self.fetch(mirror, did, &key).await,
             None => Err(retry("no mirror")),
         };
         let (read, mirrored) = match mirrored {
             Ok(fetched) => (fetched, true),
             Err(why) => {
                 tracing::debug!(%did, why = why.why, "backfill: reading from its PDS");
-                (self.fetch(&pds, did, &key, false).await?, false)
+                (self.fetch(&pds, did, &key).await?, false)
             }
         };
         let index = self.index.clone();
@@ -383,69 +370,35 @@ impl Backfill {
     }
 
     /// `did`'s repo from `base`'s `getRepo`, read as it streams and checked
-    /// against `key`: as STAR-lite if `lite` and it has it.
-    async fn fetch(
-        &self,
-        base: &str,
-        did: &str,
-        key: &PublicKey,
-        lite: bool,
-    ) -> Result<Fetched, Failure> {
+    /// against `key` ([`sync::get_repo`]): STAR-lite where it has it, a
+    /// CAR's blocks spilled to a file.
+    async fn fetch(&self, base: &str, did: &str, key: &PublicKey) -> Result<Fetched, Failure> {
         let host = host_of(base);
         let _slot = self.hosts.enter(&host).await;
-        let url = format!("{base}/xrpc/com.atproto.sync.getRepo?did={did}");
-        let mut req = self.http.get(&url).map_err(give_up)?;
-        if lite {
-            let accept = format!(
-                "{}, application/vnd.ipld.car;q=0.5",
-                atproto::star_lite::MEDIA_TYPE
-            );
-            req = req
-                .header("accept", accept)
-                .header("accept-encoding", "zstd");
-        }
-        let deadline = Instant::now() + self.config.total;
-        let sent = timeout(self.config.idle, req.send()).await;
-        let res = sent
-            .map_err(|_| retry(format!("{host} did not answer")))?
-            .map_err(retry)?;
-        let status = res.status();
-        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            let after = res
-                .headers()
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok()?.parse().ok());
-            self.hosts
-                .pause(&host, Duration::from_secs(after.unwrap_or(60).min(3600)));
-            return Err(retry(format!("{host} asked to be left alone a while")));
-        }
-        if !status.is_success() {
-            let why = format!("{host} answered {status}");
-            return Err(if status.is_client_error() {
-                give_up(why)
-            } else {
-                retry(why)
-            });
-        }
-        let (tx, rx) = mpsc::channel(16);
-        let pump = pump(res, tx, self.config.idle);
-        let (did, key) = (did.to_string(), key.clone());
-        let check = move || {
-            check(
-                Chunks {
-                    rx,
-                    at: Bytes::new(),
-                },
-                &did,
-                &key,
-            )
+        let xrpc = grain::telemetry::xrpc(self.http.clone(), base).at_most(MAX_EXPORT);
+        let spill = tempfile::tempfile().map_err(retry)?;
+        let read = timeout(self.config.total, read(&xrpc, did, key, Spill::new(spill))).await;
+        let read = read.map_err(|_| retry(format!("{host} took too long")))?;
+        read.map_err(|e| self.failed(&host, e))
+    }
+
+    /// What a read of `host` that failed with `e` comes to: one it refused
+    /// (4xx) is given up on, unless it asked to be left alone a while
+    /// (429), which it is; anything else is tried again.
+    fn failed(&self, host: &str, e: sync::Error) -> Failure {
+        let Some(status) = e.xrpc().map(|refused| refused.status) else {
+            return retry(e);
         };
-        let check = tokio::task::spawn_blocking(check);
-        let both = tokio::time::timeout_at(deadline, async { tokio::join!(pump, check).1 });
-        let checked = both
-            .await
-            .map_err(|_| retry(format!("{host} took too long")))?;
-        checked.map_err(retry)?.map_err(retry)
+        if status == 429 {
+            let wait = e.limited(grain::keys::now_secs()).unwrap_or(LEFT_ALONE);
+            let wait = wait.clamp(LEFT_ALONE_LEAST, LEFT_ALONE_MOST);
+            self.hosts.pause(host, wait);
+            return retry(format!("{host} asked to be left alone a while"));
+        }
+        match (400..500).contains(&status) {
+            true => give_up(e),
+            false => retry(e),
+        }
     }
 
     /// Reads every repo the queue holds, a few at a time, until the task is
@@ -501,54 +454,18 @@ impl Backfill {
     }
 }
 
-/// Sends `res`'s body to `tx` a chunk at a time, failing it where the
-/// server goes quiet for `idle`, until it ends or no one reads it.
-async fn pump(
-    mut res: reqwest::Response,
-    tx: mpsc::Sender<std::io::Result<Bytes>>,
-    idle: Duration,
-) {
-    loop {
-        let next = match timeout(idle, res.chunk()).await {
-            Ok(Ok(Some(chunk))) => Ok(chunk),
-            Ok(Ok(None)) => return,
-            Ok(Err(e)) => Err(std::io::Error::other(e)),
-            Err(_) => Err(std::io::Error::other("the server went quiet")),
-        };
-        let failed = next.is_err();
-        if tx.send(next).await.is_err() || failed {
-            return;
-        }
-    }
-}
-
-/// A body as [`pump`] sends it, to read on a blocking thread.
-struct Chunks {
-    rx: mpsc::Receiver<std::io::Result<Bytes>>,
-    at: Bytes,
-}
-
-impl Read for Chunks {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        while self.at.is_empty() {
-            match self.rx.blocking_recv() {
-                Some(chunk) => self.at = chunk?,
-                None => return Ok(0),
-            }
-        }
-        let n = buf.len().min(self.at.len());
-        buf[..n].copy_from_slice(&self.at.split_to(n));
-        Ok(n)
-    }
-}
-
-/// `did`'s repo from `body`, checked against `key`: its records of the
-/// collections the index keeps, once the whole has checked out.
-fn check(body: impl Read + Send + 'static, did: &str, key: &PublicKey) -> anyhow::Result<Fetched> {
-    let spill = Box::new(tempfile::tempfile().context("a file to spill a CAR to")?);
-    let mut archive = grain::repo::open(body, did, key, spill)?;
+/// `did`'s repo from the host `xrpc` calls, checked against `key`, a CAR's
+/// blocks kept in `store`: its records of the collections the index
+/// keeps, once the whole has checked out.
+async fn read<S: Store>(
+    xrpc: &atproto_client::xrpc::Xrpc,
+    did: &str,
+    key: &PublicKey,
+    store: S,
+) -> Result<Fetched, sync::Error> {
+    let mut export = sync::get_repo(xrpc, did, key, store).await?;
     let (mut records, mut present) = (Vec::new(), HashSet::new());
-    while let Some((path, bytes)) = archive.record()? {
+    while let Some((path, bytes)) = export.record().await? {
         let collection = path.split_once('/').map_or("", |(c, _)| c);
         if records::table_of(collection).is_none() {
             continue;
@@ -560,7 +477,7 @@ fn check(body: impl Read + Send + 'static, did: &str, key: &PublicKey) -> anyhow
             records.push((uri, cid, record.to_json()));
         }
     }
-    let commit = archive.finish()?;
+    let commit = export.finish().await?;
     Ok(Fetched {
         rev: commit.rev,
         records,

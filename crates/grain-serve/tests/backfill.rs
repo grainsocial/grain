@@ -6,6 +6,7 @@
 #[path = "../../grain/tests/common/mod.rs"]
 mod pds;
 
+use atproto_client::sync::Export;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -190,10 +191,14 @@ async fn writer(n: usize) -> (Account, String, Vec<String>) {
     writes.push(create("social.grain.actor.profile", Some("self"), profile));
     let other = json!({"$type": "app.example.other", "text": "not grain's"});
     writes.push(create("app.example.other", None, other));
+    // A gallery with no title, which the PDS keeps unvalidated and the
+    // index refuses.
+    let untitled = json!({"$type": "social.grain.gallery", "createdAt": NOW});
+    writes.push(create("social.grain.gallery", None, untitled));
     let res: Value = reqwest::Client::new()
         .post(format!("{}/xrpc/com.atproto.repo.applyWrites", net().pds))
         .bearer_auth(&token)
-        .json(&json!({"repo": a.did, "writes": writes}))
+        .json(&json!({"repo": a.did, "writes": writes, "validate": false}))
         .send()
         .await
         .unwrap()
@@ -234,13 +239,9 @@ async fn star_lite(did: &str, forge: bool) -> Vec<u8> {
         .await
         .unwrap();
     let key = atproto::did::signing_key(&doc).unwrap();
-    let spill = Box::new(tempfile::tempfile().unwrap());
-    let mut archive = grain::repo::open(std::io::Cursor::new(car), did, &key, spill).unwrap();
-    let mut records = Vec::new();
-    while let Some(record) = archive.record().unwrap() {
-        records.push(record);
-    }
-    let commit = archive.finish().unwrap();
+    let blocks = atproto::mst::Blocks::new();
+    let export = Export::read(car, did, &key, blocks).await.unwrap();
+    let (commit, records) = export.records().await.unwrap();
     let records = records.iter().map(|(k, r)| (k.as_str(), &r[..]));
     let mut out = atproto::star_lite::write(&commit, records);
     if forge {
@@ -285,7 +286,7 @@ async fn repos_read_from_the_mirror_or_else_the_pds() {
 
     let done = backfill.backfill(&a.did).await.unwrap().unwrap();
     assert!(done.mirrored);
-    assert_eq!((done.written, done.deleted, done.refused), (4, 0, 0));
+    assert_eq!((done.written, done.deleted, done.refused), (4, 0, 1));
     assert_eq!(done.rev, latest_rev(&a.did).await);
     assert_eq!(galleries(&index, &a.did), 3);
     let held = index.get::<Gallery>(&a_uris[0]).unwrap().unwrap();

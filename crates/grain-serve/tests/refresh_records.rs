@@ -12,6 +12,7 @@ mod cdn;
 mod common;
 
 use atproto_client::stream::jetstream::{Event, Op, What};
+use atproto_client::sync::Proof;
 use atproto_client::xrpc::Xrpc;
 use axum::Router;
 use axum::http::StatusCode;
@@ -21,7 +22,7 @@ use grain::session::{self, Session};
 use grain_serve::App;
 use grain_serve::index::Index;
 use grain_serve::index::records::{Follow, Gallery};
-use grain_serve::sync::{LXM, Proof, Repo, proved};
+use grain_serve::sync::{LXM, Repo, proved};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -433,7 +434,8 @@ fn proving_only_what_it_has(rev: &'static str) -> Router {
         let said = json!({"error": "RecordNotFound", "message": "no such record"});
         (StatusCode::BAD_REQUEST, axum::Json(said))
     };
-    let latest = move || async move { axum::Json(json!({"cid": "bafy", "rev": rev})) };
+    let cid = "bafyreia4w4bbvc5lqzkvexqlbwbagz5yfjfzzrqhfwqkhkk2xgekh4c6ai";
+    let latest = move || async move { axum::Json(json!({"cid": cid, "rev": rev})) };
     Router::new()
         .route("/xrpc/com.atproto.sync.getRecord", get(not_found))
         .route("/xrpc/com.atproto.sync.getLatestCommit", get(latest))
@@ -453,7 +455,8 @@ async fn a_pds_that_proves_only_what_it_has_says_gone_as_of_its_latest_revision(
         proof,
         Proof {
             rev: "3l3qo2vuowo2a".into(),
-            record: None
+            record: None,
+            commit: None,
         }
     );
     // A latest revision that is not one is not taken.
@@ -465,7 +468,7 @@ async fn a_pds_that_proves_only_what_it_has_says_gone_as_of_its_latest_revision(
         .await
         .unwrap_err();
     assert!(
-        format!("{refused:#}").contains("not one: now"),
+        format!("{refused:#}").contains("a latest commit at now, not a TID"),
         "{refused:#}"
     );
     // Nor one that fails otherwise.

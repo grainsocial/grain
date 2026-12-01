@@ -83,9 +83,12 @@ over any Grain profile someone made by signing in to Grain as the group.
 - `/groups/connect` and `/groups/connect/callback` at `--connect-url`;
 - `/xrpc/com.atproto.space.confirmRegistration` and
   `/xrpc/com.atproto.space.notifySpaceUpdate` at `--groups-url`, where a
-  host tells it of a space's changes. Each credential grain-serve buys
-  registers it there and is renewed within ten minutes; every group is
-  read whole again hourly besides (`sync::BACKSTOP`);
+  host tells it of a space's changes, served by atproto-server's
+  `space::Notifications` only on a server that reads groups: each call
+  checked against the alpha's lexicons, a token not of ours refused 400
+  `InvalidRequest`. Each credential grain-serve buys (atproto-client's
+  `space::Reader`) registers it there and is renewed within ten minutes;
+  every group is read whole again hourly besides (`sync::BACKSTOP`);
 - `/group-picture/...` at `--group-pictures`: a members-only pool's
   pictures, at URLs it signs for a while, which HUD loads.
 
