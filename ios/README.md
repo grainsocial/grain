@@ -80,23 +80,35 @@ grain-serve. `xcrun simctl push booted social.grain.grain <file.apns>` shows
 a notification on a simulator, `{"aps": {...}, "type": "follow", "did": …}`
 as grain-serve sends it, once the app may notify.
 
+## TestFlight
+
+Xcode Cloud archives the app for TestFlight: the Grain Social app's
+product, workflow "TestFlight (grain)", on `github.com/grainsocial/grain`,
+the mirror `mirror.yml` fast-forwards from knotless. It starts when main
+changes `ios/` or `next/grain.social.json`, runs
+`ci_scripts/ci_post_clone.sh` and archives `ios/Grain.xcodeproj`'s `Grain`
+scheme with Xcode 26.6. Its start conditions and actions are edited in
+App Store Connect (or the API), not here. grain-ios's own workflow,
+"TestFlight", is disabled.
+
 ## Build numbers
 
-`CURRENT_PROJECT_VERSION` (`CFBundleVersion`) starts at 100 and goes up by
-one per upload. The app is grain-ios's, `social.grain.grain`, and
-`app-version.json`'s `ios.minimumBuild` compares this number across both:
-it is 72 now, grain-ios's iOS 11 (grain-ios's build numbers are Xcode
-Cloud's run counter, which `project.yml` there doesn't set). This app reads
-no minimum yet, but raising the minimum to one of its builds is what asks
+`CFBundleVersion` is the build number `app-version.json`'s
+`ios.minimumBuild` compares, across this app and grain-ios's, both
+`social.grain.grain`: it is 72 now, grain-ios's iOS 11. This app reads no
+minimum yet, but raising the minimum to one of its builds is what asks
 every grain-ios user to move to it, and that works only if its number is
-above every grain-ios build's. 100 clears grain-ios's builds: the highest on record
-is 72 (iOS 11); its iOS 12 builds since aren't in any repository, so check
-App Store Connect → Grain → TestFlight → Builds that none reaches 100
-before the first upload numbered so. Archiving on
-Xcode Cloud instead, set its workflow's next build number past the last
-upload, as it overwrites this one. Raise the minimum to this app's
-build only once it is live on the App Store (AGENTS.md, "Minimum app
-versions").
+above every grain-ios build's.
+
+Xcode Cloud writes its own run counter into `CFBundleVersion` when it
+archives, whatever `CURRENT_PROJECT_VERSION` (100) says, and that counter
+is the product's, shared with grain-ios's workflow: grain-ios's builds
+reached 74, and an upload from a Mac took 101, so the counter was set to go
+on from 102 (App Store Connect → Xcode Cloud → Settings → Build Number).
+Don't upload from a Mac as well: a number it takes that Xcode Cloud's
+counter has not passed is one the counter's later builds fall below. Raise
+the minimum to this app's build only once it is live on the App Store
+(AGENTS.md, "Minimum app versions").
 
 ## Walk it
 
