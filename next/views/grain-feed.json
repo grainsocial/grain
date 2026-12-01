@@ -218,7 +218,7 @@
 																			]
 																		},
 																		"value": {
-																			"$": "did"
+																			"$": "viewer.post"
 																		},
 																		"image": {
 																			"$": "avatar"
@@ -237,7 +237,7 @@
 																"space": {
 																	"type": "social.grain.group.pool",
 																	"at": {
-																		"$value": "to"
+																		"$value": "to.pool"
 																	}
 																},
 																"record": {
@@ -262,7 +262,7 @@
 																"space": {
 																	"type": "social.grain.group.pool",
 																	"at": {
-																		"$value": "to"
+																		"$value": "to.pool"
 																	}
 																},
 																"record": {
@@ -287,7 +287,7 @@
 																"space": {
 																	"type": "social.grain.group.pool",
 																	"at": {
-																		"$value": "to"
+																		"$value": "to.pool"
 																	}
 																},
 																"record": {
@@ -338,7 +338,7 @@
 																"space": {
 																	"type": "social.grain.group.pool",
 																	"at": {
-																		"$value": "to"
+																		"$value": "to.pool"
 																	}
 																},
 																"record": {
@@ -350,6 +350,23 @@
 																	},
 																	"position": {
 																		"$index": true
+																	},
+																	"createdAt": {
+																		"$now": true
+																	}
+																}
+															},
+															{
+																"when": [
+																	"to.submission"
+																],
+																"collection": "social.grain.group.submission",
+																"record": {
+																	"group": {
+																		"$value": "to.submission"
+																	},
+																	"gallery": {
+																		"$uri": "gallery"
 																	},
 																	"createdAt": {
 																		"$now": true

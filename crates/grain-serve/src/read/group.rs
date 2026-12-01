@@ -108,10 +108,6 @@ const REQUESTS_SQL: &str = "SELECT did, handle, message, created_at FROM group_r
 const GROUPS_OF_SQL: &str = "SELECT m.group_did FROM group_member m
     JOIN group_view v ON v.did = m.group_did WHERE m.did = ?1 AND v.galleries != 'none'";
 
-/// The groups `?1` is in whose galleries are members-only.
-const MEMBERS_ONLY_OF_SQL: &str = "SELECT m.group_did FROM group_member m
-    JOIN group_view v ON v.did = m.group_did WHERE m.did = ?1 AND v.galleries = 'members'";
-
 /// The groups `?1` is in whose galleries are members-only, but those
 /// `?1` muted.
 const MEMBERS_ONLY_UNMUTED_SQL: &str = "SELECT m.group_did FROM group_member m
@@ -495,6 +491,14 @@ impl Reader<'_> {
             "spacesUnsupported": s.member && g.galleries == "members" && !s.spaces,
             "lastAdmin": self.last_configurer(g, viewer, &s.roles)?,
         });
+        // Where the viewer's gallery posted here goes: into the group's
+        // members-only pool, or their own repo beside a submission.
+        let post = match (s.member, g.galleries.as_str()) {
+            (true, "members") => Some(json!({"pool": g.did})),
+            (true, "public") => Some(json!({"submission": g.did})),
+            _ => None,
+        };
+        put(&mut state, "post", post);
         let role = g.role(&s.roles);
         // An admin's or a moderator's work is done at the group's host:
         // its page there, at the group's own address, opens its console.
@@ -1046,15 +1050,15 @@ pub fn get_members(r: &Reader, p: &Params) -> Result<Value, Failure> {
 
 /// `social.grain.group.listGroups`: every group whose face the viewer
 /// sees, the one whose pool moved latest first; with `member`, the groups
-/// that account is in whose galleries are members-only, where a new
-/// gallery may be posted, of those whose face the viewer sees.
+/// that account is in whose galleries Grain reads, public or members-only,
+/// where a new gallery may be posted, of those whose face the viewer sees.
 pub fn list_groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let limit = p.limit();
     if let Some(member) = p.get("member") {
         let Some(did) = r.resolve(member)? else {
             return Ok(json!({"groups": []}));
         };
-        let theirs: Vec<(String,)> = r.all(MEMBERS_ONLY_OF_SQL, [did])?;
+        let theirs: Vec<(String,)> = r.all(GROUPS_OF_SQL, [did])?;
         let dids: Vec<&str> = theirs.iter().map(|(g,)| g.as_str()).collect();
         let kept = r.groups_kept(&dids)?;
         let mut groups = Vec::new();
@@ -1094,7 +1098,6 @@ pub fn queries() -> Vec<String> {
         MEMBERS_SQL,
         REQUESTS_SQL,
         GROUPS_OF_SQL,
-        MEMBERS_ONLY_OF_SQL,
         MEMBERS_ONLY_UNMUTED_SQL,
     ]
     .map(String::from)

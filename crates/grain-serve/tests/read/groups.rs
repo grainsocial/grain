@@ -393,6 +393,7 @@ async fn groups_are_listed_a_page_at_a_time() {
         display_name: Some("Gravel".into()),
         galleries: "public".into(),
         roles: json!({}),
+        members: vec![member(ALICE, &[], None), member(&w.did, &[], None)],
         ..Group::default()
     };
     w.index.keep_group(&public).unwrap();
@@ -424,13 +425,28 @@ async fn groups_are_listed_a_page_at_a_time() {
     assert_eq!(g["memberCount"], 5, "{g}");
     let body = w.ok(LIST, "limit=1").await;
     assert!(body["groups"][0].get("members").is_none(), "{body}");
-    // Of an account: only the members-only groups it is in, by name; of
-    // one the index does not know, none.
+    // Of an account: the groups it is in whose galleries Grain reads,
+    // public or members-only, by name; of one the index does not know,
+    // none.
     let body = w.ok(LIST, &format!("member={ALICE}")).await;
-    assert_eq!(found(&body, "groups"), [HILLS, GROUP]);
+    assert_eq!(found(&body, "groups"), [OTHER, HILLS, GROUP]);
     // An `@` before a handle, as `/profile/@handle/members` passes it on.
     let body = w.ok(LIST, "member=%40alice.test").await;
-    assert_eq!(found(&body, "groups"), [HILLS, GROUP]);
+    assert_eq!(found(&body, "groups"), [OTHER, HILLS, GROUP]);
+    // A new gallery's Post to: where each takes it, a public group's
+    // beside a submission, a members-only one's into its pool.
+    let body = w.ok_as(LIST, &format!("member={}", w.did)).await;
+    let posts: Vec<&Value> = body["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| &g["viewer"]["post"])
+        .collect();
+    assert_eq!(
+        posts,
+        [&json!({"submission": OTHER}), &json!({"pool": GROUP})],
+        "{body}"
+    );
     let body = w.ok_as(MEMBERS, "group=@riders.groups.test").await;
     assert_eq!(found(&body, "admins"), [w.did.as_str(), CAROL]);
     let body = w

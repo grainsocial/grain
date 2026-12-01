@@ -117,6 +117,27 @@
         "lastAdmin": {
           "type": "boolean",
           "description": "The viewer is the only member whose role configures the group, its only admin: its host refuses their stepping down or leaving until someone else is one."
+        },
+        "post": {
+          "type": "ref",
+          "ref": "#postTarget",
+          "description": "Where a gallery the viewer posts to this group goes, for a member of a group whose galleries Grain reads; given with spacesUnsupported too, where it is not yet possible."
+        }
+      }
+    },
+    "postTarget": {
+      "type": "object",
+      "description": "Where a member's gallery posted to a group goes: one of its two keys, by how the group's galleries are kept.",
+      "properties": {
+        "pool": {
+          "type": "string",
+          "format": "did",
+          "description": "The group, whose galleries are members-only: the gallery, its photos and items go into the viewer's repo in the group's social.grain.group.pool space."
+        },
+        "submission": {
+          "type": "string",
+          "format": "did",
+          "description": "The group, whose galleries are public: the gallery goes into the viewer's own repo, with a social.grain.group.submission naming the group beside it."
         }
       }
     },

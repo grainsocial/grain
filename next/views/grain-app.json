@@ -2273,133 +2273,7 @@
 							{
 								"component": "Stack",
 								"props": {
-									"when": "joins.profile.group.viewer.canPost",
-									"where": {
-										"joins.profile.group.galleries": {
-											"$is": "public"
-										}
-									}
-								},
-								"children": [
-									{
-										"component": "Compose",
-										"props": {
-											"label": "Add a gallery",
-											"given": {
-												"group": {
-													"$": "actor.did"
-												}
-											},
-											"send": "Post",
-											"fields": [
-												{
-													"name": "photos",
-													"kind": "photos",
-													"label": "Photos",
-													"required": true,
-													"min": 1,
-													"max": 20,
-													"alt": true,
-													"maxBytes": 1000000,
-													"maxSide": 2000
-												},
-												{
-													"name": "title",
-													"kind": "line",
-													"label": "Title",
-													"placeholder": "Add a title…",
-													"required": true
-												},
-												{
-													"name": "description",
-													"kind": "text",
-													"label": "Description",
-													"placeholder": "Public: it's on your profile too, and shows in this group."
-												}
-											],
-											"writes": [
-												{
-													"as": "photo",
-													"each": "photos",
-													"collection": "social.grain.photo",
-													"record": {
-														"photo": {
-															"$item": "blob"
-														},
-														"aspectRatio": {
-															"$item": "aspectRatio"
-														},
-														"alt": {
-															"$item": "alt"
-														},
-														"createdAt": {
-															"$now": true
-														}
-													}
-												},
-												{
-													"as": "gallery",
-													"collection": "social.grain.gallery",
-													"record": {
-														"title": {
-															"$value": "title"
-														},
-														"description": {
-															"$value": "description"
-														},
-														"createdAt": {
-															"$now": true
-														}
-													}
-												},
-												{
-													"each": "photos",
-													"collection": "social.grain.gallery.item",
-													"record": {
-														"gallery": {
-															"$uri": "gallery"
-														},
-														"item": {
-															"$uri": "photo"
-														},
-														"position": {
-															"$index": true
-														},
-														"createdAt": {
-															"$now": true
-														}
-													}
-												},
-												{
-													"collection": "social.grain.group.submission",
-													"record": {
-														"group": {
-															"$value": "group"
-														},
-														"gallery": {
-															"$uri": "gallery"
-														},
-														"createdAt": {
-															"$now": true
-														}
-													}
-												}
-											],
-											"style": "button",
-											"title": "New gallery"
-										}
-									}
-								]
-							},
-							{
-								"component": "Stack",
-								"props": {
-									"when": "joins.profile.group.viewer.canPost",
-									"where": {
-										"joins.profile.group.galleries": {
-											"$is": "members"
-										}
-									}
+									"when": "joins.profile.group.viewer.canPost"
 								},
 								"children": [
 									{
@@ -2416,7 +2290,7 @@
 													"label": "New gallery",
 													"values": {
 														"to": {
-															"$": "actor.did"
+															"$": "joins.profile.group.viewer.post"
 														}
 													}
 												}
