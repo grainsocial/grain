@@ -80,7 +80,7 @@
 						{
 							"component": "Image",
 							"props": {
-								"src": "https://grain.social/illustrations/groups-shoots.svg",
+								"src": "https://grain.social/illustrations/groups-shoots.webp",
 								"alt": "A crowd of photographers in rows, each behind a camera, and one turned round to shoot you",
 								"aspectRatio": {
 									"width": 8,
