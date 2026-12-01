@@ -4,6 +4,7 @@
 // views a HUD server resolves. The app file is the one web/ and ios/ read,
 // copied into the build's assets.
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -22,6 +23,17 @@ if (file("src/release/google-services.json").exists()) {
     }
 }
 
+// Release signing: grain-android's upload key, which Play App Signing
+// re-signs with the app's own (android/RELEASE.md). keystore.properties
+// (storeFile, storePassword, keyAlias, keyPassword) and the keystore it
+// names sit in android/ on the machine that builds releases, kept out of
+// git; without them a release builds unsigned, so the android check and a
+// fresh clone still compile it.
+val keystore = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 android {
     namespace = "social.grain"
     compileSdk = 37
@@ -37,6 +49,17 @@ android {
         versionName = "0.9.0"
     }
 
+    signingConfigs {
+        create("release") {
+            if (!keystore.isEmpty) {
+                storeFile = rootProject.file(keystore.getProperty("storeFile"))
+                storePassword = keystore.getProperty("storePassword")
+                keyAlias = keystore.getProperty("keyAlias")
+                keyPassword = keystore.getProperty("keyPassword")
+            }
+        }
+    }
+
     // The HUD server it calls (BuildConfig.SERVER): `-Pserver=<url>`, else
     // grain.social. Only a debug build takes another at run time.
     val server = providers.gradleProperty("server").getOrElse("https://grain.social")
@@ -48,6 +71,7 @@ android {
             buildConfigField("String", "SERVER", "\"$server\"")
         }
         release {
+            signingConfig = signingConfigs.getByName("release").takeIf { !keystore.isEmpty }
             buildConfigField("String", "SERVER", "\"$server\"")
             manifestPlaceholders["appLabel"] = "@string/app_name"
             isMinifyEnabled = true

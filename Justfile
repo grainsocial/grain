@@ -149,6 +149,27 @@ android-run server="-": android
     cd android && ./gradlew :app:installDebug --console=plain -q
     adb shell am start -n social.grain.debug/social.grain.MainActivity {{ if server == "-" { "" } else { "--es server '" + server + "'" } }}
 
+# The release build, signed with the upload key (android/RELEASE.md),
+# installed as social.grain on the device attached and started: R8's
+# release-only failures show here before Play has the bundle.
+android-release-run: android
+    cd android && ./gradlew :app:installRelease --console=plain -q
+    adb shell am start -n social.grain/social.grain.MainActivity
+
+# The release bundle Play takes, signed with the upload key, submitted to
+# a track (internal unless named), arguments on to
+# android/tools/publish_play.py: `just android-publish production
+# --rollout 0.2`, `--dry-run` to check it all and submit nothing. Raise
+# versionCode first (android/RELEASE.md).
+android-publish track="internal" *args: android
+    cd android && ./gradlew :app:bundleRelease --console=plain -q
+    cd android && python3 tools/publish_play.py --track {{track}} {{args}}
+
+# A production staged rollout moved on, the build already at Play: `just
+# android-rollout 16 0.5`, or `just android-rollout 16` to everyone.
+android-rollout version_code fraction="":
+    cd android && python3 tools/publish_play.py --track production --version-code {{version_code}} {{ if fraction == "" { "" } else { "--rollout " + fraction } }}
+
 # HUD's version, the one its registries' packages are taken at, moved in
 # the three places that take them: web/'s @hud packages (package.json and
 # its lock), ios/'s hud.HUDKit (ios/HUD/Package.swift and the pins,

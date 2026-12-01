@@ -90,7 +90,8 @@ cp <grain-android>/app/src/release/google-services.json android/app/src/release/
 Without it, or in a debug build (`social.grain.debug` has no client in
 it), the build makes no token and registers nothing.
 
-## Not yet
+## Releasing
 
-- Release signing: grain-android's `keystore.properties` and upload key are
-  not here.
+Signed with grain-android's upload key, from `keystore.properties` in
+`android/` on the machine that releases, and published to Play with
+`just android-publish`: `RELEASE.md` says how.

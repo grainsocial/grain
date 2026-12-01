@@ -4,3 +4,9 @@
 /*/build
 /local.properties
 /app/src/release/google-services.json
+# Release signing and Play publishing, on the machine that releases
+# (RELEASE.md): never in git.
+/keystore.properties
+*.jks
+*.keystore
+/play-service-account.json
