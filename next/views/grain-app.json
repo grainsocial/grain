@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.32.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.33.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"app": "Grain",
 	"description": "Grain's page for an account: their Grain profile and galleries, newest first; one's own adds where to go in Grain",
@@ -1902,7 +1902,7 @@
 														"labels": {
 															"$": "labels"
 														},
-														"?badge": {
+														"badge": {
 															"when": "space",
 															"icon": "lock",
 															"label": "Members"
