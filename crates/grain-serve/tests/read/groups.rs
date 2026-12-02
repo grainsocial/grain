@@ -395,6 +395,36 @@ async fn a_members_only_pool_leaves_out_authors_grain_does_not_show() {
 }
 
 #[tokio::test]
+async fn a_members_only_pool_leaves_out_what_its_group_took_down() {
+    let w = world_with(Cdn::default().with_spaces("https://grain.test", b"k")).await;
+    let me = w.did.clone();
+    let alices = format!("at://{ALICE}/social.grain.gallery/g1");
+    let bobs = format!("at://{BOB}/social.grain.gallery/g2");
+    let rude = format!("at://{me}/social.grain.comment/c2");
+    let down = |uri: &str| (uri.to_string(), "!takedown".to_string());
+    keep_group(&w, roster(&w), vec![down(&bobs), down(&rude)]);
+    let records = pooled_gallery(ALICE, "g1", 1, None);
+    w.index.keep_pool_repo(GROUP, ALICE, &records).unwrap();
+    let records = pooled_gallery(BOB, "g2", 2, None);
+    w.index.keep_pool_repo(GROUP, BOB, &records).unwrap();
+    let said = |rkey: &str, text: &str| {
+        let comment = json!({"subject": alices, "text": text});
+        pooled(&me, "social.grain.comment", rkey, 3, comment)
+    };
+    let mine = [said("c1", "Lovely."), said("c2", "Not lovely.")];
+    w.index.keep_pool_repo(GROUP, &me, &mine).unwrap();
+
+    // Bob's gallery, and the comment the group took down, are left out of
+    // the feed and the counts.
+    let query = format!("actor={GROUP}");
+    let body = w.feed_as("actor", &query).await;
+    assert_eq!(uris(&body, "items"), [alices.as_str()]);
+    assert_eq!(body["items"][0]["commentCount"], 1, "{body}");
+    let body = w.ok_as(PROFILE, &query).await;
+    assert_eq!(body["galleryCount"], 1, "{body}");
+}
+
+#[tokio::test]
 async fn groups_are_listed_a_page_at_a_time() {
     let w = world().await;
     keep_group(&w, roster(&w), Vec::new());

@@ -177,26 +177,27 @@ fn public_count_sql() -> String {
     )
 }
 
-/// SQL that holds where the author of `p`, a record of a members-only
-/// pool, is a member of its group and an account grain shows: neither
-/// taken down here nor inactive at its host, as a public gallery's.
+/// SQL that holds where `p`, a record of a members-only pool, is one the
+/// group did not take down (`!takedown` on it), and its author a member
+/// of the group and an account grain shows: neither taken down here nor
+/// inactive at its host, as a public gallery's.
 fn pooled_by(p: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM group_member m WHERE m.group_did = {p}.group_did AND m.did = {p}.did)
+         AND NOT EXISTS (SELECT 1 FROM group_label l WHERE l.group_did = {p}.group_did
+           AND l.uri = 'at://' || {p}.did || '/' || {p}.collection || '/' || {p}.rkey
+           AND l.val = '!takedown')
          AND {}",
         shown(&format!("{p}.did"))
     )
 }
 
-/// A page of a members-only pool's galleries, the latest first, those
-/// the group took down left out.
+/// A page of a members-only pool's galleries, the latest first.
 fn members_pool_sql() -> String {
     format!(
         "SELECT p.did, p.rkey, p.cid, p.value, p.created_at FROM pool_record p
          WHERE p.group_did = ?1 AND p.collection = 'social.grain.gallery'
            AND (p.created_at, p.did, p.rkey) < (?2, ?3, ?4) AND {}
-           AND NOT EXISTS (SELECT 1 FROM group_label l WHERE l.group_did = p.group_did
-             AND l.uri = 'at://' || p.did || '/social.grain.gallery/' || p.rkey AND l.val = '!takedown')
          ORDER BY p.created_at DESC, p.did DESC, p.rkey DESC LIMIT ?5",
         pooled_by("p")
     )

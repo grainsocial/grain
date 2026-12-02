@@ -190,25 +190,50 @@ async fn run(app: &App, did: &str, part: Part<'_>) -> Result<()> {
 
 /// Whether `e` is a host saying the group is gone, or switched off:
 /// deactivated, taken down or suspended at its host, whose spaces nobody
-/// may show until it is back ([`all`] reads it again).
+/// may show until it is back ([`all`] reads it again); or a 404 naming no
+/// error, from a host with no such methods at all. A 404 naming one, as
+/// `SpaceNotFound` may come, is read by its name.
 fn gone(e: &anyhow::Error) -> bool {
     grain::telemetry::refusal(e).is_some_and(|x| {
-        x.status == 404
-            || [
-                "SpaceDeleted",
-                "RepoDeactivated",
-                "RepoTakendown",
-                "RepoSuspended",
-                "RepoNotFound",
-                "GroupNotFound",
-            ]
-            .contains(&x.error.as_str())
+        [
+            "HTTP404",
+            "SpaceDeleted",
+            "RepoDeactivated",
+            "RepoTakendown",
+            "RepoSuspended",
+            "RepoNotFound",
+            "GroupNotFound",
+        ]
+        .contains(&x.error.as_str())
     })
+}
+
+/// Whether `e` says the group's DID is no one's: its account deleted, its
+/// document gone. It is no group, and never will be again.
+fn no_ones(e: &anyhow::Error) -> bool {
+    use atproto_client::identity::Error;
+    e.downcast_ref::<Error>()
+        .is_some_and(|e| matches!(e, Error::NoSuchDid(_)))
+}
+
+/// Whether `e` is a host refusing Grain as the app asking, not the group
+/// or its session: a space whose policy names other apps. Nothing about
+/// the group follows from it, and its session holds.
+fn app_refused(e: &anyhow::Error) -> bool {
+    grain::telemetry::refusal(e).is_some_and(|x| x.error == "AppNotAuthorized")
 }
 
 async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     let index = app.index.as_ref().ok_or_else(|| anyhow!("no index"))?;
-    let r = Reading::new(app, did).await?;
+    let r = match Reading::new(app, did).await {
+        Ok(r) => r,
+        // What was kept of it goes, and its session with it.
+        Err(e) if no_ones(&e) => {
+            session::end(app, did)?;
+            return Ok(index.forget_group(did)?);
+        }
+        Err(e) => return Err(e),
+    };
     if let Part::Repo(member, removed) = part {
         let pool = index.group_pool(did)?;
         let Some(pool) = pool.filter(|_| r.connected()) else {
@@ -227,9 +252,12 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     let meta = super::meta(did);
     let records = match r.records(&meta, did, None).await {
         Ok(records) => records,
+        // Gone, or switched off at its host: what was kept of it goes, and
+        // its session, if any, stays for when it is back.
+        Err(e) if gone(&e) => return Ok(index.forget_group(did)?),
+        Err(e) if app_refused(&e) => return Err(e),
         // A session that reads the group's meta no more has ended.
         Err(e) if r.connected() && space::no_such_space(&e) => return Err(e.context(Ended)),
-        Err(e) if gone(&e) => return Ok(index.forget_group(did)?),
         // Its host lets nobody but its members read its meta space: its
         // face is theirs, and Grain, not one of them, keeps none of it.
         Err(e) if space::no_such_space(&e) => {
@@ -262,7 +290,9 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
                     m.spaces = posts_in_spaces(app, &m.did).await;
                 }
             }
-            Err(e) if !Ended::of(&e) && space::no_such_space(&e) => {
+            // No pool, or none the session may read: its galleries are
+            // public. Refused as the app asking says nothing of that.
+            Err(e) if !Ended::of(&e) && !app_refused(&e) && space::no_such_space(&e) => {
                 kept.galleries = "public".into();
             }
             Err(e) => return Err(e),

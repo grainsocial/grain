@@ -99,12 +99,14 @@ fn cid() -> String {
 /// A host listening on `ports` many ports.
 async fn host(ports: usize) -> Host {
     let script: Script = Arc::default();
-    let did_doc = |headers: HeaderMap| async move {
+    // Each DID's document, unless the script says otherwise (`did.json`).
+    let did_doc = |State(script): State<Script>, headers: HeaderMap| async move {
         let at = origin(&headers);
-        Json(json!({
+        let doc = json!({
             "id": did_of(&at),
             "service": [{"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": at}],
-        }))
+        });
+        scripted(&script, "did.json", doc)
     };
     let resource = |headers: HeaderMap| async move {
         let at = origin(&headers);
@@ -561,6 +563,41 @@ async fn a_credential_the_session_cannot_be_refreshed_for_fails_and_keeps_it() {
     let asked = r.as_group::<Value>("com.atproto.server.getSession", &[]);
     assert!(!session::Ended::of(&asked.await.unwrap_err()));
     assert!(w.connected(group));
+}
+
+#[tokio::test]
+async fn a_group_is_kept_through_refusals_that_say_nothing_of_it() {
+    let host = host(1).await;
+    let group = &host.dids[0];
+    let w = serve().await;
+    w.declare(group);
+    let scope = json!({"scope": format!("atproto {ADMIN} {ASKS}")});
+    host.answer("token authorization_code", &[(200, scope)]);
+    assert_eq!(w.connect(group).await, "connected");
+    let meta = format!("listRecords org.atgrp.meta {group}");
+
+    // Refused as the app asking: the read fails, and the group stays
+    // connected and kept as it was.
+    host.answer(&meta, &[error(400, "AppNotAuthorized")]);
+    assert!(sync::group(&w.app, group).await.is_err());
+    assert!(w.connected(group));
+    assert!(w.index.keeps_group(group).unwrap());
+
+    // Its meta space deleted: what was kept of it goes, and its session
+    // stays for the space made again.
+    host.answer(&meta, &[error(400, "SpaceDeleted")]);
+    sync::group(&w.app, group).await.unwrap();
+    assert!(w.connected(group));
+    assert!(!w.index.keeps_group(group).unwrap());
+
+    // Its DID no one's: it is no group, and its session goes too.
+    host.answer(&meta, &[(200, json!({"records": []}))]);
+    sync::group(&w.app, group).await.unwrap();
+    assert!(w.index.keeps_group(group).unwrap());
+    host.answer("did.json", &[error(404, "NotFound")]);
+    sync::group(&w.app, group).await.unwrap();
+    assert!(!w.connected(group));
+    assert!(!w.index.keeps_group(group).unwrap());
 }
 
 #[tokio::test]

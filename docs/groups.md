@@ -31,7 +31,11 @@ session is revoked) or `failed`.
 A group nobody connected shows its profile alone, from its meta space,
 where anyone may read that. One whose session is revoked or lapses
 (unrefreshed for the host's grant life) is not connected again until an
-admin connects it.
+admin connects it. One its host says is gone (its meta space deleted,
+or the group switched off) is forgotten, its session kept for when it
+is back; one whose DID is no one's any more is forgotten with its
+session. A host refusing Grain as the app asking (`AppNotAuthorized`)
+says nothing of the group: what was kept of it stays, and its session.
 
 ## Members-only or public galleries
 
