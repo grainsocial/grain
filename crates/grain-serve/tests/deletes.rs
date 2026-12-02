@@ -106,14 +106,15 @@ struct Hung {
     kept_item: String,
     exif: String,
     fav: String,
+    submission: String,
     comment: String,
     theirs: String,
 }
 
 impl Hung {
     /// A gallery placing two photos, one of them in another gallery too,
-    /// the other's EXIF, `me`'s favorite of it and comment on it, and
-    /// `them`'s comment.
+    /// the other's EXIF, `me`'s favorite of it, submission of it to a
+    /// group and comment on it, and `them`'s comment.
     async fn new(me: &Writer<'_>, them: &Writer<'_>) -> Hung {
         let gallery = json!({ "title": "fog", "createdAt": NOW });
         let gallery = me.make("social.grain.gallery", gallery).await;
@@ -126,10 +127,12 @@ impl Hung {
             item(me, &gallery, &shared).await,
         ];
         let kept_item = item(me, &kept_gallery, &shared).await;
-        let exif = json!({ "photo": only_here, "createdAt": NOW, "iso": 100000000 });
+        let exif = json!({ "photo": only_here, "createdAt": NOW, "iSO": 100000000 });
         let exif = me.make("social.grain.photo.exif", exif).await;
         let fav = json!({ "subject": gallery, "createdAt": NOW });
         let fav = me.make("social.grain.favorite", fav).await;
+        let submitted = json!({ "group": "did:plc:agroup", "gallery": gallery, "createdAt": NOW });
+        let submission = me.make("social.grain.group.submission", submitted).await;
         let mine = json!({ "text": "mine", "subject": gallery, "createdAt": NOW });
         let comment = me.make("social.grain.comment", mine).await;
         let theirs = json!({ "text": "theirs", "subject": gallery, "createdAt": NOW });
@@ -143,19 +146,26 @@ impl Hung {
             kept_item,
             exif,
             fav,
+            submission,
             comment,
             theirs,
         }
     }
 
     /// What goes, children first: the EXIF, the items, the photo, the
-    /// favorite, the comment, the gallery.
+    /// favorite, the submission, the comment, the gallery.
     fn going(&self) -> Vec<&String> {
         let mut items: Vec<&String> = self.items.iter().collect();
         items.sort();
         let mut out = vec![&self.exif];
         out.extend(items);
-        out.extend([&self.only_here, &self.fav, &self.comment, &self.gallery]);
+        out.extend([
+            &self.only_here,
+            &self.fav,
+            &self.submission,
+            &self.comment,
+            &self.gallery,
+        ]);
         out
     }
 

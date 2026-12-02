@@ -22,6 +22,7 @@ pub mod graph;
 pub mod group;
 pub mod location;
 pub mod moderation;
+pub mod move_plan;
 pub mod notification;
 pub mod place;
 pub mod search;
@@ -78,6 +79,7 @@ pub const METHODS: &[(&str, Method)] = &[
         "social.grain.gallery.getDeletionPlan",
         crate::gallery::get_deletion_plan,
     ),
+    ("social.grain.gallery.getMovePlan", move_plan::get_move_plan),
     ("social.grain.comment.getThread", comment::get_thread),
     ("social.grain.graph.getFollowers", graph::get_followers),
     ("social.grain.graph.getFollowing", graph::get_following),
@@ -195,6 +197,7 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/gallery/getFavorites.json"),
     include_str!("../../../../lexicons/social/grain/gallery/getGallery.json"),
     include_str!("../../../../lexicons/social/grain/gallery/getLocations.json"),
+    include_str!("../../../../lexicons/social/grain/gallery/getMovePlan.json"),
     include_str!("../../../../lexicons/social/grain/gallery/searchGalleries.json"),
     include_str!("../../../../lexicons/social/grain/graph/getBlocks.json"),
     include_str!("../../../../lexicons/social/grain/graph/getFollowers.json"),

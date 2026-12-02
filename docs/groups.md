@@ -73,6 +73,18 @@ their authors' pages and in the public feeds, as public records; only
 new galleries go the way set, as Post to sends them (`viewer.post`: into
 the pool, or public beside a submission).
 
+A public gallery its author submitted to a group whose galleries are now
+members-only can be moved into the pool:
+`social.grain.gallery.getMovePlan` answers the author its records as
+they are (`crates/grain-serve/src/read/move_plan.rs`), and the group,
+where it has a pool, the author is a member, and their PDS serves
+spaces. An app writes them into the author's repo in the pool first,
+their photos' blobs those already in their repository, then deletes the
+public ones as `getDeletionPlan` plans, the submission with them: on the
+spaces alpha a blob a space record holds outlives the public record's
+delete, while one deleted first is gone before the copy can hold it.
+Others' favorites and comments of the public gallery do not move.
+
 ## Who sees a group's face
 
 A group's face is its profile (name, description, website, avatar), how

@@ -1,8 +1,9 @@
 //! A gallery deleted with what hangs off it: what goes, in [`going`].
 //!
 //! What goes is the account's own: the gallery, its items, the photos
-//! they place that no other of its galleries does, those photos' EXIF, and
-//! its own favorite of the gallery and comments on it. What others wrote
+//! they place that no other of its galleries does, those photos' EXIF, its
+//! submissions of it to groups, and its own favorite of the gallery and
+//! comments on it. What others wrote
 //! about it is theirs, and stays. Children go before the gallery, so a
 //! failure part way leaves a gallery with fewer photos, never photos with
 //! no gallery.
@@ -30,8 +31,9 @@ pub const GOING_SQL: &str = "
   UNION ALL SELECT 1, i.uri FROM gallery_item i WHERE i.gallery = ?1 AND i.did = ?2
   UNION ALL SELECT 2, p FROM photos
   UNION ALL SELECT 3, f.uri FROM favorite f WHERE f.subject = ?1 AND f.did = ?2
-  UNION ALL SELECT 4, c.uri FROM comment c WHERE c.subject = ?1 AND c.did = ?2
-  UNION ALL SELECT 5, g.uri FROM gallery g WHERE g.uri = ?1 AND g.did = ?2
+  UNION ALL SELECT 4, s.uri FROM group_submission s WHERE s.did = ?2 AND s.gallery = ?1
+  UNION ALL SELECT 5, c.uri FROM comment c WHERE c.subject = ?1 AND c.did = ?2
+  UNION ALL SELECT 6, g.uri FROM gallery g WHERE g.uri = ?1 AND g.did = ?2
   ORDER BY 1, 2";
 
 /// The photos of `did`'s that its gallery `?1` places and no other of its

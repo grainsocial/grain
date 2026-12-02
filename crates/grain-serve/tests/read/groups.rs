@@ -957,3 +957,83 @@ async fn only_an_admin_sets_a_groups_gallery_mode_once_it_has_a_pool() {
         .await;
     assert_eq!(status, 401);
 }
+
+#[tokio::test]
+async fn a_galleries_author_is_planned_its_move_into_a_members_only_pool() {
+    const MOVE: &str = "social.grain.gallery.getMovePlan";
+    let w = world().await;
+    keep_group(&w, roster(&w), Vec::new());
+    let me = w.did.clone();
+    let record = json!({"title": "Fog", "description": "Out of town", "createdAt": at(1)});
+    let gallery = w.put(&me, "social.grain.gallery", "g1", record);
+    // Two photos, the second placed first; the other with its EXIF.
+    let photo = |rkey: &str, alt: &str| {
+        let record = json!({"photo": blob(), "alt": alt,
+            "aspectRatio": {"width": 3, "height": 2}, "createdAt": at(1)});
+        w.put(&me, "social.grain.photo", rkey, record)
+    };
+    let (fog, hills) = (photo("p1", "fog"), photo("p2", "hills"));
+    for (rkey, item, position) in [("i1", &fog, 1), ("i2", &hills, 0)] {
+        let record =
+            json!({"gallery": gallery, "item": item, "position": position, "createdAt": at(1)});
+        w.put(&me, "social.grain.gallery.item", rkey, record);
+    }
+    let exif = json!({"photo": fog, "createdAt": at(1), "iSO": 400000000, "make": "Ricoh"});
+    w.put(&me, "social.grain.photo.exif", "e1", exif);
+    let encoded = |uri: &str| uri.replace(':', "%3A").replace('/', "%2F");
+    let query = format!("gallery={}", encoded(&gallery));
+
+    // Submitted to no group: nowhere to move it.
+    assert_eq!(w.ok_as(MOVE, &query).await, json!({}));
+
+    // Submitted to the members-only group, which has its pool: the
+    // gallery and its photos as they are, in order, each with its EXIF.
+    let submission = json!({"group": GROUP, "gallery": gallery, "createdAt": at(2)});
+    w.put(&me, "social.grain.group.submission", "s1", submission);
+    let body = w.ok_as(MOVE, &query).await;
+    assert_eq!(
+        (&body["group"]["did"], &body["group"]["displayName"]),
+        (&json!(GROUP), &json!("Riders")),
+        "{body}"
+    );
+    assert_eq!(
+        body["gallery"],
+        json!({"$type": "social.grain.gallery", "title": "Fog", "description": "Out of town",
+            "createdAt": at(1)})
+    );
+    let photos = body["photos"].as_array().unwrap();
+    assert_eq!(
+        photos[0],
+        json!({"record": {"$type": "social.grain.photo", "photo": blob(), "alt": "hills",
+            "aspectRatio": {"width": 3, "height": 2}, "createdAt": at(1)}})
+    );
+    assert_eq!(photos[1]["record"]["alt"], "fog");
+    assert_eq!(
+        photos[1]["exif"],
+        json!({"$type": "social.grain.photo.exif", "photo": fog, "createdAt": at(1),
+            "iSO": 400000000, "make": "Ricoh"})
+    );
+
+    // Another's gallery is not found; signed out, sign in.
+    let theirs = w.put(
+        ALICE,
+        "social.grain.gallery",
+        "g2",
+        json!({"title": "Hers", "createdAt": at(1)}),
+    );
+    let path = format!("/xrpc/{MOVE}?gallery={}", encoded(&theirs));
+    let (status, said) = w.get_as(&path).await;
+    assert_eq!(
+        (status, &said["error"]),
+        (400, &json!("NotFound")),
+        "{said}"
+    );
+    let (status, _) = w.get(&format!("/xrpc/{MOVE}?{query}")).await;
+    assert_eq!(status, 401);
+
+    // The author's PDS serving no spaces: it cannot be moved.
+    let mut members = roster(&w);
+    members[0].spaces = false;
+    keep_group(&w, members, Vec::new());
+    assert_eq!(w.ok_as(MOVE, &query).await, json!({}));
+}
