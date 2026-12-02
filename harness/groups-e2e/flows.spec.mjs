@@ -12,6 +12,7 @@ import {
   galleries,
   gone,
   group,
+  leave,
   more,
   open,
   pooled,
@@ -247,4 +248,44 @@ test("a secret group with its pool: posts go into it, it is never made public, a
   const out = await as(browser, "out");
   await open(out, profile(g));
   await expect(galleries(out)).toHaveCount(0);
+});
+
+test("a member's galleries in a pool are on their own profile for them alone, and stay there when they leave", async ({
+  browser,
+}) => {
+  const g = await group({
+    name: "owls",
+    displayName: "Night Owls",
+    joinPolicy: "approval",
+    pool: true,
+    admin: "carol",
+    members: { dave: ["member"] },
+  });
+  const dave = await as(browser, "dave");
+  await post(dave, "Owl at dusk", g.displayName);
+  const mine = "/profile/dave.test";
+  await until(dave, mine, (p) => card(p, "Owl at dusk", "Members"));
+  await drawn(dave, "Owl at dusk");
+  const out = await as(browser, "out");
+  await open(out, mine);
+  await expect(card(out, "Owl at dusk")).toHaveCount(0);
+
+  // Dave asks to leave, told his galleries stay his, and leaves: gone
+  // from the group's page, still on his profile, its page saying whose
+  // eyes alone see it.
+  await open(dave, profile(g));
+  await more(dave);
+  await dave.getByText("Leave group").filter({ visible: true }).first().click();
+  const dialog = dave.getByRole("dialog");
+  await expect(dialog.getByText("those only its members see, only you will see")).toBeVisible();
+  await dave.keyboard.press("Escape");
+  await leave("dave", g);
+  const carol = await as(browser, "carol");
+  await gone(carol, profile(g), (p) => card(p, "Owl at dusk"));
+  await until(dave, mine, (p) => card(p, "Owl at dusk", "Members"));
+  await drawn(dave, "Owl at dusk");
+  await card(dave, "Owl at dusk").first().click();
+  await expect(
+    dave.getByText(`You left ${g.displayName}. Only you can see this gallery.`).filter({ visible: true }),
+  ).toBeVisible();
 });

@@ -106,6 +106,21 @@ one send of a `Compose` writes the copy into the pool, then deletes what
 the plan names (its `writes` ending in `deletes`), and its `leave` closes
 the public gallery's page.
 
+An author sees their own galleries in groups' pools on their own
+profile, beside their public ones: the actor feed and `galleryCount`
+asked of themselves count them, each with its `space` and its group
+(`inGroup`, with where they stand with it), while anyone else is shown
+their public galleries alone (`own` in `crates/grain-serve/src/read/group.rs`).
+Leaving a group, or being put out, keeps their galleries there: their
+records are still in their repo, which the alpha lets them read and
+delete with their own credentials whatever their membership. A read of
+the pool keeps what was kept of a writer taken out of its writer set
+(`groups/sync.rs`), and the reads leave a non-member's records out
+(`pooled_by`) for everyone but their author, who sees them with
+`inGroup.viewer.member` false, their own pictures, and nothing of what
+the group's members said; and back in the group as before once they
+rejoin. One the group took down is gone from their profile too.
+
 ## Who sees a group's face
 
 A group's face is its profile (name, description, website, avatar), how

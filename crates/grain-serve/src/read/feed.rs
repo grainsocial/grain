@@ -151,8 +151,9 @@ fn following(r: &Reader, p: &Params) -> Result<Value, Failure> {
 }
 
 /// Actor Galleries: the galleries of the account `?5`, by when it says
-/// it posted them, whoever is looking; of a group, its pool
-/// ([`super::group::pool`]).
+/// it posted them, whoever is looking; to the account itself, its own in
+/// groups' members-only pools besides ([`super::group::own`]); of a
+/// group, its pool ([`super::group::pool`]).
 pub fn actor_sql() -> String {
     let filter = format!("g.did = ?5 AND {}", listed("g"));
     chronological("gallery g", "g.uri", "g.created_at", "g.uri", &filter)
@@ -164,6 +165,9 @@ fn actor(r: &Reader, p: &Params) -> Result<Value, Failure> {
     };
     if let Some(group) = r.group_kept(&did)? {
         return super::group::pool(r, p, &group);
+    }
+    if r.viewer == Some(did.as_str()) {
+        return super::group::own(r, p, &did);
     }
     run(r, p, &actor_sql(), vec![text(did)])
 }

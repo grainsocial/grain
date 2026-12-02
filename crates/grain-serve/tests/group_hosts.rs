@@ -493,14 +493,14 @@ async fn a_group_is_read_whatever_its_host_and_members_answer() {
         1
     );
     // A member who writes in its pool no more: what was kept of theirs
-    // goes with the next whole read.
+    // stays, for them alone to see, through the next whole read.
     host.answer(pool, &[(200, json!({"credential": credential()}))]);
     let writer = "listWriters social.grain.group.pool";
     host.answer(writer, &[(200, writers(&[lost]))]);
     sync::group(&w.app, group).await.unwrap();
     assert_eq!(
         kept("SELECT count(*) FROM pool_record WHERE group_did = ?1"),
-        0
+        1
     );
 }
 

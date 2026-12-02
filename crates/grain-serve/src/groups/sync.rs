@@ -239,13 +239,15 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
         let Some(pool) = pool.filter(|_| r.connected()) else {
             return Ok(());
         };
-        // A notice is proved by its token alone: what it says is taken
-        // away is taken away once the host's writers say so too.
+        // A notice is proved by its token alone. One a writer is taken out
+        // by (leaving, put out) keeps what was kept of theirs: their
+        // records are still theirs, in their repo, and Grain shows them to
+        // its members no more (`pooled_by`) but to their author still.
         let left = *removed && !r.writers(&pool).await?.iter().any(|w| w == member);
-        let records = match left {
-            true => Vec::new(),
-            false => pool_records(&r, &pool, member).await?,
-        };
+        if left {
+            return Ok(());
+        }
+        let records = pool_records(&r, &pool, member).await?;
         return Ok(index.keep_pool_repo(did, member, &records)?);
     }
 
@@ -314,9 +316,10 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Each member's records in `group`'s `pool`, read again, and those of
-/// anyone who writes there no more dropped. A member whose PDS fails to
-/// answer keeps what was kept of theirs, until the next read.
+/// Each writer's records in `group`'s `pool`, read again. A writer whose
+/// PDS fails to answer keeps what was kept of theirs, until the next
+/// read; so does anyone who writes there no more, as one who left, whose
+/// records their author still sees.
 async fn whole_pool(
     index: &crate::index::Index,
     r: &Reading<'_>,
@@ -331,11 +334,6 @@ async fn whole_pool(
             Err(e) => {
                 tracing::info!(%group, %member, error = %format!("{e:#}"), "a member's pool failed to be read")
             }
-        }
-    }
-    for kept in index.pool_repos(group)? {
-        if !writers.contains(&kept) {
-            index.keep_pool_repo(group, &kept, &[])?;
         }
     }
     Ok(())

@@ -1120,3 +1120,96 @@ async fn a_galleries_author_is_planned_its_move_into_a_members_only_pool() {
     keep_group(&w, members, Vec::new());
     assert_eq!(w.ok_as(MOVE, &query).await, json!({}));
 }
+
+#[tokio::test]
+async fn an_author_sees_their_galleries_in_groups_on_their_own_profile_those_they_left_too() {
+    let w = world_with(Cdn::default().with_spaces("https://grain.test", b"k")).await;
+    keep_group(&w, roster(&w), Vec::new());
+    let me = w.did.clone();
+    // A public gallery, posted first; then one in the group's pool, which
+    // Alice favorites.
+    let record = json!({"title": "Out", "createdAt": at(1)});
+    let public = w.put(&me, "social.grain.gallery", "g0", record);
+    let photo =
+        json!({"photo": blob(), "aspectRatio": {"width": 1, "height": 1}, "createdAt": at(1)});
+    let photo = w.put(&me, "social.grain.photo", "p0", photo);
+    let item = json!({"gallery": public, "item": photo, "position": 0, "createdAt": at(1)});
+    w.put(&me, "social.grain.gallery.item", "i0", item);
+    let pooled_uri = format!("at://{me}/social.grain.gallery/g5");
+    w.index
+        .keep_pool_repo(GROUP, &me, &pooled_gallery(&me, "g5", 5, None))
+        .unwrap();
+    let fav = pooled(
+        ALICE,
+        "social.grain.favorite",
+        "f1",
+        6,
+        json!({"subject": pooled_uri}),
+    );
+    w.index.keep_pool_repo(GROUP, ALICE, &[fav]).unwrap();
+    let query = format!("actor={me}");
+
+    // To me, both, the latest first, a page at a time; the pool's with
+    // its group, where I am a member, and Alice's favorite.
+    let body = w.feed_as("actor", &format!("{query}&limit=1")).await;
+    assert_eq!(uris(&body, "items"), [pooled_uri.as_str()]);
+    let g = &body["items"][0];
+    assert_eq!(
+        (
+            &g["inGroup"]["displayName"],
+            &g["inGroup"]["viewer"]["member"],
+            &g["favCount"]
+        ),
+        (&json!("Riders"), &json!(true), &json!(1)),
+        "{g}"
+    );
+    assert!(g["space"].is_string(), "{g}");
+    let cursor = body["cursor"].as_str().unwrap().replace(':', "%3A");
+    let body = w
+        .feed_as("actor", &format!("{query}&limit=1&cursor={cursor}"))
+        .await;
+    assert_eq!(uris(&body, "items"), [public.as_str()]);
+    assert!(body.get("cursor").is_none(), "{body}");
+    assert_eq!(w.ok_as(PROFILE, &query).await["galleryCount"], 2);
+    // To anyone else, the public one alone.
+    let body = w.feed("actor", &query).await;
+    assert_eq!(uris(&body, "items"), [public.as_str()]);
+    let (_, profile) = w.get(&format!("/xrpc/{PROFILE}?{query}")).await;
+    assert_eq!(profile["galleryCount"], 1, "{profile}");
+
+    // I leave: my gallery stays mine to see, marked as of a group I am no
+    // member of, with my own pictures and nothing its members said.
+    let members = roster(&w).into_iter().filter(|m| m.did != me).collect();
+    keep_group(&w, members, Vec::new());
+    let body = w.feed_as("actor", &query).await;
+    assert_eq!(uris(&body, "items"), [pooled_uri.as_str(), public.as_str()]);
+    let g = &body["items"][0];
+    assert_eq!(
+        (
+            &g["inGroup"]["handle"],
+            &g["inGroup"]["viewer"]["member"],
+            &g["favCount"]
+        ),
+        (&json!("riders.groups.test"), &json!(false), &json!(0)),
+        "{g}"
+    );
+    assert_eq!(g["items"].as_array().unwrap().len(), 1, "{g}");
+    assert_eq!(w.ok_as(PROFILE, &query).await["galleryCount"], 2);
+    // Its page opens to me, as such.
+    let encoded = pooled_uri.replace(':', "%3A").replace('/', "%2F");
+    let path = format!("/xrpc/social.grain.gallery.getGallery?gallery={encoded}");
+    let (status, page) = w.get_as(&path).await;
+    assert_eq!(status, 200, "{page}");
+    assert_eq!(
+        page["gallery"]["inGroup"]["viewer"]["member"], false,
+        "{page}"
+    );
+
+    // Taken down by the group, it is gone from my profile too.
+    let down = (pooled_uri.clone(), "!takedown".to_string());
+    let members = roster(&w).into_iter().filter(|m| m.did != me).collect();
+    keep_group(&w, members, vec![down]);
+    let body = w.feed_as("actor", &query).await;
+    assert_eq!(uris(&body, "items"), [public.as_str()]);
+    assert_eq!(w.ok_as(PROFILE, &query).await["galleryCount"], 1);
+}

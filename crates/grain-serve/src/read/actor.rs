@@ -157,6 +157,12 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
     } else {
         let groups = r.groups_of(&did)?;
         put(&mut view, "groups", (!groups.is_empty()).then_some(groups));
+        // To themselves, their galleries in groups' members-only pools
+        // count too, as their own profile shows them.
+        if r.viewer == Some(did.as_str()) {
+            let pooled = r.own_pool_count(&did)?;
+            view["galleryCount"] = (galleries + pooled).into();
+        }
     }
     put(&mut view, "viewer", (!stand.is_empty()).then_some(stand));
     Ok(view)

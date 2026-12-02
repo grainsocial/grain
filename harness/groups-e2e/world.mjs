@@ -7,7 +7,7 @@ import { expect } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connectGrain, makeGroup, makePool, postGallery, scene } from "../groups-seed.mjs";
+import { connectGrain, host, makeGroup, makePool, postGallery, scene } from "../groups-seed.mjs";
 
 const root = join(new URL(".", import.meta.url).pathname, "../..");
 export const world = JSON.parse(
@@ -45,6 +45,13 @@ export async function group(g) {
 export async function pooled(g) {
   makePool(world, world.accounts[g.admin], g.did);
   await connectGrain(world, world.accounts[g.admin], g.did);
+}
+
+/// `who` leaves `g` at its host, as Leave group asks it to: Leave group
+/// itself names grain.social's host (`did:web:groups.grain.social`), which
+/// the world's is not.
+export async function leave(who, g) {
+  await host(world, world.accounts[who], "org.atgrp.leaveGroup", { input: { group: g.did } });
 }
 
 /// A public gallery of `who`'s, posted before now, with a submission to

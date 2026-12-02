@@ -676,7 +676,7 @@
 																				"actor.handle"
 																			]
 																		},
-																		"? Your galleries stay on your profile."
+																		"? Your galleries stay on your profile, and those only its members see, only you will see."
 																	]
 																},
 																"reload": true,
@@ -1719,6 +1719,11 @@
 														},
 														"labels": {
 															"$": "labels"
+														},
+														"badge": {
+															"when": "space",
+															"icon": "lock",
+															"label": "Members"
 														},
 														"open": {
 															"query": "social.grain.gallery.getGallery",

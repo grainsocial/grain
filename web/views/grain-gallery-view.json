@@ -867,6 +867,51 @@
 					]
 				},
 				{
+					"component": "Stack",
+					"props": {
+						"mine": "response.gallery.creator.did",
+						"when": "response.gallery.space",
+						"unless": "response.gallery.inGroup.viewer.member"
+					},
+					"children": [
+						{
+							"component": "Row",
+							"props": {
+								"gap": "xs",
+								"align": "center"
+							},
+							"children": [
+								{
+									"component": "Icon",
+									"props": {
+										"name": "lock",
+										"style": "glyph",
+										"tint": "gray"
+									}
+								},
+								{
+									"component": "Text",
+									"props": {
+										"style": "muted",
+										"value": {
+											"$join": [
+												"You left ",
+												{
+													"$": [
+														"response.gallery.inGroup.displayName",
+														"response.gallery.inGroup.handle"
+													]
+												},
+												". Only you can see this gallery."
+											]
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				{
 					"component": "ContentWarning",
 					"props": {
 						"labels": {

@@ -244,6 +244,55 @@ fn pools_holding_sql() -> String {
     )
 }
 
+/// SQL that holds where the group of `p`, a gallery of a members-only
+/// pool, took it down.
+fn taken_down(p: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM group_label l WHERE l.group_did = {p}.group_did
+           AND l.uri = 'at://' || {p}.did || '/social.grain.gallery/' || {p}.rkey AND l.val = '!takedown')"
+    )
+}
+
+/// A page of `?1`'s galleries in every group's members-only pool, the
+/// groups they left among them, the latest first, past `(?2, ?3)` by
+/// when and key, those a group took down left out; each with its group.
+fn own_pool_sql() -> String {
+    format!(
+        "SELECT p.did, p.rkey, p.cid, p.value, p.created_at, p.group_did FROM pool_record p
+         WHERE p.did = ?1 AND p.collection = 'social.grain.gallery'
+           AND (p.created_at, p.rkey) < (?2, ?3) AND NOT {}
+         ORDER BY p.created_at DESC, p.rkey DESC LIMIT ?4",
+        taken_down("p")
+    )
+}
+
+/// How many galleries `?1` has in every group's members-only pool, those
+/// a group took down left out.
+fn own_pool_count_sql() -> String {
+    format!(
+        "SELECT count(*) FROM pool_record p
+         WHERE p.did = ?1 AND p.collection = 'social.grain.gallery' AND NOT {}",
+        taken_down("p")
+    )
+}
+
+/// `?1`'s gallery `?2` in each members-only pool holding it, with the
+/// pool's group, whether or not they are a member of it now: as its
+/// author reads it.
+fn own_holding_sql() -> String {
+    format!(
+        "SELECT p.did, p.rkey, p.cid, p.value, p.created_at, p.group_did FROM pool_record p
+         WHERE p.did = ?1 AND p.collection = 'social.grain.gallery' AND p.rkey = ?2 AND NOT {}",
+        taken_down("p")
+    )
+}
+
+/// The records of `?2` in `?1`'s pool by any of `?3`, members now or not:
+/// an author's own, in a group they left.
+const POOL_OF_ANY_SQL: &str =
+    "SELECT p.did, p.rkey, p.cid, p.value, p.created_at FROM pool_record p
+    WHERE p.group_did = ?1 AND p.collection = ?2 AND p.did IN (SELECT value FROM json_each(?3))";
+
 /// Where a viewer stands with a group.
 #[derive(Debug, Clone, Default)]
 pub struct Standing {
@@ -750,17 +799,33 @@ impl Reader<'_> {
     }
 
     /// The galleries of `rows`, in `group`'s members-only pool, as
-    /// `galleryView`s, their pictures at URLs signed for a while.
-    fn pool_galleries(&self, group: &str, rows: &[Pooled]) -> rusqlite::Result<Vec<Value>> {
+    /// `galleryView`s, their pictures at URLs signed for a while. With
+    /// `left`, those of an author in a group they left, as they alone see
+    /// them: their own pictures, and nothing of what its members said.
+    fn pool_galleries(
+        &self,
+        group: &str,
+        rows: &[Pooled],
+        left: bool,
+    ) -> rusqlite::Result<Vec<Value>> {
         let mut dids: Vec<&str> = rows.iter().map(|g| g.did.as_str()).collect();
         dids.sort_unstable();
         dids.dedup();
         let by = list(&dids);
-        let (of, all) = (pool_of_sql(), pool_all_sql());
+        let of = match left {
+            true => POOL_OF_ANY_SQL.to_string(),
+            false => pool_of_sql(),
+        };
         let items = pooled_rows(self, &of, params![group, ITEM, by])?;
         let photos = pooled_rows(self, &of, params![group, PHOTO, by])?;
-        let favorites = pooled_rows(self, &all, params![group, FAVORITE])?;
-        let comments = pooled_rows(self, &all, params![group, COMMENT])?;
+        let (favorites, comments) = match left {
+            true => (Vec::new(), Vec::new()),
+            false => {
+                let all = pool_all_sql();
+                let favorites = pooled_rows(self, &all, params![group, FAVORITE])?;
+                (favorites, pooled_rows(self, &all, params![group, COMMENT])?)
+            }
+        };
         let creators = self.profiles(&dids)?;
         let subject = |r: &Pooled| r.value["subject"].as_str().unwrap_or_default().to_string();
         Ok(rows
@@ -829,15 +894,22 @@ impl Reader<'_> {
     }
 
     /// `did`'s gallery `rkey` in a members-only pool the viewer is in, as
-    /// a `galleryView` with its group; none where there is none for them.
+    /// a `galleryView` with its group; and to its author, in one they
+    /// left too. None where there is none for them.
     pub fn pool_gallery(&self, did: &str, rkey: &str) -> rusqlite::Result<Option<Value>> {
         let Some(viewer) = self.viewer else {
             return Ok(None);
         };
+        let own = viewer == did;
+        let sql = match own {
+            true => own_holding_sql(),
+            false => pools_holding_sql(),
+        };
         let holding: Vec<(String, String, String, String, String, String)> =
-            self.all(&pools_holding_sql(), [did, rkey])?;
+            self.all(&sql, [did, rkey])?;
         for (did, rkey, cid, value, created_at, group) in holding {
-            if !self.standing(&group, viewer)?.member {
+            let member = self.standing(&group, viewer)?.member;
+            if !member && !own {
                 continue;
             }
             let row = Pooled {
@@ -847,14 +919,65 @@ impl Reader<'_> {
                 value: serde_json::from_str(&value).unwrap_or(Value::Null),
                 created_at,
             };
-            let mut view = self.pool_galleries(&group, &[row])?.remove(0);
-            let uri = view["uri"].as_str().unwrap_or_default().to_string();
-            let pools = HashMap::from([(uri.clone(), group)]);
-            let mut groups = self.gallery_groups(&[uri.as_str()], &pools)?;
-            put(&mut view, "inGroup", groups.remove(&uri));
-            return Ok(Some(view));
+            return Ok(self.pooled_views(&group, vec![row], !member)?.pop());
         }
         Ok(None)
+    }
+
+    /// `rows`, galleries in `group`'s members-only pool, as `galleryView`s
+    /// with their group: as its members see them, or with `left`, as their
+    /// author sees them in a group they left ([`Reader::pool_galleries`]),
+    /// the group named in passing with where they stand with it now.
+    fn pooled_views(
+        &self,
+        group: &str,
+        rows: Vec<Pooled>,
+        left: bool,
+    ) -> rusqlite::Result<Vec<Value>> {
+        let shown = self.pool_galleries(group, &rows, left)?;
+        let uris: Vec<&str> = shown.iter().filter_map(|v| v["uri"].as_str()).collect();
+        let mut groups: HashMap<String, Value> = match left {
+            false => {
+                let pools = uris.iter().map(|u| (u.to_string(), group.to_string()));
+                self.gallery_groups(&uris, &pools.collect())?
+            }
+            true => match self.left_group(group)? {
+                Some(named) => uris
+                    .iter()
+                    .map(|u| (u.to_string(), named.clone()))
+                    .collect(),
+                None => HashMap::new(),
+            },
+        };
+        Ok(shown
+            .into_iter()
+            .map(|mut view| {
+                let uri = view["uri"].as_str().unwrap_or_default().to_string();
+                put(&mut view, "inGroup", groups.remove(&uri));
+                view
+            })
+            .collect())
+    }
+
+    /// `group`, which the viewer left, named in passing (`group_ref`: its
+    /// handle, and its face where they still see it) with where they
+    /// stand with it now.
+    fn left_group(&self, group: &str) -> rusqlite::Result<Option<Value>> {
+        let Some(g) = self.group_kept(group)? else {
+            return Ok(None);
+        };
+        let mut view = self.group_ref(&g)?;
+        if let Some((state, _)) = self.viewer_state(&g)? {
+            view["viewer"] = state;
+        }
+        Ok(Some(view))
+    }
+
+    /// How many galleries `did` has in every group's members-only pool,
+    /// the groups they left among them: theirs alone to know.
+    pub fn own_pool_count(&self, did: &str) -> rusqlite::Result<i64> {
+        let sql = own_pool_count_sql();
+        self.db.query_row(&sql, [did], |r| r.get(0))
     }
 }
 
@@ -936,27 +1059,76 @@ fn merged(
     public: Vec<(String, String, String)>,
     pools: &[String],
 ) -> Result<Value, Failure> {
-    let limit = p.limit();
     let (at, after) = p.after(false)?;
-    let over = (limit + 1) as i64;
-    let mut found: Vec<(String, String, Found)> = public
-        .into_iter()
-        .map(|(uri, key, tie)| (key, tie, Found::Public(uri)))
-        .collect();
+    let over = (p.limit() + 1) as i64;
+    let mut found = found_public(public);
     let (did, rkey) = pool_cursor(&after);
     for group in pools {
         let rows = pooled_rows(r, &members_pool_sql(), params![group, at, did, rkey, over])?;
         for row in rows {
-            let uri = format!("at://{}/{GALLERY}/{}", row.did, row.rkey);
-            found.push((
-                row.created_at.clone(),
-                uri,
-                Found::Pooled(group.clone(), row),
-            ));
+            found.push(found_pooled(group.clone(), row));
         }
     }
+    drawn(r, p, found, None)
+}
+
+/// The actor feed of the viewer `did`, as they alone see it: their public
+/// galleries ([`super::feed::actor_sql`]) and theirs in every group's
+/// members-only pool, the groups they left among them, the latest first,
+/// each in a pool with its group and where they stand with it. Of a group
+/// they left, their own pictures alone: what its members said is theirs.
+pub fn own(r: &Reader, p: &Params, did: &str) -> Result<Value, Failure> {
+    let (at, after) = p.after(false)?;
+    let over = (p.limit() + 1) as i64;
+    let bound = params![r.viewer, at, after, over, did];
+    let public: Vec<(String, String, String)> = r.all(&super::feed::actor_sql(), bound)?;
+    let mut found = found_public(public);
+    let (_, rkey) = pool_cursor(&after);
+    let rows: Vec<(String, String, String, String, String, String)> =
+        r.all(&own_pool_sql(), params![did, at, rkey, over])?;
+    for (did, rkey, cid, value, created_at, group) in rows {
+        let value = serde_json::from_str(&value).unwrap_or(Value::Null);
+        let row = Pooled {
+            did,
+            rkey,
+            cid,
+            value,
+            created_at,
+        };
+        found.push(found_pooled(group, row));
+    }
+    drawn(r, p, found, Some(did))
+}
+
+/// `public`, a [`super::feed::chronological`] page (`uri`, `key`, `tie`),
+/// as galleries found for a page.
+fn found_public(public: Vec<(String, String, String)>) -> Vec<(String, String, Found)> {
+    public
+        .into_iter()
+        .map(|(uri, key, tie)| (key, tie, Found::Public(uri)))
+        .collect()
+}
+
+/// `row`, a gallery in `group`'s members-only pool, as one found for a
+/// page, by when it was put in and its URI.
+fn found_pooled(group: String, row: Pooled) -> (String, String, Found) {
+    let uri = format!("at://{}/{GALLERY}/{}", row.did, row.rkey);
+    (row.created_at.clone(), uri, Found::Pooled(group, row))
+}
+
+/// A page of what was `found`, the latest first, as `galleryView`s, each
+/// in a pool with its group: as its members see them, or, for `own`,
+/// their author, in a group they left as they alone see it.
+fn drawn(
+    r: &Reader,
+    p: &Params,
+    mut found: Vec<(String, String, Found)>,
+    own: Option<&str>,
+) -> Result<Value, Failure> {
     found.sort_by(|a, b| (&b.0, &b.1).cmp(&(&a.0, &a.1)));
-    let (found, cursor) = page(found, limit, |(key, tie, _)| (key.as_str(), tie.as_str()));
+    let (found, cursor) = page(found, p.limit(), |(key, tie, _)| {
+        (key.as_str(), tie.as_str())
+    });
 
     let mut order = Vec::new();
     let mut public = Vec::new();
@@ -980,19 +1152,14 @@ fn merged(
         views.entry(uri).or_insert(view);
     };
     r.galleries_at(&public)?.into_iter().for_each(&mut keep);
-    for (group, rows) in &pooled {
-        let shown = r.pool_galleries(group, rows)?;
-        let uris: Vec<&str> = shown.iter().filter_map(|v| v["uri"].as_str()).collect();
-        let pools: HashMap<String, String> = uris
-            .iter()
-            .map(|u| (u.to_string(), group.clone()))
-            .collect();
-        let mut groups = r.gallery_groups(&uris, &pools)?;
-        for mut view in shown {
-            let uri = view["uri"].as_str().unwrap_or_default().to_string();
-            put(&mut view, "inGroup", groups.remove(&uri));
-            keep(view);
-        }
+    for (group, rows) in pooled {
+        let left = match own {
+            Some(did) => !r.standing(&group, did)?.member,
+            None => false,
+        };
+        r.pooled_views(&group, rows, left)?
+            .into_iter()
+            .for_each(&mut keep);
     }
     let items: Vec<Value> = order.iter().filter_map(|u| views.remove(u)).collect();
     let mut answer = json!({"items": items});
@@ -1149,6 +1316,7 @@ pub fn queries() -> Vec<String> {
         REQUESTS_SQL,
         GROUPS_OF_SQL,
         POOLS_UNMUTED_SQL,
+        POOL_OF_ANY_SQL,
     ]
     .map(String::from)
     .to_vec();
@@ -1163,6 +1331,9 @@ pub fn queries() -> Vec<String> {
         pool_of_sql(),
         pool_all_sql(),
         pools_holding_sql(),
+        own_pool_sql(),
+        own_pool_count_sql(),
+        own_holding_sql(),
     ]);
     queries
 }

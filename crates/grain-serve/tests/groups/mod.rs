@@ -1488,7 +1488,9 @@ async fn a_pool_is_read_member_by_member_as_its_notices_say() {
     let res = w.http.get(url.unwrap()).send().await.unwrap();
     assert_eq!(res.status(), 404);
 
-    // Carol put out: her records leave the pool, as its notice says.
+    // Carol put out: her records leave the pool for its members, as its
+    // notice says, and stay hers to see on her own profile, with their
+    // pictures, marked as of a group she is no member of.
     w.atgrp(&alice, &["member", "eject", &group, &carol.account.did]);
     eventually("carol's galleries gone, by the pool's notice", async || {
         w.pool_titles(&alice, &group).await == ["Kelp"]
@@ -1496,6 +1498,15 @@ async fn a_pool_is_read_member_by_member_as_its_notices_say() {
     .await;
     w.sync(&group).await;
     assert_eq!(w.pool_titles(&alice, &group).await, ["Kelp"]);
+    let own = format!("{FEED}?feed={}&actor={}", q(ACTOR_FEED), carol.account.did);
+    let (_, feed) = w.get(Some(&carol), &own).await;
+    let items = feed["items"].as_array().unwrap();
+    let mine = items.iter().find(|i| i["uri"] == carols);
+    let mine = mine.unwrap_or_else(|| panic!("{feed}"));
+    assert_eq!(mine["inGroup"]["viewer"]["member"], false, "{mine}");
+    let thumb = mine["items"][0]["thumb"].as_str().unwrap();
+    let res = w.http.get(thumb).send().await.unwrap();
+    assert_eq!(res.status(), 200, "{thumb}");
 }
 
 #[tokio::test]

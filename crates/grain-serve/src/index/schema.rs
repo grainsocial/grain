@@ -110,7 +110,7 @@
 /// Each step of the schema, run once, in order, by `PRAGMA user_version`.
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19,
 ];
 
 const V1: &str = "
@@ -682,4 +682,10 @@ INSERT INTO profile_search (rowid, handle, display_name, description)
   -- scans: group_view, as this version fills it once from what the index holds
   SELECT d.id, coalesce(v.handle, r.handle), v.display_name, v.description
   FROM group_view v JOIN search_doc d ON d.uri = v.did LEFT JOIN repo r ON r.did = v.did;
+";
+
+/// An author's records in every group's pool, the latest first: what
+/// their own profile shows them of theirs in groups, those they left too.
+const V19: &str = "
+CREATE INDEX pool_record_author ON pool_record (did, collection, created_at, rkey);
 ";
