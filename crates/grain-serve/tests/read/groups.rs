@@ -604,14 +604,14 @@ async fn connecting_and_pictures_refuse_what_this_server_cannot_do() {
 
     // One that reads groups: none for a name no account answers to, nor
     // a browser that started nothing; and one whose host refuses Grain's
-    // request says so.
+    // request says so, though the group declared nothing and Grain never
+    // read it, as one whose face is its members' alone from the start.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let kept = index();
     let reads = common::served_on(
         listener,
         App {
-            index: kept.clone(),
+            index: index(),
             groups: groups(&base),
             ..App::bare(ctx())
         },
@@ -620,9 +620,6 @@ async fn connecting_and_pictures_refuse_what_this_server_cannot_do() {
     assert_eq!(status(path).await, 400);
     let path = format!("{}/groups/connect/callback?state=s", reads.base);
     assert_eq!(status(path).await, 400);
-    let declaration = json!({"$type": "org.atgrp.declaration"});
-    let uri = format!("at://{}/org.atgrp.declaration/self", w.did);
-    kept.unwrap().put(&uri, &cid(&uri), &declaration).unwrap();
     let path = format!("{}/groups/connect?group={}", reads.base, w.did);
     assert_eq!(status(path).await, 502);
 }

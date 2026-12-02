@@ -149,6 +149,17 @@ accessibility snapshot, what the browser said, and the servers' logs.
 `just e2e <HUD checkout>` runs it here; leave it to the check, as it
 builds grain-serve, HUD and the web.
 
+The `e2e-groups` check (`.knotless/workflows/e2e-groups.yml`) drives the
+groups' states the same way, over the world `just groups` brings up: the
+spaces alpha's PDS, group-host, grain-serve, HUD and the web on its dev
+server, each at an https name under `localtest.me` behind portless's proxy
+on 443. `harness/groups-e2e/flows.spec.mjs` makes a group in each state
+(public or secret, open, by request or by invite, with a pool or not,
+connected or not), posts to it, switches its galleries, and moves a public
+gallery into its pool, reading each back on the screens and from
+grain-serve. Here, with `just groups` up: `cd harness && npx playwright
+test -c groups-e2e/playwright.config.mjs` (`harness/README.md`).
+
 ## Lexicons
 
 A new or changed schema under `lexicons/social/grain` follows the Lexicon

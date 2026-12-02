@@ -1295,7 +1295,8 @@ async fn a_group_not_connected_shows_its_profile_alone() {
     let path = format!("{FEED}?feed={}&actor={group}", q(ACTOR_FEED));
     let (_, feed) = w.get(None, &path).await;
     assert_eq!(feed["items"], json!([]));
-    // Connecting starts only for a group Grain knows of.
+    // Connecting a person, no group: tried at the PDS their document
+    // names, which refuses Grain's request for a group's spaces.
     let res = w
         .http
         .get(format!(
@@ -1305,7 +1306,7 @@ async fn a_group_not_connected_shows_its_profile_alone() {
         .send()
         .await
         .unwrap();
-    assert_eq!(res.status(), 400);
+    assert_eq!(res.status(), 502);
 
     // Switched off at its host, it is forgotten.
     w.atgrp(&carol, &["group", "deactivate", &group]);

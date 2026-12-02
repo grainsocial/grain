@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.33.2/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.34.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.gallery.getGallery",
 	"app": "Grain",
@@ -69,6 +69,18 @@
 				},
 				"mine": "response.gallery.creator.did",
 				"unless": "response.gallery.crossPost",
+				"fresh": true
+			},
+			{
+				"as": "move",
+				"query": "social.grain.gallery.getMovePlan",
+				"params": {
+					"gallery": {
+						"$": "response.gallery.uri"
+					}
+				},
+				"mine": "response.gallery.creator.did",
+				"unless": "response.gallery.space",
 				"fresh": true
 			}
 		],
@@ -462,6 +474,183 @@
 															}
 														}
 													}
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"when": {
+													"$kit": ">=0.34.0"
+												}
+											},
+											"children": [
+												{
+													"component": "Stack",
+													"props": {
+														"when": "joins.move.group"
+													},
+													"children": [
+														{
+															"component": "Compose",
+															"props": {
+																"label": {
+																	"$join": [
+																		"Move into ",
+																		{
+																			"$": [
+																				"joins.move.group.displayName",
+																				"joins.move.group.handle"
+																			]
+																		}
+																	]
+																},
+																"send": "Move",
+																"leave": true,
+																"about": {
+																	"$join": [
+																		"Only members of ",
+																		{
+																			"$": [
+																				"joins.move.group.displayName",
+																				"joins.move.group.handle"
+																			]
+																		},
+																		" will see it, and the public gallery is removed. Favorites and comments won't come with it."
+																	]
+																},
+																"given": {
+																	"group": {
+																		"$": "joins.move.group.did"
+																	},
+																	"gallery": {
+																		"$": "joins.move.gallery"
+																	},
+																	"photos": {
+																		"$": "joins.move.photos"
+																	}
+																},
+																"fields": [
+																	{
+																		"name": "title",
+																		"kind": "line",
+																		"label": "Title",
+																		"required": true,
+																		"value": {
+																			"$": "response.gallery.title"
+																		}
+																	}
+																],
+																"writes": [
+																	{
+																		"as": "photo",
+																		"each": "photos",
+																		"collection": "social.grain.photo",
+																		"space": {
+																			"type": "social.grain.group.pool",
+																			"at": {
+																				"$value": "group"
+																			}
+																		},
+																		"record": {
+																			"$item": "record"
+																		}
+																	},
+																	{
+																		"each": "photos",
+																		"whenItem": "exif",
+																		"collection": "social.grain.photo.exif",
+																		"space": {
+																			"type": "social.grain.group.pool",
+																			"at": {
+																				"$value": "group"
+																			}
+																		},
+																		"record": {
+																			"$merge": [
+																				{
+																					"$item": "exif"
+																				},
+																				{
+																					"photo": {
+																						"$uri": "photo"
+																					}
+																				}
+																			]
+																		}
+																	},
+																	{
+																		"as": "gallery",
+																		"collection": "social.grain.gallery",
+																		"space": {
+																			"type": "social.grain.group.pool",
+																			"at": {
+																				"$value": "group"
+																			}
+																		},
+																		"record": {
+																			"title": {
+																				"$value": "title"
+																			},
+																			"description": {
+																				"$value": "gallery.description"
+																			},
+																			"facets": {
+																				"$value": "gallery.facets"
+																			},
+																			"labels": {
+																				"$value": "gallery.labels"
+																			},
+																			"location": {
+																				"$value": "gallery.location"
+																			},
+																			"address": {
+																				"$value": "gallery.address"
+																			},
+																			"createdAt": {
+																				"$value": "gallery.createdAt"
+																			}
+																		}
+																	},
+																	{
+																		"each": "photos",
+																		"collection": "social.grain.gallery.item",
+																		"space": {
+																			"type": "social.grain.group.pool",
+																			"at": {
+																				"$value": "group"
+																			}
+																		},
+																		"record": {
+																			"gallery": {
+																				"$uri": "gallery"
+																			},
+																			"item": {
+																				"$uri": "photo"
+																			},
+																			"position": {
+																				"$index": true
+																			},
+																			"createdAt": {
+																				"$value": "gallery.createdAt"
+																			}
+																		}
+																	},
+																	{
+																		"deletes": {
+																			"method": "social.grain.gallery.getDeletionPlan",
+																			"service": "did:web:grain.social#grain_appview",
+																			"params": {
+																				"gallery": {
+																					"$": "response.gallery.uri"
+																				}
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													]
 												}
 											]
 										},

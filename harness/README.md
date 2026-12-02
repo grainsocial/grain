@@ -147,3 +147,19 @@ pills; alice leaving a group; carol muting one. It shoots each to
 `<screen>-<persona>-<phone|desktop>.png` in `~/Desktop/grain-groups/real`,
 writes `walk.json` (each step, done or why not) and `index.html`, an overview
 of the shots by screen. It acts on the world, so it runs once per seeding.
+
+### The groups flows
+
+`harness/groups-e2e` checks each state a group stands in, end to end, with
+the world up (`cd harness && npx playwright test -c
+groups-e2e/playwright.config.mjs`): an open group whose galleries are
+public; an invite-only one with its pool, whose galleries no one else sees;
+one not connected; one made public and members-only again, a public
+gallery then moved into its pool; and a secret one (its face its members'
+alone), with no pool, where nothing is posted, and with one, where posts go
+in, it is never made public, and a public gallery submitted before moves
+in. Each flow makes its own groups (`makeGroup` in `groups-seed.mjs`, the
+run's mark in their handles and names), so it runs again on the same
+world, and asserts what the screens show and what grain-serve answers. The
+`e2e-groups` check (`.knotless/workflows/e2e-groups.yml`) runs it on the
+runner over a world of its own.

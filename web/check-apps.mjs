@@ -29,8 +29,10 @@ const methods = new Map();
 const writes = new Map(); // collection -> view file
 const spaceWrites = new Map(); // "space type collection" -> view file
 const calls = new Map(); // "method service" -> where
-const gather = (o, f) => {
-  if (Array.isArray(o)) return o.forEach((x) => gather(x, f));
+// `service` is the view's own, which a query join naming none calls, as
+// the account, so the permission set must grant it as any call.
+const gather = (o, f, service) => {
+  if (Array.isArray(o)) return o.forEach((x) => gather(x, f, service));
   if (!o || typeof o !== "object") return;
   const wrote = (w) => {
     if (typeof w?.collection !== "string") return;
@@ -40,7 +42,9 @@ const gather = (o, f) => {
   wrote(o.create);
   if (Array.isArray(o.writes)) o.writes.forEach(wrote);
   if (typeof o.method === "string" && typeof o.service === "string") calls.set(`${o.method} ${o.service}`, f);
-  for (const v of Object.values(o)) gather(v, f);
+  const asked = o.service ?? service;
+  if (typeof o.as === "string" && typeof o.query === "string" && typeof asked === "string") calls.set(`${o.query} ${asked}`, f);
+  for (const v of Object.values(o)) gather(v, f, service);
 };
 const files = readdirSync(new URL("views/", import.meta.url)).filter((f) => f.endsWith(".json"));
 for (const f of files) {
@@ -54,7 +58,7 @@ for (const f of files) {
     if (methods.has(v.method)) fail.push(`views/${f}: ${v.method} is answered by ${methods.get(v.method)} too`);
     methods.set(v.method, f);
   }
-  gather(v, `views/${f}`);
+  gather(v, `views/${f}`, v.service);
 }
 
 // The parts the views share, placed in them as HUD loads them: what a

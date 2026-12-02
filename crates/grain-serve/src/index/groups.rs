@@ -153,14 +153,6 @@ impl Index {
         dids.collect()
     }
 
-    /// Whether `did` declared itself a group, or is one the index keeps.
-    pub fn known_group(&self, did: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
-        let sql = "SELECT EXISTS (SELECT 1 FROM group_declaration WHERE did = ?1)
-                     OR EXISTS (SELECT 1 FROM group_view WHERE did = ?1)";
-        db.prepare_cached(sql)?.query_row([did], |r| r.get(0))
-    }
-
     /// The members-only pool of `did`, as last read.
     pub fn group_pool(&self, did: &str) -> rusqlite::Result<Option<String>> {
         let db = self.db.lock().unwrap();

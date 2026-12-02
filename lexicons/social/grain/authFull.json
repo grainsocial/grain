@@ -63,6 +63,7 @@
             "social.grain.gallery.getFavorites",
             "social.grain.gallery.getGallery",
             "social.grain.gallery.getLocations",
+            "social.grain.gallery.getMovePlan",
             "social.grain.gallery.searchGalleries",
             "social.grain.graph.getBlocks",
             "social.grain.graph.getFollowers",

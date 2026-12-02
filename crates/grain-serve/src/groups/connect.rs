@@ -153,9 +153,10 @@ pub async fn connect(State(app): State<Arc<App>>, Query(start): Query<Start>) ->
     let Ok(groups) = groups(&app) else {
         return page(StatusCode::NOT_IMPLEMENTED, "This server reads no groups.");
     };
-    let Some(index) = &app.index else {
+    // The callback keeps the session in the index.
+    if app.index.is_none() {
         return page(StatusCode::NOT_IMPLEMENTED, "This server reads no groups.");
-    };
+    }
     let named = start.group.trim().trim_start_matches('@');
     let Ok(id) = grain::identity::resolve(&app.ctx, named).await else {
         return page(
@@ -163,10 +164,10 @@ pub async fn connect(State(app): State<Arc<App>>, Query(start): Query<Start>) ->
             &format!("No account answers to {named}."),
         );
     };
-    if !index.known_group(&id.did).unwrap_or(false) {
-        let why = format!("{named} is not a group Grain knows of yet.");
-        return page(StatusCode::BAD_REQUEST, &why);
-    }
+    // A group whose face is its members' alone from the start declares
+    // nothing, so Grain knows of it only once connected: any DID is tried
+    // at the host its document names, which refuses one that is no group,
+    // and the callback keeps only a session its roles say configures one.
     let asked = Asked {
         group: id.did,
         members_only: start.galleries.as_deref() == Some("members"),

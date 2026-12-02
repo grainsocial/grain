@@ -1,0 +1,190 @@
+# Groups end to end: each state a group stands in (who sees it, how it is
+# joined, where its galleries go) and a public gallery's move into a pool,
+# used from grain.social's screens in Chromium (harness/groups-e2e), over
+# the world `just groups` brings up (harness/groups.mjs): the reference PDS
+# on the permissioned spaces alpha, group-host, grain-serve, a HUD server
+# and the web on its dev server, each at an https name under localtest.me
+# that portless's proxy serves on 443 with a certificate of its own CA.
+#
+# The alpha and group-host are built as test.yml builds them, from the
+# same commits, HUD as e2e.yml builds it, from its tag of the version the
+# app file names; each is kept in /opt and built again only when its
+# commit or version moves. A flow that fails leaves its page among the
+# check's outputs, as a picture, beside what the servers said.
+image: rust:1.98
+runners: [runner.knotless.dev]
+on:
+  push: { refs: [refs/heads/main, refs/heads/feature/*] }
+  pull:
+    base: [refs/heads/main, refs/heads/feature/*]
+    paths:
+      [
+        web/**,
+        lexicons/social/grain/**,
+        lexicons/org/atgrp/**,
+        crates/grain/**,
+        crates/grain-serve/**,
+        Cargo.toml,
+        Cargo.lock,
+        harness/groups*.mjs,
+        harness/groups-e2e/**,
+        harness/authorize.mjs,
+        harness/pds.mjs,
+        harness/package.json,
+        harness/package-lock.json,
+        .knotless/workflows/e2e-groups.yml,
+      ]
+cache:
+  [
+    target,
+    /usr/local/cargo/registry,
+    /usr/local/rustup,
+    /opt/node,
+    /opt/atproto,
+    /opt/group-host,
+    /opt/hud,
+    /opt/browsers,
+    /opt/chromium-debs,
+    web/node_modules,
+    harness/node_modules,
+  ]
+env:
+  PLAYWRIGHT_BROWSERS_PATH: /opt/browsers
+  # As test.yml has them: the alpha and group-host the tests of groups run.
+  ATPROTO_COMMIT: 1f510f8e36a973f6fd055da349b586918805ae66
+  ALPHA_BUILD: "1"
+  GROUP_HOST_COMMIT: 7bcc3eca0421b702b0c7f1a66f29a694a71f7c34
+steps:
+  - uses: chadtmiller.com/steps/node@1
+    with: { version: 24.22.1 }
+  - uses: chadtmiller.com/steps/npm-ci@1
+    name: web packages
+    with: { dir: web }
+  - uses: chadtmiller.com/steps/npm-ci@1
+    name: harness
+    with: { dir: harness }
+  - name: spaces alpha
+    run: |
+      [ "$(cat /opt/atproto/.built 2>/dev/null)" = "$ATPROTO_COMMIT $ALPHA_BUILD" ] && exit 0
+      export PATH=/opt/node/bin:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_HOME=/opt/atproto/.corepack
+      mkdir -p /opt/atproto && find /opt/atproto -mindepth 1 -delete
+      cd /opt/atproto
+      git init -q . && git fetch -q --depth 1 https://github.com/bluesky-social/atproto.git "$ATPROTO_COMMIT" && git checkout -q FETCH_HEAD
+      mkdir .bin && corepack enable --install-directory /opt/atproto/.bin
+      export PATH=/opt/atproto/.bin:$PATH
+      pnpm install --frozen-lockfile --ignore-scripts
+      pnpm run build:tooling --force
+      pnpm --filter '@atproto/dev-env^...' --filter @atproto/dev-env run --if-present prebuild
+      pnpm exec tsc --build packages/dev-env/tsconfig.build.json
+      pnpm --filter @atproto/oauth-provider-ui run build:ui
+      echo "$ATPROTO_COMMIT $ALPHA_BUILD" > /opt/atproto/.built
+  - name: alpha lex
+    run: |
+      # The world's Jetstream (harness/groups-net.mjs) reads the firehose
+      # with the alpha's @atproto/lex too, which dev-env's build leaves out.
+      [ -f /opt/atproto/packages/lex/lex/dist/index.js ] && exit 0
+      export PATH=/opt/atproto/.bin:/opt/node/bin:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_HOME=/opt/atproto/.corepack
+      cd /opt/atproto
+      pnpm --filter '@atproto/lex^...' run --if-present prebuild
+      pnpm exec tsc --build packages/lex/lex/tsconfig.build.json
+  - name: sqlite
+    run: |
+      export PATH=/opt/node/bin:$PATH
+      cd "$(dirname "$(node -p "require.resolve('better-sqlite3/package.json', { paths: ['/opt/atproto/packages/pds'] })")")"
+      [ -f build/Release/better_sqlite3.node ] && exit 0
+      npm run install
+  - name: group-host
+    run: |
+      # group-host and atgrp in a checkout's target/debug, its harness's
+      # packages, for portless, and its web's, its console's dev server, as
+      # harness/groups.mjs finds them.
+      export PATH=/opt/node/bin:$PATH
+      if [ "$(cat /opt/group-host/.built 2>/dev/null)" != "$GROUP_HOST_COMMIT" ]; then
+        mkdir -p /opt/group-host && cd /opt/group-host
+        find . -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
+        git init -q . && git fetch -q --depth 1 https://knotless.dev/chadtmiller.com/group-host "$GROUP_HOST_COMMIT"
+        git checkout -q FETCH_HEAD
+        cargo build --locked -p group-host --bin group-host -p atgrp --bin atgrp
+        echo "$GROUP_HOST_COMMIT" > .built
+      fi
+      cd /opt/group-host
+      [ -d harness/node_modules ] || (cd harness && npm ci --no-audit --no-fund)
+      [ -d web/node_modules ] || (cd web && npm ci --no-audit --no-fund)
+  - name: hud
+    timeout: 45
+    run: |
+      set -e
+      export PATH=/opt/node/bin:$PATH
+      tag=v$(node -p "require('./web/grain.social.json').hud.replace(/^>=/, '')")
+      if [ "$(cat /opt/hud/VERSION 2>/dev/null)" != "$tag" ]; then
+        git init -q /tmp/hud
+        git -C /tmp/hud fetch -q --depth 1 https://knotless.dev/chadtmiller.com/hud "refs/tags/$tag"
+        git -C /tmp/hud checkout -q FETCH_HEAD
+        (cd /tmp/hud/web && npm ci --no-audit --no-fund && npm run build)
+        (cd /tmp/hud && cargo build --release --locked -p hud)
+        mkdir -p /opt/hud && rm -f /opt/hud/hud /opt/hud/VERSION
+        cp /tmp/hud/target/release/hud /opt/hud/hud
+        echo "$tag" > /opt/hud/VERSION
+        rm -rf /tmp/hud
+      fi
+  - name: chromium
+    run: |
+      export PATH=/opt/node/bin:$PATH
+      cd harness
+      npx playwright install chromium
+      pkgs=$(npx playwright install-deps --dry-run chromium | sed -n "s/.*--no-install-recommends \([^\"']*\).*/\1/p")
+      [ -n "$pkgs" ] || { echo "no packages in: $(npx playwright install-deps --dry-run chromium)"; exit 1; }
+      debs=/opt/chromium-debs
+      want="$(. /etc/os-release && echo "$VERSION_ID") $pkgs"
+      if [ "$(cat $debs/.want 2>/dev/null)" != "$want" ]; then
+        mkdir -p $debs && rm -rf "${debs:?}"/* && mkdir -p $debs/partial
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends --download-only -o Dir::Cache::archives=$debs $pkgs
+        echo "$want" > $debs/.want
+      fi
+      dpkg -i $debs/*.deb > /dev/null
+  - name: build
+    run: cargo build --locked -p grain-serve --bin grain-serve
+  - name: flows
+    timeout: 40
+    run: |
+      export PATH=/opt/node/bin:$PATH GRAIN_DEV_ENV=/opt/atproto/packages/dev-env
+      # portless's proxy on 443, and its names put at 127.0.0.1, as public
+      # DNS puts localtest.me's: those the world names (harness/groups.mjs).
+      (cd /opt/group-host/harness && PORTLESS_TLD=localhost,localtest.me PORTLESS_WILDCARD=1 PORTLESS_SYNC_HOSTS=0 npx portless proxy start -p 443)
+      for name in grain-world grain-img grain-pictures grain-groups console.grain-groups; do
+        grep -q " $name.localtest.me$" /etc/hosts || echo "127.0.0.1 $name.localtest.me" >> /etc/hosts
+      done
+      rm -rf target/groups target/groups-e2e
+      # What the world and its servers said, where it does not come up.
+      said() {
+        cat target/groups-world.log
+        for log in target/groups/logs/*.log; do
+          [ -f "$log" ] && { echo "--- $log"; tail -n 60 "$log" | cut -c1-600; }
+        done
+      }
+      (cd harness && node groups.mjs --hud /opt/hud/hud --group-host /opt/group-host > ../target/groups-world.log 2>&1) &
+      world=$!
+      for i in $(seq 1 600); do
+        grep -q "ctrl-c stops it all" target/groups-world.log 2>/dev/null && break
+        kill -0 $world 2>/dev/null || { said; exit 1; }
+        sleep 1
+      done
+      grep -q "ctrl-c stops it all" target/groups-world.log || { said; exit 1; }
+      status=0
+      (cd harness && npx playwright test -c groups-e2e/playwright.config.mjs) || status=$?
+      if [ $status -ne 0 ]; then
+        for context in target/groups-e2e/results/*/error-context.md; do
+          [ -f "$context" ] && { echo "--- $context"; head -c 6000 "$context"; echo; }
+        done
+        for log in target/groups/logs/*.log; do
+          [ -f "$log" ] && { echo "--- $log"; grep -v '"url.path":"/_app/\|"url.path":"/@' "$log" | tail -n 80 | cut -c1-600; }
+        done
+      fi
+      if [ -n "${KNOTLESS_RUN_OUTPUTS:-}" ]; then
+        for shot in target/groups-e2e/results/*/test-failed-*.png; do
+          [ -f "$shot" ] && cp "$shot" "$KNOTLESS_RUN_OUTPUTS/$(basename "$(dirname "$shot")")-$(basename "$shot")"
+        done
+      fi
+      kill $world 2>/dev/null; wait $world 2>/dev/null
+      exit $status

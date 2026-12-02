@@ -6733,6 +6733,13 @@
     "status": 200
   },
   {
+    "answer": {},
+    "as": "app",
+    "call": "GET /xrpc/social.grain.gallery.getMovePlan?gallery=at://{viewer}/social.grain.gallery/{tid3}",
+    "from": "next: a gallery's move into its members-only group, owner (views/grain-gallery-view.json)",
+    "status": 200
+  },
+  {
     "answer": {
       "writes": [
         {

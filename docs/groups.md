@@ -26,7 +26,11 @@ the session in `group_session`, over any it held before, which it ends at
 the host, reads the group at once, and sends the browser to the group's
 page, `<site url>/profile/<handle>`, with `?connect=connected`, `refused`
 (the host let someone approve who does not configure the group: the
-session is revoked) or `failed`.
+session is revoked) or `failed`. Any DID may be asked of, whether Grain
+knows of the group or not: one whose face is its members' alone from the
+start declares nothing, so Grain reads it first when it is connected. Its
+host refuses a DID that is no group, and the callback keeps no session
+whose approver does not configure one.
 
 A group nobody connected shows its profile alone, from its meta space,
 where anyone may read that. One whose session is revoked or lapses
@@ -95,7 +99,12 @@ their photos' blobs those already in their repository, then deletes the
 public ones as `getDeletionPlan` plans, the submission with them: on the
 spaces alpha a blob a space record holds outlives the public record's
 delete, while one deleted first is gone before the copy can hold it.
-Others' favorites and comments of the public gallery do not move.
+Others' favorites and comments of the public gallery do not move. The
+gallery's ⋯ offers its author Move into the group
+(`web/views/grain-gallery-view.json`, to apps of HUD 0.34.0 or later):
+one send of a `Compose` writes the copy into the pool, then deletes what
+the plan names (its `writes` ending in `deletes`), and its `leave` closes
+the public gallery's page.
 
 ## Who sees a group's face
 

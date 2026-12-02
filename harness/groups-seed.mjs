@@ -554,6 +554,163 @@ const GROUPS = [
 /// The pool's policy: its members read it and write their galleries there.
 const POOL = { grants: [{ role: "member", read: true, write: true }] };
 
+/// A public gallery of `account`'s, `{title, description?, scenes}`, its
+/// photos and items written at once at the world's PDS, as an app writes
+/// them; with `group`, a `social.grain.group.submission` naming it beside
+/// them, as Post to wrote one to a public group. Its URI.
+export async function postGallery(world, account, gallery, { group } = {}) {
+  const now = () => new Date().toISOString();
+  const writes = [];
+  const galleryKey = tid();
+  const galleryUri = `at://${account.did}/social.grain.gallery/${galleryKey}`;
+  const create = (collection, rkey, value) =>
+    writes.push({
+      $type: "com.atproto.repo.applyWrites#create",
+      collection,
+      rkey,
+      value: { $type: collection, ...value, createdAt: now() },
+    });
+  create("social.grain.gallery", galleryKey, {
+    title: gallery.title,
+    ...(gallery.description ? { description: gallery.description } : {}),
+  });
+  for (const [i, s] of gallery.scenes.entries()) {
+    const { blob } = await call(world.pds, account, "com.atproto.repo.uploadBlob", null, {
+      body: scene(s, i * 0.17),
+      type: "image/png",
+    });
+    const photoKey = tid();
+    create("social.grain.photo", photoKey, {
+      photo: blob,
+      alt: `${gallery.title}, ${i + 1}`,
+      aspectRatio: { width: 900, height: 600 },
+    });
+    create("social.grain.gallery.item", tid(), {
+      gallery: galleryUri,
+      item: `at://${account.did}/social.grain.photo/${photoKey}`,
+      position: i,
+    });
+  }
+  if (group) create("social.grain.group.submission", tid(), { group, gallery: galleryUri });
+  await call(world.pds, account, "com.atproto.repo.applyWrites", { repo: account.did, writes });
+  return galleryUri;
+}
+
+/// `group`'s members-only pool, made by its admin `account`: the space
+/// `social.grain.group.pool` keyed `self`, its members reading and writing
+/// it. Its URI.
+export function makePool(world, account, group) {
+  const policy = JSON.stringify(POOL);
+  atgrp(world, account, "space", "create", group, "social.grain.group.pool", "--policy", policy, "--skey", "self");
+  return `at:space/${group}/social.grain.group.pool/self`;
+}
+
+/// A group made on the host as `g` says, `{name, displayName, description,
+/// joinPolicy, admin, pool?, secret?, avatar?, website?, rules?, members?,
+/// requests?, invites?, connect?}`, its admin and people by name in
+/// `world.accounts`: by the host's command, or where it is `secret`, its
+/// face its members' alone (no declaration), by its createGroup with
+/// `metaPublicRead` false, as its console makes one. Not yet connected to
+/// Grain (`connectGrain`). What the seed and the tests know of it.
+export async function makeGroup(world, g) {
+  const { accounts } = world;
+  const handle = `${g.name}${world.domain}`;
+  const admin = accounts[g.admin];
+  let did, meta, members;
+  if (g.secret) {
+    ({ did, meta, members } = await host(world, admin, "org.atgrp.internal.createGroup", {
+      input: {
+        handle,
+        displayName: g.displayName,
+        description: g.description,
+        joinPolicy: g.joinPolicy,
+        metaPublicRead: false,
+      },
+    }));
+  } else {
+    const made = atgrp(
+      world,
+      admin,
+      "group",
+      "create",
+      handle,
+      "--display-name",
+      g.displayName,
+      "--description",
+      g.description,
+      "--join-policy",
+      g.joinPolicy,
+    );
+    const field = (name) => made.match(new RegExp(`^${name}\\s+(\\S+)(?:\\s+(\\S+))?`, "m"));
+    did = field("group")[2];
+    meta = field("meta")[1];
+    members = field("members")[1];
+  }
+
+  // Its picture, uploaded as the group, as its console does, and its
+  // about record (with its website) set by the command.
+  if (g.avatar) {
+    const asGroup = await GroupSession.start(world, admin, did, meta);
+    const picture = await asGroup.upload(avatar(...g.avatar));
+    const site = g.website ? ["--website", g.website] : [];
+    atgrp(world, admin, "profile", "set", did, "--avatar", JSON.stringify(picture), ...site);
+  }
+
+  for (const [n, [title, text]] of (g.rules ?? []).entries())
+    atgrp(world, admin, "rule", "set", did, "--title", title, "--text", text, "--order", String(n + 1));
+  const pool = g.pool ? makePool(world, admin, did) : null;
+
+  let moderator = false;
+  for (const [name, roles] of Object.entries(g.members ?? {})) {
+    if (roles.includes("moderator") && !moderator) {
+      atgrp(
+        world,
+        admin,
+        "role",
+        "set",
+        did,
+        "moderator",
+        "--display-name",
+        "Moderator",
+        "--description",
+        "Keeps the group to its rules.",
+        "--permissions",
+        "include:org.atgrp.authModerate,space:*?collection=com.atproto.label.record",
+      );
+      moderator = true;
+    }
+    // They ask, as their own client would, and are let in: at once to
+    // an open group, there only given the roles past `member`. A group
+    // joined by invite alone invites them first, which their asking takes.
+    if (g.joinPolicy === "invite") atgrp(world, admin, "invite", "send", did, accounts[name].handle);
+    await host(world, accounts[name], "org.atgrp.requestJoin", { input: { group: did } });
+    if (g.joinPolicy !== "open" || roles.length > 1)
+      atgrp(world, admin, "member", "assign", did, accounts[name].did, roles.join(","));
+  }
+  for (const [name, message] of Object.entries(g.requests ?? {}))
+    await host(world, accounts[name], "org.atgrp.requestJoin", {
+      input: { group: did, message },
+    });
+  for (const [name, message] of Object.entries(g.invites ?? {}))
+    atgrp(world, admin, "invite", "send", did, accounts[name].handle, "--message", message);
+
+  return {
+    handle,
+    did,
+    displayName: g.displayName,
+    joinPolicy: g.joinPolicy,
+    ...(g.website ? { website: g.website } : {}),
+    spaces: { meta, members, ...(pool ? { pool } : {}) },
+    admin: g.admin,
+    members: Object.fromEntries([[g.admin, ["admin"]], ...Object.entries(g.members ?? {})]),
+    requests: Object.keys(g.requests ?? {}),
+    invites: Object.keys(g.invites ?? {}),
+    rules: (g.rules ?? []).length,
+    secret: Boolean(g.secret),
+    connected: g.connect !== false,
+  };
+}
+
 /// Seeds `world`: `{pds, host, hostDid, atgrp, domain, accounts}`, each
 /// account by its name. Says each step with `log`. The groups, each with
 /// its handle, DID, spaces and who stands where.
@@ -584,170 +741,14 @@ export async function seed(world, log) {
   log("profiles: alice, bob, carol, dave");
 
   for (const [name, galleries] of Object.entries(GALLERIES)) {
-    const account = accounts[name];
-    for (const [g, gallery] of galleries.entries()) {
-      const writes = [];
-      const galleryKey = tid();
-      const galleryUri = `at://${account.did}/social.grain.gallery/${galleryKey}`;
-      writes.push({
-        $type: "com.atproto.repo.applyWrites#create",
-        collection: "social.grain.gallery",
-        rkey: galleryKey,
-        value: {
-          $type: "social.grain.gallery",
-          title: gallery.title,
-          ...(gallery.description ? { description: gallery.description } : {}),
-          createdAt: now(),
-        },
-      });
-      for (const [i, s] of gallery.scenes.entries()) {
-        const { blob } = await call(pds, account, "com.atproto.repo.uploadBlob", null, {
-          body: scene(s, i * 0.17),
-          type: "image/png",
-        });
-        const photoKey = tid();
-        writes.push({
-          $type: "com.atproto.repo.applyWrites#create",
-          collection: "social.grain.photo",
-          rkey: photoKey,
-          value: {
-            $type: "social.grain.photo",
-            photo: blob,
-            alt: `${gallery.title}, ${i + 1}`,
-            aspectRatio: { width: 900, height: 600 },
-            createdAt: now(),
-          },
-        });
-        writes.push({
-          $type: "com.atproto.repo.applyWrites#create",
-          collection: "social.grain.gallery.item",
-          rkey: tid(),
-          value: {
-            $type: "social.grain.gallery.item",
-            gallery: galleryUri,
-            item: `at://${account.did}/social.grain.photo/${photoKey}`,
-            position: i,
-            createdAt: now(),
-          },
-        });
-      }
-      await call(pds, account, "com.atproto.repo.applyWrites", { repo: account.did, writes });
-    }
+    for (const gallery of galleries) await postGallery(world, accounts[name], gallery);
     log(`galleries: ${name}'s ${galleries.map((g) => g.title).join(", ")}`);
   }
 
   const groups = [];
   for (const g of GROUPS) {
-    const handle = `${g.name}${world.domain}`;
-    const admin = accounts[g.admin];
-    const made = atgrp(
-      world,
-      admin,
-      "group",
-      "create",
-      handle,
-      "--display-name",
-      g.displayName,
-      "--description",
-      g.description,
-      "--join-policy",
-      g.joinPolicy,
-    );
-    const field = (name) => made.match(new RegExp(`^${name}\\s+(\\S+)(?:\\s+(\\S+))?`, "m"));
-    const did = field("group")[2];
-    const meta = field("meta")[1];
-    const members = field("members")[1];
-
-    // Its picture, uploaded as the group, as its console does, and its
-    // about record (with its website) set by the command.
-    const asGroup = await GroupSession.start(world, admin, did, meta);
-    const picture = await asGroup.upload(avatar(...g.avatar));
-    atgrp(
-      world,
-      admin,
-      "profile",
-      "set",
-      did,
-      "--avatar",
-      JSON.stringify(picture),
-      ...(g.website ? ["--website", g.website] : []),
-    );
-
-    for (const [n, [title, text]] of (g.rules ?? []).entries())
-      atgrp(
-        world,
-        admin,
-        "rule",
-        "set",
-        did,
-        "--title",
-        title,
-        "--text",
-        text,
-        "--order",
-        String(n + 1),
-      );
-    const pool = g.pool ? `at:space/${did}/social.grain.group.pool/self` : null;
-    if (g.pool)
-      atgrp(
-        world,
-        admin,
-        "space",
-        "create",
-        did,
-        "social.grain.group.pool",
-        "--policy",
-        JSON.stringify(POOL),
-        "--skey",
-        "self",
-      );
-
-    for (const [name, roles] of Object.entries(g.members ?? {})) {
-      if (roles.includes("moderator") && !g.moderator) {
-        atgrp(
-          world,
-          admin,
-          "role",
-          "set",
-          did,
-          "moderator",
-          "--display-name",
-          "Moderator",
-          "--description",
-          "Keeps the group to its rules.",
-          "--permissions",
-          "include:org.atgrp.authModerate,space:*?collection=com.atproto.label.record",
-        );
-        g.moderator = true;
-      }
-      // They ask, as their own client would, and are let in: at once to
-      // an open group, there only given the roles past `member`.
-      await host(world, accounts[name], "org.atgrp.requestJoin", { input: { group: did } });
-      if (g.joinPolicy !== "open" || roles.length > 1)
-        atgrp(world, admin, "member", "assign", did, accounts[name].did, roles.join(","));
-    }
-    for (const [name, message] of Object.entries(g.requests ?? {}))
-      await host(world, accounts[name], "org.atgrp.requestJoin", {
-        input: { group: did, message },
-      });
-    for (const [name, message] of Object.entries(g.invites ?? {}))
-      atgrp(world, admin, "invite", "send", did, accounts[name].handle, "--message", message);
-
-    groups.push({
-      handle,
-      did,
-      displayName: g.displayName,
-      joinPolicy: g.joinPolicy,
-      ...(g.website ? { website: g.website } : {}),
-      spaces: { meta, members, ...(pool ? { pool } : {}) },
-      admin: g.admin,
-      members: Object.fromEntries([[g.admin, ["admin"]], ...Object.entries(g.members ?? {})]),
-      requests: Object.keys(g.requests ?? {}),
-      invites: Object.keys(g.invites ?? {}),
-      rules: (g.rules ?? []).length,
-      connected: g.connect !== false,
-    });
-    log(`group: ${handle} (${did})`);
+    groups.push(await makeGroup(world, g));
+    log(`group: ${groups.at(-1).handle} (${groups.at(-1).did})`);
   }
   for (const [i, g] of GROUPS.entries()) {
     if (g.connect === false) continue;
