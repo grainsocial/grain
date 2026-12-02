@@ -302,7 +302,13 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     }
     index.keep_group(&kept)?;
     if let (Part::Whole, Some(pool)) = (part, &kept.pool) {
-        whole_pool(index, &r, did, pool).await?;
+        let members: Vec<&str> = kept
+            .members
+            .iter()
+            .filter(|m| m.spaces)
+            .map(|m| m.did.as_str())
+            .collect();
+        whole_pool(index, &r, did, pool, &members).await?;
     }
     // Its handle, once it resolves to it, for a page naming the group by
     // it to find it.
@@ -316,18 +322,27 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Each writer's records in `group`'s `pool`, read again. A writer whose
-/// PDS fails to answer keeps what was kept of theirs, until the next
-/// read; so does anyone who writes there no more, as one who left, whose
-/// records their author still sees.
+/// Each writer's records in `group`'s `pool` read again, and each of its
+/// `members`' whose PDS serves spaces: a PDS need not tell the group's
+/// host of a write into it (Bluesky's did not of a gallery moved there),
+/// so the host's writers may not name a member who wrote. A repo whose
+/// PDS fails to answer, or that is not there, keeps what was kept of it,
+/// until the next read; so does anyone who writes there no more, as one
+/// who left, whose records their author still sees.
 async fn whole_pool(
     index: &crate::index::Index,
     r: &Reading<'_>,
     group: &str,
     pool: &str,
+    members: &[&str],
 ) -> Result<()> {
-    let writers = r.writers(pool).await?;
-    for member in &writers {
+    let mut repos = r.writers(pool).await?;
+    for member in members {
+        if !repos.iter().any(|w| w == member) {
+            repos.push(member.to_string());
+        }
+    }
+    for member in &repos {
         match pool_records(r, pool, member).await {
             Ok(records) => index.keep_pool_repo(group, member, &records)?,
             Err(e) if Ended::of(&e) => return Err(e),
