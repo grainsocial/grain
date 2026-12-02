@@ -43,11 +43,14 @@ pub const EVERY: Duration = Duration::from_secs(60);
 /// credential lasts ten minutes, and its registration with it.
 pub const RENEW_WITHIN: u64 = 3 * 60;
 
-/// The collections of a members-only pool grain reads.
-pub const POOLED: [&str; 5] = [
+/// The collections of a members-only pool grain reads: a photo's EXIF
+/// among them, as a gallery moved there or posted with its camera's
+/// settings writes it beside its photo.
+pub const POOLED: [&str; 6] = [
     "social.grain.gallery",
     "social.grain.gallery.item",
     "social.grain.photo",
+    "social.grain.photo.exif",
     "social.grain.favorite",
     "social.grain.comment",
 ];

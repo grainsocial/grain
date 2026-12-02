@@ -554,9 +554,10 @@ const GROUPS = [
 /// The pool's policy: its members read it and write their galleries there.
 const POOL = { grants: [{ role: "member", read: true, write: true }] };
 
-/// A public gallery of `account`'s, `{title, description?, scenes}`, its
-/// photos and items written at once at the world's PDS, as an app writes
-/// them; with `group`, a `social.grain.group.submission` naming it beside
+/// A public gallery of `account`'s, `{title, description?, scenes,
+/// location?, address?, exif?}`, its photos and items written at once at
+/// the world's PDS, as an app writes them, each photo with `exif` where
+/// given; with `group`, a `social.grain.group.submission` naming it beside
 /// them, as Post to wrote one to a public group. Its URI.
 export async function postGallery(world, account, gallery, { group } = {}) {
   const now = () => new Date().toISOString();
@@ -570,9 +571,12 @@ export async function postGallery(world, account, gallery, { group } = {}) {
       rkey,
       value: { $type: collection, ...value, createdAt: now() },
     });
+  const given = (key) => (gallery[key] ? { [key]: gallery[key] } : {});
   create("social.grain.gallery", galleryKey, {
     title: gallery.title,
-    ...(gallery.description ? { description: gallery.description } : {}),
+    ...given("description"),
+    ...given("location"),
+    ...given("address"),
   });
   for (const [i, s] of gallery.scenes.entries()) {
     const { blob } = await call(world.pds, account, "com.atproto.repo.uploadBlob", null, {
@@ -590,6 +594,11 @@ export async function postGallery(world, account, gallery, { group } = {}) {
       item: `at://${account.did}/social.grain.photo/${photoKey}`,
       position: i,
     });
+    if (gallery.exif)
+      create("social.grain.photo.exif", tid(), {
+        ...gallery.exif,
+        photo: `at://${account.did}/social.grain.photo/${photoKey}`,
+      });
   }
   if (group) create("social.grain.group.submission", tid(), { group, gallery: galleryUri });
   await call(world.pds, account, "com.atproto.repo.applyWrites", { repo: account.did, writes });

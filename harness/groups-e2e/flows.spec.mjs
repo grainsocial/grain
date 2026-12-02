@@ -228,7 +228,11 @@ test("a secret group with its pool: posts go into it, it is never made public, a
     admin: "alice",
     members: { bob: ["member"] },
   });
-  const old = await posted("bob", "Before the pool", g.did);
+  const old = await posted("bob", "Before the pool", g.did, {
+    location: { value: "8a48db80235ffff", name: "Abiquiu, New Mexico, United States" },
+    address: { country: "US", region: "New Mexico", locality: "Abiquiu" },
+    exif: { make: "Ricoh", model: "GR III", iSO: 400_000_000, fNumber: 2_800_000 },
+  });
   await read(old.uri);
   await pooled(g);
 
@@ -242,9 +246,14 @@ test("a secret group with its pool: posts go into it, it is never made public, a
   await more(alice);
   await expect(alice.getByText("Make galleries public")).toHaveCount(0);
 
+  // Moved, it keeps its place and its photos' camera, as members see it.
   await move(bob, "bob", old.path, g, "Before the pool");
   await until(bob, profile(g), (p) => card(p, "Before the pool", "Members"));
   await drawn(bob, "Before the pool");
+  await card(bob, "Before the pool").first().click();
+  await expect(bob.getByText(/Abiquiu/).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(bob.getByText(/GR III/).filter({ visible: true }).first()).toBeVisible();
+  await expect(bob.getByText(/ISO 400/).filter({ visible: true }).first()).toBeVisible();
   const out = await as(browser, "out");
   await open(out, profile(g));
   await expect(galleries(out)).toHaveCount(0);

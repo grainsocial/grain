@@ -55,9 +55,10 @@ export async function leave(who, g) {
 }
 
 /// A public gallery of `who`'s, posted before now, with a submission to
-/// `group` where given: its URI and its page's path.
-export async function posted(who, title, group) {
-  const gallery = { title, scenes: ["lake", "firs"] };
+/// `group` where given, and `more` of its record (a place, its photos'
+/// EXIF: `postGallery`): its URI and its page's path.
+export async function posted(who, title, group, more = {}) {
+  const gallery = { title, scenes: ["lake", "firs"], ...more };
   const uri = await postGallery(world, world.accounts[who], gallery, { group });
   return { uri, path: `/profile/${who}.test/gallery/${uri.split("/").pop()}` };
 }

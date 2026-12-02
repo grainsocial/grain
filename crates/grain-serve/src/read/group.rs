@@ -37,6 +37,7 @@ const ITEM: &str = "social.grain.gallery.item";
 const PHOTO: &str = "social.grain.photo";
 const FAVORITE: &str = "social.grain.favorite";
 const COMMENT: &str = "social.grain.comment";
+const EXIF: &str = "social.grain.photo.exif";
 
 /// How many members a group's profile names.
 pub const FIRST_MEMBERS: usize = 6;
@@ -818,6 +819,26 @@ impl Reader<'_> {
         };
         let items = pooled_rows(self, &of, params![group, ITEM, by])?;
         let photos = pooled_rows(self, &of, params![group, PHOTO, by])?;
+        let exifs = pooled_rows(self, &of, params![group, EXIF, by])?;
+        // A photo's EXIF, as a public photo's view carries it.
+        let exif_of = |did: &str, photo: &str| {
+            let e = exifs.iter().filter(|e| e.did == did).find(|e| {
+                names(
+                    e.value["photo"].as_str().unwrap_or_default(),
+                    did,
+                    PHOTO,
+                    photo,
+                )
+            })?;
+            let record = serde_json::from_value(e.value.clone()).ok()?;
+            Some(super::views::exif_view(&crate::index::Row {
+                uri: format!("at://{did}/{EXIF}/{}", e.rkey),
+                cid: e.cid.clone(),
+                did: did.to_string(),
+                indexed_at: e.created_at.clone(),
+                record,
+            }))
+        };
         let (favorites, comments) = match left {
             true => (Vec::new(), Vec::new()),
             false => {
@@ -862,6 +883,7 @@ impl Reader<'_> {
                             },
                         });
                         put(&mut view, "alt", photo.value["alt"].as_str().filter(|a| !a.is_empty()));
+                        put(&mut view, "exif", exif_of(&g.did, &photo.rkey));
                         Some(view)
                     })
                     .collect();
@@ -886,6 +908,9 @@ impl Reader<'_> {
                 });
                 let about = g.value["description"].as_str();
                 put(&mut view, "description", about.map(|d| grain::lexicon::cut(d, super::views::DESCRIPTION)));
+                // Where it was, as a public gallery's view says it.
+                let at = |k: &str| g.value.get(k).filter(|v| v.is_object()).cloned().map(crate::index::records::Json);
+                super::views::locate(&mut view, at("location").as_ref(), at("address").as_ref());
                 let mine = self.viewer.and_then(|v| favs.iter().find(|f| f.did == v));
                 put(&mut view, "viewer", mine.map(|f| json!({"fav": format!("at://{}/{FAVORITE}/{}", f.did, f.rkey)})));
                 view

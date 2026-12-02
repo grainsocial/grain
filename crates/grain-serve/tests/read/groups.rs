@@ -267,6 +267,9 @@ async fn a_members_only_pool_is_paged_with_its_favorites_and_comments() {
     let alices = format!("at://{ALICE}/social.grain.gallery/g1");
     let bobs = format!("at://{BOB}/social.grain.gallery/g2");
     let mut records = pooled_gallery(ALICE, "g1", 1, Some("Fog over the bay"));
+    // Where it was, as a gallery moved into the pool keeps it.
+    records[0].value["location"] = json!({"value": VENUE, "name": "Ocean Beach"});
+    records[0].value["address"] = json!({"country": "US", "locality": "San Francisco"});
     // A second photo, put before the first.
     records[2].value["position"] = 1.into();
     let photo = format!("at://{ALICE}/social.grain.photo/g1b");
@@ -274,6 +277,14 @@ async fn a_members_only_pool_is_paged_with_its_favorites_and_comments() {
     records.push(pooled(ALICE, "social.grain.photo", "g1b", 1, first));
     let item = json!({"gallery": alices, "item": photo, "position": 0});
     records.push(pooled(ALICE, "social.grain.gallery.item", "g1b", 1, item));
+    // Its EXIF, named by its URI in the space, as a moved photo's is.
+    let in_space = format!(
+        "{}/{ALICE}/social.grain.photo/g1b",
+        grain::space::pool(GROUP)
+    );
+    let exif =
+        json!({"photo": in_space, "make": "Ricoh", "iSO": 400_000_000, "fNumber": 2_800_000});
+    records.push(pooled(ALICE, "social.grain.photo.exif", "e1", 1, exif));
     // An item of a photo the pool holds none of, left out.
     let lost = format!("at://{ALICE}/social.grain.photo/gone");
     let item = json!({"gallery": alices, "item": lost, "position": 2});
@@ -309,12 +320,28 @@ async fn a_members_only_pool_is_paged_with_its_favorites_and_comments() {
     assert_eq!(uris(&body, "items"), [alices.as_str()]);
     let g = &body["items"][0];
     assert_eq!(g["description"], "Fog over the bay", "{g}");
+    assert_eq!(
+        (&g["location"], &g["address"]["locality"]),
+        (
+            &json!({"value": VENUE, "name": "Ocean Beach"}),
+            &json!("San Francisco")
+        ),
+        "{g}"
+    );
+    assert!(g["locationDisplay"].is_string(), "{g}");
     assert_eq!(g["favCount"], 2, "{g}");
     assert_eq!(g["commentCount"], 1, "{g}");
     let fav = format!("at://{me}/social.grain.favorite/f2");
     let fav3 = format!("at://{me}/social.grain.favorite/f3");
     assert!([fav, fav3].contains(&g["viewer"]["fav"].as_str().unwrap().to_string()));
     assert_eq!(g["items"][0]["uri"], photo, "{g}");
+    let exif = &g["items"][0]["exif"];
+    assert_eq!(
+        (&exif["make"], &exif["iSO"], &exif["fNumber"]),
+        (&json!("Ricoh"), &json!(400), &json!("f/2.8")),
+        "{g}"
+    );
+    assert!(g["items"][1].get("exif").is_none(), "{g}");
     assert_eq!(g["items"][1]["alt"], "fog");
     assert_eq!(g["items"].as_array().unwrap().len(), 2, "{g}");
     assert!(

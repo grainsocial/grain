@@ -476,7 +476,7 @@ fn comment_view(c: &Row<Comment>, author: &Value) -> Value {
 
 /// Where a gallery or story was, on its view: the place, its address,
 /// and the label shown for them.
-fn locate(view: &mut Value, location: Option<&Json>, address: Option<&Json>) {
+pub(crate) fn locate(view: &mut Value, location: Option<&Json>, address: Option<&Json>) {
     let Some(Json(location)) = location else {
         return;
     };
