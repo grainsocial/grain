@@ -154,9 +154,8 @@ enum Part<'a> {
     Whole,
     /// All but its members' records in its pool.
     Group,
-    /// One member's records in its pool, or, said to be removed, that they
-    /// have none if its writers no longer name them.
-    Repo(&'a str, bool),
+    /// One member's records in its pool, writer still or not.
+    Repo(&'a str),
 }
 
 /// Reads `did`, a group, whole, and keeps what its spaces say.
@@ -169,10 +168,10 @@ pub async fn group_part(app: &App, did: &str) -> Result<()> {
     run(app, did, Part::Group).await
 }
 
-/// Reads `member`'s records in `group`'s pool again, or, `removed`, drops
-/// them once its host's writers no longer name them.
-pub async fn pool_repo(app: &App, group: &str, member: &str, removed: bool) -> Result<()> {
-    run(app, group, Part::Repo(member, removed)).await
+/// Reads `member`'s records in `group`'s pool again, whether its host's
+/// writers name them or not.
+pub async fn pool_repo(app: &App, group: &str, member: &str) -> Result<()> {
+    run(app, group, Part::Repo(member)).await
 }
 
 /// Reads `part` of `did`, one read of a group at a time. A read that finds
@@ -237,19 +236,17 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
         }
         Err(e) => return Err(e),
     };
-    if let Part::Repo(member, removed) = part {
+    if let Part::Repo(member) = part {
         let pool = index.group_pool(did)?;
         let Some(pool) = pool.filter(|_| r.connected()) else {
             return Ok(());
         };
-        // A notice is proved by its token alone. One a writer is taken out
-        // by (leaving, put out) keeps what was kept of theirs: their
-        // records are still theirs, in their repo, and Grain shows them to
-        // its members no more (`pooled_by`) but to their author still.
-        let left = *removed && !r.writers(&pool).await?.iter().any(|w| w == member);
-        if left {
-            return Ok(());
-        }
+        // A notice is proved by its token alone: what it names is read
+        // again, a writer taken out (leaving, put out) as anyone is, a
+        // space credential reaching any repo in the space: their records
+        // are still theirs, which Grain shows its members no more
+        // (`pooled_by`) but their author still. A read that fails changes
+        // nothing kept.
         let records = pool_records(&r, &pool, member).await?;
         return Ok(index.keep_pool_repo(did, member, &records)?);
     }
@@ -325,13 +322,13 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Each writer's records in `group`'s `pool` read again, and each of its
-/// `members`' whose PDS serves spaces: a PDS need not tell the group's
-/// host of a write into it (Bluesky's did not of a gallery moved there),
-/// so the host's writers may not name a member who wrote. A repo whose
-/// PDS fails to answer, or that is not there, keeps what was kept of it,
-/// until the next read; so does anyone who writes there no more, as one
-/// who left, whose records their author still sees.
+/// Each writer's records in `group`'s `pool` read again, each of its
+/// `members`' whose PDS serves spaces, and those of anyone who writes there
+/// no more whose records are kept, as one who left, whose records their
+/// author still sees: a PDS need not tell the group's host of a write into
+/// it (Bluesky's did not of a gallery moved there), so the host's writers
+/// may not name a member who wrote. A repo whose PDS fails to answer, or
+/// that is not there, keeps what was kept of it, until the next read.
 async fn whole_pool(
     index: &crate::index::Index,
     r: &Reading<'_>,
@@ -340,9 +337,10 @@ async fn whole_pool(
     members: &[&str],
 ) -> Result<()> {
     let mut repos = r.writers(pool).await?;
-    for member in members {
-        if !repos.iter().any(|w| w == member) {
-            repos.push(member.to_string());
+    let kept = index.pool_repos(group)?;
+    for repo in members.iter().map(|m| m.to_string()).chain(kept) {
+        if !repos.contains(&repo) {
+            repos.push(repo);
         }
     }
     for member in &repos {

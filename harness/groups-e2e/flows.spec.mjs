@@ -273,7 +273,7 @@ test("a member's galleries in a pool are on their own profile for them alone, an
   const dave = await as(browser, "dave");
   await post(dave, "Owl at dusk", g.displayName);
   const mine = "/profile/dave.test";
-  await until(dave, mine, (p) => card(p, "Owl at dusk", "Members"));
+  await until(dave, mine, (p) => card(p, "Owl at dusk", g.displayName));
   await drawn(dave, "Owl at dusk");
   const out = await as(browser, "out");
   await open(out, mine);
@@ -291,10 +291,50 @@ test("a member's galleries in a pool are on their own profile for them alone, an
   await leave("dave", g);
   const carol = await as(browser, "carol");
   await gone(carol, profile(g), (p) => card(p, "Owl at dusk"));
-  await until(dave, mine, (p) => card(p, "Owl at dusk", "Members"));
+  await until(dave, mine, (p) => card(p, "Owl at dusk", `You left ${g.displayName}`));
   await drawn(dave, "Owl at dusk");
   await card(dave, "Owl at dusk").first().click();
   await expect(
     dave.getByText(`You left ${g.displayName}. Only you can see this gallery.`).filter({ visible: true }),
   ).toBeVisible();
+
+  // He deletes it from its page: gone from his profile.
+  await more(dave);
+  await dave.getByText("Delete gallery").filter({ visible: true }).first().click();
+  await dave.getByRole("dialog").getByRole("button", { name: "Delete gallery" }).click();
+  await gone(dave, mine, (p) => card(p, "Owl at dusk"));
+});
+
+test("a member deletes all their galleries in a group's pool from its menu, and others' stay", async ({ browser }) => {
+  const g = await group({
+    name: "larks",
+    displayName: "Larks",
+    joinPolicy: "approval",
+    pool: true,
+    admin: "carol",
+    members: { dave: ["member"] },
+  });
+  const [dave, carol] = [await as(browser, "dave"), await as(browser, "carol")];
+  await post(dave, "Larks at dawn", g.displayName);
+  await post(dave, "Larks at noon", g.displayName);
+  await post(carol, "Carol's lark", g.displayName);
+  await until(dave, profile(g), (p) => card(p, "Larks at noon"));
+  await until(dave, profile(g), (p) => card(p, "Carol's lark"));
+
+  // Asked once, both go, from the group and from his profile; Carol's
+  // stays, and the row is gone with them.
+  await open(dave, profile(g));
+  await more(dave);
+  await dave.getByText("Delete my galleries here").filter({ visible: true }).first().click();
+  const dialog = dave.getByRole("dialog");
+  await expect(dialog.getByText(`Delete your galleries in ${g.displayName}?`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Delete my galleries here" }).click();
+  for (const title of ["Larks at dawn", "Larks at noon"]) {
+    await gone(dave, profile(g), (p) => card(p, title));
+    await gone(dave, "/profile/dave.test", (p) => card(p, title));
+  }
+  await until(carol, profile(g), (p) => card(p, "Carol's lark"));
+  await open(dave, profile(g));
+  await more(dave);
+  await expect(dave.getByText("Delete my galleries here").filter({ visible: true })).toHaveCount(0);
 });

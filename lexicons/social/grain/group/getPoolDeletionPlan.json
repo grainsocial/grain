@@ -1,0 +1,46 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.group.getPoolDeletionPlan",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Plan the next part of deleting the viewer's galleries in a group's members-only pool (social.grain.group.pool), with what hangs off them and the viewer's own favorites of and comments on them there: the deletes of one com.atproto.space.applyWrites in the viewer's repo in that pool, which the answer names. What is said of a gallery goes first, the galleries last. What the viewer said of others' galleries stays. The app commits each plan there and asks again; an empty plan means nothing is left. Requires auth.",
+      "parameters": {
+        "type": "params",
+        "required": ["group"],
+        "properties": {
+          "group": {
+            "type": "string",
+            "format": "did",
+            "description": "The group whose pool holds the viewer's galleries."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["writes"],
+          "properties": {
+            "writes": {
+              "type": "array",
+              "description": "The next deletes, in the order they go: each a com.atproto.space.applyWrites#delete in the viewer's repo in the pool. Empty once nothing is left.",
+              "maxLength": 200,
+              "items": { "type": "ref", "ref": "social.grain.gallery.getDeletionPlan#delete" }
+            },
+            "space": {
+              "type": "string",
+              "description": "The group's members-only pool, as an at:space/ URI: where the deletes are committed."
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "AuthenticationRequired",
+          "description": "No account asks."
+        }
+      ]
+    }
+  }
+}

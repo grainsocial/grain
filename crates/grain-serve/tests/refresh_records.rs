@@ -286,6 +286,29 @@ async fn a_record_grain_does_not_keep_is_answered_and_left_alone() {
 }
 
 #[tokio::test]
+async fn a_record_in_a_groups_pool_reads_that_pool_again_beside_the_rest() {
+    let c = caller(&[]).await;
+    let fit = c.put(gallery("Fit")).await;
+    // The caller's gallery in a group's pool, as HUD names it after a
+    // write there, someone else's in it, and something no record's URI:
+    // the pool is asked of (this server reads no groups, which it logs),
+    // and the call answers for the records of the caller's repo alone.
+    let pool = grain::space::pool("did:plc:group");
+    let mine = format!("{pool}/{}/social.grain.gallery/{RKEY}", c.me.did);
+    let theirs = format!("{pool}/did:plc:someoneelse/social.grain.gallery/{RKEY}");
+    let uris = [
+        mine.as_str(),
+        mine.as_str(),
+        &theirs,
+        "at:space/not-a-record",
+        &fit.uri,
+    ];
+    let (status, body) = c.refresh(&uris).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body, json!({"records": [{"uri": fit.uri, "cid": fit.cid}]}));
+}
+
+#[tokio::test]
 async fn only_the_callers_own_records_by_their_token_are_refreshed() {
     let c = caller(&[]).await;
     let mine = c.put(gallery("Mine")).await;

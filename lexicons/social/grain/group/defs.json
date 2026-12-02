@@ -106,6 +106,11 @@
           "type": "boolean",
           "description": "The viewer may set the group's gallery mode, members-only or public, at once (social.grain.group.setGalleryMode): their roles hold group.configure, the group has its pool, and its face is anyone's, as a secret group's galleries are members-only."
         },
+        "galleryCount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many of the viewer's galleries the group's members-only pool holds, for them to delete there (social.grain.group.getPoolDeletionPlan). Absent where it holds none."
+        },
         "inviteDismissed": {
           "type": "boolean",
           "description": "The viewer dismissed this group's invite in Grain (social.grain.group.dismissInvite), so Grain shows it no more. Only on a group's profile."

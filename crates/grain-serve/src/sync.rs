@@ -24,6 +24,14 @@
 //! Whoever holds a service token names the PDS asked, by their DID
 //! document, so it is asked only as [`atproto_client::guard`] allows: on https, at
 //! a public address, following no redirect.
+//!
+//! A URI of the caller's record in a group's members-only pool
+//! (`at:space/<group>/social.grain.group.pool/self/<caller>/…`, as HUD
+//! names one after writing into a space) has the caller's records there
+//! read again through the group's session ([`crate::groups::sync::pool_repo`]),
+//! whether or not they still write there: so a gallery a member who left
+//! deleted is gone from their profile at once, its host telling Grain of
+//! writers' changes alone.
 
 use crate::App;
 use crate::index::{Index, PutError, record_uri, records};
@@ -333,10 +341,36 @@ pub async fn refresh_records(
     };
     let did = crate::viewer::writer(&app, &headers, LXM).await?;
     let input = input(&body)?;
-    let records = refresh(&app, index, &did, &input.uris, Method::Refresh).await?;
+    let (pooled, uris): (Vec<String>, Vec<String>) = input
+        .uris
+        .into_iter()
+        .partition(|u| u.starts_with("at:space/"));
+    for group in pools_of(&did, &pooled) {
+        let read = crate::groups::sync::pool_repo(&app, &group, &did).await;
+        let _ = read.inspect_err(|e| tracing::info!(%did, %group, error = %format!("{e:#}"), "refreshRecords: a pool failed to be read"));
+    }
+    let records = match uris.is_empty() {
+        true => Vec::new(),
+        false => refresh(&app, index, &did, &uris, Method::Refresh).await?,
+    };
     let gone = records.iter().filter(|r| r.cid.is_none()).count();
-    tracing::info!(%did, records = records.len(), gone, "refreshRecords");
+    tracing::info!(%did, records = records.len(), pools = pooled.len(), gone, "refreshRecords");
     Ok(Json(Output { records }))
+}
+
+/// The groups whose members-only pools `uris`, space record URIs, name
+/// `did`'s records in, each once; any other left out.
+fn pools_of(did: &str, uris: &[String]) -> Vec<String> {
+    let ours = uris
+        .iter()
+        .filter_map(|u| atproto::space::SpaceRecordUri::parse(u).ok())
+        .filter(|at| {
+            at.author == did && at.space.kind == grain::space::POOL && at.space.skey == "self"
+        });
+    let mut groups: Vec<String> = ours.map(|at| at.space.authority).collect();
+    groups.sort_unstable();
+    groups.dedup();
+    groups
 }
 
 /// `social.grain.sync.indexRecords`, deprecated: [`refresh_records`] in

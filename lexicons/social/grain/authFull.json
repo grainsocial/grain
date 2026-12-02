@@ -74,6 +74,7 @@
             "social.grain.graph.unmuteActor",
             "social.grain.group.dismissInvite",
             "social.grain.group.getMembers",
+            "social.grain.group.getPoolDeletionPlan",
             "social.grain.group.getRules",
             "social.grain.group.listGroups",
             "social.grain.group.muteGroup",

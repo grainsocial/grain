@@ -15,7 +15,7 @@
               "type": "array",
               "maxLength": 25,
               "items": { "type": "string", "format": "at-uri" },
-              "description": "Records in the caller's own repo, just created, updated or deleted."
+              "description": "Records in the caller's own repo, just created, updated or deleted. HUD also names the caller's records in a group's members-only pool here by their at:space/ URIs after writing there: each such pool has the caller's records in it read again."
             }
           }
         }

@@ -19,6 +19,8 @@ fn the_reads_read_by_index() {
     queries.extend(notification::queries());
     queries.extend(crate::push::send::queries());
     queries.push(crate::gallery::going_sql());
+    queries.push(crate::gallery::POOL_MINE_SQL.to_string());
+    queries.push(crate::gallery::POOLED_IN_SQL.to_string());
     queries.extend(move_plan::queries());
     index.read(|db| {
         sized(db);

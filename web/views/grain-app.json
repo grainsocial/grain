@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.34.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.35.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"app": "Grain",
 	"description": "Grain's page for an account: their Grain profile and galleries, newest first; one's own adds where to go in Grain",
@@ -647,6 +647,44 @@
 																			"$": "actor.did"
 																		}
 																	}
+																}
+															}
+														}
+													]
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"when": "joins.profile.group.viewer.galleryCount"
+													},
+													"children": [
+														{
+															"component": "Action",
+															"props": {
+																"label": "Delete my galleries here",
+																"tone": "danger",
+																"confirm": {
+																	"$join": [
+																		"Delete your galleries in ",
+																		{
+																			"$": [
+																				"joins.profile.displayName",
+																				"actor.handle"
+																			]
+																		},
+																		"? They go from the group and from your profile. This cannot be undone."
+																	]
+																},
+																"reload": true,
+																"deletes": {
+																	"method": "social.grain.group.getPoolDeletionPlan",
+																	"service": "did:web:grain.social#grain_appview",
+																	"params": {
+																		"group": {
+																			"$": "actor.did"
+																		}
+																	},
+																	"repeat": true
 																}
 															}
 														}
@@ -1720,11 +1758,40 @@
 														"labels": {
 															"$": "labels"
 														},
-														"badge": {
-															"when": "space",
-															"icon": "lock",
-															"label": "Members"
-														},
+														"badge": [
+															{
+																"when": "space",
+																"unless": "inGroup.viewer.member",
+																"icon": "lock",
+																"label": {
+																	"$join": [
+																		"You left ",
+																		{
+																			"$": [
+																				"inGroup.displayName",
+																				"inGroup.handle"
+																			]
+																		}
+																	]
+																},
+																"tone": "attention"
+															},
+															{
+																"when": "space",
+																"icon": "lock",
+																"label": {
+																	"$": [
+																		"inGroup.displayName",
+																		"inGroup.handle"
+																	]
+																}
+															},
+															{
+																"when": "space",
+																"icon": "lock",
+																"label": "Members"
+															}
+														],
 														"open": {
 															"query": "social.grain.gallery.getGallery",
 															"params": {

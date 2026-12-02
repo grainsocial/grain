@@ -71,6 +71,10 @@ pub const METHODS: &[(&str, Method)] = &[
     ("social.grain.group.getRules", group::get_rules),
     ("social.grain.group.getMembers", group::get_members),
     ("social.grain.group.listGroups", group::list_groups),
+    (
+        "social.grain.group.getPoolDeletionPlan",
+        crate::gallery::get_pool_deletion_plan,
+    ),
     ("social.grain.actor.getProfile", actor::get_profile),
     ("social.grain.actor.getFavorites", actor::get_favorites),
     ("social.grain.gallery.getGallery", gallery::get_gallery),
@@ -205,6 +209,7 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/graph/getKnownFollowers.json"),
     include_str!("../../../../lexicons/social/grain/graph/getMutes.json"),
     include_str!("../../../../lexicons/social/grain/group/getMembers.json"),
+    include_str!("../../../../lexicons/social/grain/group/getPoolDeletionPlan.json"),
     include_str!("../../../../lexicons/social/grain/group/getRules.json"),
     include_str!("../../../../lexicons/social/grain/group/listGroups.json"),
     include_str!("../../../../lexicons/social/grain/notification/getUnreadCount.json"),

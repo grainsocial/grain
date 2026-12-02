@@ -1240,3 +1240,185 @@ async fn an_author_sees_their_galleries_in_groups_on_their_own_profile_those_the
     assert_eq!(uris(&body, "items"), [public.as_str()]);
     assert_eq!(w.ok_as(PROFILE, &query).await["galleryCount"], 1);
 }
+
+#[tokio::test]
+async fn an_authors_gallery_in_a_pool_is_planned_its_deletion_there() {
+    const PLAN: &str = "/xrpc/social.grain.gallery.getDeletionPlan";
+    let w = world().await;
+    keep_group(&w, roster(&w), Vec::new());
+    let me = w.did.clone();
+    let pool = grain::space::pool(GROUP);
+    let gallery = format!("at://{me}/social.grain.gallery/g5");
+    // g5, its photo's EXIF, my favorite of it and comment on it; and g6,
+    // which places a photo g5 places too, so that photo stays.
+    let mut records = pooled_gallery(&me, "g5", 5, None);
+    let shared = format!("at://{me}/social.grain.photo/p2");
+    let shared_item = json!({"gallery": gallery, "item": shared, "position": 1});
+    records.push(pooled(
+        &me,
+        "social.grain.gallery.item",
+        "i2",
+        5,
+        shared_item,
+    ));
+    records.push(pooled(
+        &me,
+        "social.grain.photo",
+        "p2",
+        5,
+        json!({"photo": blob()}),
+    ));
+    records.extend(pooled_gallery(&me, "g6", 6, None));
+    let other = json!({"gallery": format!("at://{me}/social.grain.gallery/g6"), "item": shared});
+    records.push(pooled(&me, "social.grain.gallery.item", "i3", 6, other));
+    let photo = format!("at://{me}/social.grain.photo/g5");
+    records.push(pooled(
+        &me,
+        "social.grain.photo.exif",
+        "e5",
+        5,
+        json!({"photo": photo}),
+    ));
+    let said = json!({"subject": gallery});
+    records.push(pooled(&me, "social.grain.favorite", "f5", 7, said.clone()));
+    records.push(pooled(&me, "social.grain.comment", "c5", 7, said));
+    w.index.keep_pool_repo(GROUP, &me, &records).unwrap();
+    let encoded = |s: &str| s.replace(':', "%3A").replace('/', "%2F");
+    let path = |g: &str| format!("{PLAN}?gallery={}", encoded(g));
+
+    // Not in my repo but in the group's pool: planned there.
+    let (status, plan) = w.get_as(&path(&gallery)).await;
+    assert_eq!(status, 200, "{plan}");
+    assert_eq!(plan["space"], pool);
+    let writes: Vec<(&str, &str)> = plan["writes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| {
+            (
+                w["collection"].as_str().unwrap(),
+                w["rkey"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        writes,
+        [
+            ("social.grain.photo.exif", "e5"),
+            ("social.grain.gallery.item", "g5"),
+            ("social.grain.gallery.item", "i2"),
+            ("social.grain.photo", "g5"),
+            ("social.grain.favorite", "f5"),
+            ("social.grain.comment", "c5"),
+            ("social.grain.gallery", "g5"),
+        ]
+    );
+
+    // Another's gallery in the pool, and one of mine nowhere: nothing to
+    // plan; signed out, sign in.
+    let records = pooled_gallery(ALICE, "g1", 1, None);
+    w.index.keep_pool_repo(GROUP, ALICE, &records).unwrap();
+    let hers = format!("at://{ALICE}/social.grain.gallery/g1");
+    let nowhere = format!("at://{me}/social.grain.gallery/g9");
+    for g in [&hers, &nowhere] {
+        let (status, said) = w.get_as(&path(g)).await;
+        assert_eq!(
+            (status, &said["error"]),
+            (400, &json!("NotFound")),
+            "{g}: {said}"
+        );
+    }
+    let (status, _) = w.get(&path(&gallery)).await;
+    assert_eq!(status, 401);
+}
+
+#[tokio::test]
+async fn a_member_is_planned_the_deletion_of_all_their_galleries_in_a_pool() {
+    const PLAN: &str = "social.grain.group.getPoolDeletionPlan";
+    let w = world().await;
+    keep_group(&w, roster(&w), Vec::new());
+    let me = w.did.clone();
+    let query = format!("group={GROUP}");
+
+    // None of mine there: no count, nothing to plan.
+    let body = w.ok_as(PROFILE, &format!("actor={GROUP}")).await;
+    assert!(
+        body["group"]["viewer"].get("galleryCount").is_none(),
+        "{body}"
+    );
+    assert_eq!(w.ok_as(PLAN, &query).await["writes"], json!([]));
+
+    // Two galleries of mine, my favorite of one and my comment on Alice's,
+    // which stays; Alice's gallery, which stays.
+    let mut records = pooled_gallery(&me, "g5", 5, None);
+    records.extend(pooled_gallery(&me, "g6", 6, None));
+    let mine = format!("at://{me}/social.grain.gallery/g5");
+    let hers = format!("at://{ALICE}/social.grain.gallery/g1");
+    records.push(pooled(
+        &me,
+        "social.grain.favorite",
+        "f5",
+        7,
+        json!({"subject": mine}),
+    ));
+    records.push(pooled(
+        &me,
+        "social.grain.comment",
+        "c1",
+        7,
+        json!({"subject": hers}),
+    ));
+    w.index.keep_pool_repo(GROUP, &me, &records).unwrap();
+    let theirs = pooled_gallery(ALICE, "g1", 1, None);
+    w.index.keep_pool_repo(GROUP, ALICE, &theirs).unwrap();
+
+    let body = w.ok_as(PROFILE, &format!("actor={GROUP}")).await;
+    assert_eq!(body["group"]["viewer"]["galleryCount"], 2, "{body}");
+    let plan = w.ok_as(PLAN, &query).await;
+    assert_eq!(plan["space"], grain::space::pool(GROUP));
+    let writes: Vec<(&str, &str)> = plan["writes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| {
+            (
+                w["collection"].as_str().unwrap(),
+                w["rkey"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        writes,
+        [
+            ("social.grain.favorite", "f5"),
+            ("social.grain.gallery.item", "g5"),
+            ("social.grain.gallery.item", "g6"),
+            ("social.grain.photo", "g5"),
+            ("social.grain.photo", "g6"),
+            ("social.grain.gallery", "g5"),
+            ("social.grain.gallery", "g6"),
+        ]
+    );
+
+    // More than one commit takes: the first part, galleries last.
+    let many: Vec<_> = (0..120)
+        .flat_map(|n| pooled_gallery(&me, &format!("m{n:03}"), 8, None))
+        .collect();
+    w.index.keep_pool_repo(GROUP, &me, &many).unwrap();
+    let plan = w.ok_as(PLAN, &query).await;
+    let writes = plan["writes"].as_array().unwrap();
+    assert_eq!(writes.len(), 200);
+    assert!(
+        writes
+            .iter()
+            .all(|w| w["collection"] != "social.grain.gallery"),
+        "{plan}"
+    );
+
+    // A group holding none of mine: nothing, and no space named; signed
+    // out, sign in.
+    let plan = w.ok_as(PLAN, &format!("group={OTHER}")).await;
+    assert_eq!(plan, json!({"writes": []}));
+    let (status, _) = w.get(&format!("/xrpc/{PLAN}?{query}")).await;
+    assert_eq!(status, 401);
+}

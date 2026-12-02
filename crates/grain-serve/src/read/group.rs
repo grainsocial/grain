@@ -294,6 +294,10 @@ const POOL_OF_ANY_SQL: &str =
     "SELECT p.did, p.rkey, p.cid, p.value, p.created_at FROM pool_record p
     WHERE p.group_did = ?1 AND p.collection = ?2 AND p.did IN (SELECT value FROM json_each(?3))";
 
+/// How many galleries of `?2`'s `?1`'s members-only pool holds.
+const OWN_IN_POOL_SQL: &str = "SELECT count(*) FROM pool_record
+    WHERE group_did = ?1 AND collection = 'social.grain.gallery' AND did = ?2";
+
 /// Where a viewer stands with a group.
 #[derive(Debug, Clone, Default)]
 pub struct Standing {
@@ -334,7 +338,7 @@ fn rkey_of(uri: &str) -> &str {
 /// Whether `uri`, as a record of the pool names another, names `did`'s
 /// record `rkey` of `collection`: by its key and collection, the record
 /// URI being its author's, or the space's.
-fn names(uri: &str, did: &str, collection: &str, rkey: &str) -> bool {
+pub(crate) fn names(uri: &str, did: &str, collection: &str, rkey: &str) -> bool {
     uri.contains(did) && uri.ends_with(&format!("/{collection}/{rkey}"))
 }
 
@@ -596,6 +600,14 @@ impl Reader<'_> {
         }
         if configures && g.pool && g.public {
             state["canSetGalleryMode"] = true.into();
+        }
+        // Their own galleries in its pool, for them to delete there
+        // (`getPoolDeletionPlan`), where it holds any.
+        if g.pool {
+            let n: i64 = self
+                .db
+                .query_row(OWN_IN_POOL_SQL, [&g.did, viewer], |r| r.get(0))?;
+            put(&mut state, "galleryCount", (n > 0).then_some(n));
         }
         Ok(Some((state, s)))
     }
@@ -966,13 +978,13 @@ impl Reader<'_> {
                 let pools = uris.iter().map(|u| (u.to_string(), group.to_string()));
                 self.gallery_groups(&uris, &pools.collect())?
             }
-            true => match self.left_group(group)? {
-                Some(named) => uris
+            true => {
+                let named = self.left_group(group)?;
+                let each = uris
                     .iter()
-                    .map(|u| (u.to_string(), named.clone()))
-                    .collect(),
-                None => HashMap::new(),
-            },
+                    .filter_map(|u| Some((u.to_string(), named.clone()?)));
+                each.collect()
+            }
         };
         Ok(shown
             .into_iter()
@@ -988,14 +1000,16 @@ impl Reader<'_> {
     /// handle, and its face where they still see it) with where they
     /// stand with it now.
     fn left_group(&self, group: &str) -> rusqlite::Result<Option<Value>> {
-        let Some(g) = self.group_kept(group)? else {
-            return Ok(None);
+        let named = |g: Kept| -> rusqlite::Result<Value> {
+            let mut view = self.group_ref(&g)?;
+            put(
+                &mut view,
+                "viewer",
+                self.viewer_state(&g)?.map(|(state, _)| state),
+            );
+            Ok(view)
         };
-        let mut view = self.group_ref(&g)?;
-        if let Some((state, _)) = self.viewer_state(&g)? {
-            view["viewer"] = state;
-        }
-        Ok(Some(view))
+        self.group_kept(group)?.map(named).transpose()
     }
 
     /// How many galleries `did` has in every group's members-only pool,
@@ -1342,6 +1356,7 @@ pub fn queries() -> Vec<String> {
         GROUPS_OF_SQL,
         POOLS_UNMUTED_SQL,
         POOL_OF_ANY_SQL,
+        OWN_IN_POOL_SQL,
     ]
     .map(String::from)
     .to_vec();

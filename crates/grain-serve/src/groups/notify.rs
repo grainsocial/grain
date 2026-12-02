@@ -15,7 +15,7 @@
 
 use super::Groups;
 use crate::App;
-use atproto::space::{NotifySpaceUpdate, SpaceRef, SpaceUpdate, WriterUpdate, notify_token};
+use atproto::space::{NotifySpaceUpdate, SpaceRef, SpaceUpdate, notify_token};
 use atproto_server::space::Notifications;
 use std::sync::Arc;
 
@@ -62,8 +62,7 @@ pub async fn apply(app: &App, space: &SpaceRef, update: &SpaceUpdate) -> anyhow:
     match update {
         SpaceUpdate::Other(_) => Ok(()),
         SpaceUpdate::Writer(w) if !missed && space.kind == super::POOL && w.repo() != group => {
-            let gone = matches!(w, WriterUpdate::Removed(_));
-            super::sync::pool_repo(app, group, w.repo(), gone).await
+            super::sync::pool_repo(app, group, w.repo()).await
         }
         SpaceUpdate::Writer(_) if !missed => super::sync::group_part(app, group).await,
         // A registration lapsed, a space gone, or a notice after one

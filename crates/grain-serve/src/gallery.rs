@@ -12,7 +12,11 @@
 //! token, those records as the deletes of one
 //! `com.atproto.repo.applyWrites`: the client commits them at its own PDS,
 //! all or none, then calls `social.grain.sync.refreshRecords`. A plan one
-//! commit cannot hold is refused rather than split.
+//! commit cannot hold is refused rather than split. A gallery of the
+//! account's in a group's members-only pool, not in its repo, is planned
+//! there ([`pool_going`]): the same records of the account's in the pool,
+//! as the deletes of one `com.atproto.space.applyWrites` in that space,
+//! which the answer names.
 
 use crate::read::{Params, Reader};
 use crate::xrpc::Failure;
@@ -57,21 +61,124 @@ fn going(db: &Connection, gallery: &str, did: &str) -> rusqlite::Result<Vec<Stri
     rows.collect()
 }
 
+/// The collections of an account's records in a pool that may go with a
+/// gallery there, as [`GOING_SQL`] takes them in its repo.
+pub(crate) const POOL_MINE_SQL: &str = "SELECT collection, rkey, value FROM pool_record
+  WHERE group_did = ?1 AND did = ?2 AND collection IN ('social.grain.photo.exif',
+    'social.grain.gallery.item', 'social.grain.photo', 'social.grain.favorite',
+    'social.grain.comment', 'social.grain.gallery')";
+
+/// `did`'s records in `group`'s members-only pool of the collections
+/// [`POOL_MINE_SQL`] names: each its collection, key and value.
+fn pool_mine(
+    db: &Connection,
+    group: &str,
+    did: &str,
+) -> rusqlite::Result<Vec<(String, String, Value)>> {
+    let mut stmt = db.prepare_cached(POOL_MINE_SQL)?;
+    let rows = stmt.query_map(params![group, did], |r| {
+        let value: String = r.get(2)?;
+        let value: Value = serde_json::from_str(&value).unwrap_or_default();
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, value))
+    })?;
+    rows.collect()
+}
+
+/// The records of `did`'s in `group`'s members-only pool that go with its
+/// gallery `rkey` there, as [`going`] finds them in its repo, each by its
+/// collection and key, children first, the gallery last; none of the
+/// gallery's where the pool holds no such gallery of `did`'s.
+pub fn pool_going(
+    db: &Connection,
+    group: &str,
+    did: &str,
+    rkey: &str,
+) -> rusqlite::Result<Vec<(String, String)>> {
+    const GALLERY: &str = "social.grain.gallery";
+    let mine = pool_mine(db, group, did)?;
+    let of = |c: &'static str| {
+        mine.iter()
+            .filter(move |(collection, _, _)| collection == c)
+    };
+    let names = |v: &Value, field: &str, collection: &str, key: &str| {
+        let uri = v[field].as_str().unwrap_or_default();
+        crate::read::group::names(uri, did, collection, key)
+    };
+    let items: Vec<&(String, String, Value)> = of("social.grain.gallery.item")
+        .filter(|(_, _, v)| names(v, "gallery", GALLERY, rkey))
+        .collect();
+    // The photos it places that no other of its galleries does.
+    let placed = |photo: &str| {
+        let elsewhere = of("social.grain.gallery.item").any(|(_, _, v)| {
+            names(v, "item", "social.grain.photo", photo) && !names(v, "gallery", GALLERY, rkey)
+        });
+        items
+            .iter()
+            .any(|(_, _, v)| names(v, "item", "social.grain.photo", photo))
+            && !elsewhere
+    };
+    let photos: Vec<&str> = of("social.grain.photo")
+        .filter(|(_, k, _)| placed(k))
+        .map(|(_, k, _)| k.as_str())
+        .collect();
+    let exif = of("social.grain.photo.exif").filter(|(_, _, v)| {
+        photos
+            .iter()
+            .any(|p| names(v, "photo", "social.grain.photo", p))
+    });
+    let on = move |(_, _, v): &&(String, String, Value)| names(v, "subject", GALLERY, rkey);
+    let said = of("social.grain.favorite")
+        .filter(on)
+        .chain(of("social.grain.comment").filter(on));
+    let gallery = of(GALLERY).filter(|(_, k, _)| k == rkey);
+    let mut going: Vec<(String, String)> = exif
+        .chain(items.iter().copied())
+        .map(|(c, k, _)| (c.clone(), k.clone()))
+        .collect();
+    going.extend(
+        photos
+            .iter()
+            .map(|k| ("social.grain.photo".to_string(), k.to_string())),
+    );
+    going.extend(said.chain(gallery).map(|(c, k, _)| (c.clone(), k.clone())));
+    Ok(going)
+}
+
+/// The group whose members-only pool holds `?1`'s gallery `?2`.
+pub(crate) const POOLED_IN_SQL: &str = "SELECT group_did FROM pool_record
+  WHERE did = ?1 AND collection = 'social.grain.gallery' AND rkey = ?2 LIMIT 1";
+
 /// `social.grain.gallery.getDeletionPlan`: the deletes of one
 /// `applyWrites` that take the viewer's gallery `gallery` and what goes
 /// with it, children first; at most [`MOST_WRITES`], as a
-/// PDS takes in one commit.
+/// PDS takes in one commit. A gallery of theirs in a group's members-only
+/// pool, not in their repo, in that space, which the answer names
+/// ([`pool_going`]).
 pub fn get_deletion_plan(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let Some(did) = r.viewer else {
         return Err(Failure::authentication_required());
     };
     crate::viewer::unshared();
     let gallery = r.record_uri(p, "gallery")?;
-    let going = going(r.db, &gallery, did)?;
-    if going.last() != Some(&gallery) {
-        let why = "Gallery not found";
-        return Err(Failure::new(StatusCode::BAD_REQUEST, "NotFound", why));
-    }
+    let not_found = || Failure::new(StatusCode::BAD_REQUEST, "NotFound", "Gallery not found");
+    let in_repo = going(r.db, &gallery, did)?;
+    let (going, space) = match in_repo.last() == Some(&gallery) {
+        true => {
+            let keyed = in_repo
+                .iter()
+                .filter_map(|uri| crate::index::record_uri(uri));
+            let keyed = keyed.map(|(_, c, k)| (c.to_string(), k.to_string()));
+            (keyed.collect(), None)
+        }
+        false => {
+            let mine = format!("at://{did}/social.grain.gallery/");
+            let rkey = gallery.strip_prefix(&mine).ok_or_else(not_found)?;
+            let pooled: Vec<(String,)> = r.all(POOLED_IN_SQL, [did, rkey])?;
+            let (group,) = pooled.into_iter().next().ok_or_else(not_found)?;
+            let going = pool_going(r.db, &group, did, rkey)?;
+            (going, Some(grain::space::pool(&group)))
+        }
+    };
     let most = MOST_WRITES;
     if going.len() > most {
         let why = format!(
@@ -82,8 +189,64 @@ pub fn get_deletion_plan(r: &Reader, p: &Params) -> Result<Value, Failure> {
     }
     let writes: Vec<Value> = going
         .iter()
-        .filter_map(|uri| crate::index::record_uri(uri))
-        .map(|(_, collection, rkey)| json!({ "collection": collection, "rkey": rkey }))
+        .map(|(collection, rkey)| json!({ "collection": collection, "rkey": rkey }))
         .collect();
-    Ok(json!({ "writes": writes }))
+    let mut plan = json!({ "writes": writes });
+    if let Some(space) = space {
+        plan["space"] = space.into();
+    }
+    Ok(plan)
+}
+
+/// The order an account's records in a pool go in when all its galleries
+/// there do: what is said of a gallery, then what hangs off it, the
+/// galleries last, so a run cut short leaves galleries with fewer photos,
+/// never photos with no gallery.
+const POOL_ORDER: [&str; 6] = [
+    "social.grain.favorite",
+    "social.grain.comment",
+    "social.grain.photo.exif",
+    "social.grain.gallery.item",
+    "social.grain.photo",
+    "social.grain.gallery",
+];
+
+/// `social.grain.group.getPoolDeletionPlan`: the next deletes, at most
+/// [`MOST_WRITES`] as one commit takes, of the viewer's galleries in the
+/// members-only pool of `group`, with what hangs off them and what they
+/// said of their own galleries there, in [`POOL_ORDER`], as the deletes
+/// of one `com.atproto.space.applyWrites` in that pool, which it names;
+/// none once nothing is left. What they said of others' galleries stays.
+pub fn get_pool_deletion_plan(r: &Reader, p: &Params) -> Result<Value, Failure> {
+    let Some(did) = r.viewer else {
+        return Err(Failure::authentication_required());
+    };
+    crate::viewer::unshared();
+    let group = p.required("group")?;
+    let mine = pool_mine(r.db, group, did)?;
+    let galleries: Vec<&str> = mine
+        .iter()
+        .filter(|(c, _, _)| c == "social.grain.gallery")
+        .map(|(_, k, _)| k.as_str())
+        .collect();
+    // A favorite or comment goes where it is of one of their galleries.
+    let of_mine = |v: &Value| {
+        let subject = v["subject"].as_str().unwrap_or_default();
+        let named = |k: &&str| crate::read::group::names(subject, did, "social.grain.gallery", k);
+        galleries.iter().any(named)
+    };
+    let mut writes: Vec<Value> = Vec::new();
+    for collection in POOL_ORDER {
+        let said = ["social.grain.favorite", "social.grain.comment"].contains(&collection);
+        let going = mine
+            .iter()
+            .filter(|(c, _, v)| c == collection && (!said || of_mine(v)))
+            .map(|(c, k, _)| json!({ "collection": c, "rkey": k }));
+        writes.extend(going.take(MOST_WRITES - writes.len()));
+    }
+    let mut plan = json!({ "writes": writes });
+    if !writes.is_empty() {
+        plan["space"] = grain::space::pool(group).into();
+    }
+    Ok(plan)
 }

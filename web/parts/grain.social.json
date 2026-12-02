@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.34.0/schemas/json/parts.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.35.0/schemas/json/parts.json",
 	"$type": "place.hud.parts",
 	"parts": {
 		"comment": {

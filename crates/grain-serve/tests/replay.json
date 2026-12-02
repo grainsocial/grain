@@ -6767,6 +6767,15 @@
   },
   {
     "answer": {
+      "writes": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.group.getPoolDeletionPlan?group=did:plc:group",
+    "from": "next: Delete my galleries here pressed on a group (views/grain-app.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "groups": []
     },
     "as": "app",

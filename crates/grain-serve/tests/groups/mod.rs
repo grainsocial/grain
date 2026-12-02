@@ -1507,6 +1507,39 @@ async fn a_pool_is_read_member_by_member_as_its_notices_say() {
     let thumb = mine["items"][0]["thumb"].as_str().unwrap();
     let res = w.http.get(thumb).send().await.unwrap();
     assert_eq!(res.status(), 200, "{thumb}");
+
+    // She deletes it, in her repo in the pool, as its plan says: gone from
+    // her profile once the pool is read again, though she writes there no
+    // more.
+    let rkey = carols.rsplit('/').next().unwrap();
+    let path = format!(
+        "/xrpc/social.grain.gallery.getDeletionPlan?gallery={}",
+        q(&carols)
+    );
+    let (status, plan) = w.get(Some(&carol), &path).await;
+    assert_eq!((status, &plan["space"]), (200, &json!(pool)), "{plan}");
+    let writes: Vec<Value> = plan["writes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            json!({"$type": "com.atproto.space.applyWrites#delete",
+            "collection": d["collection"], "rkey": d["rkey"]})
+        })
+        .collect();
+    assert_eq!(writes.last().unwrap()["rkey"], rkey, "{plan}");
+    let input = json!({"repo": carol.account.did, "space": pool, "writes": writes});
+    w.pds_call(&carol, "com.atproto.space.applyWrites", &input)
+        .await;
+    // As HUD tells Grain after a write into a space: her records there are
+    // read again at once, though she writes there no more.
+    let named = format!("{pool}/{}/social.grain.gallery/{rkey}", carol.account.did);
+    let refresh = "/xrpc/social.grain.sync.refreshRecords";
+    let (status, out) = w.post(&carol, refresh, json!({"uris": [named]})).await;
+    assert_eq!((status, &out), (200, &json!({"records": []})));
+    let (_, feed) = w.get(Some(&carol), &own).await;
+    let items = feed["items"].as_array().unwrap();
+    assert!(items.iter().all(|i| i["uri"] != carols), "{feed}");
 }
 
 #[tokio::test]

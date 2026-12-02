@@ -291,6 +291,16 @@ impl Index {
         tx.commit()
     }
 
+    /// The members whose records in `group`'s pool are kept, writers now
+    /// or not.
+    pub fn pool_repos(&self, group: &str) -> rusqlite::Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT DISTINCT did FROM pool_record WHERE group_did = ?1";
+        let mut stmt = db.prepare_cached(sql)?;
+        let dids = stmt.query_map([group], |r| r.get(0))?;
+        dids.collect()
+    }
+
     /// Forgets what was kept of `group`, whose host says it is no group,
     /// or switched off: all but its session.
     pub fn forget_group(&self, group: &str) -> rusqlite::Result<()> {

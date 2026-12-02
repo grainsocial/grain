@@ -114,12 +114,33 @@ their public galleries alone (`own` in `crates/grain-serve/src/read/group.rs`).
 Leaving a group, or being put out, keeps their galleries there: their
 records are still in their repo, which the alpha lets them read and
 delete with their own credentials whatever their membership. A read of
-the pool keeps what was kept of a writer taken out of its writer set
-(`groups/sync.rs`), and the reads leave a non-member's records out
-(`pooled_by`) for everyone but their author, who sees them with
-`inGroup.viewer.member` false, their own pictures, and nothing of what
-the group's members said; and back in the group as before once they
-rejoin. One the group took down is gone from their profile too.
+the pool reads a writer taken out of its writer set as it reads a
+writer, the group's space credential reaching any repo in the space,
+and keeps what was kept of theirs where it cannot (`groups/sync.rs`);
+the reads leave a non-member's records out (`pooled_by`) for everyone
+but their author, who sees them with `inGroup.viewer.member` false,
+their own pictures, and nothing of what the group's members said; and
+back in the group as before once they rejoin. One the group took down
+is gone from their profile too.
+
+A gallery in a pool is deleted as a public one is, by the same Delete and
+Select: `getDeletionPlan` of a gallery of the viewer's not in their repo
+finds the pool holding it and plans the author's records there that go
+with it (`gallery::pool_going`), answered with the space, which HUD
+(0.35.0 and later) commits in one `com.atproto.space.applyWrites` there.
+HUD then calls `refreshRecords` with the records' `at:space/` URIs,
+which has the author's records in that pool read again at once: the
+host tells Grain of its writers' changes alone, so without it a
+gallery deleted by one who left would stay on their profile until the
+hourly read.
+
+All of one's galleries in a group go at once from its page's ⋯, Delete
+my galleries here, offered where its pool holds any of theirs
+(`viewer.galleryCount`), to a member or to one who left: HUD asks
+`social.grain.group.getPoolDeletionPlan` again and again (`repeat`),
+each answer at most 200 deletes in the pool, what was said of their
+galleries before what hangs off them and the galleries last, until it
+answers none. What they said of others' galleries there stays.
 
 ## Who sees a group's face
 
