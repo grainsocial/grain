@@ -209,8 +209,10 @@ fun LevelBody(level: Level, shell: Shell, shown: Shown, modifier: Modifier = Mod
     val scope = rememberCoroutineScope()
     var pulled by remember(level) { mutableStateOf(false) }
     // Read afresh each time it shows (the top of its stack again), a load kept going as it is covered.
+    // In front only while it shows: a list's `shown` (notifications marked seen) waits under another.
     val showing = LocalShowing.current
     LaunchedEffect(level, showing) {
+        level.context.active = showing
         if (!showing) return@LaunchedEffect
         val client = shell.client
         shell.scope.launch { level.load(client) }

@@ -112,6 +112,8 @@ class Level(call: Call) {
         drawnCall = of
         drawn = answer
         answers += 1
+        // Each answer drawn is read anew: a list's `shown` (notifications marked seen) is called for it.
+        context.read = answers
     }
 
     /** Whether it draws the answer of a call before its own, while that is on its way. */

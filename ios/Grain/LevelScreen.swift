@@ -79,16 +79,23 @@ struct LevelScreen: View {
 			let client = shell.client
 			Task { await level.load(client) }
 		}
-		// Each answer (a tab's swapped in, a page more, a read afresh) drawn once its context is wired for it.
+		// Each answer (a tab's swapped in, a page more, a read afresh) drawn once its context is wired for it,
+		// as read anew: a list's `shown` (notifications marked seen) is called for it.
 		.onChange(of: Answer(level: ObjectIdentifier(level), count: level.answers), initial: true) {
 			configure()
+			context.read = level.answers
 			shown = level.drawn
 		}
 		// A tab's call slow to come: the page list a skeleton, the rest as it is.
 		.onChange(of: level.slow && level.swapping, initial: true) { _, slow in context.pending = slow }
 		// An account's row read (its name, its picture): Settings' Accounts draws it.
 		.onChange(of: shell.accounts) { context.accounts = level.viewer == nil ? nil : shell.hostAccounts }
-		.onDisappear { Task { await shell.feedback.flush() } }
+		// In front only while it shows: a list's `shown` waits under another screen, or in a tab left.
+		.onAppear { context.active = true }
+		.onDisappear {
+			context.active = false
+			Task { await shell.feedback.flush() }
+		}
 	}
 
 	private var retry: () -> Void {
