@@ -1,7 +1,7 @@
 {
   "lexicon": 1,
   "id": "social.grain.group.setGalleryMode",
-  "description": "Set a group's gallery mode, members-only or public, either way and as often as its admins like, once the group has its members-only pool (social.grain.group.pool), which an admin makes once at the group's host (viewerState.membersOnlyUrl). The mode decides only where new galleries go: the pool is kept as it is, and the galleries already in the group stay as they were, its public ones to anyone who sees it, its pool's to its members. Grain's alone.",
+  "description": "Set a group's gallery mode, members-only or public, either way and as often as its admins like, once the group has its members-only pool (social.grain.group.pool), which an admin makes once at the group's host (viewerState.membersOnlyUrl). The mode decides only where new galleries go: the pool is kept as it is, and the galleries already in the group stay as they were, its public ones to anyone who sees it, its pool's to its members. A secret group, whose face is its members' alone, is never made public: its galleries are members-only whichever way it was set. Grain's alone.",
   "defs": {
     "main": {
       "type": "procedure",
@@ -45,6 +45,10 @@
         {
           "name": "NoPool",
           "description": "The group has no members-only pool yet: an admin makes its galleries members-only at its host first."
+        },
+        {
+          "name": "SecretGroup",
+          "description": "Made public, a group whose face is its members' alone: its galleries stay members-only while it is."
         }
       ]
     }

@@ -73,6 +73,18 @@ their authors' pages and in the public feeds, as public records; only
 new galleries go the way set, as Post to sends them (`viewer.post`: into
 the pool, or public beside a submission).
 
+A secret group, one whose face is its members' alone (below), never
+posts public galleries, whichever mode was set: its galleries are
+members-only (`groupView.galleries` says `members`), so a gallery posted
+to it goes into its pool. One with no pool yet takes no galleries at all
+(no `viewer.post`, and Post to leaves it out) until an admin makes its
+galleries members-only, and `setGalleryMode` refuses to make one public
+(`SecretGroup`). Made public at its host again, the mode an admin set
+holds again. A public gallery already submitted to it stays a public
+record in its author's repo, on their page and in the feeds, but names
+the group (`inGroup`) to its members alone, as whether someone is in a
+secret group is its members' to know.
+
 A public gallery its author submitted to a group whose galleries are now
 members-only can be moved into the pool:
 `social.grain.gallery.getMovePlan` answers the author its records as

@@ -53,6 +53,9 @@ pub struct Kept {
     pub description: Option<String>,
     pub avatar: Option<String>,
     pub join_policy: Option<String>,
+    /// Where its new galleries go: as kept, but members-only for a group
+    /// whose face is its members' alone, whichever way it was set, as such
+    /// a group is secret and never posts public galleries.
     pub galleries: String,
     pub member_count: Option<i64>,
     pub roles: Value,
@@ -371,7 +374,12 @@ impl Reader<'_> {
                         description: about,
                         avatar,
                         join_policy: joining,
-                        galleries,
+                        // A secret group's galleries are members-only: into
+                        // its pool where it has one, nowhere until it has.
+                        galleries: match (galleries.as_str(), public) {
+                            ("public", false) => "members".into(),
+                            _ => galleries,
+                        },
                         member_count: count,
                         website,
                         public,
@@ -491,18 +499,20 @@ impl Reader<'_> {
             return Ok(None);
         };
         let s = self.standing(&g.did, viewer)?;
+        let pooled = g.galleries == "members" && g.pool;
         let mut state = json!({
             "member": s.member,
             "pending": s.pending,
-            "canPost": s.member && (g.galleries == "public" || (g.galleries == "members" && s.spaces)),
-            "spacesUnsupported": s.member && g.galleries == "members" && !s.spaces,
+            "canPost": s.member && (g.galleries == "public" || (pooled && s.spaces)),
+            "spacesUnsupported": s.member && pooled && !s.spaces,
             "lastAdmin": self.last_configurer(g, viewer, &s.roles)?,
         });
         // Where the viewer's gallery posted here goes: into the group's
-        // members-only pool, or their own repo beside a submission.
-        let post = match (s.member, g.galleries.as_str()) {
-            (true, "members") => Some(json!({"pool": g.did})),
-            (true, "public") => Some(json!({"submission": g.did})),
+        // members-only pool, or their own repo beside a submission; nowhere
+        // for a secret group with no pool yet.
+        let post = match (s.member, g.galleries.as_str(), pooled) {
+            (true, _, true) => Some(json!({"pool": g.did})),
+            (true, "public", _) => Some(json!({"submission": g.did})),
             _ => None,
         };
         put(&mut state, "post", post);
@@ -521,21 +531,20 @@ impl Reader<'_> {
             let connect = format!("{url}{}?group={}", crate::groups::connect::PATH, g.did);
             put(&mut state, "connectUrl", Some(connect));
         }
-        // Grain reads `g`'s public galleries, and it has no pool: its admins
-        // may make them members-only, connecting it again to make its pool.
-        // Once it has one, they set its gallery mode either way
-        // ([`set_gallery_mode`]).
+        // Grain reads `g`'s galleries, and it has no pool: its admins may
+        // make them members-only, connecting it again to make its pool, as
+        // a secret group's must be before anyone posts to it. Once it has
+        // one, they set its gallery mode either way while its face is
+        // anyone's ([`set_gallery_mode`]).
         //
         // [`set_gallery_mode`]: crate::groups::gallery_mode::set_gallery_mode
         let configures = g.configures(&s.roles);
-        if let (Some(url), "public", true, false) =
-            (self.groups, g.galleries.as_str(), configures, g.pool)
-        {
+        if let (Some(url), true) = (self.groups, configures && !g.pool && g.galleries != "none") {
             let path = crate::groups::connect::PATH;
             let members_only = format!("{url}{path}?group={}&galleries=members", g.did);
             put(&mut state, "membersOnlyUrl", Some(members_only));
         }
-        if configures && g.pool {
+        if configures && g.pool && g.public {
             state["canSetGalleryMode"] = true.into();
         }
         Ok(Some((state, s)))
@@ -653,7 +662,9 @@ impl Reader<'_> {
     /// The groups a gallery of each of `galleries` is in, the first where
     /// several, as `galleryGroupView`s by gallery: a public pool its
     /// submission put it in, or a members-only pool it is in
-    /// (`pools`, by gallery).
+    /// (`pools`, by gallery). Of the groups whose face the viewer sees: a
+    /// secret group is named to its members alone, as whether someone is
+    /// in it is theirs to know.
     pub fn gallery_groups(
         &self,
         galleries: &[&str],
@@ -661,27 +672,38 @@ impl Reader<'_> {
     ) -> rusqlite::Result<HashMap<String, Value>> {
         let submitted: Vec<(String, String, String)> =
             self.all(&submitted_sql(), [list(galleries)])?;
-        let mut first: HashMap<String, (String, Option<String>)> = HashMap::new();
-        for (gallery, group, submission) in submitted {
-            first.entry(gallery).or_insert((group, Some(submission)));
+        let mut named: Vec<&str> = submitted.iter().map(|(_, g, _)| g.as_str()).collect();
+        named.extend(pools.values().map(String::as_str));
+        named.sort_unstable();
+        named.dedup();
+        let kept = self.groups_kept(&named)?;
+        let mut seen: HashMap<&str, &Kept> = HashMap::new();
+        for (did, g) in &kept {
+            if self.sees_face(g)? {
+                seen.insert(did.as_str(), g);
+            }
+        }
+        let mut first: HashMap<&str, (&Kept, Option<&str>)> = HashMap::new();
+        for (gallery, group, submission) in &submitted {
+            if let Some(g) = seen.get(group.as_str()) {
+                let named = (*g, Some(submission.as_str()));
+                first.entry(gallery.as_str()).or_insert(named);
+            }
         }
         for (gallery, group) in pools {
-            first
-                .entry(gallery.clone())
-                .or_insert((group.clone(), None));
+            if let Some(g) = seen.get(group.as_str()) {
+                first.entry(gallery.as_str()).or_insert((*g, None));
+            }
         }
-        let groups: Vec<&str> = first.values().map(|(g, _)| g.as_str()).collect();
-        let kept = self.groups_kept(&groups)?;
         let mut out = HashMap::new();
-        for (gallery, (group, submission)) in &first {
-            let Some(g) = kept.get(group) else { continue };
+        for (gallery, (g, submission)) in first {
             let mut view = self.group_ref(g)?;
-            put(&mut view, "submission", submission.clone());
-            view["rules"] = self.rules(group, false)?.into();
+            put(&mut view, "submission", submission.map(str::to_string));
+            view["rules"] = self.rules(&g.did, false)?.into();
             if let Some((state, _)) = self.viewer_state(g)? {
                 view["viewer"] = state;
             }
-            out.insert(gallery.clone(), view);
+            out.insert(gallery.to_string(), view);
         }
         Ok(out)
     }
@@ -1077,8 +1099,9 @@ pub fn get_members(r: &Reader, p: &Params) -> Result<Value, Failure> {
 
 /// `social.grain.group.listGroups`: every group whose face the viewer
 /// sees, the one whose pool moved latest first; with `member`, the groups
-/// that account is in whose galleries Grain reads, public or members-only,
-/// where a new gallery may be posted, of those whose face the viewer sees.
+/// that account is in where a new gallery may be posted, public or into a
+/// pool, of those whose face the viewer sees: not a secret group with no
+/// pool yet.
 pub fn list_groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let limit = p.limit();
     if let Some(member) = p.get("member") {
@@ -1090,7 +1113,7 @@ pub fn list_groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
         let kept = r.groups_kept(&dids)?;
         let mut groups = Vec::new();
         for g in dids.iter().filter_map(|d| kept.get(*d)) {
-            if r.sees_face(g)? {
+            if (g.galleries == "public" || g.pool) && r.sees_face(g)? {
                 groups.push(g);
             }
         }

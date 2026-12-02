@@ -1,6 +1,7 @@
 //! `social.grain.group.setGalleryMode`: an admin of a group sets its
 //! gallery mode, members-only or public, back and forth, once it has a
-//! pool.
+//! pool, while its face is anyone's: a secret group, whose face is its
+//! members' alone, keeps its galleries members-only.
 //!
 //! The pool, the space a group's members-only galleries are in, is made
 //! once, at the group's host ([`super::connect`]), and never deleted: a
@@ -32,7 +33,8 @@ struct Setting {
 }
 
 /// Sets where `group`'s new galleries go, for a caller whose roles in it
-/// configure it, as the index last read them, where it has a pool.
+/// configure it, as the index last read them, where it has a pool; never
+/// public for a secret group.
 pub async fn set_gallery_mode(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -52,7 +54,7 @@ pub async fn set_gallery_mode(
     if !["members", "public"].contains(&input.mode.as_str()) {
         return Err(Failure::invalid("mode must be members or public"));
     }
-    let may = index.read(|db| -> rusqlite::Result<Option<(bool, bool)>> {
+    let may = index.read(|db| -> rusqlite::Result<Option<(bool, bool, bool)>> {
         let reader = Reader {
             db,
             cdn: &app.cdn,
@@ -64,22 +66,27 @@ pub async fn set_gallery_mode(
         let Some(g) = reader.group_kept(&input.group)? else {
             return Ok(None);
         };
-        Ok(Some((reader.configures(&g, &did)?, g.pool)))
+        Ok(Some((reader.configures(&g, &did)?, g.pool, g.public)))
     })?;
     match may {
         None => {
             let why = "Group not found";
             Err(Failure::new(StatusCode::BAD_REQUEST, "NotFound", why))
         }
-        Some((false, _)) => {
+        Some((false, _, _)) => {
             let why = "only an admin of the group sets its gallery mode";
             Err(Failure::new(StatusCode::FORBIDDEN, "Forbidden", why))
         }
-        Some((true, false)) => {
+        Some((true, _, false)) if input.mode == "public" => {
+            let why =
+                "the group shows itself to its members alone: its galleries stay members-only";
+            Err(Failure::new(StatusCode::BAD_REQUEST, "SecretGroup", why))
+        }
+        Some((true, false, _)) => {
             let why = "the group has no members-only pool: make its galleries members-only at its host first";
             Err(Failure::new(StatusCode::BAD_REQUEST, "NoPool", why))
         }
-        Some((true, true)) => {
+        Some((true, true, _)) => {
             index.set_gallery_mode(&input.group, &input.mode, &did)?;
             tracing::info!(group = %input.group, mode = %input.mode, %did, "a group's gallery mode set");
             Ok(Json(json!({"mode": input.mode})))

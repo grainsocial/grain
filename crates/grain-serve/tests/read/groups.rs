@@ -441,6 +441,7 @@ async fn groups_are_listed_a_page_at_a_time() {
         did: HILLS.into(),
         display_name: Some("Hills".into()),
         galleries: "members".into(),
+        pool: Some(grain::space::pool(HILLS)),
         roles: json!({}),
         members: vec![member(ALICE, &[], None)],
         ..Group::default()
@@ -914,7 +915,8 @@ async fn only_an_admin_sets_a_groups_gallery_mode_once_it_has_a_pool() {
     );
     assert_eq!(body["group"]["galleries"], "members", "{body}");
 
-    // Its admin, of a group with no pool: made members-only at its host.
+    // Its admin, of a public group with no pool: made members-only at its
+    // host.
     let shade = Group {
         did: OTHER.into(),
         galleries: "public".into(),
@@ -923,6 +925,7 @@ async fn only_an_admin_sets_a_groups_gallery_mode_once_it_has_a_pool() {
         ..Group::default()
     };
     w.index.keep_group(&shade).unwrap();
+    w.declaration(OTHER, "create");
     let (status, body) = w.call_as(SET, set(OTHER, "members")).await;
     assert_eq!((status, &body["error"]), (400, &json!("NoPool")), "{body}");
     let body = w.ok_as(PROFILE, &format!("actor={OTHER}")).await;
@@ -956,6 +959,89 @@ async fn only_an_admin_sets_a_groups_gallery_mode_once_it_has_a_pool() {
         .post(&format!("/xrpc/{SET}"), &set(GROUP, "public"))
         .await;
     assert_eq!(status, 401);
+}
+
+#[tokio::test]
+async fn a_secret_group_never_posts_public_galleries() {
+    let w = world().await;
+    // Never declared, so its face is its members' alone, its galleries
+    // kept public and no pool: the viewer its admin, and Alice a member
+    // who posted a public gallery to it before.
+    let roles = json!({
+        "member": {"name": "member", "default": true, "actions": []},
+        "admin": {"name": "admin", "default": false, "actions": ["group.configure"]},
+    });
+    let shade = |galleries: &str, pool: Option<String>| Group {
+        did: OTHER.into(),
+        handle: Some("shade.groups.test".into()),
+        display_name: Some("Shade".into()),
+        galleries: galleries.into(),
+        pool,
+        member_count: Some(2),
+        roles: roles.clone(),
+        members: vec![
+            member(&w.did, &["member", "admin"], None),
+            member(ALICE, &["member"], None),
+        ],
+        ..Group::default()
+    };
+    w.index.keep_group(&shade("public", None)).unwrap();
+    let gallery = w.gallery(ALICE, "g1", "Fog");
+    let submission = json!({"group": OTHER, "gallery": gallery, "createdAt": NOW});
+    w.put(ALICE, "social.grain.group.submission", "s1", submission);
+    let query = format!("actor={OTHER}");
+    let mine = format!("member={}", w.did);
+    let set = |mode: &str| json!({"group": OTHER, "mode": mode});
+
+    // Members-only to its members, and nothing is posted to it, nor is it
+    // offered to post to, until it has a pool.
+    let body = w.ok_as(PROFILE, &query).await;
+    let g = &body["group"];
+    assert_eq!(g["galleries"], "members", "{body}");
+    assert_eq!(g["viewer"]["canPost"], false, "{body}");
+    assert!(g["viewer"].get("post").is_none(), "{body}");
+    assert!(g["viewer"].get("canSetGalleryMode").is_none(), "{body}");
+    assert_eq!(w.ok_as(LIST, &mine).await["groups"], json!([]));
+    // Alice's gallery stays a public record of hers, naming the group to
+    // its members alone.
+    let alices = format!("actor={ALICE}");
+    let body = w.feed("actor", &alices).await;
+    assert_eq!(uris(&body, "items"), [gallery.as_str()]);
+    assert!(body["items"][0].get("inGroup").is_none(), "{body}");
+    let body = w.feed_as("actor", &alices).await;
+    assert_eq!(body["items"][0]["inGroup"]["did"], OTHER, "{body}");
+
+    // Its pool made: a gallery posted to it goes there, and its admin
+    // cannot make it public.
+    w.index
+        .keep_group(&shade("members", Some(grain::space::pool(OTHER))))
+        .unwrap();
+    let body = w.ok_as(PROFILE, &query).await;
+    let g = &body["group"];
+    assert_eq!(g["viewer"]["post"], json!({"pool": OTHER}), "{body}");
+    assert!(g["viewer"].get("canSetGalleryMode").is_none(), "{body}");
+    assert_eq!(found(&w.ok_as(LIST, &mine).await, "groups"), [OTHER]);
+    let (status, body) = w.call_as(SET, set("public")).await;
+    assert_eq!(
+        (status, &body["error"]),
+        (400, &json!("SecretGroup")),
+        "{body}"
+    );
+
+    // Declared, its face anyone's: its admin makes it public.
+    w.declaration(OTHER, "create");
+    let body = w.ok_as(PROFILE, &query).await;
+    assert_eq!(body["group"]["viewer"]["canSetGalleryMode"], true, "{body}");
+    assert_eq!(w.call_as(SET, set("public")).await.0, 200);
+    let body = w.ok_as(PROFILE, &query).await;
+    let submission = json!({"submission": OTHER});
+    assert_eq!(body["group"]["viewer"]["post"], submission, "{body}");
+
+    // Secret again: members-only again, whatever its admin set.
+    w.declaration(OTHER, "delete");
+    let body = w.ok_as(PROFILE, &query).await;
+    assert_eq!(body["group"]["galleries"], "members", "{body}");
+    assert_eq!(body["group"]["viewer"]["post"], json!({"pool": OTHER}));
 }
 
 #[tokio::test]
