@@ -916,8 +916,7 @@
 					"props": {
 						"labels": {
 							"$": "response.gallery.labels"
-						},
-						"cover": "all"
+						}
 					},
 					"children": [
 						{

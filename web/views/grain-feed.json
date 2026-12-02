@@ -1243,678 +1243,675 @@
 											},
 											"children": [
 												{
-													"component": "ContentWarning",
+													"component": "Stack",
 													"props": {
-														"labels": {
-															"$": "labels"
-														},
-														"cover": "all"
+														"gap": "sm"
 													},
 													"children": [
 														{
-															"component": "Stack",
+															"component": "Row",
 															"props": {
-																"gap": "sm"
+																"gap": "sm",
+																"align": "center"
 															},
 															"children": [
 																{
 																	"component": "Row",
 																	"props": {
-																		"gap": "sm",
-																		"align": "center"
+																		"style": "pair"
 																	},
 																	"children": [
 																		{
-																			"component": "Row",
+																			"component": "Image",
 																			"props": {
-																				"style": "pair"
+																				"src": {
+																					"$": [
+																						"creator.avatarThumb",
+																						"creator.avatar"
+																					]
+																				},
+																				"alt": {
+																					"$": "creator.handle"
+																				},
+																				"size": "face",
+																				"href": {
+																					"$": "creator.did"
+																				}
+																			}
+																		},
+																		{
+																			"component": "Stack",
+																			"props": {
+																				"when": "inGroup"
 																			},
 																			"children": [
 																				{
 																					"component": "Image",
 																					"props": {
 																						"src": {
-																							"$": [
-																								"creator.avatarThumb",
-																								"creator.avatar"
-																							]
+																							"$": "inGroup.avatar"
 																						},
 																						"alt": {
-																							"$": "creator.handle"
+																							"$": [
+																								"inGroup.displayName",
+																								"inGroup.handle"
+																							]
 																						},
 																						"size": "face",
 																						"href": {
-																							"$": "creator.did"
+																							"$": "inGroup.did"
 																						}
 																					}
-																				},
-																				{
-																					"component": "Stack",
-																					"props": {
-																						"when": "inGroup"
-																					},
-																					"children": [
-																						{
-																							"component": "Image",
-																							"props": {
-																								"src": {
-																									"$": "inGroup.avatar"
-																								},
-																								"alt": {
-																									"$": [
-																										"inGroup.displayName",
-																										"inGroup.handle"
-																									]
-																								},
-																								"size": "face",
-																								"href": {
-																									"$": "inGroup.did"
-																								}
-																							}
-																						}
-																					]
-																				}
-																			]
-																		},
-																		{
-																			"component": "Use",
-																			"props": {
-																				"part": "grain.social#galleryByline"
-																			}
-																		},
-																		{
-																			"component": "Menu",
-																			"props": {
-																				"label": "More"
-																			},
-																			"children": [
-																				{
-																					"component": "Stack",
-																					"props": {
-																						"when": "crossPost"
-																					},
-																					"children": [
-																						{
-																							"component": "Link",
-																							"props": {
-																								"label": "View on Bluesky",
-																								"href": {
-																									"$": "crossPost.url"
-																								}
-																							}
-																						}
-																					]
-																				},
-																				{
-																					"component": "Stack",
-																					"props": {
-																						"mine": "creator.did"
-																					},
-																					"children": [
-																						{
-																							"component": "Stack",
-																							"props": {
-																								"when": {
-																									"$kit": ">=0.10.0"
-																								}
-																							},
-																							"children": [
-																								{
-																									"component": "Compose",
-																									"props": {
-																										"label": "Edit gallery",
-																										"send": "Save",
-																										"given": {
-																											"rkey": {
-																												"$rkey": "uri"
-																											}
-																										},
-																										"fields": [
-																											{
-																												"name": "title",
-																												"kind": "line",
-																												"label": "Title",
-																												"placeholder": "Add a title…",
-																												"required": true,
-																												"value": {
-																													"$": "title"
-																												}
-																											},
-																											{
-																												"name": "description",
-																												"kind": "text",
-																												"label": "Description",
-																												"placeholder": "Add a description. Supports @mentions, #hashtags, and links.",
-																												"facets": true,
-																												"suggest": {
-																													"method": "social.grain.actor.searchActorsTypeahead",
-																													"service": "did:web:grain.social#grain_appview",
-																													"param": "q",
-																													"params": {
-																														"limit": 8
-																													},
-																													"items": "actors",
-																													"did": "did",
-																													"handle": "handle",
-																													"name": "displayName",
-																													"avatar": "avatar"
-																												},
-																												"value": {
-																													"$": "description"
-																												}
-																											},
-																											{
-																												"name": "labels",
-																												"kind": "choice",
-																												"label": "Content warning",
-																												"multiple": true,
-																												"style": "select",
-																												"options": [
-																													{
-																														"label": "None",
-																														"value": null,
-																														"only": true
-																													},
-																													{
-																														"label": "Nudity",
-																														"value": [
-																															{
-																																"val": "nudity"
-																															}
-																														]
-																													},
-																													{
-																														"label": "Sexual Content",
-																														"value": [
-																															{
-																																"val": "sexual"
-																															}
-																														]
-																													},
-																													{
-																														"label": "Graphic Media",
-																														"value": [
-																															{
-																																"val": "gore"
-																															}
-																														]
-																													}
-																												],
-																												"value": {
-																													"$": "record.labels.values"
-																												}
-																											}
-																										],
-																										"writes": [
-																											{
-																												"collection": "social.grain.gallery",
-																												"update": {
-																													"$value": "rkey"
-																												},
-																												"record": {
-																													"title": {
-																														"$value": "title"
-																													},
-																													"description": {
-																														"$value": "description"
-																													},
-																													"facets": {
-																														"$facets": "description"
-																													},
-																													"labels": {
-																														"$when": [
-																															"labels"
-																														],
-																														"value": {
-																															"$type": "com.atproto.label.defs#selfLabels",
-																															"values": {
-																																"$value": "labels"
-																															}
-																														}
-																													},
-																													"updatedAt": {
-																														"$now": true
-																													}
-																												}
-																											}
-																										]
-																									}
-																								}
-																							]
-																						},
-																						{
-																							"component": "Stack",
-																							"props": {
-																								"unless": {
-																									"$kit": ">=0.10.0"
-																								}
-																							},
-																							"children": [
-																								{
-																									"component": "Compose",
-																									"props": {
-																										"label": "Edit gallery",
-																										"send": "Save",
-																										"given": {
-																											"rkey": {
-																												"$rkey": "uri"
-																											}
-																										},
-																										"fields": [
-																											{
-																												"name": "title",
-																												"kind": "line",
-																												"label": "Title",
-																												"placeholder": "Add a title…",
-																												"required": true,
-																												"value": {
-																													"$": "title"
-																												}
-																											},
-																											{
-																												"name": "description",
-																												"kind": "text",
-																												"label": "Description",
-																												"placeholder": "Add a description. Supports @mentions, #hashtags, and links.",
-																												"facets": true,
-																												"suggest": {
-																													"method": "social.grain.actor.searchActorsTypeahead",
-																													"service": "did:web:grain.social#grain_appview",
-																													"param": "q",
-																													"params": {
-																														"limit": 8
-																													},
-																													"items": "actors",
-																													"did": "did",
-																													"handle": "handle",
-																													"name": "displayName",
-																													"avatar": "avatar"
-																												},
-																												"value": {
-																													"$": "description"
-																												}
-																											}
-																										],
-																										"writes": [
-																											{
-																												"collection": "social.grain.gallery",
-																												"update": {
-																													"$value": "rkey"
-																												},
-																												"record": {
-																													"title": {
-																														"$value": "title"
-																													},
-																													"description": {
-																														"$value": "description"
-																													},
-																													"facets": {
-																														"$facets": "description"
-																													},
-																													"updatedAt": {
-																														"$now": true
-																													}
-																												}
-																											}
-																										]
-																									}
-																								}
-																							]
-																						},
-																						{
-																							"component": "Stack",
-																							"props": {
-																								"unless": "crossPost"
-																							},
-																							"children": [
-																								{
-																									"component": "Link",
-																									"props": {
-																										"label": "Post to Bluesky",
-																										"open": {
-																											"query": "social.grain.gallery.getCrossPost",
-																											"params": {
-																												"subject": {
-																													"$": "uri"
-																												}
-																											},
-																											"sheet": true
-																										}
-																									}
-																								}
-																							]
-																						},
-																						{
-																							"component": "Action",
-																							"props": {
-																								"label": "Delete gallery",
-																								"tone": "danger",
-																								"reload": true,
-																								"confirm": "Delete this gallery? This cannot be undone.",
-																								"deletes": {
-																									"method": "social.grain.gallery.getDeletionPlan",
-																									"service": "did:web:grain.social#grain_appview",
-																									"params": {
-																										"gallery": {
-																											"$": "uri"
-																										}
-																									}
-																								}
-																							}
-																						}
-																					]
-																				},
-																				{
-																					"component": "Stack",
-																					"props": {
-																						"others": "creator.did",
-																						"when": {
-																							"$root": "me"
-																						},
-																						"unless": "inGroup"
-																					},
-																					"children": [
-																						{
-																							"component": "Use",
-																							"props": {
-																								"part": "grain.social#galleryReport"
-																							}
-																						}
-																					]
-																				},
-																				{
-																					"component": "Stack",
-																					"props": {
-																						"others": "creator.did",
-																						"when": {
-																							"$root": "me"
-																						},
-																						"unless": {
-																							"$root": "params.actor"
-																						}
-																					},
-																					"children": [
-																						{
-																							"component": "Stack",
-																							"props": {
-																								"unless": "creator.viewer.muted"
-																							},
-																							"children": [
-																								{
-																									"component": "Action",
-																									"props": {
-																										"label": "Mute account",
-																										"done": "Muted",
-																										"reload": true,
-																										"call": {
-																											"method": "social.grain.graph.muteActor",
-																											"service": "did:web:grain.social#grain_appview",
-																											"input": {
-																												"actor": {
-																													"$": "creator.did"
-																												}
-																											}
-																										}
-																									}
-																								}
-																							]
-																						},
-																						{
-																							"component": "Stack",
-																							"props": {
-																								"when": "creator.viewer.muted"
-																							},
-																							"children": [
-																								{
-																									"component": "Action",
-																									"props": {
-																										"label": "Unmute account",
-																										"done": "Unmuted",
-																										"reload": true,
-																										"call": {
-																											"method": "social.grain.graph.unmuteActor",
-																											"service": "did:web:grain.social#grain_appview",
-																											"input": {
-																												"actor": {
-																													"$": "creator.did"
-																												}
-																											}
-																										}
-																									}
-																								}
-																							]
-																						},
-																						{
-																							"component": "Action",
-																							"props": {
-																								"label": "Block account",
-																								"done": "Unblock account",
-																								"tone": "danger",
-																								"reload": true,
-																								"confirm": "Block this account? They won't be able to see or interact with your galleries.",
-																								"create": {
-																									"collection": "social.grain.graph.block",
-																									"record": {
-																										"subject": {
-																											"$": "creator.did"
-																										},
-																										"createdAt": {
-																											"$now": true
-																										}
-																									}
-																								},
-																								"existing": {
-																									"$": "creator.viewer.blocking"
-																								}
-																							}
-																						}
-																					]
-																				},
-																				{
-																					"component": "Stack",
-																					"props": {
-																						"when": "inGroup",
-																						"others": "creator.did"
-																					},
-																					"children": [
-																						{
-																							"component": "Compose",
-																							"props": {
-																								"label": {
-																									"$join": [
-																										"Report to ",
-																										{
-																											"$": [
-																												"inGroup.displayName",
-																												"inGroup.handle"
-																											]
-																										}
-																									]
-																								},
-																								"title": {
-																									"$join": [
-																										"Report to ",
-																										{
-																											"$": [
-																												"inGroup.displayName",
-																												"inGroup.handle"
-																											]
-																										},
-																										" admins"
-																									]
-																								},
-																								"about": "Breaks the group's rules. Admins will see it was you.",
-																								"send": "Report",
-																								"fields": [
-																									{
-																										"name": "reasonType",
-																										"kind": "choice",
-																										"label": "What's wrong with it?",
-																										"required": true,
-																										"options": [
-																											{
-																												"label": "Breaks a group rule",
-																												"value": "org.atgrp.mod.defs#reasonViolation"
-																											},
-																											{
-																												"label": "Spam",
-																												"value": "org.atgrp.mod.defs#reasonSpam"
-																											},
-																											{
-																												"label": "Nudity or sexual content",
-																												"value": "org.atgrp.mod.defs#reasonNsfw"
-																											},
-																											{
-																												"label": "Rude or harassing",
-																												"value": "org.atgrp.mod.defs#reasonRude"
-																											},
-																											{
-																												"label": "Misleading",
-																												"value": "org.atgrp.mod.defs#reasonMisleading"
-																											},
-																											{
-																												"label": "Something else",
-																												"value": "org.atgrp.mod.defs#reasonOther"
-																											}
-																										]
-																									},
-																									{
-																										"name": "rule",
-																										"kind": "choice",
-																										"label": "Which rule",
-																										"style": "select",
-																										"options": [
-																											{
-																												"label": "None in particular",
-																												"value": null,
-																												"only": true
-																											},
-																											{
-																												"items": {
-																													"$": "inGroup.rules"
-																												},
-																												"label": {
-																													"$": "title"
-																												},
-																												"value": {
-																													"$": "uri"
-																												}
-																											}
-																										]
-																									},
-																									{
-																										"name": "reason",
-																										"kind": "text",
-																										"label": "Anything else",
-																										"placeholder": "What should the admins know?",
-																										"max": 2000
-																									}
-																								],
-																								"call": {
-																									"method": "org.atgrp.mod.submitReport",
-																									"service": "did:web:groups.grain.social#atgrp",
-																									"input": {
-																										"group": {
-																											"$": "inGroup.did"
-																										},
-																										"subject": {
-																											"$": "uri"
-																										},
-																										"cid": {
-																											"$": "cid"
-																										},
-																										"reasonType": "org.atgrp.mod.defs#reasonOther"
-																									}
-																								}
-																							}
-																						},
-																						{
-																							"component": "Use",
-																							"props": {
-																								"part": "grain.social#galleryReportToGrain"
-																							}
-																						}
-																					]
-																				},
-																				{
-																					"component": "Stack",
-																					"props": {
-																						"when": "inGroup.submission",
-																						"mine": "creator.did"
-																					},
-																					"children": [
-																						{
-																							"component": "Action",
-																							"props": {
-																								"label": {
-																									"$join": [
-																										"Remove from ",
-																										{
-																											"$": [
-																												"inGroup.displayName",
-																												"inGroup.handle"
-																											]
-																										}
-																									]
-																								},
-																								"confirm": {
-																									"$join": [
-																										"Take this gallery out of ",
-																										{
-																											"$": [
-																												"inGroup.displayName",
-																												"inGroup.handle"
-																											]
-																										},
-																										"? It stays on your profile."
-																									]
-																								},
-																								"done": "Removed",
-																								"reload": true,
-																								"delete": {
-																									"uri": {
-																										"$": "inGroup.submission"
-																									}
-																								}
-																							}
-																						}
-																					]
-																				},
-																				{
-																					"component": "Stack",
-																					"props": {
-																						"when": "inGroup.viewer.member"
-																					},
-																					"children": [
-																						{
-																							"component": "Action",
-																							"props": {
-																								"label": "Mute group",
-																								"done": "Muted",
-																								"reload": true,
-																								"call": {
-																									"method": "social.grain.group.muteGroup",
-																									"service": "did:web:grain.social#grain_appview",
-																									"input": {
-																										"group": {
-																											"$": "inGroup.did"
-																										}
-																									}
-																								}
-																							}
-																						}
-																					]
 																				}
 																			]
 																		}
 																	]
 																},
 																{
-																	"component": "ContentWarning",
+																	"component": "Use",
 																	"props": {
-																		"labels": {
-																			"$": "labels"
+																		"part": "grain.social#galleryByline"
+																	}
+																},
+																{
+																	"component": "Menu",
+																	"props": {
+																		"label": "More"
+																	},
+																	"children": [
+																		{
+																			"component": "Stack",
+																			"props": {
+																				"when": "crossPost"
+																			},
+																			"children": [
+																				{
+																					"component": "Link",
+																					"props": {
+																						"label": "View on Bluesky",
+																						"href": {
+																							"$": "crossPost.url"
+																						}
+																					}
+																				}
+																			]
+																		},
+																		{
+																			"component": "Stack",
+																			"props": {
+																				"mine": "creator.did"
+																			},
+																			"children": [
+																				{
+																					"component": "Stack",
+																					"props": {
+																						"when": {
+																							"$kit": ">=0.10.0"
+																						}
+																					},
+																					"children": [
+																						{
+																							"component": "Compose",
+																							"props": {
+																								"label": "Edit gallery",
+																								"send": "Save",
+																								"given": {
+																									"rkey": {
+																										"$rkey": "uri"
+																									}
+																								},
+																								"fields": [
+																									{
+																										"name": "title",
+																										"kind": "line",
+																										"label": "Title",
+																										"placeholder": "Add a title…",
+																										"required": true,
+																										"value": {
+																											"$": "title"
+																										}
+																									},
+																									{
+																										"name": "description",
+																										"kind": "text",
+																										"label": "Description",
+																										"placeholder": "Add a description. Supports @mentions, #hashtags, and links.",
+																										"facets": true,
+																										"suggest": {
+																											"method": "social.grain.actor.searchActorsTypeahead",
+																											"service": "did:web:grain.social#grain_appview",
+																											"param": "q",
+																											"params": {
+																												"limit": 8
+																											},
+																											"items": "actors",
+																											"did": "did",
+																											"handle": "handle",
+																											"name": "displayName",
+																											"avatar": "avatar"
+																										},
+																										"value": {
+																											"$": "description"
+																										}
+																									},
+																									{
+																										"name": "labels",
+																										"kind": "choice",
+																										"label": "Content warning",
+																										"multiple": true,
+																										"style": "select",
+																										"options": [
+																											{
+																												"label": "None",
+																												"value": null,
+																												"only": true
+																											},
+																											{
+																												"label": "Nudity",
+																												"value": [
+																													{
+																														"val": "nudity"
+																													}
+																												]
+																											},
+																											{
+																												"label": "Sexual Content",
+																												"value": [
+																													{
+																														"val": "sexual"
+																													}
+																												]
+																											},
+																											{
+																												"label": "Graphic Media",
+																												"value": [
+																													{
+																														"val": "gore"
+																													}
+																												]
+																											}
+																										],
+																										"value": {
+																											"$": "record.labels.values"
+																										}
+																									}
+																								],
+																								"writes": [
+																									{
+																										"collection": "social.grain.gallery",
+																										"update": {
+																											"$value": "rkey"
+																										},
+																										"record": {
+																											"title": {
+																												"$value": "title"
+																											},
+																											"description": {
+																												"$value": "description"
+																											},
+																											"facets": {
+																												"$facets": "description"
+																											},
+																											"labels": {
+																												"$when": [
+																													"labels"
+																												],
+																												"value": {
+																													"$type": "com.atproto.label.defs#selfLabels",
+																													"values": {
+																														"$value": "labels"
+																													}
+																												}
+																											},
+																											"updatedAt": {
+																												"$now": true
+																											}
+																										}
+																									}
+																								]
+																							}
+																						}
+																					]
+																				},
+																				{
+																					"component": "Stack",
+																					"props": {
+																						"unless": {
+																							"$kit": ">=0.10.0"
+																						}
+																					},
+																					"children": [
+																						{
+																							"component": "Compose",
+																							"props": {
+																								"label": "Edit gallery",
+																								"send": "Save",
+																								"given": {
+																									"rkey": {
+																										"$rkey": "uri"
+																									}
+																								},
+																								"fields": [
+																									{
+																										"name": "title",
+																										"kind": "line",
+																										"label": "Title",
+																										"placeholder": "Add a title…",
+																										"required": true,
+																										"value": {
+																											"$": "title"
+																										}
+																									},
+																									{
+																										"name": "description",
+																										"kind": "text",
+																										"label": "Description",
+																										"placeholder": "Add a description. Supports @mentions, #hashtags, and links.",
+																										"facets": true,
+																										"suggest": {
+																											"method": "social.grain.actor.searchActorsTypeahead",
+																											"service": "did:web:grain.social#grain_appview",
+																											"param": "q",
+																											"params": {
+																												"limit": 8
+																											},
+																											"items": "actors",
+																											"did": "did",
+																											"handle": "handle",
+																											"name": "displayName",
+																											"avatar": "avatar"
+																										},
+																										"value": {
+																											"$": "description"
+																										}
+																									}
+																								],
+																								"writes": [
+																									{
+																										"collection": "social.grain.gallery",
+																										"update": {
+																											"$value": "rkey"
+																										},
+																										"record": {
+																											"title": {
+																												"$value": "title"
+																											},
+																											"description": {
+																												"$value": "description"
+																											},
+																											"facets": {
+																												"$facets": "description"
+																											},
+																											"updatedAt": {
+																												"$now": true
+																											}
+																										}
+																									}
+																								]
+																							}
+																						}
+																					]
+																				},
+																				{
+																					"component": "Stack",
+																					"props": {
+																						"unless": "crossPost"
+																					},
+																					"children": [
+																						{
+																							"component": "Link",
+																							"props": {
+																								"label": "Post to Bluesky",
+																								"open": {
+																									"query": "social.grain.gallery.getCrossPost",
+																									"params": {
+																										"subject": {
+																											"$": "uri"
+																										}
+																									},
+																									"sheet": true
+																								}
+																							}
+																						}
+																					]
+																				},
+																				{
+																					"component": "Action",
+																					"props": {
+																						"label": "Delete gallery",
+																						"tone": "danger",
+																						"reload": true,
+																						"confirm": "Delete this gallery? This cannot be undone.",
+																						"deletes": {
+																							"method": "social.grain.gallery.getDeletionPlan",
+																							"service": "did:web:grain.social#grain_appview",
+																							"params": {
+																								"gallery": {
+																									"$": "uri"
+																								}
+																							}
+																						}
+																					}
+																				}
+																			]
+																		},
+																		{
+																			"component": "Stack",
+																			"props": {
+																				"others": "creator.did",
+																				"when": {
+																					"$root": "me"
+																				},
+																				"unless": "inGroup"
+																			},
+																			"children": [
+																				{
+																					"component": "Use",
+																					"props": {
+																						"part": "grain.social#galleryReport"
+																					}
+																				}
+																			]
+																		},
+																		{
+																			"component": "Stack",
+																			"props": {
+																				"others": "creator.did",
+																				"when": {
+																					"$root": "me"
+																				},
+																				"unless": {
+																					"$root": "params.actor"
+																				}
+																			},
+																			"children": [
+																				{
+																					"component": "Stack",
+																					"props": {
+																						"unless": "creator.viewer.muted"
+																					},
+																					"children": [
+																						{
+																							"component": "Action",
+																							"props": {
+																								"label": "Mute account",
+																								"done": "Muted",
+																								"reload": true,
+																								"call": {
+																									"method": "social.grain.graph.muteActor",
+																									"service": "did:web:grain.social#grain_appview",
+																									"input": {
+																										"actor": {
+																											"$": "creator.did"
+																										}
+																									}
+																								}
+																							}
+																						}
+																					]
+																				},
+																				{
+																					"component": "Stack",
+																					"props": {
+																						"when": "creator.viewer.muted"
+																					},
+																					"children": [
+																						{
+																							"component": "Action",
+																							"props": {
+																								"label": "Unmute account",
+																								"done": "Unmuted",
+																								"reload": true,
+																								"call": {
+																									"method": "social.grain.graph.unmuteActor",
+																									"service": "did:web:grain.social#grain_appview",
+																									"input": {
+																										"actor": {
+																											"$": "creator.did"
+																										}
+																									}
+																								}
+																							}
+																						}
+																					]
+																				},
+																				{
+																					"component": "Action",
+																					"props": {
+																						"label": "Block account",
+																						"done": "Unblock account",
+																						"tone": "danger",
+																						"reload": true,
+																						"confirm": "Block this account? They won't be able to see or interact with your galleries.",
+																						"create": {
+																							"collection": "social.grain.graph.block",
+																							"record": {
+																								"subject": {
+																									"$": "creator.did"
+																								},
+																								"createdAt": {
+																									"$now": true
+																								}
+																							}
+																						},
+																						"existing": {
+																							"$": "creator.viewer.blocking"
+																						}
+																					}
+																				}
+																			]
+																		},
+																		{
+																			"component": "Stack",
+																			"props": {
+																				"when": "inGroup",
+																				"others": "creator.did"
+																			},
+																			"children": [
+																				{
+																					"component": "Compose",
+																					"props": {
+																						"label": {
+																							"$join": [
+																								"Report to ",
+																								{
+																									"$": [
+																										"inGroup.displayName",
+																										"inGroup.handle"
+																									]
+																								}
+																							]
+																						},
+																						"title": {
+																							"$join": [
+																								"Report to ",
+																								{
+																									"$": [
+																										"inGroup.displayName",
+																										"inGroup.handle"
+																									]
+																								},
+																								" admins"
+																							]
+																						},
+																						"about": "Breaks the group's rules. Admins will see it was you.",
+																						"send": "Report",
+																						"fields": [
+																							{
+																								"name": "reasonType",
+																								"kind": "choice",
+																								"label": "What's wrong with it?",
+																								"required": true,
+																								"options": [
+																									{
+																										"label": "Breaks a group rule",
+																										"value": "org.atgrp.mod.defs#reasonViolation"
+																									},
+																									{
+																										"label": "Spam",
+																										"value": "org.atgrp.mod.defs#reasonSpam"
+																									},
+																									{
+																										"label": "Nudity or sexual content",
+																										"value": "org.atgrp.mod.defs#reasonNsfw"
+																									},
+																									{
+																										"label": "Rude or harassing",
+																										"value": "org.atgrp.mod.defs#reasonRude"
+																									},
+																									{
+																										"label": "Misleading",
+																										"value": "org.atgrp.mod.defs#reasonMisleading"
+																									},
+																									{
+																										"label": "Something else",
+																										"value": "org.atgrp.mod.defs#reasonOther"
+																									}
+																								]
+																							},
+																							{
+																								"name": "rule",
+																								"kind": "choice",
+																								"label": "Which rule",
+																								"style": "select",
+																								"options": [
+																									{
+																										"label": "None in particular",
+																										"value": null,
+																										"only": true
+																									},
+																									{
+																										"items": {
+																											"$": "inGroup.rules"
+																										},
+																										"label": {
+																											"$": "title"
+																										},
+																										"value": {
+																											"$": "uri"
+																										}
+																									}
+																								]
+																							},
+																							{
+																								"name": "reason",
+																								"kind": "text",
+																								"label": "Anything else",
+																								"placeholder": "What should the admins know?",
+																								"max": 2000
+																							}
+																						],
+																						"call": {
+																							"method": "org.atgrp.mod.submitReport",
+																							"service": "did:web:groups.grain.social#atgrp",
+																							"input": {
+																								"group": {
+																									"$": "inGroup.did"
+																								},
+																								"subject": {
+																									"$": "uri"
+																								},
+																								"cid": {
+																									"$": "cid"
+																								},
+																								"reasonType": "org.atgrp.mod.defs#reasonOther"
+																							}
+																						}
+																					}
+																				},
+																				{
+																					"component": "Use",
+																					"props": {
+																						"part": "grain.social#galleryReportToGrain"
+																					}
+																				}
+																			]
+																		},
+																		{
+																			"component": "Stack",
+																			"props": {
+																				"when": "inGroup.submission",
+																				"mine": "creator.did"
+																			},
+																			"children": [
+																				{
+																					"component": "Action",
+																					"props": {
+																						"label": {
+																							"$join": [
+																								"Remove from ",
+																								{
+																									"$": [
+																										"inGroup.displayName",
+																										"inGroup.handle"
+																									]
+																								}
+																							]
+																						},
+																						"confirm": {
+																							"$join": [
+																								"Take this gallery out of ",
+																								{
+																									"$": [
+																										"inGroup.displayName",
+																										"inGroup.handle"
+																									]
+																								},
+																								"? It stays on your profile."
+																							]
+																						},
+																						"done": "Removed",
+																						"reload": true,
+																						"delete": {
+																							"uri": {
+																								"$": "inGroup.submission"
+																							}
+																						}
+																					}
+																				}
+																			]
+																		},
+																		{
+																			"component": "Stack",
+																			"props": {
+																				"when": "inGroup.viewer.member"
+																			},
+																			"children": [
+																				{
+																					"component": "Action",
+																					"props": {
+																						"label": "Mute group",
+																						"done": "Muted",
+																						"reload": true,
+																						"call": {
+																							"method": "social.grain.group.muteGroup",
+																							"service": "did:web:grain.social#grain_appview",
+																							"input": {
+																								"group": {
+																									"$": "inGroup.did"
+																								}
+																							}
+																						}
+																					}
+																				}
+																			]
 																		}
+																	]
+																}
+															]
+														},
+														{
+															"component": "ContentWarning",
+															"props": {
+																"labels": {
+																	"$": "labels"
+																}
+															},
+															"children": [
+																{
+																	"component": "Stack",
+																	"props": {
+																		"gap": "sm"
 																	},
 																	"children": [
 																		{
@@ -2012,197 +2009,197 @@
 																					}
 																				]
 																			}
-																		}
-																	]
-																},
-																{
-																	"component": "Row",
-																	"props": {
-																		"gap": "lg",
-																		"align": "center"
-																	},
-																	"children": [
-																		{
-																			"component": "Action",
-																			"props": {
-																				"label": "Favorite",
-																				"icon": "heart",
-																				"count": {
-																					"$": "favCount"
-																				},
-																				"done": "Favorited",
-																				"create": {
-																					"collection": "social.grain.favorite",
-																					"record": {
-																						"subject": {
-																							"$": "uri"
-																						},
-																						"createdAt": {
-																							"$now": true
-																						}
-																					}
-																				},
-																				"existing": {
-																					"$": "viewer.fav"
-																				}
-																			}
 																		},
 																		{
-																			"component": "Compose",
+																			"component": "Row",
 																			"props": {
-																				"label": "Comment",
-																				"icon": "comment",
-																				"send": "Post",
-																				"given": {
-																					"subject": {
-																						"$": "uri"
-																					}
-																				},
-																				"fields": [
-																					{
-																						"name": "text",
-																						"kind": "text",
-																						"placeholder": "Add a comment…",
-																						"facets": true,
-																						"suggest": {
-																							"method": "social.grain.actor.searchActorsTypeahead",
-																							"service": "did:web:grain.social#grain_appview",
-																							"param": "q",
-																							"params": {
-																								"limit": 8
-																							},
-																							"items": "actors",
-																							"did": "did",
-																							"handle": "handle",
-																							"name": "displayName",
-																							"avatar": "avatar"
-																						},
-																						"required": true
-																					}
-																				],
-																				"writes": [
-																					{
-																						"collection": "social.grain.comment",
-																						"record": {
-																							"subject": {
-																								"$value": "subject"
-																							},
-																							"text": {
-																								"$value": "text"
-																							},
-																							"facets": {
-																								"$facets": "text"
-																							},
-																							"createdAt": {
-																								"$now": true
-																							}
-																						}
-																					}
-																				],
-																				"count": {
-																					"$": "commentCount"
-																				},
-																				"about": {
-																					"$": "title"
-																				},
-																				"shows": {
-																					"query": "social.grain.comment.getThread",
-																					"params": {
-																						"subject": {
-																							"$": "uri"
-																						}
-																					},
-																					"sheet": true
-																				}
-																			}
-																		},
-																		{
-																			"component": "Stack",
-																			"props": {
-																				"when": {
-																					"$kit": ">=0.22.0"
-																				}
+																				"gap": "lg",
+																				"align": "center"
 																			},
 																			"children": [
 																				{
-																					"component": "Link",
+																					"component": "Action",
 																					"props": {
-																						"label": "Share",
-																						"icon": "send",
-																						"style": "icon",
-																						"share": {
-																							"$join": [
-																								"https://grain.social/profile/",
-																								{
-																									"$": [
-																										"creator.handle",
-																										"creator.did"
-																									]
+																						"label": "Favorite",
+																						"icon": "heart",
+																						"count": {
+																							"$": "favCount"
+																						},
+																						"done": "Favorited",
+																						"create": {
+																							"collection": "social.grain.favorite",
+																							"record": {
+																								"subject": {
+																									"$": "uri"
 																								},
-																								"/gallery/",
-																								{
-																									"$rkey": "uri"
+																								"createdAt": {
+																									"$now": true
 																								}
-																							]
+																							}
+																						},
+																						"existing": {
+																							"$": "viewer.fav"
+																						}
+																					}
+																				},
+																				{
+																					"component": "Compose",
+																					"props": {
+																						"label": "Comment",
+																						"icon": "comment",
+																						"send": "Post",
+																						"given": {
+																							"subject": {
+																								"$": "uri"
+																							}
+																						},
+																						"fields": [
+																							{
+																								"name": "text",
+																								"kind": "text",
+																								"placeholder": "Add a comment…",
+																								"facets": true,
+																								"suggest": {
+																									"method": "social.grain.actor.searchActorsTypeahead",
+																									"service": "did:web:grain.social#grain_appview",
+																									"param": "q",
+																									"params": {
+																										"limit": 8
+																									},
+																									"items": "actors",
+																									"did": "did",
+																									"handle": "handle",
+																									"name": "displayName",
+																									"avatar": "avatar"
+																								},
+																								"required": true
+																							}
+																						],
+																						"writes": [
+																							{
+																								"collection": "social.grain.comment",
+																								"record": {
+																									"subject": {
+																										"$value": "subject"
+																									},
+																									"text": {
+																										"$value": "text"
+																									},
+																									"facets": {
+																										"$facets": "text"
+																									},
+																									"createdAt": {
+																										"$now": true
+																									}
+																								}
+																							}
+																						],
+																						"count": {
+																							"$": "commentCount"
+																						},
+																						"about": {
+																							"$": "title"
+																						},
+																						"shows": {
+																							"query": "social.grain.comment.getThread",
+																							"params": {
+																								"subject": {
+																									"$": "uri"
+																								}
+																							},
+																							"sheet": true
+																						}
+																					}
+																				},
+																				{
+																					"component": "Stack",
+																					"props": {
+																						"when": {
+																							"$kit": ">=0.22.0"
+																						}
+																					},
+																					"children": [
+																						{
+																							"component": "Link",
+																							"props": {
+																								"label": "Share",
+																								"icon": "send",
+																								"style": "icon",
+																								"share": {
+																									"$join": [
+																										"https://grain.social/profile/",
+																										{
+																											"$": [
+																												"creator.handle",
+																												"creator.did"
+																											]
+																										},
+																										"/gallery/",
+																										{
+																											"$rkey": "uri"
+																										}
+																									]
+																								}
+																							}
+																						}
+																					]
+																				}
+																			]
+																		},
+																		{
+																			"component": "Faces",
+																			"props": {
+																				"items": {
+																					"$": "favedByFollowing"
+																				},
+																				"src": {
+																					"$": [
+																						"avatarThumb",
+																						"avatar"
+																					]
+																				},
+																				"name": {
+																					"$": "displayName"
+																				},
+																				"handle": {
+																					"$": "handle"
+																				},
+																				"lead": "Favorited by",
+																				"others": "others you follow",
+																				"strong": true,
+																				"open": {
+																					"query": "social.grain.gallery.getFavorites",
+																					"params": {
+																						"gallery": {
+																							"$": "uri"
 																						}
 																					}
 																				}
-																			]
-																		}
-																	]
-																},
-																{
-																	"component": "Faces",
-																	"props": {
-																		"items": {
-																			"$": "favedByFollowing"
+																			}
 																		},
-																		"src": {
-																			"$": [
-																				"avatarThumb",
-																				"avatar"
-																			]
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": "title"
+																				},
+																				"style": "strong"
+																			}
 																		},
-																		"name": {
-																			"$": "displayName"
-																		},
-																		"handle": {
-																			"$": "handle"
-																		},
-																		"lead": "Favorited by",
-																		"others": "others you follow",
-																		"strong": true,
-																		"open": {
-																			"query": "social.grain.gallery.getFavorites",
-																			"params": {
-																				"gallery": {
-																					"$": "uri"
-																				}
+																		{
+																			"component": "RichText",
+																			"props": {
+																				"value": {
+																					"$": "description"
+																				},
+																				"format": "facets",
+																				"facets": {
+																					"$": "record.facets"
+																				},
+																				"clamp": 2
 																			}
 																		}
-																	}
-																},
-																{
-																	"component": "Text",
-																	"props": {
-																		"value": {
-																			"$": "title"
-																		},
-																		"style": "strong"
-																	}
-																},
-																{
-																	"component": "RichText",
-																	"props": {
-																		"value": {
-																			"$": "description"
-																		},
-																		"format": "facets",
-																		"facets": {
-																			"$": "record.facets"
-																		},
-																		"clamp": 2
-																	}
+																	]
 																}
 															]
 														}
