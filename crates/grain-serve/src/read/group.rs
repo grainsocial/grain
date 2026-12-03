@@ -525,7 +525,7 @@ impl Reader<'_> {
     }
 
     /// Where `g`'s avatar is drawn.
-    fn group_avatar(&self, g: &Kept) -> Option<String> {
+    pub fn group_avatar(&self, g: &Kept) -> Option<String> {
         let cid = g.avatar.as_deref()?;
         self.cdn.space_url(&g.did, "meta", &g.did, cid)
     }

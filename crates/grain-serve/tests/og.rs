@@ -1,8 +1,8 @@
 //! The OpenGraph cards, asked for as a link unfurler asks: drawn from the
 //! index, with their images from a CDN of the test's own, which draws
-//! every photo red and every avatar blue, and has no image for a blob
-//! [`MISSING`]. A card is a JPEG: its colors are read back as near as
-//! JPEG keeps them ([`snap`]).
+//! every photo red, every avatar blue and every group's picture green, and
+//! has no image for a blob [`MISSING`]. A card is a JPEG: its colors are
+//! read back as near as JPEG keeps them ([`snap`]).
 
 use axum::extract::Path;
 use axum::http::header;
@@ -19,6 +19,7 @@ const BOB: &str = "did:plc:bob";
 const RED: [u8; 3] = [255, 0, 0];
 const BLUE: [u8; 3] = [0, 0, 255];
 const WHITE: [u8; 3] = [255, 255, 255];
+const GREEN: [u8; 3] = [0, 255, 0];
 
 // Blobs' CIDs, each the raw CID of its name: real ones, as the index
 // takes a blob only with a CID in its $link.
@@ -45,21 +46,26 @@ fn png(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
 type Asked = Arc<Mutex<Vec<String>>>;
 
 /// A CDN serving each image as imgproxy's presets name them, saying on
-/// `asked` which.
+/// `asked` which, and groups' pictures as grain-serve draws them.
 async fn cdn(asked: Asked) -> String {
-    let app = axum::Router::new().route(
-        "/{sig}/{preset}/plain/{did}/{cid}",
-        axum::routing::get(
-            move |Path((_, preset, _, cid)): Path<(String, String, String, String)>| async move {
-                let rgb = if preset == "avatar_og" { BLUE } else { RED };
-                asked.lock().unwrap().push(preset);
-                match cid.as_str() {
-                    MISSING => Err(axum::http::StatusCode::NOT_FOUND),
-                    _ => Ok(([(header::CONTENT_TYPE, "image/png")], png(40, 30, rgb))),
-                }
-            },
-        ),
-    );
+    let app = axum::Router::new()
+        .route(
+            "/{sig}/{preset}/plain/{did}/{cid}",
+            axum::routing::get(
+                move |Path((_, preset, _, cid)): Path<(String, String, String, String)>| async move {
+                    let rgb = if preset == "avatar_og" { BLUE } else { RED };
+                    asked.lock().unwrap().push(preset);
+                    match cid.as_str() {
+                        MISSING => Err(axum::http::StatusCode::NOT_FOUND),
+                        _ => Ok(([(header::CONTENT_TYPE, "image/png")], png(40, 30, rgb))),
+                    }
+                },
+            ),
+        )
+        .route(
+            "/group-picture/{*path}",
+            axum::routing::get(|| async { ([(header::CONTENT_TYPE, "image/png")], png(40, 40, GREEN)) }),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
@@ -78,7 +84,9 @@ async fn world() -> World {
     let asked = Asked::default();
     let url = cdn(asked.clone()).await;
     let app = App {
-        cdn: Cdn::new(Some(&url), Some("00"), Some("00")).unwrap(),
+        cdn: Cdn::new(Some(&url), Some("00"), Some("00"))
+            .unwrap()
+            .with_spaces(&url, b"k"),
         index: Some(index.clone()),
         ..App::bare(Ctx::new(Env::from_vars(|_| None)))
     };
@@ -275,7 +283,8 @@ async fn a_label_leaves_the_photos_out() {
     w.label(&labeled, "nudity");
     let card = w.card("/og/profile/alice.test/gallery/g1").await;
     assert_eq!(card.count(RED), 0);
-    assert_eq!(card.at(52, 574), BLUE, "the author is not labeled");
+    assert_eq!(card.at(600, 220), BLUE, "the author is not labeled");
+    assert!(card.count(BLUE) > 20_000, "drawn large");
     // Its author's label, as a self-label.
     let self_labels = json!({"labels": {"$type": "com.atproto.label.defs#selfLabels", "values": [{"val": "nudity"}]}});
     w.gallery(ALICE, "g2", &[ONE], self_labels);
@@ -363,6 +372,67 @@ async fn a_groups_card_draws_no_grain_profile_of_it() {
     let card = w.card("/og/profile/bob.test").await;
     assert!(!missing(&card));
     assert_eq!(card.count(BLUE), 0, "its Grain profile's avatar");
+}
+
+#[tokio::test]
+async fn a_group_shows_its_public_pool_and_its_own_picture() {
+    let w = world().await;
+    w.profile(ALICE, "Alice");
+    // Bob is a group anyone sees the face of, Alice a member of it.
+    let group = grain_serve::index::groups::Group {
+        did: BOB.into(),
+        display_name: Some("Fujifilm".into()),
+        avatar: Some(AVATAR.into()),
+        galleries: "public".into(),
+        roles: json!({}),
+        members: vec![grain_serve::index::groups::Member {
+            did: ALICE.into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    w.index.keep_group(&group).unwrap();
+    w.put(
+        BOB,
+        "org.atgrp.declaration",
+        "self",
+        json!({"createdAt": NOW}),
+    );
+    // With nothing in its pool yet, its face: its picture, drawn large.
+    let card = w.card("/og/profile/bob.test").await;
+    assert!(!missing(&card));
+    assert_eq!(card.at(600, 220), GREEN);
+    assert_eq!(card.count(RED) + card.count(BLUE), 0);
+    // A gallery Alice put in its pool, twice, and one Carol, not a
+    // member, did.
+    let fog = w.gallery(ALICE, "g1", &[ONE], json!({}));
+    let submit = |did: &str, rkey: &str, gallery: &str| {
+        let record = json!({"group": BOB, "gallery": gallery, "createdAt": NOW});
+        w.put(did, "social.grain.group.submission", rkey, record);
+    };
+    submit(ALICE, "s1", &fog);
+    submit(ALICE, "s2", &fog);
+    w.index.track("did:plc:carol").unwrap();
+    let carols = w.gallery("did:plc:carol", "g1", &[TWO], json!({}));
+    submit("did:plc:carol", "s1", &carols);
+    let card = w.card(&format!("/og/profile/{BOB}")).await;
+    assert_eq!(card.at(600, 265), RED, "the one photo fills the frame");
+    assert_eq!(card.at(52, 574), GREEN, "its picture in the bar");
+    // A group whose face is its members' alone shows anyone neither.
+    let dana = "did:plc:dana";
+    w.index.track(dana).unwrap();
+    w.index
+        .keep_group(&grain_serve::index::groups::Group {
+            did: dana.into(),
+            meta_refused: true,
+            ..group
+        })
+        .unwrap();
+    let record = json!({"group": dana, "gallery": fog, "createdAt": NOW});
+    w.put(ALICE, "social.grain.group.submission", "s4", record);
+    let card = w.card(&format!("/og/profile/{dana}")).await;
+    assert!(!missing(&card));
+    assert_eq!(card.count(RED) + card.count(GREEN), 0);
 }
 
 #[tokio::test]

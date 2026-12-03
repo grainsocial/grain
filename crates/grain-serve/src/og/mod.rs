@@ -4,12 +4,16 @@
 //! the web's pages name them in `og:image`.
 //!
 //! A profile's card scatters the first photo of each of its ten latest
-//! galleries over the frame ([`collage`]), a gallery's up to six of its
-//! photos, each above a bar of the avatar, the name and handle, and
-//! grain's name; a story's is the story's photo, whole on black, its
-//! author along the foot. The images are the CDN's ([`crate::cdn`]), at
-//! the presets kept JPEG for what grain-serve draws itself
-//! ([`crate::cdn::AVATAR_OG`] and its twins), fetched as the card is drawn.
+//! galleries over the frame ([`collage`]), a group's of the ten latest put
+//! in its public pool, a gallery's up to six of its photos, each above a
+//! bar of the avatar, the name and handle, and grain's name; one with no
+//! photo to show is its face ([`face`]): the avatar, or the name's initial
+//! in its place, above the name and handle. A story's is the story's
+//! photo, whole on black, its author along the foot. The images are the
+//! CDN's ([`crate::cdn`]), at the presets kept JPEG for what grain-serve
+//! draws itself ([`crate::cdn::AVATAR_OG`] and its twins), and a group's
+//! avatar grain-serve's own ([`crate::cdn::Cdn::space_url`]), fetched as
+//! the card is drawn.
 //!
 //! A card goes wherever the link does, and cannot blur or warn, so what a
 //! label touches is left out of it: an account taken down, or gone from
@@ -34,6 +38,8 @@ use crate::cdn::{AVATAR_OG, FULLSIZE_OG, THUMBNAIL_OG};
 use crate::index::Row;
 use crate::index::records::{Gallery, Photo, Story};
 use crate::read::Reader;
+use crate::read::feed::listed;
+use crate::read::group::pooled;
 use crate::read::moderation::{shown, unhidden, unhidden_by_author, unlabeled};
 use axum::Router;
 use axum::extract::{Path, State};
@@ -56,6 +62,8 @@ const KEEP: usize = 200;
 const INK: &str = "#171717";
 const MUTED: &str = "#525252";
 const WHITE: &str = "#ffffff";
+/// Where a face has no avatar, the circle its initial is drawn on.
+const BLANK: &str = "#f0f0f0";
 
 /// `router` with the cards' routes.
 pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
@@ -196,9 +204,10 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// The card of the account `actor`: a group's named as its face is to
-    /// anyone, by its handle where that is its members' alone, and with no
-    /// Grain profile's picture.
+    /// The card of the account `actor`: a group's as its face is to anyone,
+    /// named by its handle where that is its members' alone, with its own
+    /// avatar rather than a Grain profile's, and the photos of its public
+    /// pool while it keeps new galleries there.
     pub fn profile_card(&self, actor: &str) -> rusqlite::Result<Card> {
         const MISSING: Card = Card::Missing("Profile not found");
         let Some(did) = self.resolve(actor)? else {
@@ -209,13 +218,22 @@ impl Reader<'_> {
             return Ok(MISSING);
         }
         let mut author = self.author(&did)?;
-        if let Some(group) = self.group_kept(&did)? {
-            author.display_name = group.display_name.filter(|_| group.public);
-            author.avatar = None;
+        let group = self.group_kept(&did)?;
+        if let Some(g) = &group {
+            author.display_name = g.display_name.clone().filter(|_| g.public);
+            let public = g.public && !author.labeled;
+            author.avatar = self.group_avatar(g).filter(|_| public);
         }
-        let photos = match author.labeled {
-            true => vec![],
-            false => self.rows::<Photo>(&profile_photos_sql(), [&did])?,
+        let photos = match &group {
+            _ if author.labeled => vec![],
+            Some(g) if g.public && g.galleries == "public" => {
+                let mut seen = std::collections::HashSet::new();
+                let mut rows = self.rows::<Photo>(&group_photos_sql(), [&did])?;
+                rows.retain(|p| seen.insert(p.uri.clone()));
+                rows
+            }
+            Some(_) => vec![],
+            None => self.rows::<Photo>(&profile_photos_sql(), [&did])?,
         };
         Ok(Card::Collage {
             title: author.display_name.unwrap_or_else(|| author.handle.clone()),
@@ -317,6 +335,25 @@ fn profile_photos_sql() -> String {
     )
 }
 
+/// The first photo of each of the ten galleries put latest in the public
+/// pool of the group `?1`, by its members, that carry no label, theirs or
+/// their author's; one put in twice comes twice.
+fn group_photos_sql() -> String {
+    format!(
+        "SELECT p.* FROM group_submission s
+           JOIN gallery g ON g.uri = s.gallery
+           JOIN gallery_item i ON i.gallery = g.uri AND i.position = 0
+           JOIN photo p ON p.uri = i.item
+         WHERE s.group_did = ?1 AND g.did = s.did AND {} AND {} AND {} AND {}
+           AND NOT EXISTS (SELECT 1 FROM self_label sl WHERE sl.uri = g.uri)
+         ORDER BY s.created_at DESC, s.uri LIMIT 10",
+        pooled("s"),
+        listed("g"),
+        unlabeled("g.uri"),
+        unlabeled("p.uri")
+    )
+}
+
 /// The SVG of `card`, and the images it names, each fetched one of
 /// `images` by its URL; one not fetched is left out.
 pub fn svg(card: &Card, images: &HashMap<String, Fetched>) -> Svg {
@@ -337,8 +374,12 @@ pub fn svg(card: &Card, images: &HashMap<String, Fetched>) -> Svg {
             photos,
         } => {
             let mut svg = Svg::new(WHITE);
-            collage(&mut svg, photos, images);
-            bar(&mut svg, title, handle, image(avatar));
+            if photos.iter().any(|(url, _)| images.contains_key(url)) {
+                collage(&mut svg, photos, images);
+                bar(&mut svg, title, handle, image(avatar));
+            } else {
+                face(&mut svg, title, handle, image(avatar));
+            }
             svg
         }
         Card::Story {
@@ -421,6 +462,51 @@ fn bar(svg: &mut Svg, title: &str, handle: &str, avatar: Option<&Fetched>) {
     svg.text(&handle, handle_style, (x, below), 0.0);
     let y = middle - brand_height / 2.0 + brand_ascent;
     svg.text("grain", brand, (right, y), 1.0);
+}
+
+/// A card with no photo to show: the avatar, or on a circle in its place
+/// the title's first letter, above the title and the handle, all centered,
+/// and grain's name along the foot.
+fn face(svg: &mut Svg, title: &str, handle: &str, avatar: Option<&Fetched>) {
+    const AVATAR: f32 = 176.0;
+    const GAP: f32 = 32.0;
+    let (w, h) = (draw::WIDTH as f32, draw::HEIGHT as f32);
+    let title_style = Style::new(Font::Inter, 64.0, INK);
+    let handle_style = Style::new(Font::Inter, 28.0, MUTED);
+    let brand = Style {
+        spacing: -0.02 * 28.0,
+        ..Style::new(Font::Syne, 28.0, INK)
+    };
+    let (title_ascent, title_height) = title_style.line();
+    let (handle_ascent, handle_height) = handle_style.line();
+    let (brand_ascent, brand_height) = brand.line();
+    // The block centered in what the foot leaves above it.
+    let foot = 28.0 + brand_height;
+    let block = AVATAR + GAP + title_height + 8.0 + handle_height;
+    let top = (h - foot - block) / 2.0 + 12.0;
+    let (cx, r) = (w / 2.0, AVATAR / 2.0);
+    let cy = top + r;
+    match avatar {
+        Some(avatar) => svg.round(avatar.bytes.clone(), (cx, cy, r)),
+        None => {
+            svg.raw(&format!(
+                r#"<circle cx="{cx}" cy="{cy}" r="{r}" fill="{BLANK}"/>"#
+            ));
+            let initial: String = title.chars().take(1).flat_map(char::to_uppercase).collect();
+            let style = Style::new(Font::Inter, 80.0, MUTED);
+            let (ascent, height) = style.line();
+            svg.text(&initial, style, (cx, cy - height / 2.0 + ascent), 0.5);
+        }
+    }
+    let room = w - PAD * 8.0;
+    let below = top + AVATAR + GAP;
+    let title = fit(title, Font::Inter, title_style.size, room);
+    svg.text(&title, title_style, (cx, below + title_ascent), 0.5);
+    let handle = fit(&format!("@{handle}"), Font::Inter, handle_style.size, room);
+    let below = below + title_height + 8.0 + handle_ascent;
+    svg.text(&handle, handle_style, (cx, below), 0.5);
+    let y = h - 28.0 - brand_height + brand_ascent;
+    svg.text("grain", brand, (cx, y), 0.5);
 }
 
 /// A story's foot: a shade, and over it the avatar, then the name above
