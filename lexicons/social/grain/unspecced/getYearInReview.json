@@ -14,9 +14,9 @@
             "format": "at-identifier"
           },
           "year": {
-            "type": "integer",
-            "minimum": 2024,
-            "description": "The year, as the records' createdAt name it. By default the year now in December, and the year before it in the rest of the year."
+            "type": "string",
+            "maxLength": 4,
+            "description": "The year, four digits, as the records' createdAt name it and a page's path gives it: from 2024. By default the year now in December, and the year before it in the rest of the year."
           }
         }
       },

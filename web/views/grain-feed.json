@@ -1110,9 +1110,6 @@
 																	"params": {
 																		"actor": {
 																			"$": "actor"
-																		},
-																		"year": {
-																			"$": "year"
 																		}
 																	}
 																}
@@ -1180,9 +1177,6 @@
 																									"params": {
 																										"actor": {
 																											"$": "actor"
-																										},
-																										"year": {
-																											"$": "year"
 																										}
 																									}
 																								}

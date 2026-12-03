@@ -484,7 +484,16 @@ pub fn get_year_in_review(r: &Reader, p: &Params) -> Result<Value, Failure> {
     };
     let did = r.actor(p)?;
     withheld(r, &did)?;
-    let year = Year::asked(p.integer("year"))?;
+    let asked = match p.get("year") {
+        Some(year) => Some(
+            year.parse::<i64>()
+                .ok()
+                .filter(|y| *y >= FIRST)
+                .ok_or_else(|| Failure::invalid(format!("year must be a year from {FIRST}")))?,
+        ),
+        None => None,
+    };
+    let year = Year::asked(asked)?;
     let actor = r
         .profiles(&[did.as_str()])?
         .remove(&did)

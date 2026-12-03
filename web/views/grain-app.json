@@ -271,9 +271,6 @@
 													"params": {
 														"actor": {
 															"$": "actor.did"
-														},
-														"year": {
-															"$": "joins.profile.yearInReview.year"
 														}
 													}
 												}

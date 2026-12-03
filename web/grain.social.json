@@ -498,6 +498,18 @@
 			}
 		},
 		{
+			"path": "/profile/{actor}/wrapped",
+			"pager": true,
+			"under": "/profile/{actor}",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.unspecced.getYearInReview",
+					"params": { "actor": "{actor}" }
+				}
+			}
+		},
+		{
 			"path": "/profile/{actor}",
 			"call": {
 				"name": "describe_app",
