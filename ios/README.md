@@ -89,6 +89,26 @@ scheme with Xcode 26.6. Its start conditions and actions are edited in
 App Store Connect (or the API), not here. grain-ios's own workflow,
 "TestFlight", is disabled.
 
+## Versions
+
+App Store Connect takes no more builds of a version once it is approved,
+nor of any below it, and the version approved is the build's TestFlight
+version as well as the App Store version's own number: App Store version 12
+shipped build 109, of 13, which closed 13. So Xcode Cloud archives
+`project.yml`'s `MARKETING_VERSION`, or the one after the newest approved of
+either kind, whichever is higher: `ci_scripts/marketing-version.swift` asks
+the App Store Connect API, and `ci_post_clone.sh` writes the answer into
+`project.yml` before XcodeGen reads it. Approving a build of 14 makes the
+next build 15, with no commit. Raise `MARKETING_VERSION` by hand only to
+jump further ahead.
+
+It asks as an App Store Connect API key (Users and Access → Integrations →
+App Store Connect API; the App Manager role reads versions) that the
+workflow's environment holds as secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, and
+`ASC_PRIVATE_KEY`, the downloaded `.p8`'s contents. Without them, or should
+the API fail, the build log says why (`marketing-version:`) and the build
+takes `project.yml`'s version, as before.
+
 ## Build numbers
 
 `CFBundleVersion` is the build number `app-version.json`'s

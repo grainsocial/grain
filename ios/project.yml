@@ -68,8 +68,10 @@ targets:
         # Grain's own icon, as its iOS app has it (~/code/grain-ios's AppIcon).
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # grain-ios's app (social.grain.grain), so App Store Connect takes
-        # this as its next version: past grain-ios's 12 and 13, the first
-        # of this app sent for review, its train since closed.
+        # this as its next version: past grain-ios's 12 and 13. Xcode Cloud
+        # archives this, or the one after the newest version App Store
+        # Connect approved if that is higher (ci_scripts/ci_post_clone.sh,
+        # README.md's "Versions"): raise it only to skip a number.
         # The build number is Xcode Cloud's: it writes its run counter, set
         # to go on from 102, past every grain-ios build and a Mac upload's
         # 101, over this one when it archives, as app-version.json's

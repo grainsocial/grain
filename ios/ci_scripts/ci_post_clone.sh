@@ -20,4 +20,11 @@ export APPLE_TEAM_ID="${APPLE_TEAM_ID:-YN68LN9T7Z}"
 export BUNDLE_ID="${BUNDLE_ID:-social.grain.grain}"
 export GRAIN_SERVER="${GRAIN_SERVER:-https://grain.social}"
 
+# The marketing version: project.yml's, or the one after the newest App
+# Store Connect approved, as it takes no more builds of that one
+# (marketing-version.swift, README.md's "Versions").
+floor=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"$/\1/p' project.yml)
+version=$(swift ci_scripts/marketing-version.swift "$floor")
+sed -i '' "s/^\( *MARKETING_VERSION:\) \".*\"$/\1 \"$version\"/" project.yml
+
 xcodegen generate
