@@ -101,7 +101,7 @@
     },
     "yearInReview": {
       "type": "object",
-      "description": "An account's year on Grain (social.grain.unspecced.getYearInReview) on offer to the account itself: from December 1 of the year through January of the next, once it has its photos.",
+      "description": "An account's year on Grain (social.grain.unspecced.getYearInReview) on offer to the account itself: from December 15 of the year through January of the next, once it has its photos.",
       "required": ["year", "final", "shared"],
       "properties": {
         "year": { "type": "integer" },
