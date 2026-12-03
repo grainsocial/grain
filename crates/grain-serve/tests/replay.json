@@ -7026,6 +7026,104 @@
   },
   {
     "answer": {
+      "actor": {
+        "cid": "{cid}",
+        "did": "{viewer}",
+        "displayName": "Viewer",
+        "handle": "{viewer.handle}"
+      },
+      "card": "{site}/og/profile/{viewer}/wrapped/2025",
+      "final": true,
+      "galleryCount": 0,
+      "minimum": 5,
+      "photoCount": 0,
+      "shared": false,
+      "slides": [
+        {
+          "alt": "0 of 5 photos in your 2025: post 5 more to unwrap it.",
+          "aspectRatio": {
+            "height": 1920,
+            "width": 1080
+          },
+          "id": "soon",
+          "image": "{site}/og/profile/{viewer}/wrapped/2025/soon"
+        }
+      ],
+      "viewer": {
+        "own": true
+      },
+      "year": 2025
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.unspecced.getYearInReview?actor={viewer.handle}&year=2025",
+    "from": "next: one's own Wrapped, /profile/{actor}/wrapped/{year} (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "error": "InvalidRequest",
+      "message": "2025 has 0 of the 5 photos it needs to be shared"
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.unspecced.shareYearInReview",
+    "from": "next: Share on one's own Wrapped (views/grain-wrapped.json)",
+    "input": {
+      "shared": true,
+      "year": 2025
+    },
+    "status": 400
+  },
+  {
+    "answer": {
+      "shared": false,
+      "year": 2025
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.unspecced.shareYearInReview",
+    "from": "next: Stop sharing on one's own Wrapped (views/grain-wrapped.json)",
+    "input": {
+      "shared": false,
+      "year": 2025
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "actor": {
+        "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+        "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+        "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+        "did": "did:plc:alice",
+        "displayName": "Alice",
+        "handle": "alice.test"
+      },
+      "card": "{site}/og/profile/did:plc:alice/wrapped/2025",
+      "final": true,
+      "minimum": 5,
+      "shared": false,
+      "slides": [
+        {
+          "alt": "Alice hasn't shared their 2025 on Grain.",
+          "aspectRatio": {
+            "height": 1920,
+            "width": 1080
+          },
+          "id": "unshared",
+          "image": "{site}/og/profile/did:plc:alice/wrapped/2025/unshared"
+        }
+      ],
+      "viewer": {
+        "own": false
+      },
+      "year": 2025
+    },
+    "as": "anyone",
+    "call": "GET /xrpc/social.grain.unspecced.getYearInReview?actor=alice.test&year=2025",
+    "from": "next: someone else's Wrapped, /profile/{actor}/wrapped/{year}, as its link unfurls (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "writes": [
         {
           "collection": "social.grain.photo.exif",

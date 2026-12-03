@@ -21,9 +21,13 @@
 //! Each card is a JPEG, drawn once in five minutes at most: kept here by
 //! its path for that long, and sent with `Cache-Control: public,
 //! max-age=300`, which Cloudflare, in front, keeps it by too.
+//!
+//! The slides of an account's year on Grain are drawn here too, as tall
+//! as a phone's screen ([`wrapped`]).
 
 pub mod collage;
 pub mod draw;
+pub mod wrapped;
 
 use crate::App;
 use crate::cdn::{AVATAR_OG, FULLSIZE_OG, THUMBNAIL_OG};
@@ -59,6 +63,11 @@ pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
         .route("/og/profile/{actor}", get(profile))
         .route("/og/profile/{actor}/gallery/{rkey}", get(gallery))
         .route("/og/profile/{actor}/story/{rkey}", get(story))
+        .route("/og/profile/{actor}/wrapped/{year}", get(wrapped_link))
+        .route(
+            "/og/profile/{actor}/wrapped/{year}/{slide}",
+            get(wrapped_slide),
+        )
 }
 
 /// What a card shows, read from the index; its images by URL.
@@ -80,6 +89,10 @@ pub enum Card {
         avatar: Option<String>,
         photo: Option<String>,
     },
+    /// A slide of an account's year on Grain.
+    Wrapped(wrapped::Slide),
+    /// What a link to an account's year on Grain unfurls into.
+    WrappedLink(wrapped::Slide),
 }
 
 impl Card {
@@ -96,6 +109,7 @@ impl Card {
                 .chain(photo.iter())
                 .map(String::as_str)
                 .collect(),
+            Card::Wrapped(slide) | Card::WrappedLink(slide) => slide.urls(),
         }
     }
 }
@@ -340,6 +354,8 @@ pub fn svg(card: &Card, images: &HashMap<String, Fetched>) -> Svg {
             foot(&mut svg, name, image(avatar));
             svg
         }
+        Card::Wrapped(slide) => wrapped::svg(slide, images),
+        Card::WrappedLink(slide) => wrapped::link_svg(slide, images),
     }
 }
 
@@ -515,6 +531,7 @@ async fn answer(
                     viewer: None,
                     service: None,
                     groups: None,
+                    public: None,
                 })
             });
             let card = match card {
@@ -572,6 +589,22 @@ async fn story(
     uri: Uri,
 ) -> Response {
     answer(app, uri, |r| r.story_card(&actor, &rkey)).await
+}
+
+async fn wrapped_slide(
+    State(app): State<Arc<App>>,
+    Path((actor, year, slide)): Path<(String, String, String)>,
+    uri: Uri,
+) -> Response {
+    answer(app, uri, |r| r.wrapped_card(&actor, &year, &slide)).await
+}
+
+async fn wrapped_link(
+    State(app): State<Arc<App>>,
+    Path((actor, year)): Path<(String, String)>,
+    uri: Uri,
+) -> Response {
+    answer(app, uri, |r| r.wrapped_link_card(&actor, &year)).await
 }
 
 #[cfg(test)]

@@ -10,6 +10,15 @@ use rusqlite::{Connection, OptionalExtension, params};
 /// in Grain: a JSON array of `{group}`.
 pub const DISMISSED_INVITES: &str = "dismissedInvites";
 
+/// The `preference` key of the announcements an account dismissed in
+/// Grain: a JSON array of `{notice}`.
+pub const DISMISSED_NOTICES: &str = "dismissedNotices";
+
+/// The `preference` key of the years an account shared of its Wrapped
+/// ([`crate::read::wrapped`]), so anyone may see them: a JSON array of
+/// years, in order.
+pub const WRAPPED_SHARED: &str = "wrappedShared";
+
 /// How a kind of notification reaches an account, as `notification_pref`
 /// keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +115,51 @@ impl Index {
         }
         tx.commit()
     }
+
+    /// `did`'s `year` of Wrapped shared or not, as `shared` says, as of
+    /// `now`, read and written at once; the key gone with its last year.
+    pub fn share_year(
+        &self,
+        did: &str,
+        year: i64,
+        shared: bool,
+        now: &str,
+    ) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let kept: Option<String> = tx
+            .query_row(
+                "SELECT value FROM preference WHERE did = ?1 AND key = ?2",
+                params![did, WRAPPED_SHARED],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let mut years: Vec<i64> = kept
+            .and_then(|v| serde_json::from_str(&v).ok())
+            .unwrap_or_default();
+        years.retain(|y| *y != year);
+        if shared {
+            years.push(year);
+            years.sort_unstable();
+        }
+        match years.is_empty() {
+            true => tx.execute(
+                "DELETE FROM preference WHERE did = ?1 AND key = ?2",
+                params![did, WRAPPED_SHARED],
+            )?,
+            false => tx.execute(
+                "INSERT INTO preference (did, key, value, updated_at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (did, key) DO UPDATE SET value = ?3, updated_at = ?4",
+                params![
+                    did,
+                    WRAPPED_SHARED,
+                    serde_json::Value::from(years).to_string(),
+                    now
+                ],
+            )?,
+        };
+        tx.commit()
+    }
 }
 
 /// Whether `did` dismissed `group`'s invite, in `db`.
@@ -116,6 +170,30 @@ pub fn invite_dismissed(db: &Connection, did: &str, group: &str) -> rusqlite::Re
              WHERE p.did = ?1 AND p.key = ?2 AND json_extract(i.value, '$.group') = ?3",
         )?
         .query_row(params![did, DISMISSED_INVITES, group], |r| r.get(0))
+        .optional()?;
+    Ok(found.is_some())
+}
+
+/// Whether `did` dismissed the announcement `notice`, in `db`.
+pub fn notice_dismissed(db: &Connection, did: &str, notice: &str) -> rusqlite::Result<bool> {
+    let found: Option<i64> = db
+        .prepare_cached(
+            "SELECT 1 FROM preference p, json_each(p.value) n
+             WHERE p.did = ?1 AND p.key = ?2 AND json_extract(n.value, '$.notice') = ?3",
+        )?
+        .query_row(params![did, DISMISSED_NOTICES, notice], |r| r.get(0))
+        .optional()?;
+    Ok(found.is_some())
+}
+
+/// Whether `did` shared its `year` of Wrapped, in `db`.
+pub fn year_shared(db: &Connection, did: &str, year: i64) -> rusqlite::Result<bool> {
+    let found: Option<i64> = db
+        .prepare_cached(
+            "SELECT 1 FROM preference p, json_each(p.value) y
+             WHERE p.did = ?1 AND p.key = ?2 AND y.value = ?3",
+        )?
+        .query_row(params![did, WRAPPED_SHARED, year], |r| r.get(0))
         .optional()?;
     Ok(found.is_some())
 }

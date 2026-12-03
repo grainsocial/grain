@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200"><defs>
+<filter id="wob" x="-5%" y="-5%" width="110%" height="110%">
+  <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7" result="a"/>
+  <feDisplacementMap in="SourceGraphic" in2="a" scale="3" xChannelSelector="R" yChannelSelector="G" result="b"/>
+  <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="1" seed="2" result="c"/>
+  <feDisplacementMap in="b" in2="c" scale="1" xChannelSelector="G" yChannelSelector="R"/>
+</filter>
+<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="5"/><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.4 1.0"/></filter>
+<pattern id="pStripe" width="10" height="16" patternUnits="userSpaceOnUse"><path d="M0 3H10" stroke="#151515" stroke-width="5"/></pattern>
+<clipPath id="dc"><rect x="10" y="10" width="80" height="80"/></clipPath>
+<clipPath id="pc"><rect x="11" y="11" width="78" height="78"/></clipPath>
+<pattern id="pV" width="22" height="10" patternUnits="userSpaceOnUse"><path d="M5 0V10" stroke="#151515" stroke-width="8"/></pattern>
+<pattern id="pCheck" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="#151515"/><rect x="7" y="7" width="7" height="7" fill="#151515"/></pattern>
+<pattern id="pDots" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="2.4" fill="#151515"/><circle cx="10.5" cy="10.5" r="2.4" fill="#151515"/></pattern>
+<pattern id="pHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><path d="M0 0V7" stroke="#151515" stroke-width="1.8"/></pattern><clipPath id="frame"><rect width="200" height="200" rx="28"/></clipPath></defs><g clip-path="url(#frame)"><rect width="200" height="200" fill="#4a5df9"/><g filter="url(#wob)"><g transform="translate(34 20) scale(1.32) rotate(-6 50 62)" stroke="#4a5df9" stroke-width="2.2727272727272725" stroke-linejoin="round" paint-order="stroke"><rect width="100" height="124" rx="3" fill="#fffdf7"/><rect x="11" y="11" width="78" height="78" fill="#151515"/><rect x="41" y="-2" width="18" height="128" fill="#ffb23e"/><rect x="-2" y="42" width="104" height="18" fill="#ffb23e"/><path d="M50,50 C30,20 6,20 10,38 C13,52 34,54 50,50Z" fill="#ffb23e"/><path d="M50,50 C70,20 94,20 90,38 C87,52 66,54 50,50Z" fill="#ffb23e"/><path d="M50,50 L34,84 L46,78 L50,90Z" fill="#ffb23e"/><path d="M50,50 L66,84 L54,78 L50,90Z" fill="#ffb23e"/><circle cx="50" cy="50" r="8" fill="#151515"/></g></g><rect width="200" height="200" filter="url(#grain)" opacity=".1"/></g></svg>

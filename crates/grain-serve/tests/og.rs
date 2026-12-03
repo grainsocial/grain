@@ -102,9 +102,10 @@ fn blob(cid: &str) -> Value {
 }
 
 /// The colors of a card's pixels, each channel within [`NEAR`] of none or
-/// full read as that.
+/// full read as that, in rows `width` wide.
 struct Drawn {
     rgb: Vec<u8>,
+    width: usize,
 }
 
 /// How far JPEG may move a channel of a flat color.
@@ -120,7 +121,7 @@ fn snap(c: u8) -> u8 {
 
 impl Drawn {
     fn at(&self, x: usize, y: usize) -> [u8; 3] {
-        let i = (y * 1200 + x) * 3;
+        let i = (y * self.width + x) * 3;
         [self.rgb[i], self.rgb[i + 1], self.rgb[i + 2]]
     }
 
@@ -189,6 +190,17 @@ impl World {
 
     /// The card at `path`, which is a JPEG, cacheable for five minutes.
     async fn card(&self, path: &str) -> Drawn {
+        self.drawn(path, (1200, 630)).await
+    }
+
+    /// The slide at `path`, as tall as a phone's screen.
+    async fn slide(&self, path: &str) -> Drawn {
+        self.drawn(path, (1080, 1920)).await
+    }
+
+    /// The picture at `path`, which is a JPEG `size`, cacheable for five
+    /// minutes.
+    async fn drawn(&self, path: &str, size: (u32, u32)) -> Drawn {
         let res = self
             .http
             .get(format!("{}{path}", self.base))
@@ -203,9 +215,12 @@ impl World {
         let bytes = res.bytes().await.unwrap();
         let jpeg = image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg);
         let jpeg = jpeg.unwrap().to_rgb8();
-        assert_eq!(jpeg.dimensions(), (1200, 630));
+        assert_eq!(jpeg.dimensions(), size);
         let rgb = jpeg.into_raw().into_iter().map(snap).collect();
-        Drawn { rgb }
+        Drawn {
+            rgb,
+            width: size.0 as usize,
+        }
     }
 
     async fn status(&self, path: &str) -> u16 {
@@ -370,6 +385,259 @@ async fn a_story_shows_its_photo_on_black() {
     let card = w.card("/og/profile/bob.test/story/s1").await;
     assert_eq!(card.count(BLUE), 0);
     assert_eq!(card.at(600, 300), RED);
+}
+
+#[tokio::test]
+async fn a_years_top_nine_shows_each_gallerys_first_photo() {
+    let w = world().await;
+    w.profile(ALICE, "Alice");
+    let loved = w.gallery(
+        ALICE,
+        "g1",
+        &[ONE, TWO],
+        json!({"createdAt": "2025-03-01T12:00:00.000Z"}),
+    );
+    let favorite = json!({"subject": loved, "createdAt": NOW});
+    w.put(BOB, "social.grain.favorite", "f1", favorite);
+    let labeled = w.gallery(
+        ALICE,
+        "g2",
+        &[ONE],
+        json!({"createdAt": "2025-04-01T12:00:00.000Z"}),
+    );
+    w.label(&labeled, "nudity");
+    w.gallery(
+        ALICE,
+        "g3",
+        &[ONE],
+        json!({"createdAt": "2024-04-01T12:00:00.000Z"}),
+    );
+    let slide = w
+        .slide("/og/profile/alice.test/wrapped/2025/top-nine")
+        .await;
+    // The most favorited first, its first photo filling its tile; the
+    // labeled one's tile shows none; a gallery of 2024, no tile at all.
+    let tile = |n: usize| (72 + n * 316 + 152, 540 + 152);
+    let (x, y) = tile(0);
+    assert_eq!(slide.at(x, y), RED);
+    let (x, y) = tile(1);
+    assert_ne!(slide.at(x, y), RED);
+    // Its tile's foot is shaded under how many favorited it.
+    let side = 304 * 304;
+    assert!(
+        (side / 2..side).contains(&slide.count(RED)),
+        "{}",
+        slide.count(RED)
+    );
+    assert_eq!(slide.at(120, 1740), BLUE, "the avatar");
+    let mut asked = w.asked.lock().unwrap().clone();
+    asked.sort();
+    assert_eq!(asked, ["avatar_og", "feed_thumbnail_og"]);
+    // That the year is not shared, and how many photos it still needs,
+    // show none.
+    for slide in ["unshared", "soon"] {
+        let path = format!("/og/profile/{ALICE}/wrapped/2025/{slide}");
+        let slide = w.slide(&path).await;
+        assert_eq!(slide.count(RED), 0, "{path}");
+        assert_eq!(slide.at(120, 1740), BLUE, "{path}");
+    }
+    // A year with its photos needs none more; 2024 has five.
+    let photos = [ONE, ONE, TWO, TWO];
+    w.gallery(
+        ALICE,
+        "g4",
+        &photos,
+        json!({"createdAt": "2024-05-01T12:00:00.000Z"}),
+    );
+    let next: i64 = grain::keys::now_iso()[..4].parse::<i64>().unwrap() + 1;
+    for path in [
+        "/og/profile/alice.test/wrapped/2024/soon".to_string(),
+        "/og/profile/alice.test/wrapped/2025/nope".into(),
+        format!("/og/profile/alice.test/wrapped/{next}/top-nine"),
+        "/og/profile/alice.test/wrapped/2023/top-nine".into(),
+        "/og/profile/alice.test/wrapped/soon/top-nine".into(),
+        "/og/profile/nobody.test/wrapped/2025/top-nine".into(),
+    ] {
+        assert!(missing(&w.card(&path).await), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_slide_of_the_year_running_names_its_author_as_a_card_does() {
+    let w = world().await;
+    // Bob has no profile, and posted this year.
+    let now = grain::keys::now_iso();
+    w.gallery(BOB, "g1", &[ONE], json!({"createdAt": now}));
+    let this = &now[..4];
+    let slide = w
+        .slide(&format!("/og/profile/bob.test/wrapped/{this}/top-nine"))
+        .await;
+    assert_eq!(slide.at(72 + 152, 540 + 152), RED);
+    assert_eq!(slide.count(BLUE), 0, "no avatar");
+    // Taken down, none of his slides is there.
+    w.index.take_down(BOB).unwrap();
+    let path = format!("/og/profile/bob.test/wrapped/{this}/unshared");
+    assert!(missing(&w.card(&path).await), "{path}");
+}
+
+#[tokio::test]
+async fn a_years_numbers_gear_months_and_places_are_drawn() {
+    let w = world().await;
+    w.profile(ALICE, "Alice");
+    let at = json!({
+        "createdAt": "2025-03-01T12:00:00.000Z",
+        "location": {"value": "8a2830959c2ffff", "name": "Alfama"},
+        "address": {"locality": "Lisbon", "country": "PT"},
+    });
+    w.gallery(ALICE, "g1", &[ONE, TWO], at);
+    let photo = format!("at://{ALICE}/social.grain.photo/g1p0");
+    let exif = json!({
+        "photo": photo, "make": "SONY", "model": "ILCE-7M3", "lensModel": "FE 24-105mm F4 G OSS",
+        "focalLengthIn35mmFormat": 35_000_000, "fNumber": 4_000_000, "iSO": 400_000_000, "createdAt": NOW,
+    });
+    w.put(ALICE, "social.grain.photo.exif", "e1", exif);
+    // A second camera, and a favorite from Bob: a row of numbers, and a
+    // chip under the card, the Sony first with two photos.
+    let canon = json!({"photo": format!("at://{ALICE}/social.grain.photo/g1p1"), "make": "Canon", "model": "Canon EOS R5", "createdAt": NOW});
+    w.put(ALICE, "social.grain.photo.exif", "e2", canon);
+    w.gallery(
+        ALICE,
+        "g3",
+        &[TWO],
+        json!({"createdAt": "2025-03-02T12:00:00.000Z"}),
+    );
+    let sony = json!({"photo": format!("at://{ALICE}/social.grain.photo/g3p0"), "make": "SONY", "model": "ILCE-7M3", "createdAt": NOW});
+    w.put(ALICE, "social.grain.photo.exif", "e3", sony);
+    let gallery = format!("at://{ALICE}/social.grain.gallery/g1");
+    let favorite = json!({"subject": gallery, "createdAt": NOW});
+    w.put(BOB, "social.grain.favorite", "f1", favorite);
+    // Numbers are drawn over their busiest month's gallery, blurred and
+    // darkened: red, faintly, and nowhere the photo itself.
+    let slide = w.slide("/og/profile/alice.test/wrapped/2025/numbers").await;
+    assert_eq!(slide.count(RED), 0, "no photo as it is");
+    let [r, g, b] = slide.at(900, 120);
+    assert!(r > g + 30 && r > b + 30, "its photo, blurred: {r} {g} {b}");
+    assert_eq!(slide.at(120, 1740), BLUE, "the avatar");
+    // Its months are on it, and no slide of their own.
+    let path = "/og/profile/alice.test/wrapped/2025/months";
+    assert!(missing(&w.card(path).await), "{path}");
+    // Gear shows its camera on a card, under the photo it took.
+    let slide = w.slide("/og/profile/alice.test/wrapped/2025/gear").await;
+    assert_eq!(slide.at(540, 600), RED, "the camera's photo");
+    assert_eq!(slide.at(120, 1740), BLUE, "the avatar");
+    // Bob's camera took no gallery's first photo: its card has none.
+    let at = json!({"createdAt": "2025-03-01T12:00:00.000Z"});
+    w.gallery(BOB, "g1", &[ONE, TWO], at);
+    let exif = json!({"photo": format!("at://{BOB}/social.grain.photo/g1p1"), "make": "SONY", "model": "ILCE-7M3", "createdAt": NOW});
+    w.put(BOB, "social.grain.photo.exif", "e1", exif);
+    let slide = w.slide("/og/profile/bob.test/wrapped/2025/gear").await;
+    assert_eq!(slide.count(RED), 0, "no photo");
+    // Places show each one's cover.
+    let slide = w.slide("/og/profile/alice.test/wrapped/2025/places").await;
+    assert_eq!(slide.at(72 + 90, 560 + 90), RED);
+    // A year whose photos name no camera has no gear, nor a type before it
+    // is ranked; one whose galleries name no place, no places.
+    let at = json!({"createdAt": "2024-03-01T12:00:00.000Z"});
+    w.gallery(ALICE, "g2", &[ONE], at);
+    for slide in ["gear", "type", "places"] {
+        let path = format!("/og/profile/alice.test/wrapped/2024/{slide}");
+        assert!(missing(&w.card(&path).await), "{path}");
+    }
+    // Bob's places: two in Portugal whose photos are labeled, drawn with
+    // no cover, and one whose address names no region or country, left out.
+    let place = |rkey: &str, address: Value| {
+        let mut at = json!({"createdAt": "2025-03-01T12:00:00.000Z", "location": {"value": "8a2830959c2ffff", "name": "Alfama"}});
+        if !address.is_null() {
+            at["address"] = address;
+        }
+        w.gallery(BOB, rkey, &[ONE], at);
+        w.label(&format!("at://{BOB}/social.grain.photo/{rkey}p0"), "nudity");
+    };
+    place("p1", json!({"locality": "Lisbon", "country": "PT"}));
+    place("p2", json!({"locality": "Porto", "country": "PT"}));
+    place("p3", Value::Null);
+    let slide = w.slide("/og/profile/bob.test/wrapped/2025/places").await;
+    assert_eq!(slide.count(RED), 0, "no labeled photo");
+}
+
+#[tokio::test]
+async fn a_years_type_is_drawn_under_a_photo_of_it() {
+    use grain_serve::read::photographer::rank_year;
+    use grain_serve::read::wrapped::Year;
+    let w = world().await;
+    w.profile(ALICE, "Alice");
+    // Alice's five photos, each at 35mm, from three countries, and a
+    // story, against Bob's naming nothing, and Carol's one photo, too few
+    // to be ranked.
+    let at = |country: &str| json!({"createdAt": "2025-03-01T12:00:00.000Z", "location": {"value": "8a2830959c2ffff", "name": "Here"}, "address": {"country": country}});
+    w.gallery(ALICE, "g1", &[ONE, TWO], at("PT"));
+    w.gallery(ALICE, "g2", &[TWO, TWO], at("US"));
+    w.gallery(ALICE, "g3", &[TWO], at("US"));
+    let photos = ["g1p0", "g1p1", "g2p0", "g2p1", "g3p0"];
+    for (n, photo) in photos.iter().enumerate() {
+        let exif = json!({
+            "photo": format!("at://{ALICE}/social.grain.photo/{photo}"),
+            "focalLengthIn35mmFormat": 35_000_000, "createdAt": NOW,
+        });
+        w.put(ALICE, "social.grain.photo.exif", &format!("e{n}"), exif);
+    }
+    w.story(
+        ALICE,
+        "s1",
+        json!({"createdAt": "2025-04-01T12:00:00.000Z"}),
+    );
+    let plain = json!({"createdAt": "2025-03-01T12:00:00.000Z"});
+    w.gallery(BOB, "g1", &[TWO, TWO, TWO, TWO, TWO], plain.clone());
+    w.gallery("did:plc:carol", "g1", &[TWO], plain);
+    let year = Year {
+        year: 2025,
+        over: true,
+    };
+    assert_eq!(rank_year(&w.index, year, NOW).unwrap(), 2);
+    // A Globetrotter, shown by the gallery away from the country most were.
+    let slide = w.slide("/og/profile/alice.test/wrapped/2025/type").await;
+    assert_eq!(
+        slide.at(540, 200),
+        RED,
+        "its gallery's first photo, across the top"
+    );
+    assert_eq!(slide.at(120, 1740), BLUE, "the avatar");
+    // Bob's year stands out on nothing.
+    let path = "/og/profile/bob.test/wrapped/2025/type";
+    assert!(missing(&w.card(path).await), "{path}");
+    // A link to his year, though he has no name, has his handle.
+    assert!(!missing(&w.card("/og/profile/bob.test/wrapped/2025").await));
+    // Her year on one card: her Top Nine, Lisbon's red among them; his,
+    // with no type, camera or regions; and none of a year he posted none in.
+    let card = w.slide("/og/profile/alice.test/wrapped/2025/summary").await;
+    assert!(card.count(RED) > 0, "her Top Nine");
+    assert_eq!(card.at(120, 1740), BLUE, "the avatar");
+    let card = w.slide("/og/profile/bob.test/wrapped/2025/summary").await;
+    assert_ne!(card.at(120, 1740), BLUE, "no avatar");
+    let path = "/og/profile/bob.test/wrapped/2024/summary";
+    assert!(missing(&w.card(path).await), "{path}");
+}
+
+#[tokio::test]
+async fn a_years_link_shows_its_top_nine_once_shared() {
+    let w = world().await;
+    w.profile(ALICE, "Alice");
+    let photos = [ONE, ONE, TWO, TWO, ONE];
+    let at = json!({"createdAt": "2025-03-01T12:00:00.000Z"});
+    w.gallery(ALICE, "g1", &photos, at);
+    // Not shared, that it is not, over its author.
+    let card = w.card("/og/profile/alice.test/wrapped/2025").await;
+    assert!(!missing(&card));
+    assert_eq!(card.count(RED), 0);
+    assert_eq!(card.at(65, 560), BLUE, "the avatar");
+    // Shared, its Top Nine at the left, its author beside it.
+    w.index.share_year(ALICE, 2025, true, NOW).unwrap();
+    let card = w.card(&format!("/og/profile/{ALICE}/wrapped/2025")).await;
+    assert_eq!(card.at(126, 126), RED, "the first tile");
+    assert_eq!(card.at(659, 560), BLUE, "the avatar");
+    assert!(missing(
+        &w.card("/og/profile/alice.test/wrapped/2023").await
+    ));
 }
 
 #[tokio::test]

@@ -241,6 +241,49 @@
 								{
 									"component": "Stack",
 									"props": {
+										"when": "joins.profile.yearInReview"
+									},
+									"children": [
+										{
+											"component": "Link",
+											"props": {
+												"label": {
+													"$join": [
+														"Your ",
+														{
+															"$": "joins.profile.yearInReview.year"
+														},
+														{
+															"$pick": [
+																{
+																	"$": "joins.profile.yearInReview.final"
+																},
+																{
+																	"true": " on Grain",
+																	"false": " so far"
+																}
+															]
+														}
+													]
+												},
+												"open": {
+													"query": "social.grain.unspecced.getYearInReview",
+													"params": {
+														"actor": {
+															"$": "actor.did"
+														},
+														"year": {
+															"$": "joins.profile.yearInReview.year"
+														}
+													}
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
 										"unless": "joins.profile.group"
 									},
 									"children": [

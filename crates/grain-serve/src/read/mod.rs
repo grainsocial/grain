@@ -24,11 +24,13 @@ pub mod location;
 pub mod moderation;
 pub mod move_plan;
 pub mod notification;
+pub mod photographer;
 pub mod place;
 pub mod search;
 pub mod sitemap;
 pub mod story;
 pub mod views;
+pub mod wrapped;
 
 use crate::App;
 use crate::cdn::Cdn;
@@ -61,6 +63,9 @@ pub struct Reader<'a> {
     /// Where browsers reach grain-serve to connect a group
     /// ([`crate::groups::Groups::browser`]), if it reads groups.
     pub groups: Option<&'a str>,
+    /// Where the server is reached (`--public-url`), with no trailing
+    /// slash, for what links back to it, if it says.
+    pub public: Option<&'a str>,
 }
 
 /// A query: its answer, from the index, for its parameters.
@@ -119,6 +124,10 @@ pub const METHODS: &[(&str, Method)] = &[
         notification::get_unread_count,
     ),
     ("social.grain.server.getSitemap", sitemap::get_sitemap),
+    (
+        "social.grain.unspecced.getYearInReview",
+        wrapped::get_year_in_review,
+    ),
 ];
 
 /// `router` with each of [`METHODS`] at `/xrpc/<nsid>`, typeahead, which
@@ -173,6 +182,7 @@ async fn answer(
             viewer: viewer.as_deref(),
             service: app.did.as_deref(),
             groups: app.groups.as_ref().map(|g| g.browser.as_str()),
+            public: app.public_url.as_deref(),
         };
         let params = reader.checked(nsid, &uri)?;
         method(&reader, &params).map(Json)
@@ -219,6 +229,7 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/story/getAuthors.json"),
     include_str!("../../../../lexicons/social/grain/story/getStories.json"),
     include_str!("../../../../lexicons/social/grain/story/getStory.json"),
+    include_str!("../../../../lexicons/social/grain/unspecced/getYearInReview.json"),
 ];
 
 /// What holds each of [`QUERIES`]' parameters to its lexicon.

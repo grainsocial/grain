@@ -1,0 +1,186 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.34.0/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.unspecced.getYearInReview",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "An account's year on Grain, its Wrapped: slides grain.social draws, one at a time, each to share; its own alone until shared (params: { actor, year })",
+	"origins": [
+		"https://grain.social"
+	],
+	"query": {
+		"items": "slides",
+		"summary": {
+			"noun": [
+				"slide",
+				"slides"
+			],
+			"by": {
+				"$": "response.actor.handle"
+			}
+		},
+		"layout": {
+			"component": "Slides",
+			"props": {
+				"items": {
+					"$": "items"
+				},
+				"src": {
+					"$": "image"
+				},
+				"alt": {
+					"$": "alt"
+				},
+				"aspectRatio": {
+					"$": "aspectRatio"
+				},
+				"seconds": 10,
+				"empty": "Nothing to unwrap"
+			},
+			"children": [
+				{
+					"component": "Stack",
+					"props": {
+						"when": {
+							"$root": "response.shared"
+						}
+					},
+					"children": [
+						{
+							"component": "Stack",
+							"props": {
+								"when": {
+									"$kit": ">=0.22.0"
+								}
+							},
+							"children": [
+								{
+									"component": "Link",
+									"props": {
+										"label": "Share",
+										"icon": "send",
+										"style": "icon",
+										"share": {
+											"$join": [
+												"https://grain.social/profile/",
+												{
+													"$root": "response.actor.handle"
+												},
+												"/wrapped/",
+												{
+													"$root": "response.year"
+												}
+											]
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"when": {
+							"$root": "response.viewer.own"
+						}
+					},
+					"children": [
+						{
+							"component": "Menu",
+							"children": [
+								{
+									"component": "Stack",
+									"props": {
+										"when": {
+											"$root": "response.topNine"
+										},
+										"unless": {
+											"$root": "response.shared"
+										}
+									},
+									"children": [
+										{
+											"component": "Action",
+											"props": {
+												"label": "Share my year",
+												"done": "Shared",
+												"confirm": "Share your year? Anyone with its link will see it.",
+												"reload": true,
+												"call": {
+													"method": "social.grain.unspecced.shareYearInReview",
+													"service": "did:web:grain.social#grain_appview",
+													"input": {
+														"year": {
+															"$root": "response.year"
+														},
+														"shared": true
+													}
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": {
+											"$root": "response.shared"
+										}
+									},
+									"children": [
+										{
+											"component": "Action",
+											"props": {
+												"label": "Stop sharing",
+												"done": "Not shared",
+												"confirm": "Stop sharing your year? Its link will show it to you alone.",
+												"reload": true,
+												"call": {
+													"method": "social.grain.unspecced.shareYearInReview",
+													"service": "did:web:grain.social#grain_appview",
+													"input": {
+														"year": {
+															"$root": "response.year"
+														},
+														"shared": false
+													}
+												}
+											}
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": {
+				"$first": [
+					{
+						"$join": [
+							"@",
+							{
+								"$": "response.actor.handle"
+							},
+							"'s ",
+							{
+								"$": "response.year"
+							},
+							" on Grain"
+						]
+					},
+					"Wrapped on Grain"
+				]
+			},
+			"image": {
+				"$": "response.card"
+			},
+			"imageWidth": 1200,
+			"imageHeight": 630,
+			"noindex": true
+		}
+	}
+}

@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 use std::sync::{Arc, LazyLock};
 
+/// An OpenGraph card's size, as unfurls draw one.
 pub const WIDTH: u32 = 1200;
 pub const HEIGHT: u32 = 630;
 /// The JPEG quality a card is encoded at: a card is mostly photos, which a
@@ -207,10 +208,15 @@ pub struct Svg {
 }
 
 impl Svg {
-    /// A card `fill`ed with one color.
+    /// An OpenGraph card `fill`ed with one color.
     pub fn new(fill: &str) -> Svg {
+        Svg::sized(fill, WIDTH, HEIGHT)
+    }
+
+    /// A picture `width` by `height`, `fill`ed with one color.
+    pub fn sized(fill: &str, width: u32, height: u32) -> Svg {
         let out = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}"><rect width="{WIDTH}" height="{HEIGHT}" fill="{fill}"/>"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><rect width="{width}" height="{height}" fill="{fill}"/>"#
         );
         Svg {
             out,
@@ -238,14 +244,28 @@ impl Svg {
 
     /// `bytes`, an image, covering the circle of radius `r` about `cx`, `cy`.
     pub fn round(&mut self, bytes: Arc<Vec<u8>>, (cx, cy, r): (f32, f32, f32)) {
+        let clip = format!(r#"<circle cx="{cx}" cy="{cy}" r="{r}"/>"#);
+        self.clipped(&clip, bytes, (cx - r, cy - r, r * 2.0, r * 2.0));
+    }
+
+    /// `bytes`, an image, covering the box at `x`, `y`, `w` by `h`, its
+    /// corners rounded by `r`.
+    pub fn rounded(&mut self, bytes: Arc<Vec<u8>>, (x, y, w, h): (f32, f32, f32, f32), r: f32) {
+        let clip = format!(r#"<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}"/>"#);
+        self.clipped(&clip, bytes, (x, y, w, h));
+    }
+
+    /// `bytes`, an image, covering the box at `x`, `y`, `w` by `h`, cut to
+    /// the shape `clip`.
+    fn clipped(&mut self, clip: &str, bytes: Arc<Vec<u8>>, rect: (f32, f32, f32, f32)) {
         let id = format!("clip{}", self.clips);
         self.clips += 1;
         write!(
             self.out,
-            r#"<clipPath id="{id}"><circle cx="{cx}" cy="{cy}" r="{r}"/></clipPath><g clip-path="url(#{id})">"#
+            r#"<clipPath id="{id}">{clip}</clipPath><g clip-path="url(#{id})">"#
         )
         .unwrap();
-        self.image(bytes, (cx - r, cy - r, r * 2.0, r * 2.0), true);
+        self.image(bytes, rect, true);
         self.out.push_str("</g>");
     }
 
@@ -310,8 +330,8 @@ fn kind(bytes: Arc<Vec<u8>>) -> Option<usvg::ImageKind> {
     }
 }
 
-/// `svg` drawn as a JPEG, each image it names by key from `images`; one it
-/// is not given, or cannot read, left out.
+/// `svg` drawn as a JPEG at the size it says, each image it names by key
+/// from `images`; one it is not given, or cannot read, left out.
 pub fn render(svg: &str, images: HashMap<String, Arc<Vec<u8>>>) -> Vec<u8> {
     let resolve = move |href: &str, _: &usvg::Options| images.get(href).cloned().and_then(kind);
     let options = usvg::Options {
@@ -324,7 +344,9 @@ pub fn render(svg: &str, images: HashMap<String, Arc<Vec<u8>>>) -> Vec<u8> {
         ..Default::default()
     };
     let tree = usvg::Tree::from_str(svg, &options).expect("a card's SVG parses");
-    let mut pixmap = tiny_skia::Pixmap::new(WIDTH, HEIGHT).expect("a card has a size");
+    let size = tree.size().to_int_size();
+    let (width, height) = (size.width(), size.height());
+    let mut pixmap = tiny_skia::Pixmap::new(width, height).expect("a card has a size");
     resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
     // Opaque, so its premultiplied colors are its colors.
     let rgb: Vec<u8> = pixmap
@@ -336,7 +358,7 @@ pub fn render(svg: &str, images: HashMap<String, Arc<Vec<u8>>>) -> Vec<u8> {
         .collect();
     let mut out = Vec::with_capacity(rgb.len() / 8);
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, QUALITY)
-        .encode(&rgb, WIDTH, HEIGHT, image::ExtendedColorType::Rgb8)
+        .encode(&rgb, width, height, image::ExtendedColorType::Rgb8)
         .expect("writing to memory");
     out
 }

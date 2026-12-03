@@ -123,9 +123,20 @@ async fn the_clients_requests_are_answered_as_recorded() {
 /// which has written a few records of its own ([`Askers::wrote`]). The
 /// site is `did:web:localhost` with its port ([`site::local_site`]), the
 /// one `did:web` with a port the PDS takes as a service token's audience.
+/// The PDS mints the viewer's DID at random, so one is made until it
+/// sorts after the accounts the world seeds, where answers ordered by DID
+/// (the sitemap's) were recorded with it.
 async fn world() -> Askers {
     let site = site::local_site().await;
-    let viewer = net::account().await;
+    let viewer = loop {
+        let viewer = net::account().await;
+        if [ALICE, BOB, CAROL, GROUP]
+            .iter()
+            .all(|seeded| viewer.did.as_str() > *seeded)
+        {
+            break viewer;
+        }
+    };
     let dir = tempfile::tempdir().unwrap();
     let ctx = net::ctx(dir.path(), &[]);
     let me = session::create(&ctx, &viewer.did, &viewer.password)

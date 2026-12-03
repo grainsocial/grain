@@ -1085,6 +1085,160 @@
 											},
 											"children": [
 												{
+													"component": "Stack",
+													"props": {
+														"when": "joins.me.yearInReview",
+														"unless": "joins.me.yearInReview.dismissed"
+													},
+													"children": [
+														{
+															"component": "List",
+															"props": {
+																"style": "cards",
+																"items": [
+																	{
+																		"actor": {
+																			"$root": "me.did"
+																		},
+																		"year": {
+																			"$root": "joins.me.yearInReview.year"
+																		}
+																	}
+																],
+																"open": {
+																	"query": "social.grain.unspecced.getYearInReview",
+																	"params": {
+																		"actor": {
+																			"$": "actor"
+																		},
+																		"year": {
+																			"$": "year"
+																		}
+																	}
+																}
+															},
+															"children": [
+																{
+																	"component": "Split",
+																	"props": {
+																		"side": "start",
+																		"aside": "sm",
+																		"main": "md"
+																	},
+																	"children": [
+																		{
+																			"component": "Image",
+																			"props": {
+																				"src": "https://grain.social/illustrations/wrapped-gift-small.webp",
+																				"alt": "",
+																				"aspectRatio": {
+																					"width": 1,
+																					"height": 1
+																				}
+																			}
+																		},
+																		{
+																			"component": "Row",
+																			"props": {
+																				"gap": "sm"
+																			},
+																			"children": [
+																				{
+																					"component": "Stack",
+																					"props": {
+																						"gap": "xs"
+																					},
+																					"children": [
+																						{
+																							"component": "Text",
+																							"props": {
+																								"value": {
+																									"$join": [
+																										"Your ",
+																										{
+																											"$": "year"
+																										},
+																										" Wrapped is here"
+																									]
+																								},
+																								"style": "strong"
+																							}
+																						},
+																						{
+																							"component": "Text",
+																							"props": {
+																								"value": "A look back at your year on Grain.",
+																								"style": "muted"
+																							}
+																						},
+																						{
+																							"component": "Link",
+																							"props": {
+																								"label": "Open Wrapped ›",
+																								"open": {
+																									"query": "social.grain.unspecced.getYearInReview",
+																									"params": {
+																										"actor": {
+																											"$": "actor"
+																										},
+																										"year": {
+																											"$": "year"
+																										}
+																									}
+																								}
+																							}
+																						}
+																					]
+																				},
+																				{
+																					"component": "Action",
+																					"props": {
+																						"label": "Dismiss",
+																						"icon": "x",
+																						"reload": true,
+																						"call": {
+																							"method": "social.grain.actor.setPreference",
+																							"service": "did:web:grain.social#grain_appview",
+																							"input": {
+																								"preference": {
+																									"$type": "social.grain.actor.defs#dismissedNoticesPref",
+																									"items": {
+																										"$with": [
+																											{
+																												"$first": [
+																													{
+																														"$root": "joins.prefs.preferences.@dismissedNoticesPref.items"
+																													},
+																													[]
+																												]
+																											},
+																											"notice",
+																											{
+																												"notice": {
+																													"$join": [
+																														"yearInReview-",
+																														{
+																															"$": "year"
+																														}
+																													]
+																												}
+																											}
+																										]
+																									}
+																								}
+																							}
+																						}
+																					}
+																				}
+																			]
+																		}
+																	]
+																}
+															]
+														}
+													]
+												},
+												{
 													"component": "List",
 													"props": {
 														"style": "cards",

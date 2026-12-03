@@ -490,6 +490,10 @@ pub fn router(app: Arc<App>) -> Router {
             post(preferences::dismiss_invite),
         )
         .route(
+            &format!("/xrpc/{}", read::wrapped::SHARE),
+            post(read::wrapped::share_year_in_review),
+        )
+        .route(
             &format!("/xrpc/{}", accounts::DELETE_ACCOUNT),
             post(accounts::delete_account),
         )

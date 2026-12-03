@@ -80,6 +80,11 @@
           "items": { "type": "ref", "ref": "social.grain.group.defs#groupViewBasic" }
         },
         "viewer": { "type": "ref", "ref": "#viewerState" },
+        "yearInReview": {
+          "type": "ref",
+          "ref": "#yearInReview",
+          "description": "To the account itself: its year on Grain on offer now, where there is one."
+        },
         "labels": {
           "type": "array",
           "items": { "type": "ref", "ref": "com.atproto.label.defs#label" }
@@ -92,6 +97,26 @@
       "properties": {
         "messageMeUrl": { "type": "string", "format": "uri" },
         "showButtonTo": { "type": "string", "knownValues": ["usersIFollow", "everyone"] }
+      }
+    },
+    "yearInReview": {
+      "type": "object",
+      "description": "An account's year on Grain (social.grain.unspecced.getYearInReview) on offer to the account itself: from December 15 of the year through January of the next, once it has its photos.",
+      "required": ["year", "final", "shared"],
+      "properties": {
+        "year": { "type": "integer" },
+        "final": {
+          "type": "boolean",
+          "description": "Whether the year is over, so what it counts no longer changes."
+        },
+        "shared": {
+          "type": "boolean",
+          "description": "Whether the account shared it, so anyone may see it."
+        },
+        "dismissed": {
+          "type": "boolean",
+          "description": "Whether it dismissed Home's card offering it, the notice yearInReview-<year> of its dismissedNoticesPref."
+        }
       }
     },
     "viewerState": {
@@ -272,7 +297,7 @@
           "type": "string",
           "maxLength": 64,
           "knownValues": ["groups"],
-          "description": "The announcement dismissed: groups, the Home feed's card introducing groups."
+          "description": "The announcement dismissed: groups, the Home feed's card introducing groups; yearInReview-<year>, its card offering the account's year on Grain."
         }
       }
     }

@@ -86,6 +86,9 @@
 //!   groups' pictures and the tokens group hosts notify it with
 //!   ([`crate::groups::KID`]).
 //!
+//! `year_rank` is neither: where everyone on Grain stood on each signal of
+//! a year ([`crate::read::photographer`]), which ranking it again makes.
+//!
 //! `classification` is neither: the classifiers' last scores of each
 //! subject ([`crate::index::classify`]), which scoring again would make,
 //! at the cost of asking Clef again.
@@ -110,7 +113,7 @@
 /// Each step of the schema, run once, in order, by `PRAGMA user_version`.
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20,
 ];
 
 const V1: &str = "
@@ -688,4 +691,13 @@ INSERT INTO profile_search (rowid, handle, display_name, description)
 /// their own profile shows them of theirs in groups, those they left too.
 const V19: &str = "
 CREATE INDEX pool_record_author ON pool_record (did, collection, created_at, rkey);
+";
+
+/// Where everyone on Grain stood on each signal of a year, as ranked last
+/// ([`crate::read::photographer::rank_year`]): its value at every
+/// hundredth of the accounts ranked, as a JSON array, the least first.
+const V20: &str = "
+CREATE TABLE year_rank (
+  year INTEGER NOT NULL, signal TEXT NOT NULL, cutoffs TEXT NOT NULL, made_at TEXT NOT NULL,
+  PRIMARY KEY (year, signal));
 ";

@@ -11,6 +11,8 @@ mod net;
 mod common;
 #[path = "read/groups.rs"]
 mod groups;
+#[path = "read/wrapped.rs"]
+mod wrapped;
 
 use grain::env::Ctx;
 use grain::session::{self, Session};
@@ -57,7 +59,7 @@ async fn world_of(cdn: Cdn, bsky_appview: Option<String>) -> World {
         did: Some(AUD.into()),
         cdn,
         bsky_appview,
-        public_url: None,
+        public_url: Some("https://grain.test".into()),
         admins: Vec::new(),
         cards: Default::default(),
         rankings: Default::default(),

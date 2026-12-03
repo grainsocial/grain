@@ -62,6 +62,7 @@ pub async fn set_gallery_mode(
             viewer: Some(&did),
             service: app.did.as_deref(),
             groups: None,
+            public: app.public_url.as_deref(),
         };
         let Some(g) = reader.group_kept(&input.group)? else {
             return Ok(None);

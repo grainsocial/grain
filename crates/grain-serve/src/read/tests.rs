@@ -22,6 +22,8 @@ fn the_reads_read_by_index() {
     queries.push(crate::gallery::POOL_MINE_SQL.to_string());
     queries.push(crate::gallery::POOLED_IN_SQL.to_string());
     queries.extend(move_plan::queries());
+    queries.extend(wrapped::queries());
+    queries.extend(photographer::queries());
     index.read(|db| {
         sized(db);
         for sql in &queries {

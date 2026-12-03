@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 /// Why an account's profile is not shown, as Bluesky's appview says it:
 /// taken down, here or by its host, deactivated, or deleted.
-fn withheld(r: &Reader, did: &str) -> Result<(), Failure> {
+pub(super) fn withheld(r: &Reader, did: &str) -> Result<(), Failure> {
     let (taken, host): (bool, Option<String>) = r.db.query_row(
         "SELECT EXISTS (SELECT 1 FROM takedown WHERE did = ?1),
                 (SELECT host_status FROM repo WHERE did = ?1)",
@@ -74,7 +74,8 @@ const RELATION: &[(&str, &str)] = &[
 /// as its host gives them, over any Grain profile it has, to those who
 /// see its face, and none to anyone else, and its pool's galleries
 /// counted; a person's names the groups they are in
-/// ([`Reader::groups_of`]).
+/// ([`Reader::groups_of`]), and their year on Grain on offer now
+/// ([`Reader::year_offered`]).
 pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let did = r.actor(p)?;
     withheld(r, &did)?;
@@ -156,6 +157,8 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
         v.insert("group".into(), shown);
     } else {
         let groups = r.groups_of(&did)?;
+        let today = grain::keys::now_iso();
+        put(&mut view, "yearInReview", r.year_offered(&did, &today)?);
         put(&mut view, "groups", (!groups.is_empty()).then_some(groups));
         // To themselves, their galleries in groups' members-only pools
         // count too, as their own profile shows them.

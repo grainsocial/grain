@@ -16,7 +16,9 @@
 //! for a kind left at its default.
 
 use crate::App;
-use crate::index::preferences::{DISMISSED_INVITES, NotificationPref, Preferences};
+use crate::index::preferences::{
+    DISMISSED_INVITES, DISMISSED_NOTICES, NotificationPref, Preferences,
+};
 use crate::xrpc::Failure;
 use axum::Json;
 use axum::body::Bytes;
@@ -40,9 +42,6 @@ const KEYS: &[&str] = &[
     DISMISSED_INVITES,
     DISMISSED_NOTICES,
 ];
-
-/// The `preference` key of the announcements dismissed.
-const DISMISSED_NOTICES: &str = "dismissedNotices";
 
 /// The most announcements a `dismissedNoticesPref` holds, and the longest
 /// name of one, as its lexicon bounds them.

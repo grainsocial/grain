@@ -121,10 +121,12 @@
             "social.grain.unspecced.getStoryArchive",
             "social.grain.unspecced.getStoryAuthors",
             "social.grain.unspecced.getSuggestedFollows",
+            "social.grain.unspecced.getYearInReview",
             "social.grain.unspecced.markStoriesViewed",
             "social.grain.unspecced.searchActorsTypeahead",
             "social.grain.unspecced.searchGalleries",
-            "social.grain.unspecced.searchProfiles"
+            "social.grain.unspecced.searchProfiles",
+            "social.grain.unspecced.shareYearInReview"
           ]
         }
       ]
