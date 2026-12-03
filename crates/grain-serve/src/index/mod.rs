@@ -55,6 +55,9 @@ pub struct Index {
     /// Where the CDN's keeper is told what to warm and forget
     /// ([`Index::edge_to`]).
     edge: std::sync::OnceLock<tokio::sync::mpsc::Sender<edge::Change>>,
+    /// Woken as a live path keeps a group's declaration, new or changed,
+    /// for the group to be read at once ([`Index::declared`]).
+    declared: tokio::sync::Notify,
     /// Its file, unless it is held in memory.
     path: Option<std::path::PathBuf>,
     /// The feeds that keep it current, as `/_status` tells of them.
@@ -267,6 +270,7 @@ impl Index {
             arrivals: std::sync::OnceLock::new(),
             classifying: std::sync::OnceLock::new(),
             edge: std::sync::OnceLock::new(),
+            declared: tokio::sync::Notify::new(),
             path: None,
             feeds: crate::status::Feeds::default(),
         })

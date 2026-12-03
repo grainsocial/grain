@@ -197,10 +197,16 @@ impl Index {
         let sql = "SELECT DISTINCT d.did FROM group_declaration d
                    WHERE NOT EXISTS (SELECT 1 FROM group_view v
                      WHERE v.did = d.did AND v.synced_at >= d.indexed_at)
-                   -- scans: group_declaration, as new groups are looked for every minute, a row each";
+                   -- scans: group_declaration, as new groups are looked for every minute and as a declaration arrives, a row each";
         let mut stmt = db.prepare_cached(sql)?;
         let dids = stmt.query_map([], |r| r.get(0))?;
         dids.collect()
+    }
+
+    /// Until a live path keeps a group's declaration, new or changed
+    /// ([`Index::kept`]): at once where one did since the last wait.
+    pub async fn declared(&self) {
+        self.declared.notified().await
     }
 
     /// The members-only pool of `did`, as last read.

@@ -9,7 +9,7 @@
 //! Neither waits on the keeper: it is told on a channel, and what it is
 //! behind by [`crate::edge::QUEUED`] changes is dropped, and logged.
 
-use super::records::Json;
+use super::records::{GroupDeclaration, Json, Record};
 use super::schema::{shown, unhidden};
 use super::{Applied, Index, record_uri};
 use atproto::blob::BlobRef;
@@ -114,16 +114,20 @@ impl Index {
     }
 
     /// Says what a live path's put of the record at `uri` did: one new to
-    /// the index arrived ([`Index::arrived`]), and one new or changed with
-    /// an image has it warmed.
+    /// the index arrived ([`Index::arrived`]), one new or changed with an
+    /// image has it warmed, and a group's declaration new or changed wakes
+    /// what reads new groups ([`Index::declared`]).
     pub fn kept(&self, uri: &str, applied: Applied) {
         if applied == Applied::Created {
             self.arrived(uri);
         }
         let changed = matches!(applied, Applied::Created | Applied::Updated);
-        let imaged = record_uri(uri).is_some_and(|(_, c, _)| image_column(c).is_some());
-        if changed && imaged {
+        let collection = record_uri(uri).map(|(_, c, _)| c);
+        if changed && collection.is_some_and(|c| image_column(c).is_some()) {
             self.to_edge(Change::Warm(uri.to_string()));
+        }
+        if changed && collection == Some(GroupDeclaration::NSID) {
+            self.declared.notify_one();
         }
     }
 

@@ -20,7 +20,7 @@ use grain::session::{self, Session};
 use grain_serve::App;
 use grain_serve::groups::Groups;
 use grain_serve::groups::sync::{self, RENEW_WITHIN};
-use grain_serve::index::Index;
+use grain_serve::index::{Applied, Index};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
@@ -311,8 +311,8 @@ impl World {
     }
 
     /// The group's declaration, from its repo at the host, into the index,
-    /// as Jetstream would bring it.
-    async fn declare(&self, group: &str) {
+    /// as backfill would bring it: what putting it did.
+    async fn declare(&self, group: &str) -> (String, Applied) {
         let url = format!(
             "{}/xrpc/com.atproto.repo.listRecords?repo={group}&collection=org.atgrp.declaration",
             self.host
@@ -331,7 +331,15 @@ impl World {
             record["uri"].as_str().unwrap(),
             record["cid"].as_str().unwrap(),
         );
-        self.index.put(uri, cid, &record["value"]).unwrap();
+        let applied = self.index.put(uri, cid, &record["value"]).unwrap();
+        (uri.to_string(), applied)
+    }
+
+    /// The group's declaration into the index as Jetstream brings it, a
+    /// live path, which wakes what reads new groups.
+    async fn arrive(&self, group: &str) {
+        let (uri, applied) = self.declare(group).await;
+        self.index.kept(&uri, applied);
     }
 
     /// `admin` connects Grain to `group`, as the browser does: grain-serve
@@ -1621,13 +1629,14 @@ async fn a_refused_token_is_refreshed_and_a_host_gone_leaves_what_was_read() {
 }
 
 #[tokio::test]
-async fn groups_are_read_within_the_minute_and_all_again_every_hour() {
+async fn groups_are_read_as_declared_and_all_again_every_hour() {
     let Some(checkout) = checkout() else { return };
     let w = world(checkout).await;
     let alice = w.person().await;
-    let (east, west) = (
+    let (east, west, north) = (
         w.group(&alice, "east", "open"),
         w.group(&alice, "west", "open"),
+        w.group(&alice, "north", "open"),
     );
     let named = async |group: &str| {
         let (_, out) = w.get(None, &format!("{PROFILE}?actor={group}")).await;
@@ -1646,6 +1655,13 @@ async fn groups_are_read_within_the_minute_and_all_again_every_hour() {
     sync::start(w.app.clone());
     eventually("west, read as grain-serve starts", async || {
         named(&west).await.as_deref() == Some("west")
+    })
+    .await;
+    // Declared as the stream brings it: read then, not at the minute,
+    // which `eventually` gives up long before.
+    w.arrive(&north).await;
+    eventually("north, read as its declaration arrives", async || {
+        named(&north).await.as_deref() == Some("north")
     })
     .await;
 }

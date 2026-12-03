@@ -93,7 +93,8 @@ and Safari's WebKit refuses its secure cookies there, so its form says "The
 data you submitted is invalid".
 
 A group's profile (`/profile/<group handle>`) draws once grain-serve has
-read it: at once for a connected group, within a minute for one not. A
+read it: at once for a connected group, and for one not as Jetstream
+brings its declaration. A
 member's write in a pool shows within moments, as the host tells
 grain-serve of it; every group is read whole again hourly.
 

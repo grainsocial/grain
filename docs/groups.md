@@ -158,7 +158,8 @@ made by signing in as it. A read of the meta space as anyone that is
 refused (a group not connected) keeps it members-only too
 (`group_view.meta_refused`), with nothing of its face. Deleting or
 making the declaration changes this at once; a group declared since it
-was last read is read within the minute; and the hourly read reads every
+was last read is read as its declaration arrives, and within the minute
+where it came otherwise; and the hourly read reads every
 group the index keeps, declared or not, so a connected members-only
 group's members still see it change. Its face set at its host shows
 over any Grain profile someone made by signing in to Grain as the group.

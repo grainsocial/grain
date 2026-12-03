@@ -131,8 +131,8 @@ test("a group not connected: its profile alone, and Post to offers it to no one"
     connect: false,
   });
   const out = await as(browser, "out");
-  // grain-serve reads a group nobody connected within the minute.
-  await until(out, profile(g), (p) => p.getByText(g.displayName), 150_000);
+  // grain-serve reads a group nobody connected as its declaration arrives.
+  await until(out, profile(g), (p) => p.getByText(g.displayName), 30_000);
   await expect(galleries(out)).toHaveCount(0);
 
   const bob = await as(browser, "bob");

@@ -15,11 +15,13 @@
 //! their own PDS, with whether that PDS serves spaces, which posting there
 //! needs ([`crate::spaces::support`]).
 //!
-//! Every minute, the credentials of each connected group's spaces that
+//! A group declared since it was read, new or public again, is read as a
+//! live path keeps its declaration ([`crate::index::Index::declared`]),
+//! and every minute for one that came otherwise, as backfill puts it.
+//! Every minute too, the credentials of each connected group's spaces that
 //! lapse within [`RENEW_WITHIN`] are bought again, which keeps grain-serve
-//! registered to be told of their changes; the session is asked whether it
-//! still holds, so a revoked one ends here within the minute; and a group
-//! declared since it was read, new or public again, is read.
+//! registered to be told of their changes; and the session is asked
+//! whether it still holds, so a revoked one ends here within the minute.
 
 use super::session::{self, Ended};
 use super::space::{self, Reading};
@@ -61,18 +63,26 @@ const LABEL: &str = "com.atproto.label.record";
 /// What the host's method listing requests to join is granted as.
 const REQUESTS: &str = "rpc:org.atgrp.listJoinRequests";
 
-/// Reads every group now and every [`BACKSTOP`], and every [`EVERY`] does
-/// [`minute`]'s work, on the runtime this is called on, for a server with
-/// an index that reads groups.
+/// Reads every group now and every [`BACKSTOP`], each new one as its
+/// declaration arrives ([`unread`]), and every [`EVERY`] does [`minute`]'s
+/// work, on the runtime this is called on, for a server with an index that
+/// reads groups.
 pub fn start(app: Arc<App>) {
-    if app.index.is_none() || app.groups.is_none() {
+    let Some(index) = app.index.clone().filter(|_| app.groups.is_some()) else {
         return;
-    }
+    };
     let backstop = app.clone();
     tokio::spawn(async move {
         loop {
             all(&backstop).await;
             tokio::time::sleep(BACKSTOP).await;
+        }
+    });
+    let declared = app.clone();
+    tokio::spawn(async move {
+        loop {
+            index.declared().await;
+            unread(&declared).await;
         }
     });
     tokio::spawn(async move {
@@ -84,10 +94,15 @@ pub fn start(app: Arc<App>) {
 }
 
 /// What is done every [`EVERY`]: the connected groups' credentials renewed
-/// ([`renew`]), and each group declared since it was read, new or public
-/// again, read.
+/// ([`renew`]), and the groups not read since they were declared read
+/// ([`unread`]).
 pub async fn minute(app: &App) {
     renew(app, RENEW_WITHIN).await;
+    unread(app).await;
+}
+
+/// Reads each group declared since it was read, new or public again.
+async fn unread(app: &App) {
     let Some(index) = &app.index else { return };
     for did in index.unread_group_dids().unwrap_or_default() {
         if let Err(e) = group(app, &did).await {
