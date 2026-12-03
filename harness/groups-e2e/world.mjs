@@ -7,7 +7,15 @@ import { expect } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { connectGrain, host, makeGroup, makePool, postGallery, scene } from '../groups-seed.mjs';
+import {
+	connectGrain,
+	host,
+	makeGroup,
+	makePool,
+	postGallery,
+	scene,
+	setPicture
+} from '../groups-seed.mjs';
 
 const root = join(new URL('.', import.meta.url).pathname, '../..');
 export const world = JSON.parse(
@@ -45,6 +53,12 @@ export async function group(g) {
 export async function pooled(g) {
 	makePool(world, world.accounts[g.admin], g.did);
 	await connectGrain(world, world.accounts[g.admin], g.did);
+}
+
+/// `g` given a picture by its admin at its host, as its console's Picture
+/// card does.
+export async function pictured(g) {
+	await setPicture(world, world.accounts[g.admin], g.did, g.spaces.meta, ['#fde7d2', '#c0392b']);
 }
 
 /// `who` leaves `g` at its host, as Leave group asks it to: Leave group

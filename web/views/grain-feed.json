@@ -1355,6 +1355,139 @@
 															]
 														}
 													]
+												},
+												{
+													"component": "List",
+													"props": {
+														"style": "cards",
+														"items": {
+															"$": "joins.groups.groups"
+														},
+														"where": {
+															"viewer.avatarNotice.dismissed": {
+																"$is": false
+															}
+														},
+														"limit": 1,
+														"open": {
+															"$": "did"
+														}
+													},
+													"children": [
+														{
+															"component": "Split",
+															"props": {
+																"side": "start",
+																"aside": "sm",
+																"main": "md"
+															},
+															"children": [
+																{
+																	"component": "Image",
+																	"props": {
+																		"src": "https://grain.social/illustrations/group-picture-small.webp",
+																		"alt": "",
+																		"aspectRatio": {
+																			"width": 1,
+																			"height": 1
+																		}
+																	}
+																},
+																{
+																	"component": "Row",
+																	"props": {
+																		"gap": "sm"
+																	},
+																	"children": [
+																		{
+																			"component": "Stack",
+																			"props": {
+																				"gap": "xs"
+																			},
+																			"children": [
+																				{
+																					"component": "Text",
+																					"props": {
+																						"value": {
+																							"$join": [
+																								"Give ",
+																								{
+																									"$": ["displayName", "handle"]
+																								},
+																								" a picture"
+																							]
+																						},
+																						"style": "strong"
+																					}
+																				},
+																				{
+																					"component": "Text",
+																					"props": {
+																						"value": "A group picture helps people spot it in Explore and beside its galleries. You add it on your group host.",
+																						"style": "muted"
+																					}
+																				},
+																				{
+																					"component": "Link",
+																					"props": {
+																						"label": "Add a picture ›",
+																						"href": {
+																							"$": "viewer.manageUrl"
+																						}
+																					}
+																				}
+																			]
+																		},
+																		{
+																			"component": "Box",
+																			"props": {
+																				"when": {
+																					"$root": "me"
+																				}
+																			},
+																			"children": [
+																				{
+																					"component": "Action",
+																					"props": {
+																						"label": "Dismiss",
+																						"icon": "x",
+																						"reload": true,
+																						"call": {
+																							"method": "social.grain.actor.setPreference",
+																							"service": "did:web:grain.social#grain_appview",
+																							"input": {
+																								"preference": {
+																									"$type": "social.grain.actor.defs#dismissedNoticesPref",
+																									"items": {
+																										"$with": [
+																											{
+																												"$first": [
+																													{
+																														"$root": "joins.prefs.preferences.@dismissedNoticesPref.items"
+																													},
+																													[]
+																												]
+																											},
+																											"notice",
+																											{
+																												"notice": {
+																													"$": "viewer.avatarNotice.notice"
+																												}
+																											}
+																										]
+																									}
+																								}
+																							}
+																						}
+																					}
+																				}
+																			]
+																		}
+																	]
+																}
+															]
+														}
+													]
 												}
 											]
 										},

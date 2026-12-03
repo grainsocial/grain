@@ -302,7 +302,7 @@
           "type": "string",
           "maxLength": 64,
           "knownValues": ["groups"],
-          "description": "The announcement dismissed: groups, the Home feed's card introducing groups; yearInReview-<year>, its card offering the account's year on Grain."
+          "description": "The announcement dismissed: groups, the Home feed's card introducing groups; yearInReview-<year>, its card offering the account's year on Grain; groupAvatar-<a group's DID>, its card asking an admin of the group to give it a picture."
         }
       }
     }

@@ -625,6 +625,16 @@ export function makePool(world, account, group) {
 	return `at:space/${group}/social.grain.group.pool/self`;
 }
 
+/// `group`'s picture, drawn in `colors`, uploaded as the group by
+/// `account`, one of its admins, as its console does, and its about record
+/// set to it (with `website`) by the host's command.
+export async function setPicture(world, account, group, meta, colors, website) {
+	const asGroup = await GroupSession.start(world, account, group, meta);
+	const picture = await asGroup.upload(avatar(...colors));
+	const site = website ? ['--website', website] : [];
+	atgrp(world, account, 'profile', 'set', group, '--avatar', JSON.stringify(picture), ...site);
+}
+
 /// A group made on the host as `g` says, `{name, displayName, description,
 /// joinPolicy, admin, pool?, secret?, avatar?, website?, rules?, members?,
 /// requests?, invites?, connect?}`, its admin and people by name in
@@ -667,14 +677,7 @@ export async function makeGroup(world, g) {
 		members = field('members')[1];
 	}
 
-	// Its picture, uploaded as the group, as its console does, and its
-	// about record (with its website) set by the command.
-	if (g.avatar) {
-		const asGroup = await GroupSession.start(world, admin, did, meta);
-		const picture = await asGroup.upload(avatar(...g.avatar));
-		const site = g.website ? ['--website', g.website] : [];
-		atgrp(world, admin, 'profile', 'set', did, '--avatar', JSON.stringify(picture), ...site);
-	}
+	if (g.avatar) await setPicture(world, admin, did, meta, g.avatar, g.website);
 
 	for (const [n, [title, text]] of (g.rules ?? []).entries())
 		atgrp(

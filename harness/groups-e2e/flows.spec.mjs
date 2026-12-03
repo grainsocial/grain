@@ -2,8 +2,9 @@
 // (anyone, or its members alone), how it is joined, and where its
 // galleries go (public beside a submission, its members-only pool, or
 // nowhere until it has one), with the move of a public gallery into a
-// pool. Each flow makes its own group (world.mjs), so they run on any
-// world harness/groups.mjs brought up.
+// pool, and Home asking an admin for a group's picture. Each flow makes
+// its own group (world.mjs), so they run on any world harness/groups.mjs
+// brought up.
 
 import { expect, test } from '@playwright/test';
 import {
@@ -15,6 +16,7 @@ import {
 	leave,
 	more,
 	open,
+	pictured,
 	pooled,
 	post,
 	postTo,
@@ -371,4 +373,55 @@ test("a member deletes all their galleries in a group's pool from its menu, and 
 	await open(dave, profile(g));
 	await more(dave);
 	await expect(dave.getByText('Delete my galleries here').filter({ visible: true })).toHaveCount(0);
+});
+
+test("Home asks an admin for each group's picture until they dismiss it or give one, and not a moderator", async ({
+	browser
+}) => {
+	// Dave runs two groups with no picture, the first by name moderated by Alice.
+	const first = await group({
+		name: 'anchors',
+		displayName: 'Anchors',
+		joinPolicy: 'open',
+		admin: 'dave',
+		members: { alice: ['member', 'moderator'] }
+	});
+	const second = await group({
+		name: 'bridges',
+		displayName: 'Bridges',
+		joinPolicy: 'open',
+		admin: 'dave'
+	});
+	const asks = (g) => (p) => p.getByText(`Give ${g.displayName} a picture`);
+	const dave = await as(browser, 'dave');
+
+	// One card at a time, the first group's, its link the group's page at
+	// its host, where its console sets the picture.
+	await until(dave, '/', asks(first));
+	await expect(asks(second)(dave)).toHaveCount(0);
+	const handle = first.handle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	await expect(
+		dave.getByRole('link', { name: 'Add a picture ›' }).filter({ visible: true }).first()
+	).toHaveAttribute('href', new RegExp(`^https://${handle}/?$`));
+
+	// Alice, who moderates it but cannot give it a picture, is not asked:
+	// her Home drawn, its story tray from the same view as the card.
+	const alice = await as(browser, 'alice');
+	await until(alice, '/', (p) => p.getByText('Your story'));
+	await expect(asks(first)(alice)).toHaveCount(0);
+
+	// Dismissed, it stays gone, and the next group's card takes its place.
+	await dave
+		.getByRole('listitem')
+		.filter({ hasText: `Give ${first.displayName} a picture` })
+		.last()
+		.getByRole('button', { name: 'Dismiss' })
+		.click();
+	await gone(dave, '/', asks(first));
+	await until(dave, '/', asks(second));
+
+	// Given a picture at its host, it is asked for no more.
+	await pictured(second);
+	await gone(dave, '/', asks(second));
+	await expect(asks(first)(dave)).toHaveCount(0);
 });

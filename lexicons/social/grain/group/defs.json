@@ -127,10 +127,31 @@
           "type": "boolean",
           "description": "The viewer is the only member whose role configures the group, its only admin: its host refuses their stepping down or leaving until someone else is one."
         },
+        "avatarNotice": {
+          "type": "ref",
+          "ref": "#avatarNotice",
+          "description": "Home's card asking the viewer to give the group a picture: for a viewer holding group.configure, while the group has none."
+        },
         "post": {
           "type": "ref",
           "ref": "#postTarget",
           "description": "Where a gallery the viewer posts to this group goes, for a member of a group whose galleries Grain reads; given with spacesUnsupported too, where it is not yet possible. None for a secret group with no pool yet: nothing is posted to it until it has one."
+        }
+      }
+    },
+    "avatarNotice": {
+      "type": "object",
+      "description": "Home's card asking an admin to give a group with no picture one, at its host.",
+      "required": ["notice", "dismissed"],
+      "properties": {
+        "notice": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The notice a dismissedNoticesPref holds to dismiss the card: groupAvatar-<the group's DID>."
+        },
+        "dismissed": {
+          "type": "boolean",
+          "description": "Whether the viewer dismissed the card, the notice of their dismissedNoticesPref."
         }
       }
     },

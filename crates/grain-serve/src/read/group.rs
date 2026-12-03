@@ -16,7 +16,8 @@
 //!   members space, where its rules are, is read by its members alone;
 //! - those holding `admit`, the requests to join;
 //! - the viewer, where they stand: their role and what it lets them do,
-//!   and whether they asked to join.
+//!   whether they asked to join, and, to an admin of a group with no
+//!   picture, Home's card asking for one.
 
 use super::feed::{chronological, empty, listed};
 use super::moderation::shown;
@@ -44,6 +45,12 @@ pub const FIRST_MEMBERS: usize = 6;
 
 /// How many members a listed group names, as faces on its card.
 const LISTED_MEMBERS: usize = 3;
+
+/// The announcement of Home's card asking an admin to give `group` a
+/// picture, as they dismiss it.
+fn avatar_notice(group: &str) -> String {
+    format!("groupAvatar-{group}")
+}
 
 /// A group as its host last said it was (`group_view`).
 #[derive(Debug, Clone)]
@@ -605,6 +612,18 @@ impl Reader<'_> {
         }
         if configures && g.pool && g.public {
             state["canSetGalleryMode"] = true.into();
+        }
+        // A group with no picture yet: Home asks those who configure it to
+        // give it one at its host, until they dismiss the card. A notice
+        // longer than a dismissedNoticesPref holds could not be dismissed,
+        // so its card is not offered.
+        if configures && g.avatar.is_none() {
+            let notice = avatar_notice(&g.did);
+            if notice.len() <= crate::preferences::NOTICE_LEN {
+                let db = self.db;
+                let dismissed = crate::index::preferences::notice_dismissed(db, viewer, &notice)?;
+                state["avatarNotice"] = json!({"notice": notice, "dismissed": dismissed});
+            }
         }
         // Their own galleries in its pool, for them to delete there
         // (`getPoolDeletionPlan`), where it holds any.

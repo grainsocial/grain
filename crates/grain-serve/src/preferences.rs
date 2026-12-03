@@ -46,7 +46,7 @@ const KEYS: &[&str] = &[
 /// The most announcements a `dismissedNoticesPref` holds, and the longest
 /// name of one, as its lexicon bounds them.
 const MOST_NOTICES: usize = 100;
-const NOTICE_LEN: usize = 64;
+pub const NOTICE_LEN: usize = 64;
 
 /// The kinds of notification a `notificationsPref` names.
 const KINDS: &[&str] = &["favorites", "follows", "comments", "mentions"];

@@ -72,12 +72,17 @@ fn pooled_gallery(did: &str, rkey: &str, n: u32, about: Option<&str>) -> Vec<Poo
 /// were read: Carol a moderator, Alice, Bob and Erin members, Dave and
 /// Frank asking to join.
 fn keep_group(w: &World, members: Vec<Member>, labels: Vec<(String, String)>) {
+    keep(w, &riders(members, labels));
+}
+
+/// [`GROUP`] with its picture, `members` and `labels`.
+fn riders(members: Vec<Member>, labels: Vec<(String, String)>) -> Group {
     let roles = json!({
         "member": {"name": "member", "default": true, "actions": []},
         "admin": {"name": "admin", "default": false, "actions": ["admit", "eject", "group.configure"]},
         "mod": {"name": "moderator", "default": false, "actions": ["eject"]},
     });
-    let group = Group {
+    Group {
         did: GROUP.into(),
         handle: Some("riders.groups.test".into()),
         display_name: Some("Riders".into()),
@@ -105,11 +110,17 @@ fn keep_group(w: &World, members: Vec<Member>, labels: Vec<(String, String)>) {
         ],
         labels,
         ..Group::default()
-    };
-    w.index.keep_group(&group).unwrap();
-    w.index.track(GROUP).unwrap();
-    w.index.set_handle(GROUP, "riders.groups.test").unwrap();
-    w.declaration(GROUP, "create");
+    }
+}
+
+/// `group` as its spaces were read, declared.
+fn keep(w: &World, group: &Group) {
+    w.index.keep_group(group).unwrap();
+    w.index.track(&group.did).unwrap();
+    w.index
+        .set_handle(&group.did, "riders.groups.test")
+        .unwrap();
+    w.declaration(&group.did, "create");
 }
 
 /// The URIs of `body`'s `key`, in order.
@@ -257,6 +268,54 @@ async fn a_groups_roster_is_searched_and_paged() {
     assert_eq!(found(&body, "groups"), [GROUP]);
     let body = w.ok(PROFILE, &format!("actor={ALICE}")).await;
     assert!(body.get("groups").is_none(), "{body}");
+}
+
+#[tokio::test]
+async fn an_admin_is_asked_for_a_picture_their_group_lacks_until_they_dismiss_it() {
+    let w = world().await;
+    let mine = format!("member={}", w.did);
+    let notice = |body: &Value| body["groups"][0]["viewer"].get("avatarNotice").cloned();
+
+    // A moderator, who cannot give the group a picture, is not asked.
+    let mut members = roster(&w);
+    members[0] = member(&w.did, &["member", "mod"], None);
+    keep(
+        &w,
+        &Group {
+            avatar: None,
+            ..riders(members, Vec::new())
+        },
+    );
+    let body = w.ok_as(LIST, &mine).await;
+    assert_eq!(notice(&body), None, "{body}");
+
+    // Its admin is, by a notice they dismiss as Home's other cards.
+    keep(
+        &w,
+        &Group {
+            avatar: None,
+            ..riders(roster(&w), Vec::new())
+        },
+    );
+    let body = w.ok_as(LIST, &mine).await;
+    let asked = format!("groupAvatar-{GROUP}");
+    let want = json!({"notice": asked, "dismissed": false});
+    assert_eq!(notice(&body), Some(want), "{body}");
+    let dismissed = json!({"preference": {
+        "$type": "social.grain.actor.defs#dismissedNoticesPref",
+        "items": [{"notice": asked}],
+    }});
+    let (status, said) = w
+        .call_as("social.grain.actor.setPreference", dismissed)
+        .await;
+    assert_eq!(status, 200, "{said}");
+    let body = w.ok_as(LIST, &mine).await;
+    assert_eq!(notice(&body).unwrap()["dismissed"], true, "{body}");
+
+    // Once it has a picture, nobody is asked.
+    keep_group(&w, roster(&w), Vec::new());
+    let body = w.ok_as(LIST, &mine).await;
+    assert_eq!(notice(&body), None, "{body}");
 }
 
 #[tokio::test]
