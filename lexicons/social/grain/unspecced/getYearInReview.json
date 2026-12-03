@@ -100,8 +100,8 @@
       "properties": {
         "id": {
           "type": "string",
-          "knownValues": ["numbers", "top-nine", "gear", "places", "type", "summary", "soon", "unshared"],
-          "description": "Which slide: numbers, what the year counts and its photos in each month; top-nine, the Top Nine; gear, the cameras its photos name, the first with the focal length most used and its lens, where they name one; places, the regions its galleries were in, where they name one; type, its photographer's type and the part it plays on Grain, where its year stands out from everyone else's; summary, the year on one card to share, its Top Nine over what it was; soon, how many photos the year still needs; unshared, that it is not shared."
+          "knownValues": ["cover", "numbers", "top-nine", "gear", "places", "type", "summary", "soon", "unshared"],
+          "description": "Which slide: cover, the year over its most favorited gallery's photo; numbers, what the year counts and its photos in each month; top-nine, the Top Nine; gear, the cameras its photos name, the first with the focal length most used and its lens, where they name one; places, the regions its galleries were in, where they name one; type, its photographer's type and the part it plays on Grain, where its year stands out from everyone else's; summary, the year on one card to share, its Top Nine over what it was; soon, how many photos the year still needs; unshared, that it is not shared."
         },
         "image": {
           "type": "string",
@@ -114,6 +114,11 @@
         "aspectRatio": {
           "type": "ref",
           "ref": "social.grain.defs#aspectRatio"
+        },
+        "link": {
+          "type": "string",
+          "format": "uri",
+          "description": "The year's page on grain.social, to share, once it is shared."
         }
       }
     }

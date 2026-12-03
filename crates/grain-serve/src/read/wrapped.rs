@@ -504,16 +504,28 @@ pub fn get_year_in_review(r: &Reader, p: &Params) -> Result<Value, Failure> {
         .or(actor["handle"].as_str())
         .unwrap_or_default()
         .to_string();
+    let own = r.viewer == Some(did.as_str());
+    let shared = year_shared(r.db, &did, year.year)?;
+    // A shared year's page, on each slide, where the slide's ⋯ copies it.
+    let link = shared.then(|| {
+        let at = actor["handle"]
+            .as_str()
+            .filter(|h| *h != "handle.invalid")
+            .unwrap_or(&did);
+        format!("{public}/profile/{at}/wrapped/{}", year.year)
+    });
     let slide = |id: &str, alt: String| {
-        json!({
+        let mut slide = json!({
             "id": id,
             "image": format!("{public}/og/profile/{did}/wrapped/{}/{id}", year.year),
             "alt": alt,
             "aspectRatio": {"width": WIDTH, "height": HEIGHT},
-        })
+        });
+        if let Some(link) = &link {
+            slide["link"] = link.as_str().into();
+        }
+        slide
     };
-    let own = r.viewer == Some(did.as_str());
-    let shared = year_shared(r.db, &did, year.year)?;
     let mut answer = json!({
         "actor": actor,
         "year": year.year,
@@ -577,7 +589,17 @@ pub fn get_year_in_review(r: &Reader, p: &Params) -> Result<Value, Failure> {
         numbers_alt(&whose, year, &numbers),
         months_said(&months)
     );
-    let mut slides = vec![slide("numbers", counts), slide("top-nine", alt)];
+    let cover = format!(
+        "{whose} year on Grain, {}: {} in {}.",
+        named(year),
+        counted(numbers.photos, "photo", "photos"),
+        counted(numbers.galleries, "gallery", "galleries")
+    );
+    let mut slides = vec![
+        slide("cover", cover),
+        slide("numbers", counts),
+        slide("top-nine", alt),
+    ];
     if let Some(alt) = gear_alt(&whose, year, &gear) {
         slides.push(slide("gear", alt));
     }

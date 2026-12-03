@@ -82,6 +82,16 @@
 					"component": "Menu",
 					"children": [
 						{
+							"component": "Link",
+							"props": {
+								"label": "Copy link",
+								"href": {
+									"$": "link"
+								},
+								"copy": ""
+							}
+						},
+						{
 							"component": "Stack",
 							"props": {
 								"when": {
@@ -105,7 +115,7 @@
 											"props": {
 												"label": "Share my year",
 												"done": "Shared",
-												"confirm": "Share your year? Anyone with its link will see it.",
+												"confirm": "Share your Wrapped? Anyone with a link can see it.",
 												"reload": true,
 												"call": {
 													"method": "social.grain.unspecced.shareYearInReview",
@@ -134,7 +144,7 @@
 											"props": {
 												"label": "Stop sharing",
 												"done": "Not shared",
-												"confirm": "Stop sharing your year? Its link will show it to you alone.",
+												"confirm": "Stop sharing your Wrapped? Only you can see it.",
 												"reload": true,
 												"call": {
 													"method": "social.grain.unspecced.shareYearInReview",

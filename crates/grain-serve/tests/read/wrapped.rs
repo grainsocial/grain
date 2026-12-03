@@ -126,7 +126,11 @@ async fn ones_own_year_shows_the_galleries_loved_most() {
     assert_eq!(body["topNine"][0]["favCount"], 10);
     // What it counts, with its months, its Top Nine, and on one card; no
     // gear, as no photo names a camera, nor places.
-    assert_eq!(ids(&body), ["numbers", "top-nine", "summary"]);
+    assert_eq!(ids(&body), ["cover", "numbers", "top-nine", "summary"]);
+    assert_eq!(
+        slide(&body, "cover")["alt"],
+        "Your year on Grain, 2025: 11 photos in 11 galleries."
+    );
     assert_eq!(
         slide(&body, "summary")["alt"],
         "Your 2025 on Grain on one card, under its Top Nine: 11 photos in 11 galleries, the most in February."
@@ -242,7 +246,9 @@ async fn a_year_counts_what_it_was_and_what_it_was_shot_with() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(
         ids(&body),
-        ["numbers", "top-nine", "gear", "places", "type", "summary"]
+        [
+            "cover", "numbers", "top-nine", "gear", "places", "type", "summary"
+        ]
     );
     assert_eq!(
         slide(&body, "numbers")["alt"],
@@ -341,6 +347,12 @@ async fn a_year_is_its_accounts_alone_until_it_shares_it() {
     );
     assert_eq!(body["photoCount"], 6);
     assert_eq!(body["topNine"].as_array().map(Vec::len), Some(2));
+    // Its page, to share: by its DID, as its handle is not verified here.
+    assert_eq!(body["actor"]["handle"], "handle.invalid");
+    assert_eq!(
+        slide(&body, "top-nine")["link"],
+        format!("https://grain.test/profile/{me}/wrapped/2025")
+    );
     let alt = slide(&body, "top-nine")["alt"].as_str().unwrap();
     assert!(
         alt.starts_with("Me's Top Nine of 2025, the galleries people loved most: g2, 0 favorites;"),
@@ -353,6 +365,7 @@ async fn a_year_is_its_accounts_alone_until_it_shares_it() {
     assert_eq!(status, 200);
     let (_, body) = w.get(&path).await;
     assert_eq!(body["shared"], false);
+    assert!(body["slides"][0].get("link").is_none(), "{body}");
     assert_eq!(body["slides"][0]["id"], "unshared");
 }
 

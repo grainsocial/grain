@@ -48,6 +48,9 @@ pub struct Slide {
 /// What a slide shows.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Shows {
+    /// The year's cover: its photos and galleries, and the first photo of
+    /// its most favorited gallery that may show one.
+    Cover(i64, i64, Option<String>),
     /// What the year counts, its photos in each month, and the photo of
     /// its busiest month's most favorited gallery, if it may show one.
     Numbers(Numbers, [i64; 12], Option<String>),
@@ -92,9 +95,10 @@ impl Slide {
             Shows::TopNine(tiles) => tiles.iter().filter_map(|(c, _)| c.as_deref()).collect(),
             Shows::Summary(s) => s.tiles.iter().filter_map(|c| c.as_deref()).collect(),
             Shows::Places(_, covers) => covers.iter().filter_map(|c| c.as_deref()).collect(),
-            Shows::Type(_, _, photo) | Shows::Gear(_, photo) | Shows::Numbers(_, _, photo) => {
-                photo.iter().map(String::as_str).collect()
-            }
+            Shows::Type(_, _, photo)
+            | Shows::Gear(_, photo)
+            | Shows::Numbers(_, _, photo)
+            | Shows::Cover(_, _, photo) => photo.iter().map(String::as_str).collect(),
             _ => vec![],
         };
         self.avatar
@@ -197,6 +201,19 @@ impl Reader<'_> {
         };
         let author = self.author(&did)?;
         let shows = match slide {
+            "cover" => match self.year_counts(&did, year)? {
+                (_, photos) if photos < MINIMUM => return Ok(Card::Missing("Slide not found")),
+                (galleries, photos) => {
+                    let mut photo = None;
+                    for (uri, _) in self.top_nine(&did, year)? {
+                        photo = self.cover(&uri, author.labeled, FULLSIZE_OG)?;
+                        if photo.is_some() {
+                            break;
+                        }
+                    }
+                    Shows::Cover(photos, galleries, photo)
+                }
+            },
             "numbers" => {
                 let counts = self.year_counts(&did, year)?;
                 let numbers = self.year_numbers(&did, year, counts)?;
@@ -284,6 +301,11 @@ const GROUND: &str = "#080b12";
 const TEXT: &str = "#e2e8f0";
 const MUTED: &str = "#94a3b8";
 const ACCENT: &str = "#85a1ff";
+/// The numbers' accent, and the cover's, as the slides' design has them.
+const SKY: &str = "#7dd3fc";
+const AMBER: &str = "#ffb547";
+/// The places' accent.
+const MINT: &str = "#86efac";
 const TILE: &str = "#161d27";
 const WHITE: &str = "#ffffff";
 
@@ -309,6 +331,10 @@ pub fn svg(slide: &Slide, images: &HashMap<String, Fetched>) -> Svg {
         backdrop(&mut svg, photo);
     }
     match &slide.shows {
+        Shows::Cover(photos, galleries, photo) => {
+            let photo = photo.as_ref().and_then(|u| images.get(u));
+            cover(&mut svg, slide.year, (*photos, *galleries), photo)
+        }
         Shows::Numbers(n, months, _) => numbers(&mut svg, slide.year, n, months),
         Shows::TopNine(tiles) => top_nine(&mut svg, slide.year, tiles, images),
         Shows::Gear(g, photo) => {
@@ -476,55 +502,102 @@ fn grid(
     }
 }
 
-/// The year on one card: its Top Nine across the top, then its type, and
-/// four of what it counts two by two.
+/// The year on one card: its Top Nine edge to edge, in rows of three as
+/// near their own shapes as the card has room for, then its type, and
+/// four of what it counts two by two, in amber.
 fn summary(svg: &mut Svg, year: Year, s: &Summary, images: &HashMap<String, Fetched>) {
-    head(svg, year);
-    let tiles: Vec<(Option<String>, i64)> = s.tiles.iter().map(|c| (c.clone(), 0)).collect();
-    grid(svg, &tiles, images, (PAD, 280.0, INNER), 1.0);
+    let bottom = collage(svg, &s.tiles, images);
     let label = Style {
         spacing: 4.0,
         ..Style::new(Font::Inter, 28.0, MUTED)
     };
+    let mut y = bottom + 90.0;
     if let Some(kind) = &s.kind {
-        svg.text("PHOTOGRAPHER TYPE", label, (PAD, 1300.0), 0.0);
+        let said = format!("PHOTOGRAPHER TYPE · {}", year.year);
+        svg.text(&said, label, (PAD, y), 0.0);
         let size = fitted(kind, Font::Syne, 84.0, INNER);
         svg.text(
             kind,
-            Style::new(Font::Syne, size, ACCENT),
-            (PAD, 1385.0),
+            Style::new(Font::Syne, size, AMBER),
+            (PAD, y + 85.0),
             0.0,
         );
+        y += 180.0;
     }
     let place = match s.regions {
         Some((_, countries)) if countries > 1 => ("COUNTRIES", countries.to_string()),
         Some((regions, _)) => ("REGIONS", regions.to_string()),
-        None => ("BUSIEST", s.busiest.to_string()),
+        None => ("BUSIEST MONTH", s.busiest.to_string()),
+    };
+    // A camera's maker over its model, as "Fujifilm" over "X-E3".
+    let camera: Vec<&str> = match s.camera.as_deref().map(maker) {
+        Some(("", model)) => vec![model],
+        Some((make, model)) => vec![make, model],
+        None => vec!["–"],
     };
     let stats = [
-        ("PHOTOS", thousands(s.photos)),
-        ("GALLERIES", thousands(s.galleries)),
-        (
-            "SHOT ON",
-            s.camera
-                .as_deref()
-                .map_or("–".into(), |c| maker(c).1.to_string()),
-        ),
-        (place.0, place.1),
+        ("PHOTOS", vec![thousands(s.photos)]),
+        ("GALLERIES", vec![thousands(s.galleries)]),
+        ("SHOT ON", camera.into_iter().map(String::from).collect()),
+        (place.0, vec![place.1]),
     ];
-    // Two by two, so a long model ("iPhone 17 Pro") has half the card.
     let w = INNER / 2.0;
-    for (i, (words, value)) in stats.iter().enumerate() {
-        let (x, y) = (PAD + (i % 2) as f32 * w, 1455.0 + (i / 2) as f32 * 125.0);
-        svg.text(words, label, (x, y), 0.0);
-        let size = fitted(value, Font::Syne, 56.0, w - 30.0);
-        svg.text(
-            value,
-            Style::new(Font::Syne, size, WHITE),
-            (x, y + 62.0),
-            0.0,
-        );
+    for (i, (words, lines)) in stats.iter().enumerate() {
+        let (x, top) = (PAD + (i % 2) as f32 * w, y + (i / 2) as f32 * 135.0);
+        svg.text(words, label, (x, top), 0.0);
+        for (j, line) in lines.iter().enumerate() {
+            let size = fitted(line, Font::Syne, 56.0, w - 30.0);
+            let at = (x, top + 62.0 + j as f32 * 56.0);
+            svg.text(line, Style::new(Font::Syne, size, WHITE), at, 0.0);
+        }
     }
+}
+
+/// `tiles` across the card's top, edge to edge, three to a row: each row
+/// as tall as its photos' own shapes make it when they fill its width,
+/// between [`ROW`]'s bounds, past which they are cropped to it. Answers
+/// where they end.
+fn collage(svg: &mut Svg, tiles: &[Option<String>], images: &HashMap<String, Fetched>) -> f32 {
+    let gap = 6.0;
+    let shapes: Vec<(Option<&Fetched>, f32)> = tiles
+        .iter()
+        .map(|c| {
+            let image = c.as_ref().and_then(|u| images.get(u));
+            (image, image.and_then(|i| shape(&i.bytes)).unwrap_or(1.0))
+        })
+        .collect();
+    let mut y = 0.0;
+    for row in shapes.chunks(3) {
+        let room = WIDTH as f32 - gap * (row.len() - 1) as f32;
+        let wide: f32 = row.iter().map(|(_, a)| a).sum();
+        let high = (room / wide).clamp(ROW.0, ROW.1);
+        let mut x = 0.0;
+        for (image, a) in row {
+            let w = room * a / wide;
+            match image {
+                Some(image) => svg.image(image.bytes.clone(), (x, y, w, high), true),
+                None => svg.raw(&format!(
+                    r#"<rect x="{x}" y="{y}" width="{w}" height="{high}" fill="{TILE}"/>"#
+                )),
+            }
+            x += w + gap;
+        }
+        y += high + gap;
+    }
+    y - gap
+}
+
+/// The least and most a collage's row is tall.
+const ROW: (f32, f32) = (220.0, 360.0);
+
+/// An image's width over its height, read from its header.
+fn shape(bytes: &[u8]) -> Option<f32> {
+    let (w, h) = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    (h > 0).then(|| w as f32 / h as f32)
 }
 
 fn soon(svg: &mut Svg, year: Year, photos: i64) {
@@ -557,20 +630,13 @@ fn unshared(svg: &mut Svg, year: Year, name: &str) {
     );
 }
 
-/// The year's words at the head of a slide, in its accent.
-fn head(svg: &mut Svg, year: Year) {
+/// The year's words at the head of a slide, in `accent`.
+fn head(svg: &mut Svg, year: Year, accent: &'static str) {
     let kick = Style {
         spacing: 4.0,
-        ..Style::new(Font::Inter, 34.0, ACCENT)
+        ..Style::new(Font::Inter, 34.0, accent)
     };
     svg.text(&kicker(year), kick, (PAD, 230.0), 0.0);
-}
-
-/// A line across the slide at `y`, faint.
-fn rule(svg: &mut Svg, y: f32) {
-    svg.raw(&format!(
-        r#"<rect x="{PAD}" y="{y}" width="{INNER}" height="2" fill="{WHITE}" fill-opacity="0.12"/>"#
-    ));
 }
 
 /// The noun for `count`: `one`, or `many`.
@@ -578,76 +644,79 @@ fn noun<'a>(count: i64, one: &'a str, many: &'a str) -> &'a str {
     if count == 1 { one } else { many }
 }
 
+/// What the year counts: its photos large, the rest in tiles two by two,
+/// those it has none of left out, and its months below, in sky blue.
 fn numbers(svg: &mut Svg, year: Year, n: &Numbers, m: &[i64; 12]) {
-    head(svg, year);
+    head(svg, year, SKY);
     let big = thousands(n.photos);
     let size = fitted(&big, Font::Syne, 220.0, INNER);
-    svg.text(&big, Style::new(Font::Syne, size, WHITE), (PAD, 470.0), 0.0);
+    svg.text(&big, Style::new(Font::Syne, size, WHITE), (PAD, 440.0), 0.0);
     let sub = format!(
         "{} in {} {}",
         noun(n.photos, "photo", "photos"),
         thousands(n.galleries),
         noun(n.galleries, "gallery", "galleries")
     );
-    svg.text(
-        &sub,
-        Style::new(Font::Inter, 44.0, MUTED),
-        (PAD, 545.0),
-        0.0,
-    );
-    let rows = [
-        (n.stories, noun(n.stories, "story", "stories")),
+    svg.text(&sub, Style::new(Font::Inter, 44.0, TEXT), (PAD, 520.0), 0.0);
+    let tiles = [
         (n.favorites, noun(n.favorites, "favorite", "favorites")),
-        (n.comments, noun(n.comments, "comment", "comments")),
         (
             n.followers,
             noun(n.followers, "new follower", "new followers"),
         ),
+        (n.stories, noun(n.stories, "story", "stories")),
+        (n.comments, noun(n.comments, "comment", "comments")),
     ];
-    let value = Style::new(Font::Syne, 88.0, WHITE);
-    let label = Style::new(Font::Inter, 40.0, MUTED);
-    let mut y = 760.0;
-    for (count, words) in rows.into_iter().filter(|(count, _)| *count > 0) {
-        rule(svg, y - 120.0);
-        svg.text(&thousands(count), value, (PAD, y), 0.0);
-        svg.text(words, label, (WIDTH as f32 - PAD, y - 8.0), 1.0);
-        y += 190.0;
+    let (gap, high) = (28.0, 220.0);
+    let w = (INNER - gap) / 2.0;
+    let value = Style::new(Font::Syne, 80.0, WHITE);
+    let label = Style::new(Font::Inter, 38.0, MUTED);
+    let shown = tiles.into_iter().filter(|(count, _)| *count > 0);
+    for (i, (count, words)) in shown.enumerate() {
+        let x = PAD + (i % 2) as f32 * (w + gap);
+        let y = 600.0 + (i / 2) as f32 * (high + gap);
+        svg.raw(&format!(
+            r#"<rect x="{x}" y="{y}" width="{w}" height="{high}" rx="28" fill="{WHITE}" fill-opacity="0.07"/>"#
+        ));
+        let value = Style {
+            size: fitted(&thousands(count), Font::Syne, 80.0, w - 80.0),
+            ..value
+        };
+        svg.text(&thousands(count), value, (x + 40.0, y + 120.0), 0.0);
+        svg.text(words, label, (x + 40.0, y + 178.0), 0.0);
     }
-    if y > 760.0 {
-        rule(svg, y - 120.0);
-    }
-    months(svg, m);
+    months(svg, m, SKY);
 }
 
-/// The year's photos in each month, small, above the foot: its busiest
-/// named and drawn in the accent.
-fn months(svg: &mut Svg, m: &[i64; 12]) {
+/// The year's photos in each month above the foot, its busiest drawn in
+/// `accent` and named below them.
+fn months(svg: &mut Svg, m: &[i64; 12], accent: &'static str) {
     let top = m.iter().copied().max().unwrap_or(0);
     let most = busiest(m);
+    let (base, tall, gap) = (1480.0, 260.0, 14.0);
+    let w = (INNER - gap * 11.0) / 12.0;
+    let letter = Style::new(Font::Inter, 28.0, MUTED);
+    for (i, n) in m.iter().enumerate() {
+        let h = (tall * *n as f32 / top.max(1) as f32).max(10.0);
+        let x = PAD + i as f32 * (w + gap);
+        let (fill, opacity) = if i == most {
+            (accent, 1.0)
+        } else {
+            (WHITE, 0.22)
+        };
+        svg.raw(&format!(
+            r#"<rect x="{x}" y="{}" width="{w}" height="{h}" rx="10" fill="{fill}" fill-opacity="{opacity}"/>"#,
+            base - h
+        ));
+        svg.text(&MONTHS[i][..1], letter, (x + w / 2.0, base + 44.0), 0.5);
+    }
     let said = format!("Most photos in {}", MONTHS[most]);
     svg.text(
         &said,
-        Style::new(Font::Inter, 36.0, ACCENT),
-        (PAD, 1440.0),
+        Style::new(Font::Inter, 40.0, accent),
+        (PAD, 1590.0),
         0.0,
     );
-    let (base, tall, gap) = (1600.0, 110.0, 12.0);
-    let w = (INNER - gap * 11.0) / 12.0;
-    let letter = Style::new(Font::Inter, 26.0, MUTED);
-    for (i, n) in m.iter().enumerate() {
-        let h = (tall * *n as f32 / top.max(1) as f32).max(6.0);
-        let x = PAD + i as f32 * (w + gap);
-        let (fill, opacity) = if i == most {
-            (ACCENT, 1.0)
-        } else {
-            (WHITE, 0.25)
-        };
-        svg.raw(&format!(
-            r#"<rect x="{x}" y="{}" width="{w}" height="{h}" rx="6" fill="{fill}" fill-opacity="{opacity}"/>"#,
-            base - h
-        ));
-        svg.text(&MONTHS[i][..1], letter, (x + w / 2.0, base + 40.0), 0.5);
-    }
 }
 
 /// `photo`, blurred and darkened across the slide, under what it shows:
@@ -697,7 +766,7 @@ pub fn maker(camera: &str) -> (&str, &str) {
 /// its maker small and its model on one line, the share of photos it took,
 /// the focal length most used and the lens used at it; the others below.
 fn gear(svg: &mut Svg, year: Year, g: &Gear, photo: Option<&Fetched>) {
-    head(svg, year);
+    head(svg, year, ACCENT);
     let (first, n) = g.cameras.first().cloned().unwrap_or_default();
     let (make, model) = maker(&first);
     let (x, y, w) = (PAD, 300.0, INNER);
@@ -780,6 +849,9 @@ fn gear(svg: &mut Svg, year: Year, g: &Gear, photo: Option<&Fetched>) {
     }
 }
 
+/// Where the year was: how many regions, large, in how many countries,
+/// and its top places as stamps two by two, each its cover, its name and
+/// what it has there, set a little askew, in mint.
 fn places(
     svg: &mut Svg,
     year: Year,
@@ -787,19 +859,12 @@ fn places(
     covers: &[Option<String>],
     images: &HashMap<String, Fetched>,
 ) {
-    head(svg, year);
-    let title = format!(
-        "{} {}",
-        thousands(p.places as i64),
-        noun(p.places as i64, "region", "regions")
-    );
-    let size = fitted(&title, Font::Syne, 130.0, INNER);
-    svg.text(
-        &title,
-        Style::new(Font::Syne, size, WHITE),
-        (PAD, 380.0),
-        0.0,
-    );
+    head(svg, year, MINT);
+    let big = Style::new(Font::Syne, 150.0, WHITE);
+    svg.text(&thousands(p.places as i64), big, (PAD, 390.0), 0.0);
+    let word = noun(p.places as i64, "region", "regions");
+    let size = fitted(word, Font::Syne, 150.0, INNER);
+    svg.text(word, Style { size, ..big }, (PAD, 520.0), 0.0);
     if p.countries > 0 {
         let countries = p.countries as i64;
         let sub = format!(
@@ -807,37 +872,51 @@ fn places(
             thousands(countries),
             noun(countries, "country", "countries")
         );
-        svg.text(
-            &sub,
-            Style::new(Font::Inter, 44.0, MUTED),
-            (PAD, 455.0),
-            0.0,
-        );
+        svg.text(&sub, Style::new(Font::Inter, 44.0, TEXT), (PAD, 600.0), 0.0);
     }
-    let side = 180.0;
-    let name = Style::new(Font::Inter, 48.0, WHITE);
-    let detail = Style::new(Font::Inter, 34.0, MUTED);
+    let (gap, high, inset) = (40.0, 460.0, 24.0);
+    let w = (INNER - gap) / 2.0;
+    let room = w - inset * 2.0;
+    let name = Style::new(Font::Syne, 38.0, WHITE);
+    let detail = Style::new(Font::Inter, 32.0, MINT);
     for (i, place) in p.top.iter().enumerate() {
-        let y = 560.0 + i as f32 * 220.0;
+        let x = PAD + (i % 2) as f32 * (w + gap);
+        let y = 690.0 + (i / 2) as f32 * (high + gap);
+        let tilt = [-2.0, 1.5, 1.5, -1.5][i % 4];
+        svg.raw(&format!(
+            r#"<g transform="rotate({tilt} {} {})"><rect x="{x}" y="{y}" width="{w}" height="{high}" rx="28" fill="{WHITE}" fill-opacity="0.06" stroke="{WHITE}" stroke-opacity="0.16" stroke-width="2"/>"#,
+            x + w / 2.0,
+            y + high / 2.0
+        ));
+        let photo = (x + inset, y + inset, room, 230.0);
         match covers
             .get(i)
             .cloned()
             .flatten()
             .and_then(|u| images.get(&u))
         {
-            Some(image) => svg.rounded(image.bytes.clone(), (PAD, y, side, side), 20.0),
+            Some(image) => svg.rounded(image.bytes.clone(), photo, 18.0),
             None => svg.raw(&format!(
-                r#"<rect x="{PAD}" y="{y}" width="{side}" height="{side}" rx="20" fill="{TILE}"/>"#
+                r#"<rect x="{}" y="{}" width="{}" height="{}" rx="18" fill="{TILE}"/>"#,
+                photo.0, photo.1, photo.2, photo.3
             )),
         }
-        let x = PAD + side + 30.0;
-        let room = WIDTH as f32 - PAD - x;
-        svg.text(
-            &fit(&place.name, Font::Inter, 48.0, room),
-            name,
-            (x, y + 80.0),
-            0.0,
-        );
+        // Its name broken at spaces and hyphens ("AUVERGNE-RHÔNE-ALPES"),
+        // smaller where it takes three lines ("DISTRICT OF COLUMBIA").
+        let mut at = y + inset + 230.0 + 56.0;
+        let named = place.name.to_uppercase().replace('-', "- ");
+        let (mut style, mut step) = (name, 42.0);
+        let mut lines = wrapped(&named, style, room);
+        if lines.len() > 2 {
+            (style.size, step) = (32.0, 38.0);
+            lines = wrapped(&named, style, room);
+        }
+        for line in lines.iter().take(3) {
+            let line = line.replace("- ", "-");
+            let size = fitted(&line, Font::Syne, style.size, room);
+            svg.text(&line, Style { size, ..style }, (x + inset, at), 0.0);
+            at += step;
+        }
         let words = format!(
             "{} {} · {} {}",
             thousands(place.galleries),
@@ -845,12 +924,9 @@ fn places(
             thousands(place.photos),
             noun(place.photos, "photo", "photos")
         );
-        svg.text(
-            &fit(&words, Font::Inter, 34.0, room),
-            detail,
-            (x, y + 135.0),
-            0.0,
-        );
+        let words = fit(&words, Font::Inter, 32.0, room);
+        svg.text(&words, detail, (x + inset, at + 6.0), 0.0);
+        svg.raw("</g>");
     }
 }
 
@@ -872,16 +948,58 @@ fn wrapped(text: &str, style: Style, width: f32) -> Vec<String> {
 /// How far down the type's photo reaches.
 const PHOTO: f32 = 900.0;
 
-/// The photographer's type, `name`, under `photo` fading into the ground,
-/// and `lines`, what it is by and the part the account plays.
+/// The year's cover: `photo` across the slide, darkening toward its foot,
+/// and over it the year, large, and how many photos it has in how many
+/// galleries.
+fn cover(svg: &mut Svg, year: Year, (photos, galleries): (i64, i64), photo: Option<&Fetched>) {
+    if let Some(photo) = photo {
+        svg.image(
+            photo.bytes.clone(),
+            (0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+            true,
+        );
+        svg.raw(&format!(
+            r##"<linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0.3" stop-color="#000" stop-opacity="0.05"/><stop offset="0.55" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0.9"/></linearGradient><rect width="{WIDTH}" height="{HEIGHT}" fill="url(#dusk)"/>"##
+        ));
+    }
+    let kick = Style {
+        spacing: 6.0,
+        ..Style::new(Font::Inter, 36.0, AMBER)
+    };
+    svg.text("MY YEAR ON GRAIN", kick, (PAD, 1110.0), 0.0);
+    let big = Style {
+        spacing: -0.04 * 340.0,
+        ..Style::new(Font::Syne, 340.0, WHITE)
+    };
+    let short = format!("’{:02}", year.year % 100);
+    svg.text(&short, big, (PAD - 10.0, 1420.0), 0.0);
+    let lede = format!(
+        "{} {} in {} {}",
+        thousands(photos),
+        noun(photos, "photo", "photos"),
+        thousands(galleries),
+        noun(galleries, "gallery", "galleries")
+    );
+    svg.text(
+        &lede,
+        Style::new(Font::Inter, 48.0, TEXT),
+        (PAD, 1540.0),
+        0.0,
+    );
+}
+
+/// The photographer's type, `name`, under `photo` fading out into the
+/// ground and its glow, and `lines`, what it is by and the part the
+/// account plays.
 fn kind(svg: &mut Svg, year: Year, name: &str, lines: &[String], photo: Option<&Fetched>) {
     if let Some(photo) = photo {
-        svg.image(photo.bytes.clone(), (0.0, 0.0, WIDTH as f32, PHOTO), true);
-        let from = PHOTO * 0.55;
+        // The photo's own alpha fades, by a mask, so what shows below it
+        // is the ground as it is, glow and all, with no edge between.
         svg.raw(&format!(
-            r##"<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{GROUND}" stop-opacity="0"/><stop offset="1" stop-color="{GROUND}"/></linearGradient><rect x="0" y="{from}" width="{WIDTH}" height="{}" fill="url(#fade)"/>"##,
-            PHOTO - from + 1.0
+            r##"<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.5" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="out"><rect width="{WIDTH}" height="{PHOTO}" fill="url(#fade)"/></mask><g mask="url(#out)">"##
         ));
+        svg.image(photo.bytes.clone(), (0.0, 0.0, WIDTH as f32, PHOTO), true);
+        svg.raw("</g>");
     }
     let label = Style {
         spacing: 4.0,

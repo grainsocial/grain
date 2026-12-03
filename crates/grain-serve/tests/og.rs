@@ -534,7 +534,7 @@ async fn a_years_numbers_gear_months_and_places_are_drawn() {
     assert_eq!(slide.count(RED), 0, "no photo");
     // Places show each one's cover.
     let slide = w.slide("/og/profile/alice.test/wrapped/2025/places").await;
-    assert_eq!(slide.at(72 + 90, 560 + 90), RED);
+    assert_eq!(slide.at(306, 840), RED, "its stamp's photo");
     // A year whose photos name no camera has no gear, nor a type before it
     // is ranked; one whose galleries name no place, no places.
     let at = json!({"createdAt": "2024-03-01T12:00:00.000Z"});
@@ -620,6 +620,14 @@ async fn a_years_type_is_drawn_under_a_photo_of_it() {
     assert_eq!(card.at(120, 1740), BLUE, "the avatar");
     let card = w.slide("/og/profile/bob.test/wrapped/2025/summary").await;
     assert_ne!(card.at(120, 1740), BLUE, "no avatar");
+    // Her cover: a photo of hers across it, a little darkened.
+    let slide = w.slide("/og/profile/alice.test/wrapped/2025/cover").await;
+    let [r, g, b] = slide.at(540, 200);
+    assert!(
+        r > 200 && g < 30 && b < 30,
+        "a photo across it: {r} {g} {b}"
+    );
+    assert_eq!(slide.at(120, 1740), BLUE, "the avatar");
     let path = "/og/profile/bob.test/wrapped/2024/summary";
     assert!(missing(&w.card(path).await), "{path}");
 }
