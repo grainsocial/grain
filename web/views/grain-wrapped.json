@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.34.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.36.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.unspecced.getYearInReview",
 	"app": "Grain",
@@ -99,6 +99,50 @@
 								}
 							},
 							"children": [
+								{
+									"component": "Compose",
+									"props": {
+										"label": "Add to your story",
+										"icon": "plus",
+										"form": "photo",
+										"title": "New story",
+										"send": "Share",
+										"fields": [
+											{
+												"name": "photos",
+												"kind": "photos",
+												"label": "Photo",
+												"required": true,
+												"min": 1,
+												"max": 1,
+												"maxBytes": 1000000,
+												"maxSide": 2000,
+												"camera": true,
+												"upload": true,
+												"value": {
+													"$": "image"
+												}
+											}
+										],
+										"writes": [
+											{
+												"each": "photos",
+												"collection": "social.grain.story",
+												"record": {
+													"media": {
+														"$item": "blob"
+													},
+													"aspectRatio": {
+														"$item": "aspectRatio"
+													},
+													"createdAt": {
+														"$now": true
+													}
+												}
+											}
+										]
+									}
+								},
 								{
 									"component": "Stack",
 									"props": {

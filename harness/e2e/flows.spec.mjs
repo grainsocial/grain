@@ -287,6 +287,41 @@ test("deleting a gallery", async () => {
   await anew(bob, (expect) => expect(galleryLink(bob)).toHaveCount(0));
 });
 
+// Her year, once it has its five photos, opens as slides; its ⋯ offers
+// Add to your story, whose New story holds the slide shown as its photo,
+// ready to share untouched: Share is enabled with no photo picked, as the
+// form needs one. Sharing it is HUD's to test (its own e2e uploads such a
+// picture): here the picture is grain.social's own, which this world does
+// not serve, so it draws as unavailable.
+test("a year's slide opens as a new story, holding the slide", async () => {
+  const year = new Date().getUTCFullYear();
+  await go(alice, "/");
+  await nav(alice).getByRole("button", { name: "Create" }).click();
+  const compose = alice.getByRole("dialog", { name: "New gallery" });
+  const shots = [];
+  for (const n of [1, 2, 3, 4, 5]) shots.push(await photo(alice, `year-${n}.jpg`));
+  await compose.locator('input[type="file"]').setInputFiles(shots);
+  for (const n of [1, 2, 3, 4, 5])
+    await compose.getByRole("textbox", { name: `Alt text for photo ${n}` }).fill(`Shore ${n}`);
+  await compose.getByRole("textbox", { name: "Title" }).fill("A year of tides");
+  await compose.getByRole("button", { name: "Post", exact: true }).click();
+  await alice.waitForURL((u) => /^\/profile\/alice\.test\/gallery\/[^/]+$/.test(u.pathname));
+
+  // The slides, in their pager over the profile, its cover first.
+  await go(alice, `/profile/alice.test/wrapped/${year}`);
+  const pager = alice.getByRole("dialog", { name: "Stories" });
+  const cover = `Your year on Grain, ${year} so far: 5 photos in 1 gallery.`;
+  await anew(alice, (expect) => expect(pager.getByRole("img", { name: cover })).toBeVisible());
+  await pager.getByRole("button", { name: "More" }).click();
+  await alice.getByRole("button", { name: "Add to your story" }).click();
+  const story = alice.getByRole("dialog", { name: "New story" });
+  await expect(story.getByRole("group", { name: "Photo" }).getByRole("button", { name: "Remove photo" })).toBeVisible();
+  await expect(story.getByRole("button", { name: "Share", exact: true })).toBeEnabled();
+  await alice.keyboard.press("Escape");
+  await expect(story).toHaveCount(0);
+  expect(await records("alice", "social.grain.story")).toEqual([]);
+});
+
 // Signing out revokes the session at HUD: the cookie the browser held,
 // were it kept, signs in no one.
 test("signing out", async () => {
