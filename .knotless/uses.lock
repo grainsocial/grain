@@ -1,4 +1,4 @@
-# Written by `knotless uses update`. Commit it: runs read it.
+# Written by `knotless workflow pin`. Commit it: runs read it.
 chadtmiller.com/steps/cargo-llvm-cov@1:
   version: 1.0.0
   commit: 686cdbb38978730bb1ba5d1c999967e48497ce15
@@ -12,9 +12,9 @@ chadtmiller.com/steps/npm-ci@1:
   commit: 686cdbb38978730bb1ba5d1c999967e48497ce15
   release: at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.release/3mza7iq7tundv.dzyz2ceqihhxzgk2f2637ygpfw.sjjb7q6l3fsl3spvqsuzdoe73w
 chadtmiller.com/steps/publish-lexicons@1:
-  version: 1.0.0
-  commit: cc436177fab7461a33e84ec8876a2d66656a5c09
-  release: at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.release/3mza7iq7tundv.ez5tgppxbpaxxrztjj3cnlyyhc.sjjb7q6l3fsl3spvqsuzdoe73w
+  version: 1.0.1
+  commit: d07f756cd4f0449bbc5ace0225220028f5708ab9
+  release: at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.release/3mza7iq7tundv.ez5tgppxbpaxxrztjj3cnlyyhc.2upg5skalbkuvbcvrjnualxg55
 chadtmiller.com/steps/rust-lint@1:
   version: 1.0.0
   commit: 686cdbb38978730bb1ba5d1c999967e48497ce15
