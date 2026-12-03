@@ -36,7 +36,7 @@ const MAX_IMAGES: usize = 4;
 
 /// The most photos Bluesky has clients put in `app.bsky.embed.gallery`,
 /// short of the twenty its lexicon allows.
-const MAX_GALLERY: usize = 10;
+pub(super) const MAX_GALLERY: usize = 10;
 
 /// `app.bsky.feed.post`'s bounds on its text.
 const MAX_GRAPHEMES: usize = 300;
@@ -178,7 +178,7 @@ fn place(location: Option<&records::Json>, address: Option<&records::Json>) -> S
 /// The post's text: `title`, cut to leave room, then `place` and
 /// `#GrainSocial` and the `url`, each a paragraph; those alone where there
 /// is no title, and no place where it is empty.
-fn text(url: &str, title: &str, place: &str) -> String {
+pub(super) fn text(url: &str, title: &str, place: &str) -> String {
     let mut suffix = format!("#GrainSocial {url}");
     let place = grain::lexicon::cut(place.trim(), MAX_PLACE);
     if !place.is_empty() {
@@ -205,7 +205,7 @@ fn text(url: &str, title: &str, place: &str) -> String {
 
 /// The facets of `text`: each word a link, a tag, or a mention of an
 /// account the index knows, its punctuation after it left out.
-fn facets(r: &Reader, text: &str) -> Result<Vec<Value>, Failure> {
+pub(super) fn facets(r: &Reader, text: &str) -> Result<Vec<Value>, Failure> {
     let mut facets = vec![];
     for word in text.split_whitespace() {
         let word = word.trim_end_matches(|c: char| ".,;:!?\"')…".contains(c));

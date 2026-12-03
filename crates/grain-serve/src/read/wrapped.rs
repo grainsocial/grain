@@ -5,26 +5,28 @@
 //! A year is the galleries the account posted in it, by the year their
 //! `createdAt` names, that have photos and its feed lists ([`listed`]).
 //! It is unwrapped once they hold [`MINIMUM`] photos; short of that, its
-//! slide says how many more it needs. A year is its account's alone until
-//! it shares it (`social.grain.unspecced.shareYearInReview`, kept with its
-//! preferences, [`WRAPPED_SHARED`]): anyone else is answered a slide saying
-//! it is not shared, with nothing counted. What the slides show is public
-//! on the network all the same, so their pictures are drawn for whoever
-//! asks for them; the card a link to a year unfurls into shows its Top
-//! Nine only once it is shared.
+//! slide says how many more it needs. A year is anyone's to see, as all it
+//! counts is public on the network, and so is the card a link to it
+//! unfurls into, its Top Nine once unwrapped. An account once shared a year
+//! (`social.grain.unspecced.shareYearInReview`) before anyone saw it; the
+//! procedure still answers, for the app builds that call it, but nothing
+//! reads what it keeps.
+//!
+//! To its own account, the year answers the Bluesky post sharing it, its
+//! slides as a gallery, and each slide as a story, as records to write,
+//! each picture an `{"$upload": <its URL>}` the writer uploads in its
+//! place.
 //!
 //! The Top Nine are the galleries of the year the most accounts
 //! favorited, as a gallery's view counts them, the latest first among
 //! equals.
-//!
-//! [`WRAPPED_SHARED`]: crate::index::preferences::WRAPPED_SHARED
 
 use super::actor::withheld;
 use super::feed::listed;
 use super::moderation::shown;
 use super::{Params, Reader};
 use crate::App;
-use crate::index::preferences::{notice_dismissed, year_shared};
+use crate::index::preferences::notice_dismissed;
 use crate::xrpc::Failure;
 use axum::Json;
 use axum::body::Bytes;
@@ -35,7 +37,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// The procedure that shares a year, or stops sharing it.
+/// The procedure that once shared a year, or stopped sharing it: kept for
+/// the app builds that call it, though every year is anyone's to see.
 pub const SHARE: &str = "social.grain.unspecced.shareYearInReview";
 
 /// The photos a year needs to be unwrapped.
@@ -76,13 +79,12 @@ impl Year {
         })
     }
 
-    /// The year on offer on `today` (an ISO time): the year itself from
-    /// [`OPENS`] December on, and through January the year just over.
+    /// The year on offer on `today` (an ISO time): the year itself all
+    /// December, and through January the year just over.
     pub fn season(today: &str) -> Option<Year> {
         let this: i64 = today[..4].parse().ok()?;
-        let day: u32 = today[8..10].parse().ok()?;
         match &today[5..7] {
-            "12" if day >= OPENS => Some(Year {
+            "12" => Some(Year {
                 year: this,
                 over: false,
             }),
@@ -100,10 +102,6 @@ impl Year {
         (self.year.to_string(), (self.year + 1).to_string())
     }
 }
-
-/// The day of December a year opens on, there to be unwrapped and on
-/// offer to its account ([`Year::season`]).
-pub const OPENS: u32 = 15;
 
 /// The announcement of Home's card offering `year`, as an account
 /// dismisses it.
@@ -460,13 +458,13 @@ impl Reader<'_> {
         if self.viewer != Some(did) || self.year_counts(did, year)?.1 < MINIMUM {
             return Ok(None);
         }
-        let shared = year_shared(self.db, did, year.year)?;
         let notice = notice(year.year);
         let dismissed = notice_dismissed(self.db, did, &notice)?;
+        // Every year is anyone's to see: `shared` stays, as published.
         Ok(Some(json!({
             "year": year.year,
             "final": year.over,
-            "shared": shared,
+            "shared": true,
             "dismissed": dismissed,
             "notice": notice,
         })))
@@ -507,24 +505,28 @@ pub fn get_year_in_review(r: &Reader, p: &Params) -> Result<Value, Failure> {
         .unwrap_or_default()
         .to_string();
     let own = r.viewer == Some(did.as_str());
-    let shared = year_shared(r.db, &did, year.year)?;
-    // A shared year's page, on each slide, where the slide's ⋯ copies it.
-    let link = shared.then(|| {
-        let at = actor["handle"]
-            .as_str()
-            .filter(|h| *h != "handle.invalid")
-            .unwrap_or(&did);
-        format!("{public}/profile/{at}/wrapped/{}", year.year)
-    });
+    // The year's page, on each slide, where the slide's ⋯ copies it.
+    let at = actor["handle"]
+        .as_str()
+        .filter(|h| *h != "handle.invalid")
+        .unwrap_or(&did);
+    let link = format!("{public}/profile/{at}/wrapped/{}", year.year);
     let slide = |id: &str, alt: String| {
+        let image = format!("{public}/og/profile/{did}/wrapped/{}/{id}", year.year);
+        let aspect_ratio = json!({"width": WIDTH, "height": HEIGHT});
         let mut slide = json!({
             "id": id,
-            "image": format!("{public}/og/profile/{did}/wrapped/{}/{id}", year.year),
+            "image": image,
             "alt": alt,
-            "aspectRatio": {"width": WIDTH, "height": HEIGHT},
+            "aspectRatio": aspect_ratio,
+            "link": link,
         });
-        if let Some(link) = &link {
-            slide["link"] = link.as_str().into();
+        if own {
+            slide["story"] = json!({
+                "$type": "social.grain.story",
+                "media": {"$upload": image},
+                "aspectRatio": aspect_ratio,
+            });
         }
         slide
     };
@@ -532,21 +534,23 @@ pub fn get_year_in_review(r: &Reader, p: &Params) -> Result<Value, Failure> {
         "actor": actor,
         "year": year.year,
         "final": year.over,
-        "shared": shared,
+        // Every year is anyone's to see: `shared` stays, as published.
+        "shared": true,
         "minimum": MINIMUM,
         "card": format!("{public}/og/profile/{did}/wrapped/{}", year.year),
         "viewer": {"own": own},
     });
-    if !own && !shared {
-        let alt = format!("{name} hasn't shared their {} on Grain.", year.year);
-        answer["slides"] = json!([slide("unshared", alt)]);
-        return Ok(answer);
-    }
     let (galleries, photos) = r.year_counts(&did, year)?;
     answer["galleryCount"] = galleries.into();
     answer["photoCount"] = photos.into();
+    answer["counts"] = format!(
+        "{} in {}.",
+        counted(photos, "photo", "photos"),
+        counted(galleries, "gallery", "galleries")
+    )
+    .into();
     if photos < MINIMUM {
-        // Shared, then emptied: nothing to show but to its account.
+        // Nothing to show but, to its account, how many more it needs.
         answer["slides"] = match own {
             true => {
                 let alt = format!(
@@ -645,9 +649,39 @@ pub fn get_year_in_review(r: &Reader, p: &Params) -> Result<Value, Failure> {
         said.join(", ")
     );
     slides.push(slide("summary", alt));
+    if own {
+        answer["post"] = post(r, year, &link, &slides)?;
+    }
     answer["slides"] = slides.into();
     answer["topNine"] = views.into();
     Ok(answer)
+}
+
+/// The Bluesky post sharing `year`, linked to at `link`: its `slides` but
+/// the summary as a gallery, each picture to be uploaded from its URL,
+/// and no `createdAt`, which its writer stamps.
+fn post(r: &Reader, year: Year, link: &str, slides: &[Value]) -> Result<Value, Failure> {
+    let text = super::cross_post::text(link, &format!("My {} on Grain", year.year), "");
+    let items: Vec<Value> = slides
+        .iter()
+        .filter(|s| s["id"] != "summary")
+        .take(super::cross_post::MAX_GALLERY)
+        .map(|s| {
+            json!({
+                "$type": "app.bsky.embed.gallery#image",
+                "image": {"$upload": s["image"]},
+                "alt": s["alt"],
+                "aspectRatio": s["aspectRatio"],
+            })
+        })
+        .collect();
+    Ok(json!({
+        "$type": "app.bsky.feed.post",
+        "text": text,
+        "facets": super::cross_post::facets(r, &text)?,
+        "tags": ["grainsocial"],
+        "embed": {"$type": "app.bsky.embed.gallery", "items": items},
+    }))
 }
 
 /// The month, January as 0, the most photos were posted in, the first
@@ -798,8 +832,9 @@ struct Sharing {
     shared: bool,
 }
 
-/// `social.grain.unspecced.shareYearInReview`: the caller's year shared,
-/// so anyone may see it, once it has its photos, or no longer.
+/// `social.grain.unspecced.shareYearInReview`: the caller's year marked
+/// shared, once it has its photos, or no longer, as old app builds ask;
+/// every year is anyone's to see whatever it keeps.
 pub async fn share_year_in_review(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -876,10 +911,10 @@ mod tests {
     }
 
     #[test]
-    fn a_year_is_on_offer_from_mid_december_through_january() {
+    fn a_year_is_on_offer_from_december_through_january() {
         let season = |today: &str| Year::season(today).map(|y| (y.year, y.over));
-        assert_eq!(season("2026-12-14T23:59:59.999Z"), None);
-        assert_eq!(season("2026-12-15T00:00:00.000Z"), Some((2026, false)));
+        assert_eq!(season("2026-11-30T23:59:59.999Z"), None);
+        assert_eq!(season("2026-12-01T00:00:00.000Z"), Some((2026, false)));
         assert_eq!(season("2026-12-31T23:59:59.999Z"), Some((2026, false)));
         assert_eq!(season("2027-01-31T23:59:59.999Z"), Some((2026, true)));
         assert_eq!(season("2027-02-01T00:00:00.000Z"), None);
@@ -1035,13 +1070,12 @@ mod tests {
         let mine = offered(&index, Some(ME), december).unwrap();
         assert_eq!(
             mine,
-            json!({"year": 2026, "final": false, "shared": false, "dismissed": false, "notice": "yearInReview-2026"})
+            json!({"year": 2026, "final": false, "shared": true, "dismissed": false, "notice": "yearInReview-2026"})
         );
         assert_eq!(offered(&index, Some(YOU), december), None);
         assert_eq!(offered(&index, None, december), None);
         assert_eq!(offered(&index, Some(ME), "2026-11-20T12:00:00.000Z"), None);
-        // Shared and dismissed from Home, it says so; still to no one else.
-        index.share_year(ME, 2026, true, december).unwrap();
+        // Dismissed from Home, it says so; still to no one else.
         let notices = r#"[{"notice":"yearInReview-2026"}]"#;
         index
             .read(|db| {

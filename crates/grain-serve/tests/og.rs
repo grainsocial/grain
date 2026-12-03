@@ -433,14 +433,11 @@ async fn a_years_top_nine_shows_each_gallerys_first_photo() {
     let mut asked = w.asked.lock().unwrap().clone();
     asked.sort();
     assert_eq!(asked, ["avatar_og", "feed_thumbnail_og"]);
-    // That the year is not shared, and how many photos it still needs,
-    // show none.
-    for slide in ["unshared", "soon"] {
-        let path = format!("/og/profile/{ALICE}/wrapped/2025/{slide}");
-        let slide = w.slide(&path).await;
-        assert_eq!(slide.count(RED), 0, "{path}");
-        assert_eq!(slide.at(120, 1740), BLUE, "{path}");
-    }
+    // How many photos it still needs shows none.
+    let path = format!("/og/profile/{ALICE}/wrapped/2025/soon");
+    let slide = w.slide(&path).await;
+    assert_eq!(slide.count(RED), 0, "{path}");
+    assert_eq!(slide.at(120, 1740), BLUE, "{path}");
     // A year with its photos needs none more; 2024 has five.
     let photos = [ONE, ONE, TWO, TWO];
     w.gallery(
@@ -453,6 +450,7 @@ async fn a_years_top_nine_shows_each_gallerys_first_photo() {
     for path in [
         "/og/profile/alice.test/wrapped/2024/soon".to_string(),
         "/og/profile/alice.test/wrapped/2025/nope".into(),
+        "/og/profile/alice.test/wrapped/2025/unshared".into(),
         format!("/og/profile/alice.test/wrapped/{next}/top-nine"),
         "/og/profile/alice.test/wrapped/2023/top-nine".into(),
         "/og/profile/alice.test/wrapped/soon/top-nine".into(),
@@ -474,9 +472,10 @@ async fn a_slide_of_the_year_running_names_its_author_as_a_card_does() {
         .await;
     assert_eq!(slide.at(72 + 152, 540 + 152), RED);
     assert_eq!(slide.count(BLUE), 0, "no avatar");
-    // Taken down, none of his slides is there.
+    // Taken down, none of his slides is there (numbers, as top-nine's
+    // card is kept from before).
     w.index.take_down(BOB).unwrap();
-    let path = format!("/og/profile/bob.test/wrapped/{this}/unshared");
+    let path = format!("/og/profile/bob.test/wrapped/{this}/numbers");
     assert!(missing(&w.card(&path).await), "{path}");
 }
 
@@ -633,25 +632,25 @@ async fn a_years_type_is_drawn_under_a_photo_of_it() {
 }
 
 #[tokio::test]
-async fn a_years_link_shows_its_top_nine_once_shared() {
+async fn a_years_link_shows_its_top_nine() {
     let w = world().await;
     w.profile(ALICE, "Alice");
     let photos = [ONE, ONE, TWO, TWO, ONE];
     let at = json!({"createdAt": "2025-03-01T12:00:00.000Z"});
     w.gallery(ALICE, "g1", &photos, at);
-    // Not shared, that it is not, over its author.
-    let card = w.card("/og/profile/alice.test/wrapped/2025").await;
-    assert!(!missing(&card));
-    assert_eq!(card.count(RED), 0);
-    assert_eq!(card.at(65, 560), BLUE, "the avatar");
-    // Shared, its Top Nine at the left, its author beside it.
-    w.index.share_year(ALICE, 2025, true, NOW).unwrap();
-    let card = w.card(&format!("/og/profile/{ALICE}/wrapped/2025")).await;
-    assert_eq!(card.at(126, 126), RED, "the first tile");
-    assert_eq!(card.at(659, 560), BLUE, "the avatar");
-    assert!(missing(
-        &w.card("/og/profile/alice.test/wrapped/2023").await
-    ));
+    // Its Top Nine at the left, its author beside it, by handle or DID.
+    for actor in ["alice.test", ALICE] {
+        let card = w.card(&format!("/og/profile/{actor}/wrapped/2025")).await;
+        assert_eq!(card.at(126, 126), RED, "the first tile");
+        assert_eq!(card.at(659, 560), BLUE, "the avatar");
+    }
+    // A year short of its photos, as one not there, is not found.
+    let at = json!({"createdAt": "2024-03-01T12:00:00.000Z"});
+    w.gallery(ALICE, "g2", &[ONE, TWO], at);
+    for year in [2024, 2023] {
+        let path = format!("/og/profile/alice.test/wrapped/{year}");
+        assert!(missing(&w.card(&path).await), "{path}");
+    }
 }
 
 #[tokio::test]

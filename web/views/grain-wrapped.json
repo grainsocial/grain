@@ -1,10 +1,10 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.36.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.37.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.unspecced.getYearInReview",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "An account's year on Grain, its Wrapped: slides grain.social draws, one at a time, each to share; its own alone until shared (params: { actor, year })",
+	"description": "An account's year on Grain, its Wrapped: slides grain.social draws, one at a time, each to share; anyone may see a year with its photos (params: { actor, year })",
 	"origins": [
 		"https://grain.social"
 	],
@@ -42,55 +42,27 @@
 					"component": "Stack",
 					"props": {
 						"when": {
-							"$root": "response.shared"
+							"$kit": ">=0.22.0"
 						}
 					},
 					"children": [
 						{
-							"component": "Stack",
+							"component": "Link",
 							"props": {
-								"when": {
-									"$kit": ">=0.22.0"
+								"label": "Share",
+								"icon": "send",
+								"style": "icon",
+								"share": "",
+								"href": {
+									"$": "link"
 								}
-							},
-							"children": [
-								{
-									"component": "Link",
-									"props": {
-										"label": "Share",
-										"icon": "send",
-										"style": "icon",
-										"share": {
-											"$join": [
-												"https://grain.social/profile/",
-												{
-													"$root": "response.actor.handle"
-												},
-												"/wrapped/",
-												{
-													"$root": "response.year"
-												}
-											]
-										}
-									}
-								}
-							]
+							}
 						}
 					]
 				},
 				{
 					"component": "Menu",
 					"children": [
-						{
-							"component": "Link",
-							"props": {
-								"label": "Copy link",
-								"href": {
-									"$": "link"
-								},
-								"copy": ""
-							}
-						},
 						{
 							"component": "Stack",
 							"props": {
@@ -100,109 +72,51 @@
 							},
 							"children": [
 								{
-									"component": "Compose",
+									"component": "Action",
 									"props": {
-										"label": "Add to your story",
-										"icon": "plus",
-										"form": "photo",
-										"title": "New story",
-										"send": "Share",
-										"fields": [
-											{
-												"name": "photos",
-												"kind": "photos",
-												"label": "Photo",
-												"required": true,
-												"min": 1,
-												"max": 1,
-												"maxBytes": 1000000,
-												"maxSide": 2000,
-												"camera": true,
-												"upload": true,
-												"value": {
-													"$": "image"
-												}
-											}
-										],
-										"writes": [
-											{
-												"each": "photos",
-												"collection": "social.grain.story",
-												"record": {
-													"media": {
-														"$item": "blob"
+										"label": "Post my Wrapped to Bluesky",
+										"confirm": "Post your Wrapped to Bluesky?",
+										"done": "Posted to Bluesky",
+										"create": {
+											"collection": "app.bsky.feed.post",
+											"record": {
+												"$merge": [
+													{
+														"$root": "response.post"
 													},
-													"aspectRatio": {
-														"$item": "aspectRatio"
-													},
-													"createdAt": {
-														"$now": true
+													{
+														"createdAt": {
+															"$now": true
+														}
 													}
-												}
+												]
 											}
-										]
+										}
 									}
 								},
 								{
-									"component": "Stack",
+									"component": "Action",
 									"props": {
-										"when": {
-											"$root": "response.topNine"
-										},
-										"unless": {
-											"$root": "response.shared"
-										}
-									},
-									"children": [
-										{
-											"component": "Action",
-											"props": {
-												"label": "Share my year",
-												"done": "Shared",
-												"confirm": "Share your Wrapped? Anyone with a link can see it.",
-												"reload": true,
-												"call": {
-													"method": "social.grain.unspecced.shareYearInReview",
-													"service": "did:web:grain.social#grain_appview",
-													"input": {
-														"year": {
-															"$root": "response.year"
-														},
-														"shared": true
+										"label": "Add this slide to your story",
+										"icon": "plus",
+										"confirm": "Add this slide to your story?",
+										"done": "Added to your story",
+										"create": {
+											"collection": "social.grain.story",
+											"record": {
+												"$merge": [
+													{
+														"$": "story"
+													},
+													{
+														"createdAt": {
+															"$now": true
+														}
 													}
-												}
+												]
 											}
 										}
-									]
-								},
-								{
-									"component": "Stack",
-									"props": {
-										"when": {
-											"$root": "response.shared"
-										}
-									},
-									"children": [
-										{
-											"component": "Action",
-											"props": {
-												"label": "Stop sharing",
-												"done": "Not shared",
-												"confirm": "Stop sharing your Wrapped? Only you can see it.",
-												"reload": true,
-												"call": {
-													"method": "social.grain.unspecced.shareYearInReview",
-													"service": "did:web:grain.social#grain_appview",
-													"input": {
-														"year": {
-															"$root": "response.year"
-														},
-														"shared": false
-													}
-												}
-											}
-										}
-									]
+									}
 								}
 							]
 						}
@@ -212,21 +126,12 @@
 		},
 		"head": {
 			"title": {
-				"$first": [
+				"$join": [
+					"@",
 					{
-						"$join": [
-							"@",
-							{
-								"$": "response.actor.handle"
-							},
-							"'s ",
-							{
-								"$": "response.year"
-							},
-							" on Grain"
-						]
+						"$": "response.actor.handle"
 					},
-					"Wrapped on Grain"
+					"'s Wrapped on Grain"
 				]
 			},
 			"image": {
@@ -234,7 +139,15 @@
 			},
 			"imageWidth": 1200,
 			"imageHeight": 630,
-			"noindex": true
+			"noindex": true,
+			"description": {
+				"$first": [
+					{
+						"$": "response.counts"
+					},
+					"A year of photos on Grain."
+				]
+			}
 		}
 	}
 }

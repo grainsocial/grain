@@ -15,8 +15,9 @@ pub const DISMISSED_INVITES: &str = "dismissedInvites";
 pub const DISMISSED_NOTICES: &str = "dismissedNotices";
 
 /// The `preference` key of the years an account shared of its Wrapped
-/// ([`crate::read::wrapped`]), so anyone may see them: a JSON array of
-/// years, in order.
+/// ([`crate::read::wrapped`]), as `shareYearInReview` still keeps them for
+/// the app builds that call it, though nothing reads them: every year is
+/// anyone's to see. A JSON array of years, in order.
 pub const WRAPPED_SHARED: &str = "wrappedShared";
 
 /// How a kind of notification reaches an account, as `notification_pref`
@@ -182,18 +183,6 @@ pub fn notice_dismissed(db: &Connection, did: &str, notice: &str) -> rusqlite::R
              WHERE p.did = ?1 AND p.key = ?2 AND json_extract(n.value, '$.notice') = ?3",
         )?
         .query_row(params![did, DISMISSED_NOTICES, notice], |r| r.get(0))
-        .optional()?;
-    Ok(found.is_some())
-}
-
-/// Whether `did` shared its `year` of Wrapped, in `db`.
-pub fn year_shared(db: &Connection, did: &str, year: i64) -> rusqlite::Result<bool> {
-    let found: Option<i64> = db
-        .prepare_cached(
-            "SELECT 1 FROM preference p, json_each(p.value) y
-             WHERE p.did = ?1 AND p.key = ?2 AND y.value = ?3",
-        )?
-        .query_row(params![did, WRAPPED_SHARED, year], |r| r.get(0))
         .optional()?;
     Ok(found.is_some())
 }

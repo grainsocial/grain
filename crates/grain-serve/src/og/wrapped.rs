@@ -14,11 +14,10 @@
 //!   a photo of it, with what it is by and the part the account plays.
 //! - `soon`: how many photos the year has of the [`MINIMUM`] it needs,
 //!   while it has fewer.
-//! - `unshared`: that the account has not shared its year.
 //!
 //! At `/og/profile/<actor>/wrapped/<year>`, the card a link to the year
 //! unfurls into, 1200 by 630 as every card: its Top Nine beside what it
-//! is, once the year is shared, and that it is not shared before.
+//! is, once the year has its photos.
 //!
 //! As every card, a slide shows no photo a label stands on, and none of
 //! an account with one.
@@ -26,7 +25,6 @@
 use super::draw::{Font, Style, Svg, fit};
 use super::{Card, Fetched, gallery_photos_sql};
 use crate::cdn::{FULLSIZE_OG, THUMBNAIL_OG};
-use crate::index::preferences::year_shared;
 use crate::index::records::Photo;
 use crate::read::Reader;
 use crate::read::moderation::shown;
@@ -67,8 +65,6 @@ pub enum Shows {
     Type(String, Vec<String>, Option<String>),
     /// The photos the year has, short of [`MINIMUM`].
     Soon(i64),
-    /// That the account has not shared its year.
-    Unshared,
     /// The year on one card, to share: its Top Nine and what it was.
     Summary(Summary),
 }
@@ -261,7 +257,6 @@ impl Reader<'_> {
                 (_, photos) if photos < MINIMUM => return Ok(Card::Missing("Slide not found")),
                 counts => Shows::Summary(self.summary(&did, year, author.labeled, counts)?),
             },
-            "unshared" => Shows::Unshared,
             _ => return Ok(Card::Missing("Slide not found")),
         };
         Ok(Card::Wrapped(Slide {
@@ -274,19 +269,17 @@ impl Reader<'_> {
     }
 
     /// The card a link to `actor`'s year `year` unfurls into: its Top Nine,
-    /// once it is shared and has its photos; that it is not shared
-    /// otherwise.
+    /// once it has its photos; not found short of them, as a year that is
+    /// not there.
     pub fn wrapped_link_card(&self, actor: &str, year: &str) -> rusqlite::Result<Card> {
         let Some((did, year)) = self.wrapped_year(actor, year)? else {
             return Ok(Card::Missing("Not found"));
         };
+        if self.year_counts(&did, year)?.1 < MINIMUM {
+            return Ok(Card::Missing("Not found"));
+        }
         let author = self.author(&did)?;
-        let open =
-            year_shared(self.db, &did, year.year)? && self.year_counts(&did, year)?.1 >= MINIMUM;
-        let shows = match open {
-            true => Shows::TopNine(self.tiles(&did, year, author.labeled)?),
-            false => Shows::Unshared,
-        };
+        let shows = Shows::TopNine(self.tiles(&did, year, author.labeled)?);
         Ok(Card::WrappedLink(Slide {
             year,
             name: author.display_name.unwrap_or_else(|| author.handle.clone()),
@@ -347,7 +340,6 @@ pub fn svg(slide: &Slide, images: &HashMap<String, Fetched>) -> Svg {
             kind(&mut svg, slide.year, name, lines, photo)
         }
         Shows::Soon(photos) => soon(&mut svg, slide.year, *photos),
-        Shows::Unshared => unshared(&mut svg, slide.year, &slide.name),
         Shows::Summary(s) => summary(&mut svg, slide.year, s, images),
     }
     let avatar = slide.avatar.as_ref().and_then(|u| images.get(u));
@@ -358,7 +350,7 @@ pub fn svg(slide: &Slide, images: &HashMap<String, Fetched>) -> Svg {
 
 /// The card a link to the year unfurls into, as [`draw::WIDTH`] by
 /// [`draw::HEIGHT`] as every card: the Top Nine's grid at the left and
-/// what it is beside it, or that it is not shared.
+/// what it is beside it.
 ///
 /// [`draw::WIDTH`]: super::draw::WIDTH
 /// [`draw::HEIGHT`]: super::draw::HEIGHT
@@ -368,48 +360,27 @@ pub fn link_svg(slide: &Slide, images: &HashMap<String, Fetched>) -> Svg {
     const EDGE: f32 = 36.0;
     let mut svg = ground(super::draw::WIDTH, super::draw::HEIGHT);
     let avatar = slide.avatar.as_ref().and_then(|u| images.get(u));
-    let left = match &slide.shows {
-        Shows::TopNine(tiles) => {
-            let side = H - EDGE * 2.0;
-            grid(&mut svg, tiles, images, (EDGE, EDGE, side), 0.6);
-            let x = EDGE * 2.0 + side;
-            let room = W - EDGE - x;
-            let kick = Style {
-                spacing: 3.0,
-                ..Style::new(Font::Inter, 22.0, ACCENT)
-            };
-            svg.text(&kicker(slide.year), kick, (x, 110.0), 0.0);
-            let size = fitted("Top Nine", Font::Syne, 96.0, room);
-            svg.text(
-                "Top Nine",
-                Style::new(Font::Syne, size, WHITE),
-                (x, 210.0),
-                0.0,
-            );
-            let sub = Style::new(Font::Inter, 26.0, MUTED);
-            let words = fit("The galleries people loved most", Font::Inter, 26.0, room);
-            svg.text(&words, sub, (x, 256.0), 0.0);
-            x
-        }
-        _ => {
-            let size = fitted(&slide.name, Font::Syne, 64.0, W - EDGE * 2.0);
-            let style = Style::new(Font::Syne, size, WHITE);
-            svg.text(
-                &fit(&slide.name, Font::Syne, size, W - EDGE * 2.0),
-                style,
-                (W / 2.0, 260.0),
-                0.5,
-            );
-            let line = format!("hasn't shared their {} on Grain yet", slide.year.year);
-            svg.text(
-                &line,
-                Style::new(Font::Inter, 30.0, MUTED),
-                (W / 2.0, 320.0),
-                0.5,
-            );
-            EDGE
-        }
+    let side = H - EDGE * 2.0;
+    if let Shows::TopNine(tiles) = &slide.shows {
+        grid(&mut svg, tiles, images, (EDGE, EDGE, side), 0.6);
+    }
+    let left = EDGE * 2.0 + side;
+    let room = W - EDGE - left;
+    let kick = Style {
+        spacing: 3.0,
+        ..Style::new(Font::Inter, 22.0, ACCENT)
     };
+    svg.text(&kicker(slide.year), kick, (left, 110.0), 0.0);
+    let size = fitted("Top Nine", Font::Syne, 96.0, room);
+    svg.text(
+        "Top Nine",
+        Style::new(Font::Syne, size, WHITE),
+        (left, 210.0),
+        0.0,
+    );
+    let sub = Style::new(Font::Inter, 26.0, MUTED);
+    let words = fit("The galleries people loved most", Font::Inter, 26.0, room);
+    svg.text(&words, sub, (left, 256.0), 0.0);
     foot(
         &mut svg,
         &slide.name,
@@ -615,19 +586,6 @@ fn soon(svg: &mut Svg, year: Year, photos: i64) {
     centered(svg, &line, Style::new(Font::Syne, size, WHITE), 1060.0);
     let then = format!("to unwrap your {}", year.year);
     centered(svg, &then, Style::new(Font::Inter, 44.0, MUTED), 1140.0);
-}
-
-fn unshared(svg: &mut Svg, year: Year, name: &str) {
-    let size = fitted(name, Font::Syne, 84.0, INNER);
-    centered(svg, name, Style::new(Font::Syne, size, WHITE), 860.0);
-    let line = format!("hasn't shared their {}", year.year);
-    centered(svg, &line, Style::new(Font::Inter, 48.0, TEXT), 950.0);
-    centered(
-        svg,
-        "on Grain yet",
-        Style::new(Font::Inter, 48.0, MUTED),
-        1015.0,
-    );
 }
 
 /// The year's words at the head of a slide, in `accent`.

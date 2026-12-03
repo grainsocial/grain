@@ -101,7 +101,7 @@
     },
     "yearInReview": {
       "type": "object",
-      "description": "An account's year on Grain (social.grain.unspecced.getYearInReview) on offer to the account itself: from December 15 of the year through January of the next, once it has its photos.",
+      "description": "An account's year on Grain (social.grain.unspecced.getYearInReview) on offer to the account itself: from December 1 of the year through January of the next, once it has its photos.",
       "required": ["year", "final", "shared"],
       "properties": {
         "year": { "type": "integer" },
@@ -111,7 +111,7 @@
         },
         "shared": {
           "type": "boolean",
-          "description": "Whether the account shared it, so anyone may see it."
+          "description": "Always true: every year is anyone's to see. It once said whether the account had shared it (social.grain.unspecced.shareYearInReview)."
         },
         "dismissed": {
           "type": "boolean",

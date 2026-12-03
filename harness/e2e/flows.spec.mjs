@@ -287,13 +287,14 @@ test("deleting a gallery", async () => {
   await anew(bob, (expect) => expect(galleryLink(bob)).toHaveCount(0));
 });
 
-// Her year, once it has its five photos, opens as slides; its ⋯ offers
-// Add to your story, whose New story holds the slide shown as its photo,
-// ready to share untouched: Share is enabled with no photo picked, as the
-// form needs one. Sharing it is HUD's to test (its own e2e uploads such a
-// picture): here the picture is grain.social's own, which this world does
-// not serve, so it draws as unavailable.
-test("a year's slide opens as a new story, holding the slide", async () => {
+// Her year, once it has its five photos, opens as slides anyone may see,
+// each with Share (the send icon). Its ⋯ offers her Post to Bluesky and
+// Add to your story, each one tap that HUD uploads the slides for; bob,
+// seeing it, has Share and no ⋯. Posting is HUD's to test (its own e2e
+// uploads such a picture): here the slides are grain.social's own, which
+// this world does not serve, so it draws them as unavailable and nothing
+// is posted.
+test("a year's slides are anyone's, posted and added to a story by her alone", async () => {
   const year = new Date().getUTCFullYear();
   await go(alice, "/");
   await nav(alice).getByRole("button", { name: "Create" }).click();
@@ -308,17 +309,22 @@ test("a year's slide opens as a new story, holding the slide", async () => {
   await alice.waitForURL((u) => /^\/profile\/alice\.test\/gallery\/[^/]+$/.test(u.pathname));
 
   // The slides, in their pager over the profile, its cover first.
-  await go(alice, `/profile/alice.test/wrapped/${year}`);
-  const pager = alice.getByRole("dialog", { name: "Stories" });
-  const cover = `Your year on Grain, ${year} so far: 5 photos in 1 gallery.`;
-  await anew(alice, (expect) => expect(pager.getByRole("img", { name: cover })).toBeVisible());
-  await pager.getByRole("button", { name: "More" }).click();
-  await alice.getByRole("button", { name: "Add to your story" }).click();
-  const story = alice.getByRole("dialog", { name: "New story" });
-  await expect(story.getByRole("group", { name: "Photo" }).getByRole("button", { name: "Remove photo" })).toBeVisible();
-  await expect(story.getByRole("button", { name: "Share", exact: true })).toBeEnabled();
+  const cover = `year on Grain, ${year} so far: 5 photos in 1 gallery.`;
+  const open = async (page) => {
+    await go(page, `/profile/alice.test/wrapped/${year}`);
+    const pager = page.getByRole("dialog", { name: "Stories" });
+    await anew(page, (expect) => expect(pager.getByRole("img", { name: new RegExp(cover) })).toBeVisible());
+    await expect(pager.getByRole("button", { name: "Share" })).toBeVisible();
+    return pager;
+  };
+  const hers = await open(alice);
+  await hers.getByRole("button", { name: "More" }).click();
+  for (const row of ["Post my Wrapped to Bluesky", "Add this slide to your story"])
+    await expect(alice.getByRole("button", { name: row })).toBeVisible();
   await alice.keyboard.press("Escape");
-  await expect(story).toHaveCount(0);
+  const his = await open(bob);
+  await expect(his.getByRole("button", { name: "More" })).toHaveCount(0);
+  expect(await records("alice", "app.bsky.feed.post")).toEqual([]);
   expect(await records("alice", "social.grain.story")).toEqual([]);
 });
 

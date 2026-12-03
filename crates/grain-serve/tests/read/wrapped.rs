@@ -1,6 +1,6 @@
 //! An account's year on Grain (`social.grain.unspecced.getYearInReview`):
-//! its own alone until it shares it (`shareYearInReview`), its Top Nine
-//! once it has photos enough.
+//! anyone's to see, its Top Nine once it has photos enough, and to its
+//! own account the Bluesky post and the stories that share it.
 
 use super::*;
 use grain_serve::read::photographer::rank_year;
@@ -143,6 +143,49 @@ async fn ones_own_year_shows_the_galleries_loved_most() {
     assert_eq!(top["aspectRatio"], json!({"width": 1080, "height": 1920}));
     let alt = top["alt"].as_str().unwrap();
     assert!(alt.starts_with("Your Top Nine of 2025, the galleries people loved most: g10, 10 favorites; g9, 9 favorites;"), "{alt}");
+    // Each slide its page, and to its account the story adding it.
+    let link = format!("https://grain.test/profile/{me}/wrapped/2025");
+    for slide in body["slides"].as_array().unwrap() {
+        assert_eq!(slide["link"], link);
+        assert_eq!(
+            slide["story"],
+            json!({
+                "$type": "social.grain.story",
+                "media": {"$upload": slide["image"]},
+                "aspectRatio": {"width": 1080, "height": 1920},
+            })
+        );
+    }
+    // The post sharing it: its slides but the summary, in order, each
+    // uploaded from its picture.
+    let post = &body["post"];
+    let text = format!("My 2025 on Grain\n\n#GrainSocial {link}");
+    assert_eq!(post["$type"], "app.bsky.feed.post");
+    assert_eq!(post["text"], text);
+    assert!(post.get("createdAt").is_none(), "{post}");
+    assert_eq!(post["tags"], json!(["grainsocial"]));
+    assert_eq!(
+        post["facets"],
+        json!([
+            {"index": {"byteStart": 18, "byteEnd": 30}, "features": [{"$type": "app.bsky.richtext.facet#tag", "tag": "GrainSocial"}]},
+            {"index": {"byteStart": 31, "byteEnd": text.len()}, "features": [{"$type": "app.bsky.richtext.facet#link", "uri": link}]},
+        ])
+    );
+    assert_eq!(post["embed"]["$type"], "app.bsky.embed.gallery");
+    let items = post["embed"]["items"].as_array().unwrap();
+    let shown: Vec<&Value> = body["slides"].as_array().unwrap()[..3].iter().collect();
+    assert_eq!(items.len(), shown.len());
+    for (item, slide) in items.iter().zip(shown) {
+        assert_eq!(
+            *item,
+            json!({
+                "$type": "app.bsky.embed.gallery#image",
+                "image": {"$upload": slide["image"]},
+                "alt": slide["alt"],
+                "aspectRatio": {"width": 1080, "height": 1920},
+            })
+        );
+    }
 }
 
 #[tokio::test]
@@ -290,63 +333,38 @@ async fn a_year_short_of_its_photos_says_how_many_more() {
         body["slides"][0]["alt"],
         "4 of 5 photos in your 2025: post 1 more to unwrap it."
     );
+    // Its story is there to add, but no post: nothing unwrapped to show.
+    let soon = &body["slides"][0];
+    assert_eq!(soon["story"]["media"]["$upload"], soon["image"]);
+    assert!(body.get("post").is_none(), "{body}");
 }
 
 #[tokio::test]
-async fn a_year_is_its_accounts_alone_until_it_shares_it() {
+async fn a_year_is_anyones_to_see() {
     let w = world().await;
     let me = w.did.clone();
     w.profile(&me, "Me");
     let path = format!("{YEAR}?actor={me}&year=2025");
-    // Short of its photos, a year cannot be shared.
     w.holding(&me, "g1", "2025-03-01T12:00:00.000Z", 4);
-    let (status, body) = w.share(2025, true).await;
-    assert_eq!(
-        (status, body["message"].as_str()),
-        (
-            400,
-            Some("2025 has 4 of the 5 photos it needs to be shared")
-        )
-    );
     w.holding(&me, "g2", "2025-04-01T12:00:00.000Z", 2);
 
-    // Not shared, anyone is told so, and nothing counted.
+    // Anyone sees it whole, in its account's name, with nothing to write.
     let (status, body) = w.get(&path).await;
     assert_eq!(status, 200, "{body}");
-    assert_eq!(
-        (body["shared"].as_bool(), body["viewer"]["own"].as_bool()),
-        (Some(false), Some(false))
-    );
-    for counted in ["topNine", "photoCount", "galleryCount"] {
-        assert!(body.get(counted).is_none(), "{counted}: {body}");
-    }
-    assert_eq!(body["slides"][0]["id"], "unshared");
-    assert_eq!(
-        body["slides"][0]["alt"],
-        "Me hasn't shared their 2025 on Grain."
-    );
-    assert_eq!(
-        body["card"],
-        format!("https://grain.test/og/profile/{me}/wrapped/2025")
-    );
-    // Its account sees it whole, its own.
-    let (_, body) = w.get_as(&path).await;
-    assert_eq!(
-        (body["shared"].as_bool(), body["viewer"]["own"].as_bool()),
-        (Some(false), Some(true))
-    );
-    assert_eq!(body["topNine"].as_array().map(Vec::len), Some(2));
-
-    // Shared, anyone sees it, in its account's name.
-    let (status, body) = w.share(2025, true).await;
-    assert_eq!((status, body), (200, json!({"year": 2025, "shared": true})));
-    let (_, body) = w.get(&path).await;
     assert_eq!(
         (body["shared"].as_bool(), body["viewer"]["own"].as_bool()),
         (Some(true), Some(false))
     );
     assert_eq!(body["photoCount"], 6);
     assert_eq!(body["topNine"].as_array().map(Vec::len), Some(2));
+    assert_eq!(
+        body["card"],
+        format!("https://grain.test/og/profile/{me}/wrapped/2025")
+    );
+    assert!(body.get("post").is_none(), "{body}");
+    for slide in body["slides"].as_array().unwrap() {
+        assert!(slide.get("story").is_none(), "{slide}");
+    }
     // Its page, to share: by its DID, as its handle is not verified here.
     assert_eq!(body["actor"]["handle"], "handle.invalid");
     assert_eq!(
@@ -358,26 +376,42 @@ async fn a_year_is_its_accounts_alone_until_it_shares_it() {
         alt.starts_with("Me's Top Nine of 2025, the galleries people loved most: g2, 0 favorites;"),
         "{alt}"
     );
+    // Its account sees it whole, its own, with the post sharing it.
+    let (_, mine) = w.get_as(&path).await;
+    assert_eq!(
+        (mine["shared"].as_bool(), mine["viewer"]["own"].as_bool()),
+        (Some(true), Some(true))
+    );
+    assert!(mine["post"].is_object(), "{mine}");
 
-    // Shared twice it is shared once; no longer shared, its own again.
+    // Sharing it, as old builds still ask, changes nothing: short of its
+    // photos refused, shared twice or no longer, all the same.
+    w.holding(&me, "g0", "2024-03-01T12:00:00.000Z", 4);
+    let (status, refused) = w.share(2024, true).await;
+    assert_eq!(
+        (status, refused["message"].as_str()),
+        (
+            400,
+            Some("2024 has 4 of the 5 photos it needs to be shared")
+        )
+    );
+    let (status, shared) = w.share(2025, true).await;
+    assert_eq!(
+        (status, shared),
+        (200, json!({"year": 2025, "shared": true}))
+    );
     w.share(2025, true).await;
     let (status, _) = w.share(2025, false).await;
     assert_eq!(status, 200);
-    let (_, body) = w.get(&path).await;
-    assert_eq!(body["shared"], false);
-    assert!(body["slides"][0].get("link").is_none(), "{body}");
-    assert_eq!(body["slides"][0]["id"], "unshared");
+    let (_, again) = w.get(&path).await;
+    assert_eq!(again, body);
 }
 
 #[tokio::test]
-async fn a_year_shared_then_emptied_shows_nothing() {
+async fn a_year_short_of_its_photos_shows_others_nothing() {
     let w = world().await;
     w.profile(ALICE, "Alice");
     w.holding(ALICE, "g1", "2025-03-01T12:00:00.000Z", 2);
-    w.sql(
-        "INSERT INTO preference (did, key, value, updated_at) VALUES (?1, 'wrappedShared', '[2024,2025]', ?2)",
-        &[ALICE, NOW],
-    );
     let (status, body) = w.get(&format!("{YEAR}?actor=alice.test&year=2025")).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["shared"], true);

@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "An account's year on Grain, its Wrapped: slides, each a picture the server draws. The account itself sees its year, and anyone once it shares it (shareYearInReview); anyone else is answered a slide saying it is not shared.",
+      "description": "An account's year on Grain, its Wrapped: slides, each a picture the server draws. Anyone may see any account's year, as all it counts is public on the network. To the account itself, it answers the Bluesky post sharing the year, and each slide as a story, as records to write.",
       "parameters": {
         "type": "params",
         "required": ["actor"],
@@ -39,24 +39,28 @@
             },
             "shared": {
               "type": "boolean",
-              "description": "Whether the account shared its year, so anyone may see it."
+              "description": "Always true: every year is anyone's to see. It once said whether the account had shared its year (shareYearInReview), so anyone may see it."
             },
             "minimum": {
               "type": "integer",
-              "description": "The photos a year needs to be unwrapped, and shared."
+              "description": "The photos a year needs to be unwrapped."
             },
             "photoCount": {
               "type": "integer",
-              "description": "The photos in the galleries the account posted that year. To the account itself, and to anyone once it is shared."
+              "description": "The photos in the galleries the account posted that year."
+            },
+            "counts": {
+              "type": "string",
+              "description": "photoCount and galleryCount in words, as a link to the year describes it: 809 photos in 96 galleries."
             },
             "galleryCount": {
               "type": "integer",
-              "description": "The galleries with photos the account posted that year. To the account itself, and to anyone once it is shared."
+              "description": "The galleries with photos the account posted that year."
             },
             "card": {
               "type": "string",
               "format": "uri",
-              "description": "The picture a link to the year unfurls into, 1200 by 630: its Top Nine once shared."
+              "description": "The picture a link to the year unfurls into, 1200 by 630: its Top Nine, once the year has its minimum."
             },
             "viewer": {
               "type": "ref",
@@ -71,12 +75,16 @@
             },
             "topNine": {
               "type": "array",
-              "description": "The nine galleries of the year the most accounts favorited, the latest first among equals. To the account itself, and to anyone once it is shared, once the year has its minimum.",
+              "description": "The nine galleries of the year the most accounts favorited, the latest first among equals, once the year has its minimum.",
               "maxLength": 9,
               "items": {
                 "type": "ref",
                 "ref": "social.grain.gallery.defs#galleryView"
               }
+            },
+            "post": {
+              "type": "unknown",
+              "description": "To the account itself, once the year is unwrapped: the app.bsky.feed.post sharing it, for the account to write to its own repo with a createdAt. Its text names the year and links to its page, with its facets; its embed is an app.bsky.embed.gallery of the slides but the summary, in order, at most ten, each image an object {\"$upload\": <the slide's image URL>}, which the writer replaces with the blob it uploads from that URL."
             }
           }
         }
@@ -89,7 +97,7 @@
       "properties": {
         "own": {
           "type": "boolean",
-          "description": "Whether it is the viewer's own year, which they alone may share."
+          "description": "Whether it is the viewer's own year, which they alone may post to Bluesky and add to their story."
         }
       }
     },
@@ -101,7 +109,7 @@
         "id": {
           "type": "string",
           "knownValues": ["cover", "numbers", "top-nine", "gear", "places", "type", "summary", "soon", "unshared"],
-          "description": "Which slide: cover, the year over its most favorited gallery's photo; numbers, what the year counts and its photos in each month; top-nine, the Top Nine; gear, the cameras its photos name, the first with the focal length most used and its lens, where they name one; places, the regions its galleries were in, where they name one; type, its photographer's type and the part it plays on Grain, where its year stands out from everyone else's; summary, the year on one card to share, its Top Nine over what it was; soon, how many photos the year still needs; unshared, that it is not shared."
+          "description": "Which slide: cover, the year over its most favorited gallery's photo; numbers, what the year counts and its photos in each month; top-nine, the Top Nine; gear, the cameras its photos name, the first with the focal length most used and its lens, where they name one; places, the regions its galleries were in, where they name one; type, its photographer's type and the part it plays on Grain, where its year stands out from everyone else's; summary, the year on one card to share, its Top Nine over what it was; soon, how many photos the year still needs, to the account itself; unshared, no longer answered, as every year is anyone's to see."
         },
         "image": {
           "type": "string",
@@ -118,7 +126,11 @@
         "link": {
           "type": "string",
           "format": "uri",
-          "description": "The year's page on grain.social, to share, once it is shared."
+          "description": "The year's page on grain.social, to share."
+        },
+        "story": {
+          "type": "unknown",
+          "description": "To the account itself: the social.grain.story adding the slide to its story, for the account to write to its own repo with a createdAt, its media an object {\"$upload\": <the slide's image URL>}, which the writer replaces with the blob it uploads from that URL."
         }
       }
     }

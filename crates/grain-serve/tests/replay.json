@@ -7033,11 +7033,12 @@
         "handle": "{viewer.handle}"
       },
       "card": "{site}/og/profile/{viewer}/wrapped/2025",
+      "counts": "0 photos in 0 galleries.",
       "final": true,
       "galleryCount": 0,
       "minimum": 5,
       "photoCount": 0,
-      "shared": false,
+      "shared": true,
       "slides": [
         {
           "alt": "0 of 5 photos in your 2025: post 5 more to unwrap it.",
@@ -7046,7 +7047,18 @@
             "width": 1080
           },
           "id": "soon",
-          "image": "{site}/og/profile/{viewer}/wrapped/2025/soon"
+          "image": "{site}/og/profile/{viewer}/wrapped/2025/soon",
+          "link": "{site}/profile/{viewer.handle}/wrapped/2025",
+          "story": {
+            "$type": "social.grain.story",
+            "aspectRatio": {
+              "height": 1920,
+              "width": 1080
+            },
+            "media": {
+              "$upload": "{site}/og/profile/{viewer}/wrapped/2025/soon"
+            }
+          }
         }
       ],
       "viewer": {
@@ -7098,20 +7110,13 @@
         "handle": "alice.test"
       },
       "card": "{site}/og/profile/did:plc:alice/wrapped/2025",
+      "counts": "0 photos in 0 galleries.",
       "final": true,
+      "galleryCount": 0,
       "minimum": 5,
-      "shared": false,
-      "slides": [
-        {
-          "alt": "Alice hasn't shared their 2025 on Grain.",
-          "aspectRatio": {
-            "height": 1920,
-            "width": 1080
-          },
-          "id": "unshared",
-          "image": "{site}/og/profile/did:plc:alice/wrapped/2025/unshared"
-        }
-      ],
+      "photoCount": 0,
+      "shared": true,
+      "slides": [],
       "viewer": {
         "own": false
       },
