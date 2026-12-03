@@ -76,13 +76,12 @@ impl Year {
         })
     }
 
-    /// The year on offer on `today` (an ISO time): the year itself from
-    /// [`OPENS`] December on, and through January the year just over.
+    /// The year on offer on `today` (an ISO time): the year itself all
+    /// December, and through January the year just over.
     pub fn season(today: &str) -> Option<Year> {
         let this: i64 = today[..4].parse().ok()?;
-        let day: u32 = today[8..10].parse().ok()?;
         match &today[5..7] {
-            "12" if day >= OPENS => Some(Year {
+            "12" => Some(Year {
                 year: this,
                 over: false,
             }),
@@ -100,10 +99,6 @@ impl Year {
         (self.year.to_string(), (self.year + 1).to_string())
     }
 }
-
-/// The day of December a year opens on, there to be unwrapped and on
-/// offer to its account ([`Year::season`]).
-pub const OPENS: u32 = 15;
 
 /// The announcement of Home's card offering `year`, as an account
 /// dismisses it.
@@ -874,10 +869,10 @@ mod tests {
     }
 
     #[test]
-    fn a_year_is_on_offer_from_mid_december_through_january() {
+    fn a_year_is_on_offer_from_december_through_january() {
         let season = |today: &str| Year::season(today).map(|y| (y.year, y.over));
-        assert_eq!(season("2026-12-14T23:59:59.999Z"), None);
-        assert_eq!(season("2026-12-15T00:00:00.000Z"), Some((2026, false)));
+        assert_eq!(season("2026-11-30T23:59:59.999Z"), None);
+        assert_eq!(season("2026-12-01T00:00:00.000Z"), Some((2026, false)));
         assert_eq!(season("2026-12-31T23:59:59.999Z"), Some((2026, false)));
         assert_eq!(season("2027-01-31T23:59:59.999Z"), Some((2026, true)));
         assert_eq!(season("2027-02-01T00:00:00.000Z"), None);
