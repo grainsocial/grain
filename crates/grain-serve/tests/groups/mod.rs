@@ -1,17 +1,16 @@
 //! Groups through grain-serve, as a group-host (org.atgrp) runs them: the
 //! host built from the checkout `GRAIN_GROUP_HOST` names
 //! (`target/debug/group-host` and `atgrp`), started per test over the
-//! reference PDS on the spaces alpha, as `harness/groups.mjs` runs it. The
-//! groups are made and run with the host's command and methods, each
-//! called with service auth from the caller's own PDS. An admin connects
-//! Grain to a group as the Atmosphere Groups proposal has it: grain-serve
-//! pushes a request for a session as the group to its host, the admin
-//! approves it there (`org.atgrp.internal.approveAuthorization`, as the
-//! console's page does), and the host sends the browser back to
-//! grain-serve with the code. With that session grain-serve reads the
-//! group's spaces, its members' records at their own PDS, and hears of
-//! each change from the host. Without the spaces alpha or a checkout,
-//! these pass trivially. Every answer goes through `common`, so
+//! reference PDS, as `harness/groups.mjs` runs it. The groups are made and
+//! run with the host's command and methods, each called with service auth
+//! from the caller's own PDS. An admin connects Grain to a group as the
+//! Atmosphere Groups proposal has it: grain-serve pushes a request for a
+//! session as the group to its host, the admin approves it there
+//! (`org.atgrp.internal.approveAuthorization`, as the console's page does),
+//! and the host sends the browser back to grain-serve with the code. With
+//! that session grain-serve reads the group's spaces, its members' records
+//! at their own PDS, and hears of each change from the host. Without a
+//! checkout, these pass trivially. Every answer goes through `common`, so
 //! `harness/answers.mjs` holds it to its lexicon.
 
 use crate::{common, net};
@@ -51,9 +50,6 @@ const SET_GALLERY_MODE: &str = "/xrpc/social.grain.group.setGalleryMode";
 
 /// The group-host checkout, where these run.
 fn checkout() -> Option<PathBuf> {
-    if !net::spaces() {
-        return None;
-    }
     match std::env::var_os("GRAIN_GROUP_HOST") {
         Some(dir) => Some(PathBuf::from(dir)),
         None => {

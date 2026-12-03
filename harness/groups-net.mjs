@@ -3,28 +3,13 @@
 // of the PDS and the group host as grain-serve reads Bluesky's
 // (network.bsky.jetstream.subscribeEvents), and an image CDN, answering
 // the signed paths grain-serve gives images as Grain's imgproxy does, from
-// the blobs on each account's own PDS. Both read the spaces alpha's
-// packages (GRAIN_DEV_ENV), as harness/pds.mjs runs them.
+// the blobs on each account's own PDS.
 
 import { createServer } from "node:http";
-import { createRequire } from "node:module";
-import { existsSync, realpathSync } from "node:fs";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-
-/// A package the dev-env at `devEnv` runs on, imported: its own
-/// dependency, or its PDS's, or its firehose reader's, as each alpha
-/// arranges them.
-const load = async (devEnv, name) => {
-  const own = (dir) => join(realpathSync(dir), "node_modules");
-  const pds = own(join(devEnv, "node_modules/@atproto/pds"));
-  const sync = own(join(devEnv, "node_modules/@atproto/sync"));
-  const found = [join(devEnv, "node_modules"), pds, sync]
-    .map((d) => join(d, name))
-    .find(existsSync);
-  if (!found) throw new Error(`${devEnv} has no ${name}`);
-  return import(pathToFileURL(join(realpathSync(found), "dist/index.js")).href);
-};
+import { Firehose } from "@atproto/sync";
+import { IdResolver } from "@atproto/identity";
+import { lexToJson } from "@atproto/lex-json";
+import { WebSocketServer } from "ws";
 
 const KIND = "network.bsky.jetstream.subscribeEvents#";
 
@@ -33,13 +18,7 @@ const KIND = "network.bsky.jetstream.subscribeEvents#";
 /// a reader with no cursor is sent them all, one with a cursor those from
 /// it on, as Jetstream replays inclusively. Commits are read without their
 /// signatures checked, as Jetstream's readers take them. Returns `stop`.
-export async function jetstream({ devEnv, plc, sources, port, log }) {
-  const { Firehose } = await load(devEnv, "@atproto/sync");
-  const { IdResolver } = await load(devEnv, "@atproto/identity");
-  const { lexToJson } = await load(devEnv, "@atproto/lex");
-  const pds = realpathSync(join(devEnv, "node_modules/@atproto/pds"));
-  const { WebSocketServer } = createRequire(join(pds, "package.json"))("ws");
-
+export async function jetstream({ plc, sources, port, log }) {
   const sent = [];
   const readers = new Set();
   let last = 0;

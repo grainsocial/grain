@@ -2,7 +2,7 @@
 //! are, for its author to write into the members-only pool of a group it
 //! was submitted to, now that the group keeps its galleries so, then to
 //! delete the public ones as `social.grain.gallery.getDeletionPlan` plans
-//! (`crate::gallery`). An app writes the copy first: on the spaces alpha a
+//! (`crate::gallery`). An app writes the copy first: on the reference PDS a
 //! space record holds a photo's blob only once it is written, and the
 //! public records' delete frees a blob no record holds. Its photos' blobs
 //! are those their records hold, already in the author's repository, so

@@ -6,7 +6,7 @@
 needs on this machine, fresh each time, and stops it all on ctrl-c
 (`harness/groups.mjs`). It draws `web/`:
 
-- the reference PDS on the spaces alpha and a PLC directory
+- the reference PDS and a PLC directory
   (`harness/pds.mjs`), with `alice.test`, `bob.test`, `carol.test` and
   `dave.test`, each with the password `password`;
 - group-host 0.4.0, built from its checkout (`~/code/group-host` by default), as
@@ -42,11 +42,9 @@ drawn from what HUD, grain-serve and group-host answer.
 
 ### What it needs
 
-- `GRAIN_DEV_ENV`: a built dev-env of the spaces alpha at
-  `1f510f8`, whose space URIs are `at:space/<did>/<type>/<skey>`
-  (here `~/code/atproto-alpha-1f51/packages/dev-env`; its `packages/lex/lex-space`
-  needs `pnpm run build` too). Grain's CI alpha (`.knotless/workflows/test.yml`)
-  is the same commit.
+- The harness's packages (`cd harness && npm ci`): their `@atproto/dev-env`
+  runs `@atproto/pds` 0.6.1 or later, which serves permissioned spaces, its
+  space URIs `at:space/<did>/<type>/<skey>`.
 - group-host's harness packages (`cd <group-host>/harness && npm install`)
   for portless, and portless's proxy on 443, started once a boot:
   `PORTLESS_TLD=localhost,localtest.me PORTLESS_WILDCARD=1 PORTLESS_SYNC_HOSTS=0 npx portless proxy start -p 443`.
@@ -103,12 +101,12 @@ grain-serve of it; every group is read whole again hourly.
 
 `crates/grain-serve/tests/groups/` (in the `spaces` test binary) starts
 group-host from the checkout `GRAIN_GROUP_HOST` names
-(`target/debug/group-host` and `atgrp` built) per test, over the alpha, and
-makes its groups as the seed does. Without `GRAIN_DEV_ENV` and
-`GRAIN_GROUP_HOST` they pass trivially:
+(`target/debug/group-host` and `atgrp` built) per test, over the reference
+PDS, and makes its groups as the seed does. Without `GRAIN_GROUP_HOST` they
+pass trivially:
 
 ```sh
-GRAIN_DEV_ENV=~/code/atproto-alpha-1f51/packages/dev-env GRAIN_GROUP_HOST=~/code/group-host \
+GRAIN_GROUP_HOST=~/code/group-host \
   GRAIN_ANSWERS=/tmp/answers GRAIN_PLANS=/tmp/plans cargo test -p grain-serve --test spaces
 node harness/answers.mjs /tmp/answers && node harness/plans.mjs /tmp/plans
 ```

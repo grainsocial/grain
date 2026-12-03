@@ -1,7 +1,7 @@
-//! Permissioned spaces through grain-serve, against the reference PDS on
-//! the spaces alpha: whether an account's PDS is found to serve them,
-//! which decides who may post into a group's members-only pool; and
-//! groups, read from their group host ([`groups`]).
+//! Permissioned spaces through grain-serve, against the reference PDS:
+//! whether an account's PDS is found to serve them, which decides who may
+//! post into a group's members-only pool; and groups, read from their
+//! group host ([`groups`]).
 
 #[path = "../../grain/tests/common/mod.rs"]
 mod net;
@@ -16,9 +16,6 @@ const SUPPORT: &str = "/xrpc/social.grain.server.getSpaceSupport";
 
 #[tokio::test]
 async fn a_pds_is_found_to_serve_spaces() {
-    if !net::spaces() {
-        return;
-    }
     let site = local_site().await;
     let account = net::account().await;
     let me = Writer::new(&site, &account).await;

@@ -1,5 +1,5 @@
 // `just groups`: a world on this machine for Groups, as grain.social meets
-// them. The reference PDS on the spaces alpha and a PLC directory
+// them. The reference PDS and a PLC directory
 // (harness/pds.mjs) with alice, bob, carol and dave on it; the group host
 // (group-host, built from its checkout) over that directory, its groups'
 // handles under grain-groups.localtest.me; grain-serve, fed from a
@@ -10,8 +10,6 @@
 // empty; ctrl-c stops it all.
 //
 //   node harness/groups.mjs --hud <hud binary> --group-host <group-host checkout>
-//
-// GRAIN_DEV_ENV names the spaces alpha's dev-env (harness/pds.mjs).
 //
 // The services keep the DIDs Grain's views name, did:web:grain.social for
 // grain-serve and did:web:opensocial.fyi for the group host, and are
@@ -65,9 +63,7 @@ const arg = (name) => {
 };
 const hudBin = resolve(arg("--hud") ?? "");
 const groupHost = resolve(arg("--group-host") ?? join(homedir(), "code/group-host"));
-const devEnv = process.env.GRAIN_DEV_ENV && resolve(root, process.env.GRAIN_DEV_ENV);
 const need = [
-  [devEnv, "GRAIN_DEV_ENV, the spaces alpha's dev-env (an atproto checkout's packages/dev-env)"],
   [existsSync(hudBin) && hudBin, "--hud, a built hud binary"],
   [
     existsSync(join(groupHost, "target/debug/group-host")) && groupHost,
@@ -205,7 +201,7 @@ try {
   const hostDid = "did:web:opensocial.fyi";
   const shell = named(NAMES.shell);
 
-  console.log("starting the PDS and PLC directory on the spaces alpha…");
+  console.log("starting the PDS and PLC directory…");
   // On the Node this runs on, which harness/.node-version names.
   const pds = start(
     "pds",
@@ -217,13 +213,11 @@ try {
       ...["--lexicons", `${join(groupHost, "lexicons/org")},${join(root, "web/lexicons")}`],
     ],
     {
-      env: { GRAIN_DEV_ENV: devEnv, NODE_EXTRA_CA_CERTS: ca },
+      env: { NODE_EXTRA_CA_CERTS: ca },
       wanted: (l) => l.startsWith('{"pds"'),
     },
   );
   const net = JSON.parse(await pds.line);
-  if (!net.spaces)
-    throw new Error(`${devEnv}'s PDS does not speak spaces: GRAIN_DEV_ENV names no spaces alpha`);
   const accounts = Object.fromEntries(net.accounts.map((a) => [a.handle.split(".")[0], a]));
 
   console.log("starting the group host…");
@@ -270,7 +264,6 @@ try {
   const pdsWs = net.pds.replace(/^http/, "ws");
   stops.push(
     await jetstream({
-      devEnv,
       plc: net.plc,
       sources: [pdsWs, hostUrl.replace(/^http/, "ws")],
       port: js,
@@ -386,7 +379,6 @@ try {
     hudData,
     jetstream: `ws://127.0.0.1:${js}`,
     images: named(NAMES.images),
-    devEnv,
     atgrp: join(groupHost, "target/debug/atgrp"),
     domain: `.${NAMES.groups}.${DOMAIN}`,
     accounts,
@@ -409,7 +401,7 @@ The web         ${shell}
 HUD             ${world.hud}  (its public URL the shell's)
 grain-serve     ${world.grainServe}  (as did:web:grain.social#grain_appview)
 The group host  ${hostUrl}  (as ${hostDid}#atgrp; groups under ${world.domain})
-The PDS         ${net.pds}  (spaces alpha: ${devEnv})
+The PDS         ${net.pds}
 The directory   ${net.plc}
 Jetstream       ${world.jetstream}
 Images          ${world.images}

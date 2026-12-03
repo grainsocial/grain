@@ -98,18 +98,16 @@ against the same harness and with every workspace binary it ran the same,
 is not run again, and its profile, answers and plans count. Should the
 gate fall short with stored runs, they are made again, fresh.
 
-The test binaries named `spaces` run against the reference PDS on the
-permissioned spaces alpha instead, built from the atproto commit
-`test.yml` names, as knotless's are: `GRAIN_DEV_ENV` names its built
-`packages/dev-env`, which `harness/pds.mjs` then runs, and without it they
-pass trivially. Their tests of groups (`crates/grain-serve/tests/groups`)
-run group-host as well, from the checkout `GRAIN_GROUP_HOST` names (its
+The reference PDS serves permissioned spaces (`@atproto/pds` 0.6.1 and
+later), so the test binaries named `spaces` run against it as the rest
+do. Their tests of groups (`crates/grain-serve/tests/groups`) run
+group-host as well, from the checkout `GRAIN_GROUP_HOST` names (its
 `target/debug/group-host` and `atgrp`), and pass trivially without it:
 `test.yml` builds the two from the commit of group-host's main it pins
 (`GROUP_HOST_COMMIT`), the one grain's group host is deployed from, as
-no release holds what grain needs yet. For a loop here, build those
-commits once as `test.yml` does and run
-`just pds` with `GRAIN_DEV_ENV` set (`harness/README.md`). What group-host
+no release holds what grain needs yet. For a loop here, build that
+commit once as `test.yml` does and set `GRAIN_GROUP_HOST`
+(`harness/README.md`). What group-host
 never answers, a host naming no approving member, refusing a read, a
 refresh or a revoke, or paging what it lists, is tested in
 `crates/grain-serve/tests/group_hosts.rs`, against a host on loopback that
@@ -151,7 +149,7 @@ builds grain-serve, HUD and the web.
 
 The `e2e-groups` check (`.knotless/workflows/e2e-groups.yml`) drives the
 groups' states the same way, over the world `just groups` brings up: the
-spaces alpha's PDS, group-host, grain-serve, HUD and the web on its dev
+reference PDS, group-host, grain-serve, HUD and the web on its dev
 server, each at an https name under `localtest.me` behind portless's proxy
 on 443. `harness/groups-e2e/flows.spec.mjs` makes a group in each state
 (public or secret, open, by request or by invite, with a pool or not,
@@ -367,7 +365,7 @@ permissioned spaces, as the Atmosphere Groups proposal has them:
 grain-serve reads each group through a session as the group that an admin
 of it gave Grain at its host, and its pool, `social.grain.group.pool`, at
 its members' own PDSes (`docs/groups.md`, `harness/README.md`). The tests
-run them on the reference PDS's spaces alpha (`GRAIN_DEV_ENV`, above), but
+run them on the reference PDS (`@atproto/pds`, above), but
 it is not the only server that serves spaces: pds.js and
 [zds](https://tangled.org/zat.dev/zds) do too, and zds is the stricter, so
 it is the one that finds our assumptions:

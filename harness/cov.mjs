@@ -41,14 +41,10 @@
 // a second run: a test that hangs fails the check in minutes, and the log
 // names it ("has been running for over 60 seconds").
 //
-// The test binaries named `spaces` run against the reference PDS on the
-// permissioned spaces alpha, which GRAIN_DEV_ENV names a built dev-env of
-// (harness/pds.mjs); every other against the npm one, the stock PDS, the
-// two side by side. Without GRAIN_DEV_ENV they run against the npm one
-// too, and pass trivially. Each binary goes against one net: the stock
-// PDS is what grain's accounts are on, and the alpha answers as it does
-// but for spaces, which only the `spaces` binaries reach, so a binary
-// against both would reach nothing more and cost a run.
+// Every test binary runs against the reference PDS from npm, the stock
+// PDS, which serves permissioned spaces too. The binaries named `spaces`
+// also run group-host from the checkout GRAIN_GROUP_HOST names, and pass
+// trivially without it.
 //
 // COV_JOBS sets how many run at once; COV_HARNESSES how many stock PDSes
 // they share, a run going to the one with the fewest at the time;
@@ -90,7 +86,6 @@ const jobs = Number(process.env.COV_JOBS) || Math.max(2, Math.floor(availablePar
 const only = process.env.COV_ONLY?.split(",");
 const store = process.env.COV_STORE && resolve(process.env.COV_STORE);
 const keep = Number(process.env.COV_STORE_KEEP) || 300;
-const devEnv = process.env.GRAIN_DEV_ENV || "";
 const started = Date.now();
 const took = () => `${((Date.now() - started) / 1000).toFixed(0)}s`;
 
@@ -133,7 +128,7 @@ rmSync(runsDir, { recursive: true, force: true });
 // The harnesses start while the tests build, and are stopped unused if
 // every run is in the store.
 mkdirSync(join(root, "target"), { recursive: true });
-const harness = (name, devEnv = "") => {
+const harness = (name) => {
   const file = join(root, `target/cov-net-${name}.json`);
   // What the PDS logs, which tests provoke on purpose, is kept out of the way.
   const logged = join(root, `target/cov-net-${name}.log`);
@@ -143,7 +138,6 @@ const harness = (name, devEnv = "") => {
       const log = openSync(logged, "w");
       child = spawn("node", [join(root, "harness/pds.mjs")], {
         cwd: root,
-        env: { ...process.env, GRAIN_DEV_ENV: devEnv },
         stdio: ["pipe", "pipe", log],
       });
       let out = "";
@@ -171,15 +165,14 @@ const harness = (name, devEnv = "") => {
   up.catch(() => {});
   return { up, busy: 0, stop: () => child.stdin.end() };
 };
-// The stock PDS, COV_HARNESSES of it, and the alpha, where there is one.
+// The stock PDS, COV_HARNESSES of it.
 const nets = {
   stock: Array.from({ length: Number(process.env.COV_HARNESSES) || 1 }, (_, i) =>
     harness(String(i)),
   ),
 };
-if (devEnv) nets.spaces = [harness("spaces", devEnv)];
 /// The net a test binary runs against (see the top).
-const netFor = (t) => (devEnv && t.name.split(" ")[0] === "spaces" ? "spaces" : "stock");
+const netFor = () => "stock";
 const stop = () =>
   Object.values(nets)
     .flat()
@@ -278,15 +271,14 @@ const harnessed = hashOf(
   version("node"),
   version("git"),
 );
-const netOf = {
-  stock: "",
-  // The alpha, and the group-host the tests of groups run (GRAIN_GROUP_HOST).
-  spaces: `${process.env.ATPROTO_COMMIT ?? resolve(devEnv || ".")} ${process.env.ALPHA_BUILD ?? ""} ${process.env.GROUP_HOST_COMMIT ?? process.env.GRAIN_GROUP_HOST ?? ""}`,
-};
+// The group-host the `spaces` binaries run (GRAIN_GROUP_HOST), by the
+// commit CI builds it from.
+const groupHost = process.env.GROUP_HOST_COMMIT ?? process.env.GRAIN_GROUP_HOST ?? "";
+const hostOf = (t) => (t.name.split(" ")[0] === "spaces" ? groupHost : "");
 // A run's key, and the binaries besides its own it rests on: those of its
 // own package always, as one may be stopped before it writes a profile,
 // and those it was seen to run.
-const keyOf = (t, net) => hashOf(t.sha, harnessed, net, netOf[net]);
+const keyOf = (t, net) => hashOf(t.sha, harnessed, net, hostOf(t));
 const depOf = (m) => `${m.test ? "test" : "bin"} ${m.name}`;
 const own = (t) =>
   Object.fromEntries(bins.filter((b) => b.pkg === t.pkg).map((b) => [depOf(b), b.sha]));

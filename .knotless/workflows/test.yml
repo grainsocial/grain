@@ -8,18 +8,18 @@
 # and that every method a client calls is among those the replay of the
 # clients' requests sends (harness/replay.mjs).
 #
-# The test binaries named `spaces` run against the reference PDS on the
-# permissioned spaces alpha, built from an atproto commit, as knotless's
-# tests are: npm's alpha builds name their dependencies by workspace, so
-# they do not install. Their tests of groups run group-host and its
-# command, atgrp, built from a commit of its main (GRAIN_GROUP_HOST), as
-# grain's group host is deployed from its head rather than a release.
+# The reference PDS is @atproto/dev-env's from npm, whose PDS serves
+# permissioned spaces (@atproto/pds 0.6.1 and later), so every binary
+# runs against it, those named `spaces` too. Their tests of groups run
+# group-host and its command, atgrp, built from a commit of its main
+# (GRAIN_GROUP_HOST), as grain's group host is deployed from its head
+# rather than a release.
 #
-# Node, the harness's packages, the alpha's build, cargo-llvm-cov and the
-# build are kept between runs; each is made again only when what it is
-# made from changes. So are the test runs that passed, in /opt/testcache:
-# a test binary the same byte for byte as one that passed, against the
-# same harness, is not run again, and its profile counts (harness/cov.mjs).
+# Node, the harness's packages, group-host, cargo-llvm-cov and the build
+# are kept between runs; each is made again only when what it is made
+# from changes. So are the test runs that passed, in /opt/testcache: a
+# test binary the same byte for byte as one that passed, against the same
+# harness, is not run again, and its profile counts (harness/cov.mjs).
 image: rust:1.98
 runners: [runner.knotless.dev]
 # A pre-flight, as check is: the merge queue takes a pull into a batch only
@@ -39,20 +39,13 @@ cache:
     /usr/local/rustup,
     /opt/node,
     /opt/tools,
-    /opt/atproto,
     /opt/group-host,
     harness/node_modules,
     /opt/testcache,
   ]
 env:
-  # The spaces alpha the tests of spaces run against, as group-host's do
-  # (its harness/alpha.sh): the alpha of November 24, at:space/ URIs.
-  ATPROTO_COMMIT: 1f510f8e36a973f6fd055da349b586918805ae66
-  # Bumped when the steps that build the alpha change, to build it again.
-  ALPHA_BUILD: "1"
   # group-host as the tests of groups run it: the commit of its main the
   # group host is deployed from, built as a checkout's target/debug.
-  # Moved with ATPROTO_COMMIT, as group-host's own tests pin it.
   GROUP_HOST_COMMIT: 7bcc3eca0421b702b0c7f1a66f29a694a71f7c34
 steps:
   # Node into /opt/node, the harness's packages when their lockfile
@@ -64,30 +57,6 @@ steps:
     with: { dir: harness, omit: dev }
   - uses: chadtmiller.com/steps/cargo-llvm-cov@1
     with: { version: 0.9.1 }
-  - name: spaces alpha
-    run: |
-      [ "$(cat /opt/atproto/.built 2>/dev/null)" = "$ATPROTO_COMMIT $ALPHA_BUILD" ] && exit 0
-      export PATH=/opt/node/bin:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_HOME=/opt/atproto/.corepack
-      mkdir -p /opt/atproto && find /opt/atproto -mindepth 1 -delete
-      cd /opt/atproto
-      git init -q . && git fetch -q --depth 1 https://github.com/bluesky-social/atproto.git "$ATPROTO_COMMIT" && git checkout -q FETCH_HEAD
-      mkdir .bin && corepack enable --install-directory /opt/atproto/.bin
-      export PATH=/opt/atproto/.bin:$PATH
-      pnpm install --frozen-lockfile --ignore-scripts
-      pnpm run build:tooling --force
-      pnpm --filter '@atproto/dev-env^...' --filter @atproto/dev-env run --if-present prebuild
-      pnpm exec tsc --build packages/dev-env/tsconfig.build.json
-      # The PDS serves the OAuth sign-in pages from this bundle.
-      pnpm --filter @atproto/oauth-provider-ui run build:ui
-      echo "$ATPROTO_COMMIT $ALPHA_BUILD" > /opt/atproto/.built
-  - name: sqlite
-    run: |
-      # The one install script the alpha's PDS needs, which the install
-      # above skips: SQLite's native module, as better-sqlite3 builds it.
-      export PATH=/opt/node/bin:$PATH
-      cd "$(dirname "$(node -p "require.resolve('better-sqlite3/package.json', { paths: ['/opt/atproto/packages/pds'] })")")"
-      [ -f build/Release/better_sqlite3.node ] && exit 0
-      npm run install
   - name: group-host
     run: |
       # group-host and atgrp, as the tests of groups find them in a
@@ -102,21 +71,18 @@ steps:
       echo "$GROUP_HOST_COMMIT" > .built
   - name: test
     run: |
-      export PATH=/opt/node/bin:$PATH GRAIN_DEV_ENV=/opt/atproto/packages/dev-env GRAIN_GROUP_HOST=/opt/group-host
+      export PATH=/opt/node/bin:$PATH GRAIN_GROUP_HOST=/opt/group-host
       # Half the host's cores, as two test runs go side by side, over two
-      # stock PDSes, as one PDS is one node process, and the alpha beside
-      # them, all at once: each binary against the stock PDS but those
-      # named `spaces`, which go against the alpha (harness/cov.mjs).
+      # PDSes, as one PDS is one node process (harness/cov.mjs).
       COV_STORE=/opt/testcache COV_JOBS=$(( $(nproc) / 2 )) COV_HARNESSES=2 COV_TOOLCHAIN=$(rustup show active-toolchain | cut -d' ' -f1) \
         node harness/cov.mjs
   - name: answers
     run: |
       # Every XRPC answer grain-serve's tests received, fresh or kept with
-      # a stored run, as its lexicon says, by the alpha's @atproto/lexicon,
-      # which takes a space's URI as an at-uri.
+      # a stored run, as its lexicon says.
       export PATH=/opt/node/bin:$PATH
       harness/answers-test.sh
-      GRAIN_DEV_ENV=/opt/atproto/packages/dev-env node harness/answers.mjs target/llvm-cov-target/cov-report/answers
+      node harness/answers.mjs target/llvm-cov-target/cov-report/answers
   - name: plans
     run: |
       # No query the tests ran scans a table that grows with the network,

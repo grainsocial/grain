@@ -279,11 +279,10 @@ export default async function setup() {
     const services = [`${APPVIEW}=http://127.0.0.1:${serve}`, `${GROUPS}=http://127.0.0.1:${groups}`].join(",");
     stops.push(await groupHost(groups));
 
-    // On the Node this runs on, which harness/.node-version names; the
-    // stock PDS, never the spaces alpha. It reaches grain-serve at its
-    // port whatever did:web:grain.social's document says, trusts the
-    // front's authority, and is given Grain's permission set, which
-    // sign-in asks for, as resolved.
+    // On the Node this runs on, which harness/.node-version names. It
+    // reaches grain-serve at its port whatever did:web:grain.social's
+    // document says, trusts the front's authority, and is given Grain's
+    // permission set, which sign-in asks for, as resolved.
     const pds = start(
       "pds",
       process.execPath,
@@ -293,7 +292,7 @@ export default async function setup() {
         ...["--services", services],
         ...["--lexicons", join(root, "web/lexicons")],
       ],
-      { env: { GRAIN_DEV_ENV: "", NODE_EXTRA_CA_CERTS: front.ca }, first: true },
+      { env: { NODE_EXTRA_CA_CERTS: front.ca }, first: true },
     );
     children.push(pds.child);
     const net = JSON.parse(await pds.line);

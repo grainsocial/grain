@@ -40,10 +40,10 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { scene, serviceAuth, session } from "./groups-seed.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -58,14 +58,8 @@ const MEMBERS = riders.spaces.members;
 const POOL = riders.spaces.pool;
 const LABEL = "com.atproto.label.record";
 
-const devPackage = (name) => {
-  const pdsDir = realpathSync(join(world.devEnv, "node_modules/@atproto/pds"));
-  return import(
-    pathToFileURL(join(realpathSync(join(pdsDir, "node_modules", name)), "dist/index.js")).href
-  );
-};
-const { P256Keypair } = await devPackage("@atproto/crypto");
-const space = await devPackage("@atproto/space");
+const { P256Keypair } = await import("@atproto/crypto");
+const space = await import("@atproto/space");
 
 /// The answer to a request: its status, and its body as JSON or text.
 async function asked(url, init = {}) {

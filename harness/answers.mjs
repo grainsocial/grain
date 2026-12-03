@@ -12,18 +12,11 @@
 // given, as harness/answers-test.sh gives its own to check this script.
 
 import { readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Lexicons, jsonToLex } from "@atproto/lexicon";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// The spaces alpha's own @atproto/lexicon where GRAIN_DEV_ENV names its
-// dev-env, as its at-uri is a space's URI too (`at:space/…`), which the
-// published one refuses; the harness's otherwise.
-const from = process.env.GRAIN_DEV_ENV
-  ? join(resolve(process.env.GRAIN_DEV_ENV), "package.json")
-  : import.meta.url;
-const { Lexicons, jsonToLex } = createRequire(from)("@atproto/lexicon");
 
 const [dir, lexiconDir = join(root, "lexicons")] = process.argv.slice(2);
 if (!dir) {

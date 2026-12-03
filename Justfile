@@ -72,7 +72,7 @@ e2e hud group_host=(env_var('HOME') + "/code/group-host"):
     {{cargo}} build -p grain-serve --bin grain-serve
     cd {{hud}} && {{cargo}} build -p hud
     cd web && npm run build
-    hud="$(cd {{hud}} && pwd)/target/debug/hud"; portless="$(cd {{group_host}} && pwd)/harness/node_modules/.bin/portless"; cd harness && env -u GRAIN_DEV_ENV E2E_HUD="$hud" E2E_PORTLESS="$portless" npx playwright test -c e2e/playwright.config.mjs
+    hud="$(cd {{hud}} && pwd)/target/debug/hud"; portless="$(cd {{group_host}} && pwd)/harness/node_modules/.bin/portless"; cd harness && E2E_HUD="$hud" E2E_PORTLESS="$portless" npx playwright test -c e2e/playwright.config.mjs
 
 # Builds grain-serve's image on a host and restarts it there
 # (deploy/README.md).
@@ -108,10 +108,10 @@ hud checkout:
     cd {{checkout}} && HUD_APPS={{justfile_directory()}}/web HUD_PORT=8787 cargo run -p hud -- serve
 
 # Groups' world on this machine (harness/groups.mjs, harness/README.md):
-# the spaces alpha's PDS and PLC, group-host, grain-serve, HUD and the web
-# at https://grain-world.localtest.me, seeded, each start empty, all
-# stopped by ctrl-c. `just groups <HUD checkout> [<group-host checkout>]`,
-# GRAIN_DEV_ENV naming the alpha's dev-env; each is built first, one at a time.
+# the reference PDS and PLC, group-host, grain-serve, HUD and the web at
+# https://grain-world.localtest.me, seeded, each start empty, all stopped
+# by ctrl-c. `just groups <HUD checkout> [<group-host checkout>]`; each is
+# built first, one at a time.
 groups hud group_host=(env_var('HOME') + "/code/group-host"):
     {{cargo}} build -p grain-serve
     cd {{hud}} && {{cargo}} build -p hud

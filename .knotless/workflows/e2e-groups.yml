@@ -2,15 +2,16 @@
 # joined, where its galleries go) and a public gallery's move into a pool,
 # used from grain.social's screens in Chromium (harness/groups-e2e), over
 # the world `just groups` brings up (harness/groups.mjs): the reference PDS
-# on the permissioned spaces alpha, group-host, grain-serve, a HUD server
-# and the web on its dev server, each at an https name under localtest.me
-# that portless's proxy serves on 443 with a certificate of its own CA.
+# from npm, which serves permissioned spaces, group-host, grain-serve, a
+# HUD server and the web on its dev server, each at an https name under
+# localtest.me that portless's proxy serves on 443 with a certificate of
+# its own CA.
 #
-# The alpha and group-host are built as test.yml builds them, from the
-# same commits, HUD as e2e.yml builds it, from its tag of the version the
-# app file names; each is kept in /opt and built again only when its
-# commit or version moves. A flow that fails leaves its page among the
-# check's outputs, as a picture, beside what the servers said.
+# group-host is built as test.yml builds it, from the same commit, HUD as
+# e2e.yml builds it, from its tag of the version the app file names; each
+# is kept in /opt and built again only when its commit or version moves.
+# A flow that fails leaves its page among the check's outputs, as a
+# picture, beside what the servers said.
 image: rust:1.98
 runners: [runner.knotless.dev]
 on:
@@ -40,7 +41,6 @@ cache:
     /usr/local/cargo/registry,
     /usr/local/rustup,
     /opt/node,
-    /opt/atproto,
     /opt/group-host,
     /opt/hud,
     /opt/browsers,
@@ -50,9 +50,7 @@ cache:
   ]
 env:
   PLAYWRIGHT_BROWSERS_PATH: /opt/browsers
-  # As test.yml has them: the alpha and group-host the tests of groups run.
-  ATPROTO_COMMIT: 1f510f8e36a973f6fd055da349b586918805ae66
-  ALPHA_BUILD: "1"
+  # As test.yml has it: the group-host the tests of groups run.
   GROUP_HOST_COMMIT: 7bcc3eca0421b702b0c7f1a66f29a694a71f7c34
 steps:
   - uses: chadtmiller.com/steps/node@1
@@ -63,36 +61,6 @@ steps:
   - uses: chadtmiller.com/steps/npm-ci@1
     name: harness
     with: { dir: harness }
-  - name: spaces alpha
-    run: |
-      [ "$(cat /opt/atproto/.built 2>/dev/null)" = "$ATPROTO_COMMIT $ALPHA_BUILD" ] && exit 0
-      export PATH=/opt/node/bin:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_HOME=/opt/atproto/.corepack
-      mkdir -p /opt/atproto && find /opt/atproto -mindepth 1 -delete
-      cd /opt/atproto
-      git init -q . && git fetch -q --depth 1 https://github.com/bluesky-social/atproto.git "$ATPROTO_COMMIT" && git checkout -q FETCH_HEAD
-      mkdir .bin && corepack enable --install-directory /opt/atproto/.bin
-      export PATH=/opt/atproto/.bin:$PATH
-      pnpm install --frozen-lockfile --ignore-scripts
-      pnpm run build:tooling --force
-      pnpm --filter '@atproto/dev-env^...' --filter @atproto/dev-env run --if-present prebuild
-      pnpm exec tsc --build packages/dev-env/tsconfig.build.json
-      pnpm --filter @atproto/oauth-provider-ui run build:ui
-      echo "$ATPROTO_COMMIT $ALPHA_BUILD" > /opt/atproto/.built
-  - name: alpha lex
-    run: |
-      # The world's Jetstream (harness/groups-net.mjs) reads the firehose
-      # with the alpha's @atproto/lex too, which dev-env's build leaves out.
-      [ -f /opt/atproto/packages/lex/lex/dist/index.js ] && exit 0
-      export PATH=/opt/atproto/.bin:/opt/node/bin:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_HOME=/opt/atproto/.corepack
-      cd /opt/atproto
-      pnpm --filter '@atproto/lex^...' run --if-present prebuild
-      pnpm exec tsc --build packages/lex/lex/tsconfig.build.json
-  - name: sqlite
-    run: |
-      export PATH=/opt/node/bin:$PATH
-      cd "$(dirname "$(node -p "require.resolve('better-sqlite3/package.json', { paths: ['/opt/atproto/packages/pds'] })")")"
-      [ -f build/Release/better_sqlite3.node ] && exit 0
-      npm run install
   - name: group-host
     run: |
       # group-host and atgrp in a checkout's target/debug, its harness's
@@ -148,7 +116,7 @@ steps:
   - name: flows
     timeout: 40
     run: |
-      export PATH=/opt/node/bin:$PATH GRAIN_DEV_ENV=/opt/atproto/packages/dev-env
+      export PATH=/opt/node/bin:$PATH
       # portless's proxy on 443, and its names put at 127.0.0.1, as public
       # DNS puts localtest.me's: those the world names (harness/groups.mjs).
       (cd /opt/group-host/harness && PORTLESS_TLD=localhost,localtest.me PORTLESS_WILDCARD=1 PORTLESS_SYNC_HOSTS=0 npx portless proxy start -p 443)

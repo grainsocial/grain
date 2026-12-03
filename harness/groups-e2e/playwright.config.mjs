@@ -1,7 +1,7 @@
 // Groups as people use them, end to end: each state a group can stand in
 // (who sees it, how it is joined, where its galleries go), made on the
 // group host, connected to Grain, and used from grain.social's screens in
-// Chromium, over the spaces alpha. It runs against the world
+// Chromium, over the reference PDS. It runs against the world
 // `just groups <HUD checkout>` brings up (harness/groups.mjs, its
 // `target/groups/world.json`), making groups of its own beside the seeded
 // ones, so it runs again on the same world:

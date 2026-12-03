@@ -20,9 +20,9 @@
 // check the servers alone; (b) checks the scope.
 
 import { createECDH, createHash, createPrivateKey, randomBytes, sign } from "node:crypto";
-import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { scene, serviceAuth, session } from "./groups-seed.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -79,13 +79,7 @@ async function check(id, title, steps) {
   console.log(`\n(${id}) ${title}: ${ok ? "PASS" : "FAIL"}\n${lines.join("\n")}`);
 }
 
-const devPackage = (name) => {
-  const pdsDir = realpathSync(join(world.devEnv, "node_modules/@atproto/pds"));
-  return import(
-    pathToFileURL(join(realpathSync(join(pdsDir, "node_modules", name)), "dist/index.js")).href
-  );
-};
-const { ScopePermissions } = await devPackage("@atproto/oauth-scopes");
+const { ScopePermissions } = await import("@atproto/oauth-scopes");
 
 // (a)
 await check("a", "the PDS proxies org.atgrp calls to the group host, with service auth", [
@@ -316,7 +310,7 @@ await check("c", "a member writes into a group's members-only space", [
       return [
         r.ok,
         r.ok ? `${r.body.records?.length} record(s), carol's among them` : said(r),
-        "the PDS tells the space's authority of a write (notifyWrite on this alpha, notifyRepoUpdate on the one group-host's CI runs): both ends must speak the same alpha",
+        "the PDS tells the space's authority of a write (com.atproto.space.notifyRepoUpdate): the group host must take it",
       ];
     },
   ],

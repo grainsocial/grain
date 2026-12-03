@@ -6,12 +6,7 @@
 //   node harness/pds.mjs [--accounts alice,bob] [--password <password>] [--rate-limits]
 //     [--services <did>#<id>=<origin>,...] [--lexicons <dir>,...] [--resolve-handles]
 //
-// GRAIN_DEV_ENV names a built dev-env package to use instead of the npm
-// one: an atproto checkout's packages/dev-env on the permissioned spaces
-// alpha, for the tests of groups. The alpha's PDS migrates an account's
-// database every time it opens it, which costs a read more than the read:
-// here each is migrated the first time only. The line printed says
-// `spaces: true` for a PDS on the alpha.
+// Its PDS serves permissioned spaces, as @atproto/pds has since 0.6.1.
 //
 // A confidential OAuth client, as grain-serve is, is reached by the PDS
 // only over https at a hostname. So the harness makes a certificate for
@@ -28,12 +23,10 @@
 // `--resolve-handles` has it resolve a handle not its own itself, as a
 // group's on a group host here, where the dev-env would ask an AppView.
 
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
-import { createRequire } from "node:module";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import dns from "node:dns";
 import tls from "node:tls";
@@ -49,35 +42,7 @@ if (process.versions.node.split(".")[0] !== pinned.split(".")[0]) {
   );
   process.exit(1);
 }
-const devEnv = process.env.GRAIN_DEV_ENV && resolve(here, "..", process.env.GRAIN_DEV_ENV);
-const { TestNetworkNoAppView } = await import(
-  devEnv ? pathToFileURL(join(devEnv, "dist/index.js")).href : "@atproto/dev-env"
-);
-if (devEnv) await migrateOnce(devEnv);
-
-/// Has the PDS that the dev-env at `dir` runs migrate each account's
-/// database on its first opening alone, rather than on every one: the
-/// same modules it loads, patched before it starts.
-async function migrateOnce(dir) {
-  const index = createRequire(join(dir, "package.json")).resolve("@atproto/pds");
-  const dist = dirname(realpathSync(index));
-  const load = (file) => import(pathToFileURL(join(dist, file)).href);
-  const { ActorStore } = await load("actor-store/actor-store.js");
-  const { Migrator } = await load("db/migrator.js");
-  const opened = new Set();
-  const again = new AsyncLocalStorage();
-  const open = ActorStore.prototype.openDb;
-  ActorStore.prototype.openDb = async function (did) {
-    const { dbLocation } = await this.getLocation(did);
-    const db = await again.run(opened.has(dbLocation), () => open.call(this, did));
-    opened.add(dbLocation);
-    return db;
-  };
-  const migrate = Migrator.prototype.migrateToLatestOrThrow;
-  Migrator.prototype.migrateToLatestOrThrow = function () {
-    return again.getStore() ? Promise.resolve([]) : migrate.call(this);
-  };
-}
+const { TestNetworkNoAppView } = await import("@atproto/dev-env");
 
 const CLIENT_HOST = "client.grain.internal";
 const certs = mkdtempSync(join(tmpdir(), "grain-tls-"));
@@ -182,15 +147,11 @@ for (const name of names) {
   accounts.push({ handle, did, password });
 }
 
-const described = await fetch(`${net.pds.url}/xrpc/com.atproto.server.describeServer`).then((res) =>
-  res.json(),
-);
-
 // A login asking for a space's scope has its PDS read the space's
-// declaration, a lexicon, which it resolves by DNS and keeps; the alpha's
-// is given grain's pool as it is published, kept as just resolved, so it
+// declaration, a lexicon, which it resolves by DNS and keeps; this one is
+// given grain's pool as it is published, kept as just resolved, so it
 // resolves none.
-if (described.spacesAlpha === true) {
+{
   const lexicon = (name) => JSON.parse(readFileSync(join(here, "..", "lexicons", name), "utf8"));
   const declarations = [lexicon("social/grain/group/pool.json")];
   const now = new Date().toISOString();
@@ -244,7 +205,6 @@ console.log(
   JSON.stringify({
     pds: net.pds.url,
     plc: net.plc.url,
-    spaces: described.spacesAlpha === true,
     client: { host: CLIENT_HOST, cert, key },
     accounts,
   }),

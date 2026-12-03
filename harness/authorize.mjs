@@ -113,18 +113,8 @@ const call = async (endpoint, body, token) => {
 };
 
 let done;
-// Signing in names the account `username` on older providers and
-// `identifier` on newer ones (the spaces alpha from 9bd8007), each
-// refusing the other's name.
-const signIn = async () => {
-  const asked = { locale: "en", password, remember: true };
-  try {
-    return await call("/sign-in", { ...asked, username });
-  } catch (e) {
-    if (!String(e).includes("identifier")) throw e;
-    return await call("/sign-in", { ...asked, identifier: username });
-  }
-};
+const signIn = () =>
+  call("/sign-in", { locale: "en", password, remember: true, identifier: username });
 
 if (reject) {
   done = await call("/reject", {});

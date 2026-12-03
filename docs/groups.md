@@ -97,7 +97,7 @@ where it has a pool, the author is a member, and their PDS serves
 spaces. An app writes them into the author's repo in the pool first,
 their photos' blobs those already in their repository, then deletes the
 public ones as `getDeletionPlan` plans, the submission with them: on the
-spaces alpha a blob a space record holds outlives the public record's
+reference PDS a blob a space record holds outlives the public record's
 delete, while one deleted first is gone before the copy can hold it.
 Others' favorites and comments of the public gallery do not move. The
 gallery's ⋯ offers its author Move into the group
@@ -112,7 +112,7 @@ asked of themselves count them, each with its `space` and its group
 (`inGroup`, with where they stand with it), while anyone else is shown
 their public galleries alone (`own` in `crates/grain-serve/src/read/group.rs`).
 Leaving a group, or being put out, keeps their galleries there: their
-records are still in their repo, which the alpha lets them read and
+records are still in their repo, which the reference PDS lets them read and
 delete with their own credentials whatever their membership. A read of
 the pool reads a writer taken out of its writer set as it reads a
 writer, the group's space credential reaching any repo in the space,
@@ -179,7 +179,7 @@ over any Grain profile someone made by signing in to Grain as the group.
   `/xrpc/com.atproto.space.notifySpaceUpdate` at `--groups-url`, where a
   host tells it of a space's changes, served by atproto-server's
   `space::Notifications` only on a server that reads groups: each call
-  checked against the alpha's lexicons, a token not of ours refused 400
+  checked against the spaces lexicons, a token not of ours refused 400
   `InvalidRequest`. Each credential grain-serve buys (atproto-client's
   `space::Reader`) registers it there and is renewed within ten minutes.
   It keeps the last revision it saw of each space (atproto's
@@ -213,7 +213,7 @@ HUD in front of the pages must load images from the pictures' origin
 
 ## On this machine
 
-`harness/README.md` runs the whole of it here: the spaces alpha, group-host,
+`harness/README.md` runs the whole of it here: the reference PDS, group-host,
 grain-serve, HUD and the next shell, seeded, with the checks of the shared
 session and a walk of every group screen. The `spaces` tests run
 group-host from `GRAIN_GROUP_HOST`; CI takes it from group-host's released

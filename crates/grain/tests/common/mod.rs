@@ -21,10 +21,6 @@ pub struct Account {
 pub struct Net {
     pub pds: String,
     pub plc: String,
-    /// Whether the PDS is on the permissioned spaces alpha
-    /// (`GRAIN_DEV_ENV`).
-    #[serde(default)]
-    pub spaces: bool,
     pub client: ClientTls,
     pub accounts: Vec<Account>,
 }
@@ -117,16 +113,6 @@ fn start() -> Result<(Net, Child), String> {
     };
     std::thread::spawn(move || for _ in lines {});
     Ok((net, child))
-}
-
-/// Whether the PDS is on the spaces alpha, saying so when it is not: a
-/// test of spaces passes trivially without it.
-pub fn spaces() -> bool {
-    let on = net().spaces;
-    if !on {
-        eprintln!("skipped: the PDS is not on the spaces alpha (GRAIN_DEV_ENV)");
-    }
-    on
 }
 
 static NEXT: Mutex<usize> = Mutex::new(0);
