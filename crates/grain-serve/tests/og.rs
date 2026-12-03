@@ -543,8 +543,9 @@ async fn a_years_numbers_gear_months_and_places_are_drawn() {
         let path = format!("/og/profile/alice.test/wrapped/2024/{slide}");
         assert!(missing(&w.card(&path).await), "{path}");
     }
-    // Bob's places: two in Portugal whose photos are labeled, drawn with
-    // no cover, and one whose address names no region or country, left out.
+    // Bob's places: two in Portugal, one in its north, whose photos are
+    // labeled, drawn with no cover, and one whose address names no region
+    // or country, left out.
     let place = |rkey: &str, address: Value| {
         let mut at = json!({"createdAt": "2025-03-01T12:00:00.000Z", "location": {"value": "8a2830959c2ffff", "name": "Alfama"}});
         if !address.is_null() {
@@ -554,10 +555,15 @@ async fn a_years_numbers_gear_months_and_places_are_drawn() {
         w.label(&format!("at://{BOB}/social.grain.photo/{rkey}p0"), "nudity");
     };
     place("p1", json!({"locality": "Lisbon", "country": "PT"}));
-    place("p2", json!({"locality": "Porto", "country": "PT"}));
+    place(
+        "p2",
+        json!({"locality": "Porto", "region": "Norte", "country": "PT"}),
+    );
     place("p3", Value::Null);
     let slide = w.slide("/og/profile/bob.test/wrapped/2025/places").await;
     assert_eq!(slide.count(RED), 0, "no labeled photo");
+    // His year on one card, in two regions of one country.
+    w.slide("/og/profile/bob.test/wrapped/2025/summary").await;
 }
 
 #[tokio::test]

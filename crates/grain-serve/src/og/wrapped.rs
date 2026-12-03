@@ -71,8 +71,9 @@ pub enum Shows {
 }
 
 /// The year on one card: its Top Nine's covers, its photographer type,
-/// its photos and galleries, its first camera, and its regions and
-/// countries where it was in more than one, else its busiest month.
+/// its photos and galleries, its first camera, and how many countries it
+/// was in, or regions where it was in one country, where it was in more
+/// than one region; else its busiest month.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
     pub tiles: Vec<Option<String>>,
@@ -476,7 +477,7 @@ fn grid(
 }
 
 /// The year on one card: its Top Nine across the top, then its type, and
-/// four of what it counts side by side.
+/// four of what it counts two by two.
 fn summary(svg: &mut Svg, year: Year, s: &Summary, images: &HashMap<String, Fetched>) {
     head(svg, year);
     let tiles: Vec<(Option<String>, i64)> = s.tiles.iter().map(|c| (c.clone(), 0)).collect();
@@ -496,7 +497,8 @@ fn summary(svg: &mut Svg, year: Year, s: &Summary, images: &HashMap<String, Fetc
         );
     }
     let place = match s.regions {
-        Some((regions, countries)) => ("REGIONS", format!("{regions} in {countries}")),
+        Some((_, countries)) if countries > 1 => ("COUNTRIES", countries.to_string()),
+        Some((regions, _)) => ("REGIONS", regions.to_string()),
         None => ("BUSIEST", s.busiest.to_string()),
     };
     let stats = [
@@ -510,12 +512,18 @@ fn summary(svg: &mut Svg, year: Year, s: &Summary, images: &HashMap<String, Fetc
         ),
         (place.0, place.1),
     ];
-    let w = INNER / 4.0;
+    // Two by two, so a long model ("iPhone 17 Pro") has half the card.
+    let w = INNER / 2.0;
     for (i, (words, value)) in stats.iter().enumerate() {
-        let x = PAD + i as f32 * w;
-        svg.text(words, label, (x, 1480.0), 0.0);
-        let size = fitted(value, Font::Syne, 52.0, w - 20.0);
-        svg.text(value, Style::new(Font::Syne, size, WHITE), (x, 1545.0), 0.0);
+        let (x, y) = (PAD + (i % 2) as f32 * w, 1455.0 + (i / 2) as f32 * 125.0);
+        svg.text(words, label, (x, y), 0.0);
+        let size = fitted(value, Font::Syne, 56.0, w - 30.0);
+        svg.text(
+            value,
+            Style::new(Font::Syne, size, WHITE),
+            (x, y + 62.0),
+            0.0,
+        );
     }
 }
 

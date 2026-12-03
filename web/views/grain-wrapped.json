@@ -79,15 +79,15 @@
 					]
 				},
 				{
-					"component": "Stack",
-					"props": {
-						"when": {
-							"$root": "response.viewer.own"
-						}
-					},
+					"component": "Menu",
 					"children": [
 						{
-							"component": "Menu",
+							"component": "Stack",
+							"props": {
+								"when": {
+									"$root": "response.viewer.own"
+								}
+							},
 							"children": [
 								{
 									"component": "Stack",
