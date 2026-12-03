@@ -12,7 +12,8 @@ const PLAY_SHA256 = [
 ];
 
 /** grain-android's upload key (its upload-keystore.jks, alias upload), which signs builds not from Play. */
-const UPLOAD_SHA256 = '57:E1:22:86:AE:7A:4B:35:E9:BA:E3:5E:AB:BB:94:77:FF:81:7F:08:CB:5E:08:E7:29:10:30:A2:03:BF:B9:45';
+const UPLOAD_SHA256 =
+	'57:E1:22:86:AE:7A:4B:35:E9:BA:E3:5E:AB:BB:94:77:FF:81:7F:08:CB:5E:08:E7:29:10:30:A2:03:BF:B9:45';
 
 /**
  * Android's App Links for Grain's app (`social.grain`, android/'s

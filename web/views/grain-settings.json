@@ -5,9 +5,7 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "Your Grain settings: your accounts, a row for each page, policies, Sign out; at appearance, account, notifications, moderation, feeds or privacy, that page alone (no params; signed in)",
-	"origins": [
-		"https://cdn.grain.social"
-	],
+	"origins": ["https://cdn.grain.social"],
 	"parts": {
 		"pinnedFeed": {
 			"description": "A pinned feed's row: its name and kind, Move up, Move down and Unpin",
@@ -213,10 +211,7 @@
 	},
 	"query": {
 		"summary": {
-			"noun": [
-				"setting",
-				"settings"
-			]
+			"noun": ["setting", "settings"]
 		},
 		"layout": {
 			"component": "Stack",
@@ -238,9 +233,7 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": [
-									"My feeds"
-								]
+								"title": ["My feeds"]
 							}
 						},
 						{
@@ -416,10 +409,7 @@
 										"where": {
 											"id": {
 												"$not": {
-													"$in": [
-														"response.preferences.@pinnedFeedsPref.items",
-														"id"
-													]
+													"$in": ["response.preferences.@pinnedFeedsPref.items", "id"]
 												}
 											}
 										}
@@ -562,9 +552,7 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": [
-									"Settings"
-								]
+								"title": ["Settings"]
 							}
 						},
 						{
@@ -631,10 +619,7 @@
 															"component": "Text",
 															"props": {
 																"value": {
-																	"$": [
-																		"name",
-																		"handle"
-																	]
+																	"$": ["name", "handle"]
 																},
 																"style": "strong"
 															}
@@ -739,10 +724,7 @@
 											"component": "Text",
 											"props": {
 												"value": {
-													"$": [
-														"value",
-														"unset"
-													]
+													"$": ["value", "unset"]
 												},
 												"style": "muted",
 												"words": {
@@ -772,9 +754,7 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": [
-									"Account"
-								]
+								"title": ["Account"]
 							},
 							"children": [
 								{
@@ -929,9 +909,7 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": [
-									"Appearance"
-								]
+								"title": ["Appearance"]
 							}
 						},
 						{
@@ -986,9 +964,7 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": [
-									"Notifications"
-								]
+								"title": ["Notifications"]
 							}
 						},
 						{
@@ -1759,9 +1735,7 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": [
-									"Moderation"
-								]
+								"title": ["Moderation"]
 							}
 						},
 						{
@@ -1828,9 +1802,7 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": [
-									"Privacy"
-								]
+								"title": ["Privacy"]
 							}
 						},
 						{

@@ -5,10 +5,7 @@
 	"description": "Grain's page for an account: their Grain profile and galleries, newest first; one's own adds where to go in Grain",
 	"domain": "grain.social",
 	"service": "did:web:grain.social#grain_appview",
-	"origins": [
-		"https://cdn.grain.social",
-		"https://grain.social"
-	],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"page": {
 		"tag": {
 			"query": "social.grain.feed.getFeed",
@@ -30,10 +27,7 @@
 					}
 				},
 				"say": {
-					"noun": [
-						"gallery",
-						"galleries"
-					],
+					"noun": ["gallery", "galleries"],
 					"count": "galleryCount"
 				}
 			},
@@ -707,10 +701,7 @@
 																	"$join": [
 																		"Delete your galleries in ",
 																		{
-																			"$": [
-																				"joins.profile.displayName",
-																				"actor.handle"
-																			]
+																			"$": ["joins.profile.displayName", "actor.handle"]
 																		},
 																		"? They go from the group and from your profile. This cannot be undone."
 																	]
@@ -749,10 +740,7 @@
 																	"$join": [
 																		"Leave ",
 																		{
-																			"$": [
-																				"joins.profile.displayName",
-																				"actor.handle"
-																			]
+																			"$": ["joins.profile.displayName", "actor.handle"]
 																		},
 																		"? Your galleries stay on your profile, and those only its members see, only you will see."
 																	]
@@ -889,10 +877,7 @@
 													"component": "Text",
 													"props": {
 														"value": {
-															"$": [
-																"joins.profile.displayName",
-																"actor.handle"
-															]
+															"$": ["joins.profile.displayName", "actor.handle"]
 														},
 														"style": "strong"
 													}
@@ -1169,10 +1154,7 @@
 																			"component": "Text",
 																			"props": {
 																				"value": {
-																					"$": [
-																						"displayName",
-																						"handle"
-																					]
+																					"$": ["displayName", "handle"]
 																				}
 																			}
 																		}
@@ -1191,22 +1173,13 @@
 													"$": "joins.known.items"
 												},
 												"src": {
-													"$": [
-														"avatarThumb",
-														"avatar"
-													]
+													"$": ["avatarThumb", "avatar"]
 												},
 												"name": {
-													"$": [
-														"displayName",
-														"handle"
-													]
+													"$": ["displayName", "handle"]
 												},
 												"lead": "Followed by",
-												"countNoun": [
-													"other you follow",
-													"others you follow"
-												],
+												"countNoun": ["other you follow", "others you follow"],
 												"open": {
 													"query": "social.grain.graph.getKnownFollowers",
 													"params": {
@@ -1750,10 +1723,7 @@
 														"select": {
 															"mine": "actor.did",
 															"action": "Delete",
-															"noun": [
-																"gallery",
-																"galleries"
-															],
+															"noun": ["gallery", "galleries"],
 															"confirm": "This cannot be undone.",
 															"tone": "danger",
 															"deletes": {
@@ -1770,10 +1740,7 @@
 															"$": "joins.galleries.items"
 														},
 														"src": {
-															"$": [
-																"items.0.small",
-																"items.0.thumb"
-															]
+															"$": ["items.0.small", "items.0.thumb"]
 														},
 														"srcset": [
 															{
@@ -1807,10 +1774,7 @@
 																	"$join": [
 																		"You left ",
 																		{
-																			"$": [
-																				"inGroup.displayName",
-																				"inGroup.handle"
-																			]
+																			"$": ["inGroup.displayName", "inGroup.handle"]
 																		}
 																	]
 																},
@@ -1820,10 +1784,7 @@
 																"when": "space",
 																"icon": "lock",
 																"label": {
-																	"$": [
-																		"inGroup.displayName",
-																		"inGroup.handle"
-																	]
+																	"$": ["inGroup.displayName", "inGroup.handle"]
 																}
 															},
 															{
@@ -1862,10 +1823,7 @@
 															"$": "joins.favorites.items"
 														},
 														"src": {
-															"$": [
-																"items.0.small",
-																"items.0.thumb"
-															]
+															"$": ["items.0.small", "items.0.thumb"]
 														},
 														"srcset": [
 															{
@@ -1966,10 +1924,7 @@
 														"select": {
 															"mine": "actor.did",
 															"action": "Delete",
-															"noun": [
-																"gallery",
-																"galleries"
-															],
+															"noun": ["gallery", "galleries"],
 															"confirm": "This cannot be undone.",
 															"tone": "danger",
 															"deletes": {
@@ -1986,10 +1941,7 @@
 															"$": "joins.galleries.items"
 														},
 														"src": {
-															"$": [
-																"items.0.small",
-																"items.0.thumb"
-															]
+															"$": ["items.0.small", "items.0.thumb"]
 														},
 														"srcset": [
 															{
@@ -2100,10 +2052,7 @@
 																			"$join": [
 																				"Grain isn't connected to ",
 																				{
-																					"$": [
-																						"joins.profile.displayName",
-																						"actor.handle"
-																					]
+																					"$": ["joins.profile.displayName", "actor.handle"]
 																				},
 																				" yet"
 																			]
@@ -2176,10 +2125,7 @@
 																							"$join": [
 																								"Only members invited to ",
 																								{
-																									"$": [
-																										"joins.profile.displayName",
-																										"actor.handle"
-																									]
+																									"$": ["joins.profile.displayName", "actor.handle"]
 																								},
 																								" can see its galleries."
 																							]
@@ -2209,10 +2155,7 @@
 																							"$join": [
 																								"Join ",
 																								{
-																									"$": [
-																										"joins.profile.displayName",
-																										"actor.handle"
-																									]
+																									"$": ["joins.profile.displayName", "actor.handle"]
 																								},
 																								" to see its galleries."
 																							]
@@ -2279,10 +2222,7 @@
 			"title": {
 				"$join": [
 					{
-						"$": [
-							"joins.profile.displayName",
-							"joins.profile.handle"
-						]
+						"$": ["joins.profile.displayName", "joins.profile.handle"]
 					},
 					" (@",
 					{
@@ -2300,10 +2240,7 @@
 						"$join": [
 							"Photo galleries by ",
 							{
-								"$": [
-									"joins.profile.displayName",
-									"joins.profile.handle"
-								]
+								"$": ["joins.profile.displayName", "joins.profile.handle"]
 							},
 							" (@",
 							{
@@ -2328,10 +2265,7 @@
 				"$join": [
 					"Recent photos by ",
 					{
-						"$": [
-							"joins.profile.displayName",
-							"joins.profile.handle"
-						]
+						"$": ["joins.profile.displayName", "joins.profile.handle"]
 					}
 				]
 			},
@@ -2364,10 +2298,7 @@
 				"mainEntity": {
 					"@type": "Person",
 					"name": {
-						"$": [
-							"joins.profile.displayName",
-							"joins.profile.handle"
-						]
+						"$": ["joins.profile.displayName", "joins.profile.handle"]
 					},
 					"alternateName": {
 						"$join": [

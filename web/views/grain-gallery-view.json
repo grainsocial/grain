@@ -15,20 +15,14 @@
 			},
 			"activity": {
 				"verb": "Posted",
-				"noun": [
-					"gallery",
-					"galleries"
-				],
+				"noun": ["gallery", "galleries"],
 				"label": {
 					"$": "value.title"
 				}
 			}
 		}
 	],
-	"origins": [
-		"https://cdn.grain.social",
-		"https://grain.social"
-	],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"query": {
 		"join": [
 			{
@@ -41,10 +35,7 @@
 					"limit": 50
 				},
 				"say": {
-					"noun": [
-						"comment",
-						"comments"
-					],
+					"noun": ["comment", "comments"],
 					"count": "comments"
 				}
 			},
@@ -85,10 +76,7 @@
 			}
 		],
 		"summary": {
-			"noun": [
-				"gallery",
-				"galleries"
-			],
+			"noun": ["gallery", "galleries"],
 			"label": {
 				"$": "response.gallery.title"
 			},
@@ -99,10 +87,7 @@
 				"count": {
 					"$": "response.gallery.items"
 				},
-				"noun": [
-					"photo",
-					"photos"
-				]
+				"noun": ["photo", "photos"]
 			}
 		},
 		"layout": {
@@ -127,18 +112,14 @@
 					"component": "Bar",
 					"props": {
 						"unless": "response.gallery.title",
-						"title": [
-							"Gallery"
-						]
+						"title": ["Gallery"]
 					}
 				},
 				{
 					"component": "Bar",
 					"props": {
 						"when": "response.gallery.labels",
-						"title": [
-							"Gallery"
-						]
+						"title": ["Gallery"]
 					}
 				},
 				{
@@ -347,9 +328,7 @@
 																		"$facets": "description"
 																	},
 																	"labels": {
-																		"$when": [
-																			"labels"
-																		],
+																		"$when": ["labels"],
 																		"value": {
 																			"$type": "com.atproto.label.defs#selfLabels",
 																			"values": {
@@ -985,10 +964,7 @@
 												"parts": [
 													{
 														"value": {
-															"$": [
-																"exif.lensModel",
-																"exif.lensMake"
-															]
+															"$": ["exif.lensModel", "exif.lensMake"]
 														}
 													}
 												]
@@ -1156,10 +1132,7 @@
 											"$": "response.gallery.favedByFollowing"
 										},
 										"src": {
-											"$": [
-												"avatarThumb",
-												"avatar"
-											]
+											"$": ["avatarThumb", "avatar"]
 										},
 										"name": {
 											"$": "displayName"
@@ -1341,10 +1314,7 @@
 									"$": "joins.more.items"
 								},
 								"src": {
-									"$": [
-										"items.0.small",
-										"items.0.thumb"
-									]
+									"$": ["items.0.small", "items.0.thumb"]
 								},
 								"srcset": [
 									{
@@ -1403,10 +1373,7 @@
 					},
 					" by ",
 					{
-						"$": [
-							"response.gallery.creator.displayName",
-							"response.gallery.creator.handle"
-						]
+						"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
 					},
 					" on Grain"
 				]
@@ -1438,10 +1405,7 @@
 									},
 									" by ",
 									{
-										"$": [
-											"response.gallery.creator.displayName",
-											"response.gallery.creator.handle"
-										]
+										"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
 									},
 									" in ",
 									{
@@ -1463,10 +1427,7 @@
 									},
 									" by ",
 									{
-										"$": [
-											"response.gallery.creator.displayName",
-											"response.gallery.creator.handle"
-										]
+										"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
 									},
 									" on Grain."
 								]
@@ -1518,10 +1479,7 @@
 					},
 					" by ",
 					{
-						"$": [
-							"response.gallery.creator.displayName",
-							"response.gallery.creator.handle"
-						]
+						"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
 					}
 				]
 			},
@@ -1593,10 +1551,7 @@
 				"author": {
 					"@type": "Person",
 					"name": {
-						"$": [
-							"response.gallery.creator.displayName",
-							"response.gallery.creator.handle"
-						]
+						"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
 					},
 					"alternateName": {
 						"$join": [

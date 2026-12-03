@@ -10,25 +10,25 @@
 //
 // The flows go in order in one worker, each signing in once per person.
 
-import { defineConfig } from "@playwright/test";
-import { join } from "node:path";
+import { defineConfig } from '@playwright/test';
+import { join } from 'node:path';
 
-const root = join(new URL(".", import.meta.url).pathname, "../..");
+const root = join(new URL('.', import.meta.url).pathname, '../..');
 
 export default defineConfig({
-  testDir: ".",
-  testMatch: "flows.spec.mjs",
-  outputDir: join(root, "target/groups-e2e/results"),
-  workers: 1,
-  timeout: 240_000,
-  expect: { timeout: 20_000 },
-  reporter: [["list"]],
-  use: {
-    browserName: "chromium",
-    viewport: { width: 1440, height: 900 },
-    locale: "en-US",
-    ignoreHTTPSErrors: true,
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
-  },
+	testDir: '.',
+	testMatch: 'flows.spec.mjs',
+	outputDir: join(root, 'target/groups-e2e/results'),
+	workers: 1,
+	timeout: 240_000,
+	expect: { timeout: 20_000 },
+	reporter: [['list']],
+	use: {
+		browserName: 'chromium',
+		viewport: { width: 1440, height: 900 },
+		locale: 'en-US',
+		ignoreHTTPSErrors: true,
+		trace: 'retain-on-failure',
+		screenshot: 'only-on-failure'
+	}
 });

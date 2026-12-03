@@ -5,17 +5,11 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "An account's Grain stories of the last day, one at a time, each marked watched as it shows (params: { actor })",
-	"origins": [
-		"https://cdn.grain.social",
-		"https://grain.social"
-	],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"query": {
 		"items": "stories",
 		"summary": {
-			"noun": [
-				"story",
-				"stories"
-			],
+			"noun": ["story", "stories"],
 			"by": {
 				"$": "items.0.creator.handle"
 			},
@@ -49,7 +43,10 @@
 				"src": {
 					"$": "fullsize"
 				},
-				"srcset": [{ "src": { "$": "thumb" }, "width": 1000 }, { "src": { "$": "fullsize" }, "width": 1440 }],
+				"srcset": [
+					{ "src": { "$": "thumb" }, "width": 1000 },
+					{ "src": { "$": "fullsize" }, "width": 1440 }
+				],
 				"aspectRatio": {
 					"$": "aspectRatio"
 				},
@@ -98,16 +95,10 @@
 					"$": "latestComment.text"
 				},
 				"commentFace": {
-					"$": [
-						"latestComment.author.avatarThumb",
-						"latestComment.author.avatar"
-					]
+					"$": ["latestComment.author.avatarThumb", "latestComment.author.avatar"]
 				},
 				"commentName": {
-					"$": [
-						"latestComment.author.displayName",
-						"latestComment.author.handle"
-					]
+					"$": ["latestComment.author.displayName", "latestComment.author.handle"]
 				},
 				"commentOpen": {
 					"query": "social.grain.comment.getThread",
@@ -210,9 +201,7 @@
 														"$item": "aspectRatio"
 													},
 													"location": {
-														"$when": [
-															"place"
-														],
+														"$when": ["place"],
 														"value": {
 															"name": {
 																"$value": "place.name"
@@ -226,9 +215,7 @@
 														"$value": "place.address"
 													},
 													"labels": {
-														"$when": [
-															"labels"
-														],
+														"$when": ["labels"],
 														"value": {
 															"$type": "com.atproto.label.defs#selfLabels",
 															"values": {
@@ -409,9 +396,7 @@
 												"$item": "aspectRatio"
 											},
 											"location": {
-												"$when": [
-													"place"
-												],
+												"$when": ["place"],
 												"value": {
 													"name": {
 														"$value": "place.name"
@@ -425,9 +410,7 @@
 												"$value": "place.address"
 											},
 											"labels": {
-												"$when": [
-													"labels"
-												],
+												"$when": ["labels"],
 												"value": {
 													"$type": "com.atproto.label.defs#selfLabels",
 													"values": {

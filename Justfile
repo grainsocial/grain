@@ -6,6 +6,11 @@
 toolchain := `dirname "$(rustup which --toolchain stable cargo)"`
 cargo := "env PATH='" + toolchain + ":" + env_var('PATH') + "' rustup run stable cargo"
 
+# oxfmt, from the web's packages (`npm ci` in web/), over the web and the
+# harness, as .oxfmtrc.json says; the web check runs it. As commons's.
+oxfmt := "web/node_modules/.bin/oxfmt"
+js := "web harness"
+
 default:
     @just --list
 
@@ -18,10 +23,17 @@ serve *args:
 test:
     {{cargo}} test --workspace
 
-# Formatting and clippy over the Rust workspace, as CI's check runs them.
+# Formatting and clippy over the Rust workspace, as CI's check runs them,
+# and the web's and harness's formatting, as the web check does.
 lint:
     {{cargo}} fmt --all --check
+    {{oxfmt}} --check {{js}}
     {{cargo}} clippy --workspace --all-targets -- -D warnings
+
+# Formats the Rust workspace, the web and the harness.
+fmt:
+    {{cargo}} fmt --all
+    {{oxfmt}} {{js}}
 
 # What the coverage report leaves out: tests, the harness, examples and the
 # standard library.

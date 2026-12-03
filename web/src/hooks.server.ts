@@ -10,7 +10,8 @@ const LOOK = lookHead(APP);
 
 /** The server refuses to start without the secret its cookies are sealed with (server/hud.ts), but under `vite dev`. */
 export const init: ServerInit = () => {
-	if (!SESSION_SECRET && !dev) throw new Error('SESSION_SECRET must be set: it seals the session cookies.');
+	if (!SESSION_SECRET && !dev)
+		throw new Error('SESSION_SECRET must be set: it seals the session cookies.');
 };
 
 /** What a public page is kept for at the edge: briefly, and served stale while it is drawn again. */
@@ -26,7 +27,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const res = await resolve(event, {
 		transformPageChunk: ({ html }) => {
 			const scheme = event.locals.scheme;
-			return html.replace('%grain.look%', LOOK).replace('<html lang="en">', scheme ? `<html lang="en" style="color-scheme: ${scheme}">` : '<html lang="en">');
+			return html
+				.replace('%grain.look%', LOOK)
+				.replace(
+					'<html lang="en">',
+					scheme ? `<html lang="en" style="color-scheme: ${scheme}">` : '<html lang="en">'
+				);
 		}
 	});
 
@@ -40,9 +46,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const page = event.route.id === '/[...path]';
 	const headers = new Headers(res.headers);
 	if (hud.asked || hud.session) headers.set('cache-control', 'private, no-store');
-	else if (page && event.request.method === 'GET') headers.set('cache-control', status === 200 || status === 404 ? PUBLIC : 'no-store');
+	else if (page && event.request.method === 'GET')
+		headers.set('cache-control', status === 200 || status === 404 ? PUBLIC : 'no-store');
 	if (page) headers.append('vary', 'Cookie');
 	headers.set('x-content-type-options', 'nosniff');
 	headers.set('referrer-policy', 'strict-origin-when-cross-origin');
-	return new Response(res.body, { status, statusText: status === res.status ? res.statusText : undefined, headers });
+	return new Response(res.body, {
+		status,
+		statusText: status === res.status ? res.statusText : undefined,
+		headers
+	});
 };

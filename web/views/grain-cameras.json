@@ -5,16 +5,11 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "Grain's Cameras: its top cameras by photos, each with its photos' count, opening its galleries (no params)",
-	"origins": [
-		"https://cdn.grain.social"
-	],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "cameras",
 		"summary": {
-			"noun": [
-				"camera",
-				"cameras"
-			],
+			"noun": ["camera", "cameras"],
 			"label": {
 				"$": "camera"
 			}
@@ -28,9 +23,7 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": [
-							"Cameras"
-						]
+						"title": ["Cameras"]
 					}
 				},
 				{
@@ -48,10 +41,7 @@
 						"count": {
 							"$": "photoCount"
 						},
-						"countNoun": [
-							"photo",
-							"photos"
-						],
+						"countNoun": ["photo", "photos"],
 						"open": {
 							"query": "social.grain.feed.getFeed",
 							"params": {

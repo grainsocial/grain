@@ -1,4 +1,4 @@
-*Last Updated: April 12, 2026*
+_Last Updated: April 12, 2026_
 
 ## Data Storage and Access
 

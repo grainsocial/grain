@@ -34,8 +34,17 @@ function tokenOf(token: string, now: number): { did: string; until: number } | n
 	const payload = token.split('.')[1];
 	if (!payload) return null;
 	try {
-		const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { kind?: unknown; did?: unknown; exp?: unknown } | null;
-		if (claims?.kind !== 'web' || typeof claims.did !== 'string' || !/^did:[a-z]+:[A-Za-z0-9._:%-]+$/.test(claims.did)) return null;
+		const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+			kind?: unknown;
+			did?: unknown;
+			exp?: unknown;
+		} | null;
+		if (
+			claims?.kind !== 'web' ||
+			typeof claims.did !== 'string' ||
+			!/^did:[a-z]+:[A-Za-z0-9._:%-]+$/.test(claims.did)
+		)
+			return null;
 		const until = typeof claims.exp === 'number' ? claims.exp * 1000 : 0;
 		return until > now ? { did: claims.did, until } : null;
 	} catch {
@@ -46,7 +55,9 @@ function tokenOf(token: string, now: number): { did: string; until: number } | n
 /** The accounts grain-serve's cookies name, for the sign-in screen to suggest: the one in use, then the others, the one used last first; each once, those whose tokens have lapsed left out. */
 export function oldAccounts(cookies: Pick<Cookies, 'get'>, now = Date.now()): string[] {
 	const tokens = [SESSION, ACCOUNTS].flatMap((name) => (cookies.get(name) ?? '').split('~'));
-	return [...new Set(tokens.map((token) => tokenOf(token, now)?.did).filter((did) => did !== undefined))];
+	return [
+		...new Set(tokens.map((token) => tokenOf(token, now)?.did).filter((did) => did !== undefined))
+	];
 }
 
 /**
@@ -56,7 +67,11 @@ export function oldAccounts(cookies: Pick<Cookies, 'get'>, now = Date.now()): st
  * left, until the last of its tokens lapses, as grain-serve wrote it
  * (HttpOnly, SameSite=Lax, at /); one left naming no one deleted.
  */
-export function forgetOld(cookies: Pick<Cookies, 'get' | 'set' | 'delete'>, dids: string[], now = Date.now()) {
+export function forgetOld(
+	cookies: Pick<Cookies, 'get' | 'set' | 'delete'>,
+	dids: string[],
+	now = Date.now()
+) {
 	for (const name of [SESSION, ACCOUNTS]) {
 		const value = cookies.get(name);
 		if (value === undefined) continue;
@@ -68,7 +83,12 @@ export function forgetOld(cookies: Pick<Cookies, 'get' | 'set' | 'delete'>, dids
 		if (kept.length === 0) cookies.delete(name, { path: '/' });
 		else if (kept.length !== tokens.length) {
 			const maxAge = Math.ceil((Math.max(...kept.map((k) => k.until)) - now) / 1000);
-			cookies.set(name, kept.map((k) => k.token).join('~'), { path: '/', httpOnly: true, sameSite: 'lax', maxAge });
+			cookies.set(name, kept.map((k) => k.token).join('~'), {
+				path: '/',
+				httpOnly: true,
+				sameSite: 'lax',
+				maxAge
+			});
 		}
 	}
 }

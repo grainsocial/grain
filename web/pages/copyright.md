@@ -1,4 +1,4 @@
-*Last Updated: June 3, 2025*
+_Last Updated: June 3, 2025_
 
 ## Copyright Infringement
 

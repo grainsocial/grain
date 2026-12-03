@@ -49,8 +49,12 @@ export function kindPage(hud: Hud, kind: Kind, page: number): Promise<Page> {
 			params: { kind, page }
 		});
 		const content = result.structuredContent;
-		const answer = !result.isError && typeof content === 'object' && content !== null && 'response' in content ? (content.response as Page) : null;
-		if (!answer || !Array.isArray(answer.entries)) throw new Error(`getSitemap ${kind}-${page}: ${JSON.stringify(result.content)}`);
+		const answer =
+			!result.isError && typeof content === 'object' && content !== null && 'response' in content
+				? (content.response as Page)
+				: null;
+		if (!answer || !Array.isArray(answer.entries))
+			throw new Error(`getSitemap ${kind}-${page}: ${JSON.stringify(result.content)}`);
 		return answer;
 	});
 }
@@ -59,7 +63,8 @@ export function kindPage(hud: Hud, kind: Kind, page: number): Promise<Page> {
 function opens(node: unknown, into: Call[] = [], depth = 0): Call[] {
 	if (depth > 64 || typeof node !== 'object' || node === null) return into;
 	const open = (node as { open?: { call?: Call } }).open;
-	if (open?.call && typeof open.call.name === 'string' && typeof open.call.args === 'object') into.push(open.call);
+	if (open?.call && typeof open.call.name === 'string' && typeof open.call.args === 'object')
+		into.push(open.call);
 	for (const child of Object.values(node)) opens(child, into, depth + 1);
 	return into;
 }
@@ -68,15 +73,28 @@ function opens(node: unknown, into: Call[] = [], depth = 0): Call[] {
 export function pages(hud: Hud): Promise<Entry[]> {
 	return once('pages-0', async () => {
 		const names = new Names();
-		const paths = new Set<string>(['/', '/explore', '/groups', '/cameras', '/locations', ...(APP.pages ?? []).map((page) => page.path)]);
+		const paths = new Set<string>([
+			'/',
+			'/explore',
+			'/groups',
+			'/cameras',
+			'/locations',
+			...(APP.pages ?? []).map((page) => page.path)
+		]);
 		const roots = APP.tabs.flatMap((tab) => {
 			const call = tabCall(tab, false);
 			if (!call) return [];
 			paths.add(tabPath(APP, tab, names));
 			const params = (call.args.params ?? {}) as Record<string, unknown>;
-			return [call.args.method === 'social.grain.feed.getFeed' ? { ...call, args: { ...call.args, params: { ...params, limit: NEWEST } } } : call];
+			return [
+				call.args.method === 'social.grain.feed.getFeed'
+					? { ...call, args: { ...call.args, params: { ...params, limit: NEWEST } } }
+					: call
+			];
 		});
-		const results = await Promise.all(roots.map((call) => hud.call(call.name, call.args).catch(() => null)));
+		const results = await Promise.all(
+			roots.map((call) => hud.call(call.name, call.args).catch(() => null))
+		);
 		for (const result of results) {
 			if (!result || result.isError) continue;
 			names.learn(result.structuredContent);
@@ -85,28 +103,55 @@ export function pages(hud: Hud): Promise<Entry[]> {
 				if (path) paths.add(path);
 			}
 		}
-		return [...paths].filter((path) => !path.startsWith('/profile/') && !UNLISTED.some((unlisted) => path === unlisted || path.startsWith(`${unlisted}?`))).map((path) => ({ path }));
+		return [...paths]
+			.filter(
+				(path) =>
+					!path.startsWith('/profile/') &&
+					!UNLISTED.some((unlisted) => path === unlisted || path.startsWith(`${unlisted}?`))
+			)
+			.map((path) => ({ path }));
 	});
 }
 
-const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
+const escape = (text: string) =>
+	text
+		.replaceAll('&', '&amp;')
+		.replaceAll('<', '&lt;')
+		.replaceAll('>', '&gt;')
+		.replaceAll('"', '&quot;')
+		.replaceAll("'", '&apos;');
 
 /** A sitemap file's answer, kept at the edge as long as here. */
 function xml(body: string): Response {
 	return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n${body}\n`, {
-		headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': `public, max-age=0, s-maxage=${KEPT}` }
+		headers: {
+			'content-type': 'application/xml; charset=utf-8',
+			'cache-control': `public, max-age=0, s-maxage=${KEPT}`
+		}
 	});
 }
 
 /** The index: pages-0, then a file for each page of each kind, as HUD (`hud`, as no one) counts them. */
 export async function index(hud: Hud): Promise<Response> {
 	const counts = await Promise.all(KINDS.map((kind) => kindPage(hud, kind, 0)));
-	const files = ['pages-0', ...KINDS.flatMap((kind, i) => Array.from({ length: counts[i].pageCount }, (_, page) => `${kind}-${page}`))];
-	return xml(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${files.map((file) => `  <sitemap><loc>${PUBLIC_ORIGIN}/sitemap/${file}.xml</loc></sitemap>`).join('\n')}\n</sitemapindex>`);
+	const files = [
+		'pages-0',
+		...KINDS.flatMap((kind, i) =>
+			Array.from({ length: counts[i].pageCount }, (_, page) => `${kind}-${page}`)
+		)
+	];
+	return xml(
+		`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${files.map((file) => `  <sitemap><loc>${PUBLIC_ORIGIN}/sitemap/${file}.xml</loc></sitemap>`).join('\n')}\n</sitemapindex>`
+	);
 }
 
 /** A file of the index: its URLs, each path encoded as a URL's, with its lastmod where it has one. */
 export function urlset(entries: Entry[]): Response {
-	const urls = entries.map((e) => `  <url><loc>${escape(PUBLIC_ORIGIN + e.path)}</loc>${e.lastmod ? `<lastmod>${escape(e.lastmod)}</lastmod>` : ''}</url>`);
-	return xml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>`);
+	const urls = entries.map(
+		(e) =>
+			`  <url><loc>${escape(PUBLIC_ORIGIN + e.path)}</loc>${e.lastmod ? `<lastmod>${escape(e.lastmod)}</lastmod>` : ''}</url>`
+	);
+	return xml(
+		`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>`
+	);
 }

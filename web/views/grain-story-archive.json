@@ -18,17 +18,11 @@
 			}
 		}
 	],
-	"origins": [
-		"https://cdn.grain.social",
-		"https://grain.social"
-	],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"query": {
 		"items": "stories",
 		"summary": {
-			"noun": [
-				"story",
-				"stories"
-			],
+			"noun": ["story", "stories"],
 			"by": {
 				"$": "items.0.creator.handle"
 			},
@@ -57,7 +51,10 @@
 				"src": {
 					"$": "fullsize"
 				},
-				"srcset": [{ "src": { "$": "thumb" }, "width": 1000 }, { "src": { "$": "fullsize" }, "width": 1440 }],
+				"srcset": [
+					{ "src": { "$": "thumb" }, "width": 1000 },
+					{ "src": { "$": "fullsize" }, "width": 1440 }
+				],
 				"aspectRatio": {
 					"$": "aspectRatio"
 				},
@@ -88,10 +85,7 @@
 					"$": ["items.0.creator.avatarThumb", "items.0.creator.avatar"]
 				},
 				"name": {
-					"$": [
-						"items.0.creator.displayName",
-						"items.0.creator.handle"
-					]
+					"$": ["items.0.creator.displayName", "items.0.creator.handle"]
 				},
 				"start": "uri",
 				"reverse": true,
@@ -242,19 +236,13 @@
 			"noindex": true,
 			"at": {
 				"canonical": {
-					"$": [
-						"joins.story.story.uri",
-						"items.0.uri"
-					]
+					"$": ["joins.story.story.uri", "items.0.uri"]
 				},
 				"author": {
 					"$join": [
 						"at://",
 						{
-							"$": [
-								"joins.story.story.creator.did",
-								"items.0.creator.did"
-							]
+							"$": ["joins.story.story.creator.did", "items.0.creator.did"]
 						}
 					]
 				}

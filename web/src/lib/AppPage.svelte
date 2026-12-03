@@ -19,7 +19,14 @@
 	}: {
 		screen: Screen;
 		under?: Promise<Answer> | null;
-		data: { signedIn: boolean; origin: string; now: number; counts: Promise<Record<number, number>> | null; picture: string | null; accounts: AccountsData | null };
+		data: {
+			signedIn: boolean;
+			origin: string;
+			now: number;
+			counts: Promise<Record<number, number>> | null;
+			picture: string | null;
+			accounts: AccountsData | null;
+		};
 	} = $props();
 
 	// The shell's history is SvelteKit's shallow routing: each entry's state
@@ -29,7 +36,8 @@
 		get here() {
 			return page.state.here;
 		},
-		go: (url, here, replace) => goto(url, { state: { here }, shallow: true, replace, persistState: true }),
+		go: (url, here, replace) =>
+			goto(url, { state: { here }, shallow: true, replace, persistState: true }),
 		entered: (run) =>
 			afterNavigate(({ type }) => {
 				if (type === 'enter') run();
@@ -50,13 +58,21 @@
 		JSON.stringify({
 			'@context': 'https://schema.org',
 			'@graph': [
-				{ '@type': 'WebSite', name: 'Grain', alternateName: 'grain.social', url: `${data.origin}/` },
+				{
+					'@type': 'WebSite',
+					name: 'Grain',
+					alternateName: 'grain.social',
+					url: `${data.origin}/`
+				},
 				{
 					'@type': 'Organization',
 					name: 'Grain',
 					url: `${data.origin}/`,
 					logo: `${data.origin}/icon-512.png`,
-					sameAs: ['https://bsky.app/profile/grain.social', 'https://apps.apple.com/app/id6747730230']
+					sameAs: [
+						'https://bsky.app/profile/grain.social',
+						'https://apps.apple.com/app/id6747730230'
+					]
 				}
 			]
 		})
@@ -88,7 +104,10 @@
 
 <svelte:head>
 	<!-- Safari's banner for Grain's iOS app, opening this page in it. -->
-	<meta name="apple-itunes-app" content="app-id=6747730230, app-argument={data.origin + page.url.pathname + page.url.search}" />
+	<meta
+		name="apple-itunes-app"
+		content="app-id=6747730230, app-argument={data.origin + page.url.pathname + page.url.search}"
+	/>
 	{#if page.url.pathname === '/'}
 		{@html `<${TAG} type="application/ld+json">${site}</${TAG}>`}
 	{/if}

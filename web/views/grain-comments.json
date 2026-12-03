@@ -5,17 +5,12 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "The comments on a Grain gallery or story, oldest first, with a way to add one and reply (params: { subject: its at-uri })",
-	"origins": [
-		"https://cdn.grain.social"
-	],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "comments",
 		"cursor": "cursor",
 		"summary": {
-			"noun": [
-				"comment",
-				"comments"
-			]
+			"noun": ["comment", "comments"]
 		},
 		"layout": {
 			"component": "Stack",
@@ -26,9 +21,7 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": [
-							"Comments"
-						]
+						"title": ["Comments"]
 					}
 				},
 				{

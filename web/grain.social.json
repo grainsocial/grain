@@ -15,12 +15,56 @@
 	"look": {
 		"fonts": {
 			"faces": [
-				{ "family": "Plus Jakarta Sans", "src": "/fonts/plus-jakarta-sans-latin.cd8db90c.woff2", "weight": "200 800", "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD", "preload": true },
-				{ "family": "Syne", "src": "/fonts/syne-latin.cfff4120.woff2", "weight": "400 800", "unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD", "preload": true },
-				{ "family": "Plus Jakarta Sans Fallback", "local": ["Arial", "ArialMT"], "weight": "200 500", "sizeAdjust": "105%", "ascentOverride": "98.86%", "descentOverride": "21.14%", "lineGapOverride": "0%" },
-				{ "family": "Plus Jakarta Sans Fallback", "local": ["Arial Bold", "Arial-BoldMT"], "weight": "600 800", "sizeAdjust": "100.4%", "ascentOverride": "103.39%", "descentOverride": "22.11%", "lineGapOverride": "0%" },
-				{ "family": "Syne Fallback", "local": ["Arial Bold", "Arial-BoldMT"], "weight": "400 700", "sizeAdjust": "113.22%", "ascentOverride": "81.7%", "descentOverride": "24.29%", "lineGapOverride": "0%" },
-				{ "family": "Syne Fallback", "local": ["Arial Bold", "Arial-BoldMT"], "weight": "800", "sizeAdjust": "162.79%", "ascentOverride": "56.82%", "descentOverride": "16.89%", "lineGapOverride": "0%" }
+				{
+					"family": "Plus Jakarta Sans",
+					"src": "/fonts/plus-jakarta-sans-latin.cd8db90c.woff2",
+					"weight": "200 800",
+					"unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+					"preload": true
+				},
+				{
+					"family": "Syne",
+					"src": "/fonts/syne-latin.cfff4120.woff2",
+					"weight": "400 800",
+					"unicodeRange": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+					"preload": true
+				},
+				{
+					"family": "Plus Jakarta Sans Fallback",
+					"local": ["Arial", "ArialMT"],
+					"weight": "200 500",
+					"sizeAdjust": "105%",
+					"ascentOverride": "98.86%",
+					"descentOverride": "21.14%",
+					"lineGapOverride": "0%"
+				},
+				{
+					"family": "Plus Jakarta Sans Fallback",
+					"local": ["Arial Bold", "Arial-BoldMT"],
+					"weight": "600 800",
+					"sizeAdjust": "100.4%",
+					"ascentOverride": "103.39%",
+					"descentOverride": "22.11%",
+					"lineGapOverride": "0%"
+				},
+				{
+					"family": "Syne Fallback",
+					"local": ["Arial Bold", "Arial-BoldMT"],
+					"weight": "400 700",
+					"sizeAdjust": "113.22%",
+					"ascentOverride": "81.7%",
+					"descentOverride": "24.29%",
+					"lineGapOverride": "0%"
+				},
+				{
+					"family": "Syne Fallback",
+					"local": ["Arial Bold", "Arial-BoldMT"],
+					"weight": "800",
+					"sizeAdjust": "162.79%",
+					"ascentOverride": "56.82%",
+					"descentOverride": "16.89%",
+					"lineGapOverride": "0%"
+				}
 			],
 			"sans": "\"Plus Jakarta Sans\", \"Plus Jakarta Sans Fallback\", -apple-system, system-ui, sans-serif",
 			"display": "\"Syne\", \"Syne Fallback\", \"Plus Jakarta Sans\", sans-serif"
@@ -522,18 +566,36 @@
 		"action": {
 			"label": "Create",
 			"icon": "imagePlus",
-			"call": { "name": "query", "args": { "method": "social.grain.feed.getFeed", "params": { "feed": "at://did:web:grain.social/social.grain.feed.generator/foryou" }, "compose": "New gallery" } }
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": { "feed": "at://did:web:grain.social/social.grain.feed.generator/foryou" },
+					"compose": "New gallery"
+				}
+			}
 		},
 		"account": {
 			"picture": {
 				"tab": "Profile",
-				"call": { "name": "query", "args": { "method": "social.grain.actor.getProfile", "service": "did:web:grain.social#grain_appview", "params": { "actor": "me" } } },
+				"call": {
+					"name": "query",
+					"args": {
+						"method": "social.grain.actor.getProfile",
+						"service": "did:web:grain.social#grain_appview",
+						"params": { "actor": "me" }
+					}
+				},
 				"at": "avatar",
 				"name": "displayName",
 				"handle": "handle"
 			},
 			"items": [
-				{ "label": "Settings", "icon": "settings", "call": { "name": "query", "args": { "method": "social.grain.actor.getPreferences" } } },
+				{
+					"label": "Settings",
+					"icon": "settings",
+					"call": { "name": "query", "args": { "method": "social.grain.actor.getPreferences" } }
+				},
 				{ "host": "signOut", "label": "Log out", "icon": "logOut" },
 				{ "host": "signIn", "label": "Sign in", "icon": "logIn", "about": "Share your photography" }
 			]
@@ -549,11 +611,36 @@
 		"sizes": { "content": 600, "wide": 935 }
 	},
 	"pages": [
-		{ "path": "/support/terms", "title": "Terms and Conditions", "description": "The terms of using Grain, the photo sharing app built on the AT Protocol.", "markdown": "pages/terms.md" },
-		{ "path": "/support/privacy", "title": "Privacy Policy", "description": "What Grain stores, what is public on the AT Protocol, and how location and EXIF data are handled.", "markdown": "pages/privacy.md" },
-		{ "path": "/support/copyright", "title": "Copyright Policy", "description": "How to report content on Grain that infringes your copyright, and how Grain responds.", "markdown": "pages/copyright.md" },
-		{ "path": "/support/community-guidelines", "title": "Community Guidelines", "description": "What Grain is for, what's not allowed on it, and how to report violations.", "markdown": "pages/community-guidelines.md" },
-		{ "path": "/support/child-safety", "title": "Child Safety Standards", "description": "Grain's zero tolerance for child sexual abuse and exploitation: what's prohibited, how to report it and how Grain responds.", "markdown": "pages/child-safety.md" }
+		{
+			"path": "/support/terms",
+			"title": "Terms and Conditions",
+			"description": "The terms of using Grain, the photo sharing app built on the AT Protocol.",
+			"markdown": "pages/terms.md"
+		},
+		{
+			"path": "/support/privacy",
+			"title": "Privacy Policy",
+			"description": "What Grain stores, what is public on the AT Protocol, and how location and EXIF data are handled.",
+			"markdown": "pages/privacy.md"
+		},
+		{
+			"path": "/support/copyright",
+			"title": "Copyright Policy",
+			"description": "How to report content on Grain that infringes your copyright, and how Grain responds.",
+			"markdown": "pages/copyright.md"
+		},
+		{
+			"path": "/support/community-guidelines",
+			"title": "Community Guidelines",
+			"description": "What Grain is for, what's not allowed on it, and how to report violations.",
+			"markdown": "pages/community-guidelines.md"
+		},
+		{
+			"path": "/support/child-safety",
+			"title": "Child Safety Standards",
+			"description": "Grain's zero tolerance for child sexual abuse and exploitation: what's prohibited, how to report it and how Grain responds.",
+			"markdown": "pages/child-safety.md"
+		}
 	],
 	"permissions": [
 		{
@@ -582,8 +669,14 @@
 					"when": ["joins.bsky"],
 					"unless": ["joins.group"],
 					"record": {
-						"displayName": { "$when": ["joins.bsky.value.displayName"], "value": { "$value": "joins.bsky.value.displayName" } },
-						"description": { "$when": ["joins.bsky.value.description"], "value": { "$value": "joins.bsky.value.description" } },
+						"displayName": {
+							"$when": ["joins.bsky.value.displayName"],
+							"value": { "$value": "joins.bsky.value.displayName" }
+						},
+						"description": {
+							"$when": ["joins.bsky.value.description"],
+							"value": { "$value": "joins.bsky.value.description" }
+						},
 						"avatar": { "$value": "joins.bsky.value.avatar" },
 						"createdAt": { "$first": [{ "$stored": "createdAt" }, { "$now": true }] }
 					}

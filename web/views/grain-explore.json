@@ -11,10 +11,7 @@
 			"params": {}
 		}
 	],
-	"origins": [
-		"https://cdn.grain.social",
-		"https://grain.social"
-	],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"measure": "wide",
 	"query": {
 		"items": "locations",
@@ -50,10 +47,7 @@
 			}
 		],
 		"summary": {
-			"noun": [
-				"place",
-				"places"
-			],
+			"noun": ["place", "places"],
 			"label": {
 				"$": "name"
 			}
@@ -153,10 +147,7 @@
 													"component": "Text",
 													"props": {
 														"value": {
-															"$": [
-																"displayName",
-																"handle"
-															]
+															"$": ["displayName", "handle"]
 														},
 														"style": "strong",
 														"clamp": 2
@@ -295,7 +286,10 @@
 								"src": {
 									"$": ["items.0.small", "items.0.thumb"]
 								},
-								"srcset": [{ "src": { "$": "items.0.small" }, "width": 640 }, { "src": { "$": "items.0.thumb" }, "width": 1000 }],
+								"srcset": [
+									{ "src": { "$": "items.0.small" }, "width": 640 },
+									{ "src": { "$": "items.0.thumb" }, "width": 1000 }
+								],
 								"title": {
 									"$": "title"
 								},
@@ -327,9 +321,7 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": [
-									"Locations"
-								]
+								"title": ["Locations"]
 							}
 						},
 						{
@@ -379,10 +371,7 @@
 								"count": {
 									"$": "galleryCount"
 								},
-								"countNoun": [
-									"gallery",
-									"galleries"
-								],
+								"countNoun": ["gallery", "galleries"],
 								"open": {
 									"query": "social.grain.feed.getFeed",
 									"params": {

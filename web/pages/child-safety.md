@@ -1,4 +1,4 @@
-*Last Updated: September 14, 2026*
+_Last Updated: September 14, 2026_
 
 ## Our Commitment
 

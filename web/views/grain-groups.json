@@ -5,23 +5,14 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "Grain's Groups: what a group is and how to start one, over the groups worth browsing, those shared in most lately first, each opening its profile (no params)",
-	"origins": [
-		"https://cdn.grain.social",
-		"https://grain.social"
-	],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"measure": "wide",
 	"query": {
 		"items": "groups",
 		"summary": {
-			"noun": [
-				"group",
-				"groups"
-			],
+			"noun": ["group", "groups"],
 			"label": {
-				"$": [
-					"displayName",
-					"handle"
-				]
+				"$": ["displayName", "handle"]
 			}
 		},
 		"layout": {
@@ -33,9 +24,7 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": [
-							"Groups"
-						]
+						"title": ["Groups"]
 					}
 				},
 				{
@@ -367,10 +356,7 @@
 													"component": "Text",
 													"props": {
 														"value": {
-															"$": [
-																"displayName",
-																"handle"
-															]
+															"$": ["displayName", "handle"]
 														},
 														"style": "strong"
 													}
@@ -425,10 +411,7 @@
 													"$": "avatar"
 												},
 												"name": {
-													"$": [
-														"displayName",
-														"handle"
-													]
+													"$": ["displayName", "handle"]
 												},
 												"handle": {
 													"$": "handle"
@@ -445,10 +428,7 @@
 												"value": {
 													"$": "memberCount"
 												},
-												"countNoun": [
-													"member",
-													"members"
-												],
+												"countNoun": ["member", "members"],
 												"style": "muted"
 											}
 										}

@@ -9,29 +9,29 @@
 // 443. The flows go in order in one worker, as each writes to the world
 // the next reads.
 
-import { defineConfig } from "@playwright/test";
-import { join } from "node:path";
-import { HOST, root } from "./setup.mjs";
+import { defineConfig } from '@playwright/test';
+import { join } from 'node:path';
+import { HOST, root } from './setup.mjs';
 
 export default defineConfig({
-  testDir: ".",
-  testMatch: "flows.spec.mjs",
-  globalSetup: "./setup.mjs",
-  outputDir: join(root, "target/e2e/results"),
-  workers: 1,
-  timeout: 90_000,
-  expect: { timeout: 15_000 },
-  reporter: [["list"]],
-  use: {
-    browserName: "chromium",
-    viewport: { width: 1280, height: 800 },
-    locale: "en-US",
-    // The web is reached as the PDS reaches HUD: over https, at the
-    // world's name, with a certificate of the run's own authority (or
-    // portless's).
-    ignoreHTTPSErrors: true,
-    launchOptions: { args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`] },
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
-  },
+	testDir: '.',
+	testMatch: 'flows.spec.mjs',
+	globalSetup: './setup.mjs',
+	outputDir: join(root, 'target/e2e/results'),
+	workers: 1,
+	timeout: 90_000,
+	expect: { timeout: 15_000 },
+	reporter: [['list']],
+	use: {
+		browserName: 'chromium',
+		viewport: { width: 1280, height: 800 },
+		locale: 'en-US',
+		// The web is reached as the PDS reaches HUD: over https, at the
+		// world's name, with a certificate of the run's own authority (or
+		// portless's).
+		ignoreHTTPSErrors: true,
+		launchOptions: { args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`] },
+		trace: 'retain-on-failure',
+		screenshot: 'only-on-failure'
+	}
 });

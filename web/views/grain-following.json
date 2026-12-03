@@ -5,22 +5,14 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "The accounts an account follows on Grain, each opening its Grain page (params: { actor: a DID or handle })",
-	"origins": [
-		"https://cdn.grain.social"
-	],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": [
-				"account followed",
-				"accounts followed"
-			],
+			"noun": ["account followed", "accounts followed"],
 			"label": {
-				"$": [
-					"displayName",
-					"handle"
-				]
+				"$": ["displayName", "handle"]
 			}
 		},
 		"layout": {
@@ -32,9 +24,7 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": [
-							"Following"
-						]
+						"title": ["Following"]
 					}
 				},
 				{

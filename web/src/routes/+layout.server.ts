@@ -20,5 +20,12 @@ export const load = async ({ locals }) => {
 		locals.scheme = read.scheme;
 		hud.keepScheme(read.scheme);
 	}
-	return { signedIn, now: Date.now(), origin: PUBLIC_ORIGIN, counts: read.counts, picture: read.picture, accounts: read.accounts };
+	return {
+		signedIn,
+		now: Date.now(),
+		origin: PUBLIC_ORIGIN,
+		counts: read.counts,
+		picture: read.picture,
+		accounts: read.accounts
+	};
 };

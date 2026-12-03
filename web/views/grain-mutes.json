@@ -5,22 +5,14 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "The accounts you muted on Grain, each unmuted in place (no params; signed in)",
-	"origins": [
-		"https://cdn.grain.social"
-	],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": [
-				"muted account",
-				"muted accounts"
-			],
+			"noun": ["muted account", "muted accounts"],
 			"label": {
-				"$": [
-					"displayName",
-					"handle"
-				]
+				"$": ["displayName", "handle"]
 			}
 		},
 		"layout": {
@@ -32,9 +24,7 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": [
-							"Muted users"
-						]
+						"title": ["Muted users"]
 					}
 				},
 				{

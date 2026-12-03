@@ -44,10 +44,7 @@
 			"limit": 3
 		}
 	},
-	"origins": [
-		"https://cdn.grain.social",
-		"https://grain.social"
-	],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"measureWhen": [
 		{
 			"when": "params.camera",
@@ -67,10 +64,7 @@
 		"cursor": "cursor",
 		"latest": "uri",
 		"summary": {
-			"noun": [
-				"gallery",
-				"galleries"
-			],
+			"noun": ["gallery", "galleries"],
 			"label": {
 				"$": "title"
 			}
@@ -212,10 +206,7 @@
 																			"$": "joins.groups.groups"
 																		},
 																		"label": {
-																			"$": [
-																				"displayName",
-																				"handle"
-																			]
+																			"$": ["displayName", "handle"]
 																		},
 																		"value": {
 																			"$": "viewer.post"
@@ -301,9 +292,7 @@
 																		"$facets": "description"
 																	},
 																	"location": {
-																		"$when": [
-																			"place"
-																		],
+																		"$when": ["place"],
 																		"value": {
 																			"name": {
 																				"$value": "place.name"
@@ -317,9 +306,7 @@
 																		"$value": "place.address"
 																	},
 																	"labels": {
-																		"$when": [
-																			"labels"
-																		],
+																		"$when": ["labels"],
 																		"value": {
 																			"$type": "com.atproto.label.defs#selfLabels",
 																			"values": {
@@ -357,9 +344,7 @@
 																}
 															},
 															{
-																"when": [
-																	"to.submission"
-																],
+																"when": ["to.submission"],
 																"collection": "social.grain.group.submission",
 																"record": {
 																	"group": {
@@ -545,10 +530,7 @@
 							"props": {
 								"title": [
 									{
-										"$": [
-											"params.name",
-											"params.location"
-										]
+										"$": ["params.name", "params.location"]
 									}
 								],
 								"when": "me"
@@ -673,10 +655,7 @@
 								"unless": "me",
 								"title": [
 									{
-										"$": [
-											"params.name",
-											"params.location"
-										]
+										"$": ["params.name", "params.location"]
 									}
 								]
 							}
@@ -1421,10 +1400,7 @@
 																			"component": "Image",
 																			"props": {
 																				"src": {
-																					"$": [
-																						"creator.avatarThumb",
-																						"creator.avatar"
-																					]
+																					"$": ["creator.avatarThumb", "creator.avatar"]
 																				},
 																				"alt": {
 																					"$": "creator.handle"
@@ -1448,10 +1424,7 @@
 																							"$": "inGroup.avatar"
 																						},
 																						"alt": {
-																							"$": [
-																								"inGroup.displayName",
-																								"inGroup.handle"
-																							]
+																							"$": ["inGroup.displayName", "inGroup.handle"]
 																						},
 																						"size": "face",
 																						"href": {
@@ -1609,9 +1582,7 @@
 																												"$facets": "description"
 																											},
 																											"labels": {
-																												"$when": [
-																													"labels"
-																												],
+																												"$when": ["labels"],
 																												"value": {
 																													"$type": "com.atproto.label.defs#selfLabels",
 																													"values": {
@@ -1871,10 +1842,7 @@
 																							"$join": [
 																								"Report to ",
 																								{
-																									"$": [
-																										"inGroup.displayName",
-																										"inGroup.handle"
-																									]
+																									"$": ["inGroup.displayName", "inGroup.handle"]
 																								}
 																							]
 																						},
@@ -1882,10 +1850,7 @@
 																							"$join": [
 																								"Report to ",
 																								{
-																									"$": [
-																										"inGroup.displayName",
-																										"inGroup.handle"
-																									]
+																									"$": ["inGroup.displayName", "inGroup.handle"]
 																								},
 																								" admins"
 																							]
@@ -1997,10 +1962,7 @@
 																							"$join": [
 																								"Remove from ",
 																								{
-																									"$": [
-																										"inGroup.displayName",
-																										"inGroup.handle"
-																									]
+																									"$": ["inGroup.displayName", "inGroup.handle"]
 																								}
 																							]
 																						},
@@ -2008,10 +1970,7 @@
 																							"$join": [
 																								"Take this gallery out of ",
 																								{
-																									"$": [
-																										"inGroup.displayName",
-																										"inGroup.handle"
-																									]
+																									"$": ["inGroup.displayName", "inGroup.handle"]
 																								},
 																								"? It stays on your profile."
 																							]
@@ -2129,10 +2088,7 @@
 																						"parts": [
 																							{
 																								"value": {
-																									"$": [
-																										"exif.lensModel",
-																										"exif.lensMake"
-																									]
+																									"$": ["exif.lensModel", "exif.lensMake"]
 																								}
 																							}
 																						]
@@ -2285,10 +2241,7 @@
 																									"$join": [
 																										"https://grain.social/profile/",
 																										{
-																											"$": [
-																												"creator.handle",
-																												"creator.did"
-																											]
+																											"$": ["creator.handle", "creator.did"]
 																										},
 																										"/gallery/",
 																										{
@@ -2309,10 +2262,7 @@
 																					"$": "favedByFollowing"
 																				},
 																				"src": {
-																					"$": [
-																						"avatarThumb",
-																						"avatar"
-																					]
+																					"$": ["avatarThumb", "avatar"]
 																				},
 																				"name": {
 																					"$": "displayName"
@@ -2395,10 +2345,7 @@
 																			"$": "avatar"
 																		},
 																		"alt": {
-																			"$": [
-																				"displayName",
-																				"handle"
-																			]
+																			"$": ["displayName", "handle"]
 																		},
 																		"size": "large"
 																	}
@@ -2407,10 +2354,7 @@
 																	"component": "Text",
 																	"props": {
 																		"value": {
-																			"$": [
-																				"displayName",
-																				"handle"
-																			]
+																			"$": ["displayName", "handle"]
 																		},
 																		"style": "strong",
 																		"clamp": 1

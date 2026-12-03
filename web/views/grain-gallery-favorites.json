@@ -5,22 +5,14 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "The accounts that favorited a Grain gallery, the latest first, each opening its Grain page (params: { gallery: its at-uri })",
-	"origins": [
-		"https://cdn.grain.social"
-	],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": [
-				"favorite",
-				"favorites"
-			],
+			"noun": ["favorite", "favorites"],
 			"label": {
-				"$": [
-					"displayName",
-					"handle"
-				]
+				"$": ["displayName", "handle"]
 			}
 		},
 		"layout": {
@@ -32,9 +24,7 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": [
-							"Favorited by"
-						]
+						"title": ["Favorited by"]
 					}
 				},
 				{

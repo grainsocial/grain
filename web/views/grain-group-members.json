@@ -5,18 +5,12 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "A group's members, admins and moderators apart, and for one who admits people, the requests waiting, to read: admins run them on the group's host (params: { group: DID or handle, q?: words })",
-	"origins": [
-		"https://cdn.grain.social",
-		"https://grain.social"
-	],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"query": {
 		"items": "members",
 		"cursor": "cursor",
 		"summary": {
-			"noun": [
-				"member",
-				"members"
-			]
+			"noun": ["member", "members"]
 		},
 		"layout": {
 			"component": "Stack",
@@ -274,10 +268,7 @@
 															"component": "Text",
 															"props": {
 																"value": {
-																	"$": [
-																		"displayName",
-																		"handle"
-																	]
+																	"$": ["displayName", "handle"]
 																},
 																"style": "strong"
 															}
@@ -412,10 +403,7 @@
 																			"component": "Text",
 																			"props": {
 																				"value": {
-																					"$": [
-																						"displayName",
-																						"handle"
-																					]
+																					"$": ["displayName", "handle"]
 																				},
 																				"style": "strong"
 																			}
@@ -579,10 +567,7 @@
 																			"component": "Text",
 																			"props": {
 																				"value": {
-																					"$": [
-																						"displayName",
-																						"handle"
-																					]
+																					"$": ["displayName", "handle"]
 																				},
 																				"style": "strong"
 																			}
@@ -693,10 +678,7 @@
 																			"component": "Text",
 																			"props": {
 																				"value": {
-																					"$": [
-																						"displayName",
-																						"handle"
-																					]
+																					"$": ["displayName", "handle"]
 																				},
 																				"style": "strong"
 																			}
@@ -811,10 +793,7 @@
 																			"component": "Text",
 																			"props": {
 																				"value": {
-																					"$": [
-																						"displayName",
-																						"handle"
-																					]
+																					"$": ["displayName", "handle"]
 																				},
 																				"style": "strong"
 																			}

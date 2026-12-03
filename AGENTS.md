@@ -217,6 +217,9 @@ The `Justfile` holds the recipes, as knotless's does; `just` lists them.
 
 - `just serve <flags>` — grain-serve alone
 - `just test`, `just t <cargo test args>` — the Rust tests
+- `just fmt` — formats the Rust workspace (rustfmt) and the web and harness
+  (oxfmt, as `.oxfmtrc.json` says: tabs, single quotes, 100 columns);
+  `just lint` checks both, and clippy
 - `just web <HUD url>`, `just web-build` — the web, below;
   `just hud <HUD checkout>` — a HUD server drawing it; `just ios` — the iOS
   app's Xcode project; `just android-build`, `just android-run` — the
@@ -327,13 +330,15 @@ Schemas at that tag): `just hud-version <x.y.z>` does it all, in a pull of its o
 that the checks build. Every package of `web/` is a devDependency, so
 the build bundles them all and the image needs no `node_modules`.
 
-The `web` check (`.knotless/workflows/web.yml`) runs `HUD_WORKSPACE=off
+The `web` check (`.knotless/workflows/web.yml`) runs `oxfmt --check web
+harness` (`just fmt` writes it), then `HUD_WORKSPACE=off
 hud check web`, with a `hud` built from HUD's tag of the version the app
 file names (`"hud": ">=0.3.0"`: `v0.3.0`) and kept between runs, then
 `web/check-apps.mjs` (Grain's own rules: view names, links, permission
 sets, fonts), then svelte-check, its unit tests (`npm run
 unit`, `node:test` over `web/src/**/*.test.ts`) and the SvelteKit build, on a
-pull touching `web/` or the lexicons it links to; the `web-image` check
+pull touching `web/`, the lexicons it links to, `harness/` or
+`.oxfmtrc.json`; the `web-image` check
 builds `web/Dockerfile` as the deploy does, with kaniko, the runners
 having no docker daemon to ask. The deploy runs hud-grain's own `hud check`
 on the apps before it swaps them. The iOS app builds only on a Mac, so no

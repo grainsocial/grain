@@ -11,18 +11,12 @@
 		}
 	],
 	"signIn": "Sign in to see your notifications",
-	"origins": [
-		"https://cdn.grain.social",
-		"https://grain.social"
-	],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"query": {
 		"items": "notifications",
 		"cursor": "cursor",
 		"summary": {
-			"noun": [
-				"notification",
-				"notifications"
-			],
+			"noun": ["notification", "notifications"],
 			"label": {
 				"$": "reason"
 			}
@@ -66,10 +60,7 @@
 								"where": {
 									"group.did": {
 										"$not": {
-											"$in": [
-												"joins.prefs.preferences.@dismissedInvitesPref.items",
-												"group"
-											]
+											"$in": ["joins.prefs.preferences.@dismissedInvitesPref.items", "group"]
 										}
 									}
 								},
@@ -109,10 +100,7 @@
 														"value": {
 															"$join": [
 																{
-																	"$": [
-																		"group.displayName",
-																		"group.handle"
-																	]
+																	"$": ["group.displayName", "group.handle"]
 																},
 																" invited you to join"
 															]
@@ -179,264 +167,239 @@
 					]
 				},
 				{
-			"component": "List",
-			"props": {
-				"items": {
-					"$": "items"
-				},
-				"style": "rows",
-				"empty": "No notifications yet",
-				"open": {
-					"$": [
-						"galleryUri",
-						"storyUri",
-						"author.did"
-					]
-				},
-				"group": {
-					"as": "group",
-					"by": [
-						"reason",
-						"galleryUri",
-						"storyUri"
-					],
-					"time": "createdAt",
-					"hours": 48,
-					"only": {
-						"reason": [
-							"gallery-favorite",
-							"story-favorite",
-							"comment-favorite",
-							"follow"
-						]
-					},
-					"distinct": "author.did"
-				},
-				"shown": {
-					"method": "social.grain.notification.updateSeen",
-					"service": "did:web:grain.social#grain_appview",
-					"input": {
-						"seenAt": {
-							"$now": true
-						}
-					}
-				}
-			},
-			"children": [
-				{
-					"component": "Row",
+					"component": "List",
 					"props": {
-						"gap": "sm",
-						"align": "center"
+						"items": {
+							"$": "items"
+						},
+						"style": "rows",
+						"empty": "No notifications yet",
+						"open": {
+							"$": ["galleryUri", "storyUri", "author.did"]
+						},
+						"group": {
+							"as": "group",
+							"by": ["reason", "galleryUri", "storyUri"],
+							"time": "createdAt",
+							"hours": 48,
+							"only": {
+								"reason": ["gallery-favorite", "story-favorite", "comment-favorite", "follow"]
+							},
+							"distinct": "author.did"
+						},
+						"shown": {
+							"method": "social.grain.notification.updateSeen",
+							"service": "did:web:grain.social#grain_appview",
+							"input": {
+								"seenAt": {
+									"$now": true
+								}
+							}
+						}
 					},
 					"children": [
 						{
-							"component": "Stack",
+							"component": "Row",
 							"props": {
-								"gap": "xs"
+								"gap": "sm",
+								"align": "center"
 							},
 							"children": [
 								{
-									"component": "Row",
+									"component": "Stack",
 									"props": {
-										"gap": "sm",
-										"align": "start"
+										"gap": "xs"
 									},
 									"children": [
 										{
-											"component": "Icon",
+											"component": "Row",
 											"props": {
-												"style": "glyph",
-												"name": {
-													"$": "reason"
-												},
-												"names": {
-													"gallery-favorite": "heart",
-													"story-favorite": "heart",
-													"comment-favorite": "heart",
-													"follow": "follow",
-													"group-admitted": "people",
-													"group-removed": "shield",
-													"gallery-comment": "comment",
-													"story-comment": "comment",
-													"reply": "reply",
-													"gallery-comment-mention": "mention",
-													"gallery-mention": "mention"
-												},
-												"tint": {
-													"$": "reason"
-												},
-												"tints": {
-													"gallery-favorite": "red",
-													"story-favorite": "red",
-													"comment-favorite": "red",
-													"follow": "blue",
-													"group-admitted": "blue",
-													"group-removed": "red",
-													"gallery-comment": "blue",
-													"story-comment": "blue",
-													"reply": "blue",
-													"gallery-comment-mention": "blue",
-													"gallery-mention": "blue"
-												}
-											}
-										},
-										{
-											"component": "Stack",
-											"props": {
-												"gap": "xs"
+												"gap": "sm",
+												"align": "start"
 											},
 											"children": [
 												{
-													"component": "Faces",
+													"component": "Icon",
 													"props": {
-														"style": "pile",
-														"items": {
-															"$": "group.items"
-														},
-														"src": {
-															"$": ["author.avatarThumb", "author.avatar"]
-														},
+														"style": "glyph",
 														"name": {
-															"$": [
-																"author.displayName",
-																"author.handle"
-															]
+															"$": "reason"
 														},
-														"handle": {
-															"$": "author.handle"
+														"names": {
+															"gallery-favorite": "heart",
+															"story-favorite": "heart",
+															"comment-favorite": "heart",
+															"follow": "follow",
+															"group-admitted": "people",
+															"group-removed": "shield",
+															"gallery-comment": "comment",
+															"story-comment": "comment",
+															"reply": "reply",
+															"gallery-comment-mention": "mention",
+															"gallery-mention": "mention"
 														},
-														"href": {
-															"$": "author.did"
+														"tint": {
+															"$": "reason"
 														},
-														"max": 5,
-														"expand": true
-													}
-												},
-												{
-													"component": "Row",
-													"props": {
-														"gap": "xs",
-														"wrap": "inline"
-													},
-													"children": [
-														{
-															"component": "Text",
-															"props": {
-																"value": {
-																	"$": [
-																		"author.displayName",
-																		"author.handle"
-																	]
-																},
-																"style": "strong"
-															}
-														},
-														{
-															"component": "Text",
-															"props": {
-																"value": {
-																	"$": "group.others"
-																},
-																"prefix": "and ",
-																"countNoun": [
-																	"other",
-																	"others"
-																]
-															}
-														},
-														{
-															"component": "Text",
-															"props": {
-																"value": {
-																	"$": "reason"
-																},
-																"words": {
-																	"gallery-favorite": "favorited your gallery",
-																	"gallery-comment": "commented on your gallery",
-																	"gallery-comment-mention": "mentioned you in a comment",
-																	"gallery-mention": "mentioned you in a gallery",
-																	"comment-favorite": "favorited your comment",
-																	"story-favorite": "favorited your story",
-																	"story-comment": "commented on your story",
-																	"reply": "replied to your comment",
-																	"follow": "followed you",
-																	"group-admitted": "let you in",
-																	"group-removed": "took your gallery out of the group"
-																}
-															}
-														},
-														{
-															"component": "Time",
-															"props": {
-																"value": {
-																	"$": "createdAt"
-																}
-															}
+														"tints": {
+															"gallery-favorite": "red",
+															"story-favorite": "red",
+															"comment-favorite": "red",
+															"follow": "blue",
+															"group-admitted": "blue",
+															"group-removed": "red",
+															"gallery-comment": "blue",
+															"story-comment": "blue",
+															"reply": "blue",
+															"gallery-comment-mention": "blue",
+															"gallery-mention": "blue"
 														}
-													]
+													}
 												},
 												{
 													"component": "Stack",
 													"props": {
-														"gap": "xs",
-														"unless": "group.others"
+														"gap": "xs"
 													},
 													"children": [
 														{
-															"component": "Text",
+															"component": "Faces",
 															"props": {
-																"value": {
-																	"$": "commentText"
+																"style": "pile",
+																"items": {
+																	"$": "group.items"
 																},
-																"style": "muted",
-																"clamp": 3
+																"src": {
+																	"$": ["author.avatarThumb", "author.avatar"]
+																},
+																"name": {
+																	"$": ["author.displayName", "author.handle"]
+																},
+																"handle": {
+																	"$": "author.handle"
+																},
+																"href": {
+																	"$": "author.did"
+																},
+																"max": 5,
+																"expand": true
 															}
+														},
+														{
+															"component": "Row",
+															"props": {
+																"gap": "xs",
+																"wrap": "inline"
+															},
+															"children": [
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$": ["author.displayName", "author.handle"]
+																		},
+																		"style": "strong"
+																	}
+																},
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$": "group.others"
+																		},
+																		"prefix": "and ",
+																		"countNoun": ["other", "others"]
+																	}
+																},
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$": "reason"
+																		},
+																		"words": {
+																			"gallery-favorite": "favorited your gallery",
+																			"gallery-comment": "commented on your gallery",
+																			"gallery-comment-mention": "mentioned you in a comment",
+																			"gallery-mention": "mentioned you in a gallery",
+																			"comment-favorite": "favorited your comment",
+																			"story-favorite": "favorited your story",
+																			"story-comment": "commented on your story",
+																			"reply": "replied to your comment",
+																			"follow": "followed you",
+																			"group-admitted": "let you in",
+																			"group-removed": "took your gallery out of the group"
+																		}
+																	}
+																},
+																{
+																	"component": "Time",
+																	"props": {
+																		"value": {
+																			"$": "createdAt"
+																		}
+																	}
+																}
+															]
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"gap": "xs",
+																"unless": "group.others"
+															},
+															"children": [
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$": "commentText"
+																		},
+																		"style": "muted",
+																		"clamp": 3
+																	}
+																},
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$": "replyToText"
+																		},
+																		"style": "quote"
+																	}
+																}
+															]
 														},
 														{
 															"component": "Text",
 															"props": {
 																"value": {
-																	"$": "replyToText"
+																	"$": "galleryTitle"
 																},
-																"style": "quote"
+																"style": "muted"
 															}
 														}
 													]
-												},
-												{
-													"component": "Text",
-													"props": {
-														"value": {
-															"$": "galleryTitle"
-														},
-														"style": "muted"
-													}
 												}
 											]
 										}
 									]
+								},
+								{
+									"component": "Image",
+									"props": {
+										"src": {
+											"$": ["galleryThumb", "storyThumb"]
+										},
+										"alt": {
+											"$": "galleryTitle"
+										},
+										"size": "thumb"
+									}
 								}
 							]
-						},
-						{
-							"component": "Image",
-							"props": {
-								"src": {
-									"$": [
-										"galleryThumb",
-										"storyThumb"
-									]
-								},
-								"alt": {
-									"$": "galleryTitle"
-								},
-								"size": "thumb"
-							}
 						}
 					]
-				}
-			]
 				}
 			]
 		},

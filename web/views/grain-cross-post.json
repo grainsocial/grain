@@ -5,9 +5,7 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "The Bluesky post that shares one of your Grain galleries, to post it (params: { subject: the gallery's at-uri })",
-	"origins": [
-		"https://cdn.grain.social"
-	],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"fresh": true,
 		"join": [
@@ -23,10 +21,7 @@
 			}
 		],
 		"summary": {
-			"noun": [
-				"post",
-				"posts"
-			],
+			"noun": ["post", "posts"],
 			"label": {
 				"$": "response.post.text"
 			}
@@ -44,9 +39,7 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": [
-							"Post to Bluesky"
-						]
+						"title": ["Post to Bluesky"]
 					}
 				},
 				{

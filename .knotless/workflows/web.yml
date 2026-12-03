@@ -1,10 +1,11 @@
-# grain.social's web, web/: the apps HUD loads (`hud check web`, then
-# Grain's own rules, web/check-apps.mjs), svelte-check, its unit tests
-# (`npm run unit`), then the SvelteKit build (adapter-node, as
-# web/Dockerfile builds it), as `just web-build` runs them, with HUD's
-# packages from HUD's registry (web/.npmrc). Its packages are kept between
-# runs and installed again only when web/package-lock.json changes (the
-# npm-ci shared step).
+# grain.social's web, web/: the web's and the harness's formatting (oxfmt,
+# as .oxfmtrc.json says and `just fmt` writes it), the apps HUD loads
+# (`hud check web`, then Grain's own rules, web/check-apps.mjs),
+# svelte-check, its unit tests (`npm run unit`), then the SvelteKit build
+# (adapter-node, as web/Dockerfile builds it), as `just web-build` runs
+# them, with HUD's packages from HUD's registry (web/.npmrc). Its packages
+# are kept between runs and installed again only when
+# web/package-lock.json changes (the npm-ci shared step).
 #
 # `hud check` is HUD's own loader, as hud-grain runs it at startup: the hud
 # binary is built from HUD's public repository at the tag of the version
@@ -23,17 +24,20 @@ runners: [runner.knotless.dev]
 queue: first
 # Pushes to main and to a feature/ branch, which keep the caches for the
 # pulls into them, and pulls into either that change the web, the
-# lexicons its views call (web/lexicons links to them) or this file. A
-# pull changing none passes at once, noted as skipped.
+# lexicons its views call (web/lexicons links to them), the harness (its
+# formatting), the formatter's config or this file. A pull changing none
+# passes at once, noted as skipped.
 on:
   push: { refs: [refs/heads/main, refs/heads/feature/*] }
   pull:
     base: [refs/heads/main, refs/heads/feature/*]
-    paths: [web/**, lexicons/social/grain/**, lexicons/org/atgrp/**, .knotless/workflows/web.yml]
+    paths: [web/**, lexicons/social/grain/**, lexicons/org/atgrp/**, harness/**, .oxfmtrc.json, .knotless/workflows/web.yml]
 cache: [web/node_modules, /opt/hud]
 steps:
   - uses: chadtmiller.com/steps/npm-ci@1
     with: { dir: web }
+  - name: format
+    run: web/node_modules/.bin/oxfmt --check web harness
   - name: hud
     timeout: 45
     run: |

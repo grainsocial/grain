@@ -5,18 +5,13 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "Grain galleries matching a search, with the field to search again and Accounts, groups with them, beside them (params: { q })",
-	"origins": [
-		"https://cdn.grain.social"
-	],
+	"origins": ["https://cdn.grain.social"],
 	"measure": "wide",
 	"query": {
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": [
-				"gallery",
-				"galleries"
-			],
+			"noun": ["gallery", "galleries"],
 			"label": {
 				"$": "title"
 			}

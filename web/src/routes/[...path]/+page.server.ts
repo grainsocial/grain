@@ -9,7 +9,12 @@ const AT = /^\/profile\/(?:@|%40)/i;
 export const load = async ({ url, locals }) => {
 	// The page without the `@`: a route's `{actor}` goes into AT URIs as the URL has it (`at://{actor}/social.grain.gallery/{rkey}`), where an `@` names no account.
 	if (AT.test(url.pathname)) redirect(308, url.pathname.replace(AT, '/profile/') + url.search);
-	const { screen, under, status } = await screenAt(APP, url, locals.hud, locals.hud.session !== null);
+	const { screen, under, status } = await screenAt(
+		APP,
+		url,
+		locals.hud,
+		locals.hud.session !== null
+	);
 	if (status !== 200) locals.status = status;
 	return { screen, under };
 };

@@ -33,7 +33,10 @@ const jar = (start: Record<string, string>) => {
 };
 
 test("the accounts grain-serve's cookies name: the one in use, then the others in order, each once", () => {
-	const cookies = jar({ [SESSION]: token(BOB), [ACCOUNTS]: [token(ALICE), token(BOB), token(CAROL)].join('~') });
+	const cookies = jar({
+		[SESSION]: token(BOB),
+		[ACCOUNTS]: [token(ALICE), token(BOB), token(CAROL)].join('~')
+	});
 	assert.deepEqual(oldAccounts(cookies, NOW), [BOB, ALICE, CAROL]);
 	assert.deepEqual(oldAccounts(jar({ [ACCOUNTS]: token(ALICE) }), NOW), [ALICE]);
 	assert.deepEqual(oldAccounts(jar({}), NOW), []);
@@ -50,24 +53,37 @@ test("a token lapsed, not a web session's, naming no DID, or not a JWT at all na
 		`x.${Buffer.from(JSON.stringify({ kind: 'web', did: ALICE })).toString('base64url')}.y`,
 		''
 	];
-	assert.deepEqual(oldAccounts(jar({ [SESSION]: bad.join('~'), [ACCOUNTS]: `~~${token(CAROL)}~` }), NOW), [CAROL]);
+	assert.deepEqual(
+		oldAccounts(jar({ [SESSION]: bad.join('~'), [ACCOUNTS]: `~~${token(CAROL)}~` }), NOW),
+		[CAROL]
+	);
 });
 
 test('an account signed in to here is taken out of both cookies, the rest kept until the last of them lapses', () => {
-	const cookies = jar({ [SESSION]: token(ALICE), [ACCOUNTS]: [token(BOB, 10), token(ALICE), token(CAROL, 60)].join('~') });
+	const cookies = jar({
+		[SESSION]: token(ALICE),
+		[ACCOUNTS]: [token(BOB, 10), token(ALICE), token(CAROL, 60)].join('~')
+	});
 	forgetOld(cookies, [ALICE], NOW);
 	assert.equal(cookies.all.has(SESSION), false);
 	assert.equal(cookies.all.get(ACCOUNTS), [token(BOB, 10), token(CAROL, 60)].join('~'));
 	assert.deepEqual(cookies.wrote, [
 		{ name: SESSION, value: null, opts: { path: '/' } },
-		{ name: ACCOUNTS, value: [token(BOB, 10), token(CAROL, 60)].join('~'), opts: { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * DAY } }
+		{
+			name: ACCOUNTS,
+			value: [token(BOB, 10), token(CAROL, 60)].join('~'),
+			opts: { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * DAY }
+		}
 	]);
 	// Bob is still suggested.
 	assert.deepEqual(oldAccounts(cookies, NOW), [BOB, CAROL]);
 });
 
 test('a cookie left naming no one is deleted, one naming none signed in to is left as it is, and no cookie is none written', () => {
-	const cookies = jar({ [SESSION]: token(BOB), [ACCOUNTS]: [token(ALICE), token(CAROL, -1), 'junk'].join('~') });
+	const cookies = jar({
+		[SESSION]: token(BOB),
+		[ACCOUNTS]: [token(ALICE), token(CAROL, -1), 'junk'].join('~')
+	});
 	forgetOld(cookies, [ALICE], NOW);
 	assert.equal(cookies.all.get(SESSION), token(BOB));
 	assert.equal(cookies.all.has(ACCOUNTS), false);

@@ -16,7 +16,17 @@
 // Without ASSET_ARCHIVE (locally), it serves this build alone. HOST, PORT
 // and SHUTDOWN_TIMEOUT as adapter-node's own server reads them.
 
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+	copyFileSync,
+	createReadStream,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,7 +50,13 @@ const list = (dir, root = dir) =>
 
 /** The app file's font files, by path: each named by its content's hash, so never changed under its name. */
 const fonts = fileURLToPath(new URL('./build/client/fonts', import.meta.url));
-const LASTING = new Set(existsSync(fonts) ? list(fonts).filter((file) => file.endsWith('.woff2')).map((file) => `/fonts/${file}`) : []);
+const LASTING = new Set(
+	existsSync(fonts)
+		? list(fonts)
+				.filter((file) => file.endsWith('.woff2'))
+				.map((file) => `/fonts/${file}`)
+		: []
+);
 
 if (archive) {
 	const { version } = JSON.parse(readFileSync(join(app, 'version.json'), 'utf8'));
@@ -121,7 +137,8 @@ function earlier(req, res) {
 const server = createServer((req, res) => {
 	if (earlier(req, res)) return;
 	// sirv answers it with no cache-control of its own, so this one stands.
-	if (LASTING.has(new URL(req.url, 'http://localhost').pathname)) res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+	if (LASTING.has(new URL(req.url, 'http://localhost').pathname))
+		res.setHeader('cache-control', 'public, max-age=31536000, immutable');
 	handler(req, res, () => {
 		res.writeHead(404).end('Not found');
 	});

@@ -5,16 +5,11 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "An account's year on Grain, its Wrapped: slides grain.social draws, one at a time, each to share; anyone may see a year with its photos (params: { actor, year })",
-	"origins": [
-		"https://grain.social"
-	],
+	"origins": ["https://grain.social"],
 	"query": {
 		"items": "slides",
 		"summary": {
-			"noun": [
-				"slide",
-				"slides"
-			],
+			"noun": ["slide", "slides"],
 			"by": {
 				"$": "response.actor.handle"
 			}

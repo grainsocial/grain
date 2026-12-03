@@ -5,22 +5,14 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "Accounts you follow who follow an account on Grain (actor)",
-	"origins": [
-		"https://cdn.grain.social"
-	],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": [
-				"follower",
-				"followers"
-			],
+			"noun": ["follower", "followers"],
 			"label": {
-				"$": [
-					"displayName",
-					"handle"
-				]
+				"$": ["displayName", "handle"]
 			}
 		},
 		"layout": {
@@ -32,9 +24,7 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": [
-							"Followers you know"
-						]
+						"title": ["Followers you know"]
 					}
 				},
 				{

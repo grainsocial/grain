@@ -19,7 +19,18 @@ import { defineConfig } from 'vite';
 const hud = (process.env.HUD_INTERNAL_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 
 /** HUD's own paths, which it answers before handing a request to this app: of /.well-known, only its OAuth metadata (oauth-*), the rest (the apps' links) this app's. */
-const HUD_PATHS = ['/mcp', '/oauth', '/.well-known/oauth-[^/]*', '/xrpc', '/blob', '/icon', '/workspace', '/terms', '/privacy', '/guidelines'];
+const HUD_PATHS = [
+	'/mcp',
+	'/oauth',
+	'/.well-known/oauth-[^/]*',
+	'/xrpc',
+	'/blob',
+	'/icon',
+	'/workspace',
+	'/terms',
+	'/privacy',
+	'/guidelines'
+];
 
 export default defineConfig({
 	plugins: [
@@ -43,6 +54,8 @@ export default defineConfig({
 		// public https origin (PUBLIC_ORIGIN): its host reaches this server too;
 		// and portless's names under localtest.me, as harness/groups.mjs serves it.
 		allowedHosts: ['.trycloudflare.com', '.localtest.me'],
-		proxy: Object.fromEntries(HUD_PATHS.map((path) => [`^${path.replace('.', '\\.')}(/|$)`, { target: hud, xfwd: true }]))
+		proxy: Object.fromEntries(
+			HUD_PATHS.map((path) => [`^${path.replace('.', '\\.')}(/|$)`, { target: hud, xfwd: true }])
+		)
 	}
 });

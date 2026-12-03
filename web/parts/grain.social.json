@@ -15,10 +15,7 @@
 						"component": "Image",
 						"props": {
 							"src": {
-								"$": [
-									"author.avatarThumb",
-									"author.avatar"
-								]
+								"$": ["author.avatarThumb", "author.avatar"]
 							},
 							"alt": {
 								"$": "author.handle"
@@ -50,10 +47,7 @@
 												"$": "author.did"
 											},
 											"label": {
-												"$": [
-													"author.displayName",
-													"author.handle"
-												]
+												"$": ["author.displayName", "author.handle"]
 											},
 											"style": "name"
 										}
@@ -362,10 +356,7 @@
 						"component": "Image",
 						"props": {
 							"src": {
-								"$": [
-									"avatarThumb",
-									"avatar"
-								]
+								"$": ["avatarThumb", "avatar"]
 							},
 							"alt": {
 								"$": "handle"
@@ -397,10 +388,7 @@
 								"$": "did"
 							},
 							"label": {
-								"$": [
-									"displayName",
-									"handle"
-								]
+								"$": ["displayName", "handle"]
 							},
 							"style": "name"
 						}
@@ -459,10 +447,7 @@
 						"$": "items"
 					},
 					"src": {
-						"$": [
-							"items.0.small",
-							"items.0.thumb"
-						]
+						"$": ["items.0.small", "items.0.thumb"]
 					},
 					"srcset": [
 						{
@@ -527,10 +512,7 @@
 												"$": "creator.did"
 											},
 											"label": {
-												"$": [
-													"creator.displayName",
-													"creator.handle"
-												]
+												"$": ["creator.displayName", "creator.handle"]
 											},
 											"style": "name"
 										}
@@ -585,10 +567,7 @@
 												"$": "creator.did"
 											},
 											"label": {
-												"$": [
-													"creator.displayName",
-													"creator.handle"
-												]
+												"$": ["creator.displayName", "creator.handle"]
 											},
 											"style": "name"
 										}
@@ -607,10 +586,7 @@
 												"$": "inGroup.did"
 											},
 											"label": {
-												"$": [
-													"inGroup.displayName",
-													"inGroup.handle"
-												]
+												"$": ["inGroup.displayName", "inGroup.handle"]
 											},
 											"style": "name",
 											"cut": true
@@ -650,11 +626,7 @@
 										"$": "location.value"
 									},
 									"name": {
-										"$": [
-											"locationDisplay",
-											"location.name",
-											"location.value"
-										]
+										"$": ["locationDisplay", "location.name", "location.value"]
 									}
 								}
 							}
