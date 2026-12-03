@@ -319,7 +319,7 @@ test("a year's slides are anyone's, posted and added to a story by her alone", a
   };
   const hers = await open(alice);
   await hers.getByRole("button", { name: "More" }).click();
-  for (const row of ["Post my Wrapped to Bluesky", "Add this slide to your story"])
+  for (const row of ["Post to Bluesky", "Add slide to story"])
     await expect(alice.getByRole("button", { name: row })).toBeVisible();
   await alice.keyboard.press("Escape");
   const his = await open(bob);

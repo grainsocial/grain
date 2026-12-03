@@ -74,8 +74,8 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Post my Wrapped to Bluesky",
-										"confirm": "Post your Wrapped to Bluesky?",
+										"label": "Post to Bluesky",
+										"confirm": "Post your whole Wrapped to Bluesky?",
 										"done": "Posted to Bluesky",
 										"create": {
 											"collection": "app.bsky.feed.post",
@@ -97,7 +97,7 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Add this slide to your story",
+										"label": "Add slide to story",
 										"icon": "plus",
 										"confirm": "Add this slide to your story?",
 										"done": "Added to your story",
