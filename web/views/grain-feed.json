@@ -1102,6 +1102,9 @@
 																		},
 																		"year": {
 																			"$root": "joins.me.yearInReview.year"
+																		},
+																		"notice": {
+																			"$root": "joins.me.yearInReview.notice"
 																		}
 																	}
 																],
@@ -1185,44 +1188,49 @@
 																					]
 																				},
 																				{
-																					"component": "Action",
+																					"component": "Box",
 																					"props": {
-																						"label": "Dismiss",
-																						"icon": "x",
-																						"reload": true,
-																						"call": {
-																							"method": "social.grain.actor.setPreference",
-																							"service": "did:web:grain.social#grain_appview",
-																							"input": {
-																								"preference": {
-																									"$type": "social.grain.actor.defs#dismissedNoticesPref",
-																									"items": {
-																										"$with": [
-																											{
-																												"$first": [
+																						"when": {
+																							"$root": "me"
+																						}
+																					},
+																					"children": [
+																						{
+																							"component": "Action",
+																							"props": {
+																								"label": "Dismiss",
+																								"icon": "x",
+																								"reload": true,
+																								"call": {
+																									"method": "social.grain.actor.setPreference",
+																									"service": "did:web:grain.social#grain_appview",
+																									"input": {
+																										"preference": {
+																											"$type": "social.grain.actor.defs#dismissedNoticesPref",
+																											"items": {
+																												"$with": [
 																													{
-																														"$root": "joins.prefs.preferences.@dismissedNoticesPref.items"
+																														"$first": [
+																															{
+																																"$root": "joins.prefs.preferences.@dismissedNoticesPref.items"
+																															},
+																															[]
+																														]
 																													},
-																													[]
-																												]
-																											},
-																											"notice",
-																											{
-																												"notice": {
-																													"$join": [
-																														"yearInReview-",
-																														{
-																															"$": "year"
+																													"notice",
+																													{
+																														"notice": {
+																															"$": "notice"
 																														}
-																													]
-																												}
+																													}
+																												]
 																											}
-																										]
+																										}
 																									}
 																								}
 																							}
 																						}
-																					}
+																					]
 																				}
 																			]
 																		}

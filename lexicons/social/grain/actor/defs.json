@@ -116,6 +116,11 @@
         "dismissed": {
           "type": "boolean",
           "description": "Whether it dismissed Home's card offering it, the notice yearInReview-<year> of its dismissedNoticesPref."
+        },
+        "notice": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The notice a dismissedNoticesPref holds to dismiss Home's card offering it: yearInReview-<year>."
         }
       }
     },

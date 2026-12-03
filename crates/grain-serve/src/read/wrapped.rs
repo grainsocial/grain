@@ -461,12 +461,14 @@ impl Reader<'_> {
             return Ok(None);
         }
         let shared = year_shared(self.db, did, year.year)?;
-        let dismissed = notice_dismissed(self.db, did, &notice(year.year))?;
+        let notice = notice(year.year);
+        let dismissed = notice_dismissed(self.db, did, &notice)?;
         Ok(Some(json!({
             "year": year.year,
             "final": year.over,
             "shared": shared,
             "dismissed": dismissed,
+            "notice": notice,
         })))
     }
 }
@@ -1033,7 +1035,7 @@ mod tests {
         let mine = offered(&index, Some(ME), december).unwrap();
         assert_eq!(
             mine,
-            json!({"year": 2026, "final": false, "shared": false, "dismissed": false})
+            json!({"year": 2026, "final": false, "shared": false, "dismissed": false, "notice": "yearInReview-2026"})
         );
         assert_eq!(offered(&index, Some(YOU), december), None);
         assert_eq!(offered(&index, None, december), None);
