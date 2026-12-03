@@ -113,7 +113,7 @@
 /// Each step of the schema, run once, in order, by `PRAGMA user_version`.
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
-    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20,
+    V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
 ];
 
 const V1: &str = "
@@ -700,4 +700,18 @@ const V20: &str = "
 CREATE TABLE year_rank (
   year INTEGER NOT NULL, signal TEXT NOT NULL, cutoffs TEXT NOT NULL, made_at TEXT NOT NULL,
   PRIMARY KEY (year, signal));
+";
+
+/// Where each group ranks when groups are browsed (`group_view.rank_at`,
+/// [`super::groups`]): when a member last shared a gallery in it, later
+/// for more members sharing lately, in place of when its pool last moved
+/// (`active_at`), which it starts from until the group is read again.
+const V21: &str = "
+ALTER TABLE group_view ADD COLUMN rank_at TEXT NOT NULL DEFAULT '';
+UPDATE group_view SET rank_at = active_at
+  -- scans: group_view, as this version fills it once from what the index holds
+  ;
+DROP INDEX group_view_active;
+ALTER TABLE group_view DROP COLUMN active_at;
+CREATE INDEX group_view_rank ON group_view (rank_at);
 ";

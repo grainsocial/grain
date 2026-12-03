@@ -163,6 +163,23 @@ group the index keeps, declared or not, so a connected members-only
 group's members still see it change. Its face set at its host shows
 over any Grain profile someone made by signing in to Grain as the group.
 
+## Browsing groups
+
+`listGroups` without `member` (Explore's shelf, the Groups page) lists
+the groups Grain is connected to whose face the viewer sees, less those
+members-only and by invite alone, which lead an outsider nowhere, though
+a member has those of theirs listed. It ranks each by
+`group_view.rank_at`: when a member last shared a gallery in it, moved
+later by 2 days for 2 members sharing in the fortnight up to then, 4 for
+4, 6 for 8 and 8 for 16, so a group many share in stays ahead of one
+where a single gallery went up a little later, and both fall behind as
+they go quiet. A gallery counts as the group's page shows it (its author
+a member and shown, the group not having taken it down), from the
+earlier of its `createdAt` and when the index held it, so a clock set
+ahead pins nothing. Groups nobody shared in come last. The rank is made
+again as a submission is written or deleted, as a member's pool records
+are read, and at each read of the group.
+
 ## What grain-serve serves for it
 
 - `/oauth/group-client-metadata.json` at `--groups-url`: its client

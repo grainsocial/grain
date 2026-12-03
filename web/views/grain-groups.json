@@ -4,7 +4,7 @@
 	"method": "social.grain.group.listGroups",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Grain's Groups: what a group is and how to start one, over the groups worth browsing, most recently active first, each opening its profile (no params)",
+	"description": "Grain's Groups: what a group is and how to start one, over the groups worth browsing, those shared in most lately first, each opening its profile (no params)",
 	"origins": [
 		"https://cdn.grain.social",
 		"https://grain.social"

@@ -144,70 +144,58 @@
 											}
 										},
 										{
-											"component": "Text",
-											"props": {
-												"value": {
-													"$": [
-														"displayName",
-														"handle"
-													]
-												},
-												"style": "strong"
-											}
-										},
-										{
-											"component": "Text",
-											"props": {
-												"value": {
-													"$": "description"
-												},
-												"style": "muted",
-												"clamp": 2
-											}
-										},
-										{
 											"component": "Stack",
 											"props": {
-												"when": "members",
 												"gap": "xs"
 											},
 											"children": [
 												{
-													"component": "Faces",
+													"component": "Text",
 													"props": {
-														"style": "pile",
-														"items": {
-															"$": "members"
-														},
-														"src": {
-															"$": "avatar"
-														},
-														"name": {
+														"value": {
 															"$": [
 																"displayName",
 																"handle"
 															]
 														},
-														"handle": {
-															"$": "handle"
-														},
-														"href": {
-															"$": "did"
-														},
-														"max": 3
+														"style": "strong",
+														"clamp": 2
 													}
 												},
 												{
 													"component": "Text",
 													"props": {
 														"value": {
-															"$": "memberCount"
+															"$": "description"
 														},
-														"countNoun": [
-															"member",
-															"members"
-														],
-														"style": "muted"
+														"style": "muted",
+														"clamp": 2
+													}
+												}
+											]
+										},
+										{
+											"component": "Box",
+											"props": {
+												"style": "tag"
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$pick": [
+																{
+																	"$": "joinPolicy"
+																},
+																{
+																	"open": "Open to join",
+																	"request": "Join by request",
+																	"invite": "Invite only"
+																}
+															]
+														},
+														"style": "label"
 													}
 												}
 											]

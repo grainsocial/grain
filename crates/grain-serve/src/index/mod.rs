@@ -370,6 +370,12 @@ impl Index {
             Some(_) => edge::record_images(&tx, uri)?,
             None => Vec::new(),
         };
+        // A submission ranks the group it names, and the one it named.
+        let submitted = table == "group_submission";
+        let named = match submitted {
+            true => groups::submission_group(&tx, uri)?,
+            false => None,
+        };
         let columns = row.columns();
         let sql = format!(
             "INSERT INTO {table} (uri, cid, did, indexed_at, {names}) VALUES (?1, ?2, ?3, ?4, {slots})
@@ -381,6 +387,13 @@ impl Index {
         let mut values: Vec<&dyn ToSql> = vec![&uri, &cid, &did, &indexed_at];
         values.extend(row.params());
         tx.prepare_cached(&sql)?.execute(&*values)?;
+        if submitted {
+            let names = record["group"].as_str();
+            let was = named.as_deref().filter(|g| Some(*g) != names);
+            for group in was.into_iter().chain(names) {
+                groups::rerank(&tx, group)?;
+            }
+        }
         tx.execute("DELETE FROM self_label WHERE uri = ?1", [uri])?;
         for val in records::self_labels(record) {
             tx.execute(
@@ -425,7 +438,14 @@ impl Index {
         stamp(&tx, uri, rev, true)?;
         tx.execute("DELETE FROM self_label WHERE uri = ?1", [uri])?;
         let images = edge::record_images(&tx, uri)?;
+        let named = match table {
+            "group_submission" => groups::submission_group(&tx, uri)?,
+            _ => None,
+        };
         let deleted = tx.execute(&format!("DELETE FROM {table} WHERE uri = ?1"), [uri])?;
+        if let Some(group) = named {
+            groups::rerank(&tx, &group)?;
+        }
         tx.commit()?;
         self.to_purge(images);
         Ok(deleted > 0)

@@ -105,10 +105,60 @@ const KEEP_POOL_RECORD: &str = "INSERT OR REPLACE INTO pool_record
       (group_did, collection, did, rkey, cid, value, created_at)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
 
-/// When `?1`'s pool last moved: its newest record, or a submission to it.
-const ACTIVE: &str = "max(coalesce((SELECT max(p.created_at) FROM pool_record p
-      WHERE p.group_did = ?1), ''),
-    coalesce((SELECT max(s.created_at) FROM group_submission s WHERE s.group_did = ?1), ''))";
+/// Ranks `?1` for browsing (`group_view.rank_at`), `?2` being now: when a
+/// member last shared a gallery in it, moved later by a few days for each
+/// doubling of the members who shared one in the fortnight up to then,
+/// so a group many share in stays ahead of one where a single gallery was
+/// posted a little later, and either falls behind as it goes quiet.
+/// A gallery counts as the group's feed and page show it, from the earlier
+/// of its `createdAt` and when the index held it (a pool's, of now), so a
+/// clock set ahead cannot pin a group to the top. A group no member shared
+/// in ranks `''`, last.
+const RANK: &str = "UPDATE group_view SET rank_at = coalesce((
+      SELECT strftime('%Y-%m-%dT%H:%M:%fZ', latest, '+' || CASE
+          WHEN n >= 16 THEN 8 WHEN n >= 8 THEN 6 WHEN n >= 4 THEN 4 WHEN n >= 2 THEN 2 ELSE 0
+        END || ' days')
+      FROM (SELECT latest, (SELECT count(DISTINCT did) FROM (SHARED)
+          WHERE at >= strftime('%Y-%m-%dT%H:%M:%fZ', latest, '-14 days')) AS n
+        FROM (SELECT max(at) AS latest FROM (SHARED)))
+    ), '') WHERE did = ?1";
+
+/// [`RANK`], the galleries shared in `?1` in its place, each its author
+/// (`did`) and when (`at`): its pool's and its public ones.
+fn rank_sql() -> String {
+    use crate::read::{feed::listed, group};
+    let shared = format!(
+        "SELECT p.did, min(p.created_at, ?2) AS at FROM pool_record p
+           WHERE p.group_did = ?1 AND p.collection = 'social.grain.gallery' AND {}
+         UNION ALL
+         SELECT s.did, min(s.created_at, s.indexed_at) AS at
+           FROM group_submission s JOIN gallery g ON g.uri = s.gallery
+           WHERE s.group_did = ?1 AND g.did = s.did AND {} AND {}",
+        group::pooled_by("p"),
+        group::pooled("s"),
+        listed("g"),
+    );
+    RANK.replace("SHARED", &shared)
+}
+
+/// Ranks `group` again ([`RANK`]), as what was shared in it changed.
+pub(super) fn rerank(db: &rusqlite::Connection, group: &str) -> rusqlite::Result<()> {
+    static SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(rank_sql);
+    db.prepare_cached(&SQL)?
+        .execute([group, &grain::keys::now_iso()])?;
+    Ok(())
+}
+
+/// The group the submission at `uri` names, as the index holds it.
+pub(super) fn submission_group(
+    db: &rusqlite::Connection,
+    uri: &str,
+) -> rusqlite::Result<Option<String>> {
+    let sql = "SELECT group_did FROM group_submission WHERE uri = ?1";
+    db.prepare_cached(sql)?
+        .query_row([uri], |r| r.get(0))
+        .optional()
+}
 
 fn keep_pool_record(tx: &Transaction, group: &str, r: &PoolRecord) -> rusqlite::Result<usize> {
     let value = r.value.to_string();
@@ -196,12 +246,9 @@ impl Index {
         };
         let galleries = chosen.as_deref().unwrap_or(&group.galleries);
         tx.execute(
-            &format!(
-                "INSERT INTO group_view (did, handle, display_name, description, avatar, url,
-                   join_policy, galleries, pool, member_count, roles, active_at, synced_at,
-                   meta_refused)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, {ACTIVE}, ?12, ?13)"
-            ),
+            "INSERT INTO group_view (did, handle, display_name, description, avatar, url,
+               join_policy, galleries, pool, member_count, roles, synced_at, meta_refused)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 g,
                 group.handle,
@@ -247,6 +294,7 @@ impl Index {
                 params![g, uri, val],
             )?;
         }
+        rerank(&tx, g)?;
         tx.commit()
     }
 
@@ -284,10 +332,7 @@ impl Index {
         for r in records {
             keep_pool_record(&tx, group, r)?;
         }
-        tx.execute(
-            &format!("UPDATE group_view SET active_at = {ACTIVE} WHERE did = ?1"),
-            [group],
-        )?;
+        rerank(&tx, group)?;
         tx.commit()
     }
 

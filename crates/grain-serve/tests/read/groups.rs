@@ -526,6 +526,64 @@ async fn groups_are_listed_a_page_at_a_time() {
 }
 
 #[tokio::test]
+async fn groups_many_share_in_lately_are_browsed_first() {
+    let w = world().await;
+    // Riders: Alice and Carol each shared a gallery in its pool, a day
+    // before now.
+    keep_group(&w, roster(&w), Vec::new());
+    for (did, rkey) in [(ALICE, "g1"), (CAROL, "g2")] {
+        let mut records = pooled_gallery(did, rkey, 0, None);
+        for r in &mut records {
+            r.created_at = "2026-10-30T12:00:00.000Z".into();
+        }
+        w.index.keep_pool_repo(GROUP, did, &records).unwrap();
+    }
+    let keep = |did: &str, join: &str, galleries: &str, members: Vec<Member>| {
+        let group = Group {
+            did: did.into(),
+            join_policy: Some(join.into()),
+            galleries: galleries.into(),
+            roles: json!({}),
+            members,
+            ..Group::default()
+        };
+        w.index.keep_group(&group).unwrap();
+        w.declaration(did, "create");
+    };
+    // Gravel, where Bob alone shares, now; Quiet, where nobody has yet;
+    // one not connected and one members-only by invite alone, which lead
+    // anyone outside them nowhere.
+    const QUIET: &str = "did:plc:quiet";
+    const UNCONNECTED: &str = "did:plc:unconnected";
+    const INVITED: &str = "did:plc:invited";
+    keep(OTHER, "open", "public", vec![member(BOB, &[], None)]);
+    keep(QUIET, "open", "public", vec![member(BOB, &[], None)]);
+    keep(UNCONNECTED, "open", "none", Vec::new());
+    keep(
+        INVITED,
+        "invite",
+        "members",
+        vec![member(&w.did, &[], None)],
+    );
+    let gallery = w.gallery(BOB, "g3", "Gravel");
+    let shared = json!({"group": OTHER, "gallery": gallery, "createdAt": NOW});
+    let submission = w.put(BOB, "social.grain.group.submission", "s1", shared);
+
+    // Two sharing a day ago lead one sharing now; one sharing at all leads
+    // none.
+    let body = w.ok(LIST, "").await;
+    assert_eq!(found(&body, "groups"), [GROUP, OTHER, QUIET]);
+    // The invite-only group to its member, ranked last as nobody shared
+    // in it.
+    let body = w.ok_as(LIST, "").await;
+    assert_eq!(found(&body, "groups"), [GROUP, OTHER, QUIET, INVITED]);
+    // Its one gallery taken back, Gravel is as quiet as Quiet.
+    w.index.delete(&submission).unwrap();
+    let body = w.ok(LIST, "").await;
+    assert_eq!(found(&body, "groups"), [GROUP, QUIET, OTHER]);
+}
+
+#[tokio::test]
 async fn a_takedown_and_a_new_member_are_told_as_notices() {
     let w = world().await;
     keep_group(&w, roster(&w), Vec::new());

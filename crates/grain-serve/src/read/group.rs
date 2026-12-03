@@ -120,14 +120,19 @@ const POOLS_UNMUTED_SQL: &str = "SELECT m.group_did FROM group_member m
     JOIN group_view v ON v.did = m.group_did WHERE m.did = ?1 AND v.pool IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM mute WHERE did = ?1 AND subject = m.group_did)";
 
-/// A page of every group whose face `?4` may see, the one whose pool
-/// moved latest first.
+/// A page of the groups worth browsing to `?4`, past `(?1, ?2)` by rank
+/// and DID, the best ranked first ([`crate::index::groups`]'s `RANK`):
+/// each Grain is connected to, whose face they may see, and which they
+/// could see into or ask to join, unless they are in it already. A group
+/// not connected, or members-only and by invite alone, leads an outsider
+/// nowhere.
 fn list_sql() -> String {
     format!(
-        "SELECT did, active_at FROM group_view v
-         WHERE (active_at, did) < (?1, ?2)
-           AND ({} OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_did = v.did AND m.did = ?4))
-         ORDER BY active_at DESC, did DESC LIMIT ?3",
+        "SELECT did, rank_at FROM group_view v
+         WHERE (rank_at, did) < (?1, ?2) AND v.galleries != 'none'
+           AND (({} AND NOT (v.galleries = 'members' AND v.join_policy IS 'invite'))
+             OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_did = v.did AND m.did = ?4))
+         ORDER BY rank_at DESC, did DESC LIMIT ?3",
         face_public("v")
     )
 }
@@ -185,7 +190,7 @@ fn public_count_sql() -> String {
 /// group did not take down (`!takedown` on it), and its author a member
 /// of the group and an account grain shows: neither taken down here nor
 /// inactive at its host, as a public gallery's.
-fn pooled_by(p: &str) -> String {
+pub fn pooled_by(p: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM group_member m WHERE m.group_did = {p}.group_did AND m.did = {p}.did)
          AND NOT EXISTS (SELECT 1 FROM group_label l WHERE l.group_did = {p}.group_did
@@ -1303,8 +1308,8 @@ pub fn get_members(r: &Reader, p: &Params) -> Result<Value, Failure> {
     Ok(answer)
 }
 
-/// `social.grain.group.listGroups`: every group whose face the viewer
-/// sees, the one whose pool moved latest first; with `member`, the groups
+/// `social.grain.group.listGroups`: the groups worth browsing, the best
+/// ranked first ([`list_sql`]); with `member`, the groups
 /// that account is in where a new gallery may be posted, public or into a
 /// pool, of those whose face the viewer sees: not a secret group with no
 /// pool yet.
@@ -1328,10 +1333,10 @@ pub fn list_groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
             groups.into_iter().map(|g| r.group_view(g, 0)).collect();
         return Ok(json!({"groups": views?}));
     }
-    let (at, after) = p.after(false)?;
+    let (rank, after) = p.after(false)?;
     let over = (limit + 1) as i64;
-    let rows: Vec<(String, String)> = r.all(&list_sql(), params![at, after, over, r.viewer])?;
-    let (rows, cursor) = page(rows, limit, |(did, at)| (at.as_str(), did.as_str()));
+    let rows: Vec<(String, String)> = r.all(&list_sql(), params![rank, after, over, r.viewer])?;
+    let (rows, cursor) = page(rows, limit, |(did, rank)| (rank.as_str(), did.as_str()));
     let dids: Vec<&str> = rows.iter().map(|(d, _)| d.as_str()).collect();
     let kept = r.groups_kept(&dids)?;
     let views: rusqlite::Result<Vec<Value>> = dids

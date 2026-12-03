@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Groups worth browsing, most recently active first. With `gallery`, each group carries the viewer's standing for that gallery. With `member`, the groups that account is in whose galleries Grain reads, public or members-only, by name (a new gallery's Post to, each with the viewer's `post`). No auth needed; the viewer's standing needs it.",
+      "description": "Groups worth browsing: those Grain is connected to that the viewer could see into or ask to join, or is in, ranked by how lately galleries were shared in each and by how many of its members, so a group many share in leads and a quiet one falls behind. With `gallery`, each group carries the viewer's standing for that gallery. With `member`, the groups that account is in whose galleries Grain reads, public or members-only, by name (a new gallery's Post to, each with the viewer's `post`). No auth needed; the viewer's standing needs it.",
       "parameters": {
         "type": "params",
         "properties": {
