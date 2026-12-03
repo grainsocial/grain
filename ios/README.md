@@ -1,6 +1,6 @@
 # Grain on iOS
 
-The next version of grain-ios (`social.grain.grain`, marketing version 13),
+The next version of grain-ios (`social.grain.grain`, marketing version 14),
 the iOS counterpart of the web shell in `web/`: Grain's tabs along the foot
 (Home, Explore, Notifications, Profile), each a navigation stack of HUD's
 server-resolved views drawn natively by HUDKit (`hud.HUDKit`, from HUD's Swift registry),
