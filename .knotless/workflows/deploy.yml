@@ -64,6 +64,9 @@ env:
   GRAIN_APNS_TEAM_ID: YN68LN9T7Z
   GRAIN_APNS_TOPIC: social.grain.grain
   GRAIN_FCM_PROJECT_ID: grain-android-4d6d5
+  # The group host grain vouches for people to start groups on, once
+  # serve.env holds TURNSTILE_SECRET (docs/groups.md).
+  GRAIN_GROUP_HOST_URL: https://groups.grain.social
 steps:
   - name: tools
     run: |

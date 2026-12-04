@@ -32,6 +32,17 @@
 // localtest.me, which public DNS resolves to 127.0.0.1, to the port
 // registered for it, with a certificate from a local CA the system trusts.
 // The PDS, grain-serve and HUD are told to trust that CA too.
+//
+// Start a group works here as on grain.social: grain-serve vouches for an
+// account to the group host (docs/groups.md, "Starting a group"), which
+// takes grain-serve's word (FOUNDER_ISSUERS) and reads its did.json at its
+// address here (DID_WEB_HOSTS). Only alice, bob and carol, who make the
+// seed's groups, are the host's founders (HOST_ADMINS, INVITE_REQUIRED):
+// dave tries it. Every account here is minutes old, so grain-serve asks
+// for none of any age (`--founder-age-days 0`), and Cloudflare's testing
+// site key's token, which Cloudflare's own testing secret verifies for
+// example.com and no action, is verified by a Siteverify of this world's
+// own (`siteverify`) for the shell's name and the page's action.
 
 import { execFileSync, spawn } from 'node:child_process';
 import {
@@ -43,6 +54,7 @@ import {
 	readFileSync,
 	writeFileSync
 } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -176,6 +188,32 @@ const until = async (what, url) => {
 	throw new Error(`${what} did not come up at ${url}: see target/groups/logs`);
 };
 
+/// What the page's Turnstile widget gives with Cloudflare's always-passing
+/// testing site key, and that key.
+const TURNSTILE_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
+const TURNSTILE_SITE_KEY = '1x00000000000000000000AA';
+
+/// Siteverify on `port`, answering the testing key's token as Cloudflare
+/// answers a real one from the page at `hostname`, for its action, and
+/// refusing any other; what stops it.
+const siteverify = (port, hostname) =>
+	new Promise((done, fail) => {
+		const server = createHttpServer((req, res) => {
+			let body = '';
+			req.on('data', (chunk) => (body += chunk));
+			req.on('end', () => {
+				const human = new URLSearchParams(body).get('response') === TURNSTILE_TOKEN;
+				const said = human
+					? { success: true, action: 'start-group', hostname, 'error-codes': [] }
+					: { success: false, 'error-codes': ['invalid-input-response'] };
+				res.writeHead(200, { 'content-type': 'application/json' });
+				res.end(JSON.stringify(said));
+			});
+		});
+		server.on('error', fail);
+		server.listen(port, '127.0.0.1', () => done(() => new Promise((r) => server.close(r))));
+	});
+
 let stopping = false;
 const stop = async (code = 0) => {
 	if (stopping) return;
@@ -189,7 +227,7 @@ process.on('SIGINT', () => stop());
 process.on('SIGTERM', () => stop());
 
 try {
-	const [serve, gh, hud, web, img, js, gc] = await Promise.all(Array.from({ length: 7 }, free));
+	const [serve, gh, hud, web, img, js, gc, sv] = await Promise.all(Array.from({ length: 8 }, free));
 	const hostUrl = `http://localhost:${gh}`;
 	const SERVICES = {
 		'did:web:grain.social#grain_appview': `http://127.0.0.1:${serve}`,
@@ -219,6 +257,8 @@ try {
 	);
 	const net = JSON.parse(await pds.line);
 	const accounts = Object.fromEntries(net.accounts.map((a) => [a.handle.split('.')[0], a]));
+	// The host's founders: those the seed makes groups as. dave is none.
+	const founders = ['alice', 'bob', 'carol'].map((name) => accounts[name].did);
 
 	console.log('starting the group host…');
 	const host = start('group-host', join(groupHost, 'target/debug/group-host'), [], {
@@ -234,7 +274,13 @@ try {
 			CONSOLE_URL: named(NAMES.console),
 			HANDLE_DOMAIN: `.${NAMES.groups}.${DOMAIN}`,
 			HANDLE_RESOLVERS: net.pds,
-			RATE_LIMITS: 'off'
+			RATE_LIMITS: 'off',
+			// Founders: its operators, and whom grain-serve vouches for, its
+			// did:web's document read from grain-serve itself.
+			INVITE_REQUIRED: 'true',
+			HOST_ADMINS: founders.join(','),
+			FOUNDER_ISSUERS: 'did:web:grain.social',
+			DID_WEB_HOSTS: `grain.social=127.0.0.1:${serve}`
 		},
 		wanted: (l) => l.includes('listening on')
 	});
@@ -272,6 +318,7 @@ try {
 	);
 	stops.push(await images({ plc: net.plc, port: img }));
 	alias(NAMES.images, img);
+	stops.push(await siteverify(sv, `${NAMES.shell}.${DOMAIN}`));
 
 	console.log('starting grain-serve…');
 	const index = mkdtempSync(join(tmpdir(), 'grain-groups-serve-'));
@@ -299,7 +346,15 @@ try {
 			['--connect-url', named(NAMES.pictures)],
 			// Where an admin lands back from connecting a group: its page on the
 			// web.
-			['--site-url', shell]
+			['--site-url', shell],
+			// Start a group: vouching to the host, at its console's https name
+			// and as its own DID, for accounts of any age, their Turnstile
+			// tokens verified by this world's Siteverify.
+			['--group-host-url', named(NAMES.console)],
+			['--group-host-did', hostDid],
+			['--founder-age-days', '0'],
+			['--turnstile-api', `http://127.0.0.1:${sv}/siteverify`],
+			['--turnstile-hostnames', `${NAMES.shell}.${DOMAIN}`]
 		].flat(),
 		{
 			env: {
@@ -311,7 +366,8 @@ try {
 				GRAIN_CA_CERTS: ca,
 				GRAIN_CDN_KEY: randomBytes(32).toString('hex'),
 				GRAIN_CDN_SALT: randomBytes(16).toString('hex'),
-				RUST_LOG: 'info'
+				RUST_LOG: 'info',
+				TURNSTILE_SECRET: 'grain-world'
 			}
 		}
 	);
@@ -360,7 +416,8 @@ try {
 			env: {
 				HUD_INTERNAL_URL: `http://127.0.0.1:${hud}`,
 				PUBLIC_ORIGIN: shell,
-				SESSION_SECRET: randomBytes(32).toString('hex')
+				SESSION_SECRET: randomBytes(32).toString('hex'),
+				TURNSTILE_SITE_KEY
 			}
 		}
 	);
@@ -381,6 +438,7 @@ try {
 		images: named(NAMES.images),
 		atgrp: join(groupHost, 'target/debug/atgrp'),
 		domain: `.${NAMES.groups}.${DOMAIN}`,
+		founders,
 		accounts,
 		logs
 	};
@@ -418,6 +476,8 @@ page the password "password", and Accept.
 The network checks: node harness/groups-checks.mjs
 The command, as alice: ATGRP_HOST=${hostUrl} ATGRP_HOST_DID=${hostDid} PDS_URL=${net.pds} ATGRP_AS=alice.test ATGRP_PASSWORD=password ${world.atgrp} group show rainshadow-riders${world.domain}
 Logs: ${logs}
+
+Start a group, as one Grain vouches for: sign in as dave.test at ${shell}/groups/start
 
 ctrl-c stops it all.`);
 } catch (e) {

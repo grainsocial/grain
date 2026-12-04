@@ -7190,5 +7190,29 @@
       "did": "{viewer}"
     },
     "status": 400
+  },
+  {
+    "answer": {
+      "accountAge": "known",
+      "accountCreatedAt": "{recent}",
+      "eligible": false,
+      "labeledSpam": false,
+      "minimumAgeDays": 7,
+      "oldEnough": false
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.group.getFounderEligibility",
+    "from": "next: /groups/start, the page's checks (web/src/routes/groups/start/+page.server.ts)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "error": "MethodNotImplemented",
+      "message": "this server vouches for no one to start groups"
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.group.getFounderAdmission?turnstile=XXXX.DUMMY.TOKEN.XXXX",
+    "from": "next: /groups/start's form, its Turnstile token (web/src/routes/groups/start/+page.server.ts)",
+    "status": 501
   }
 ]

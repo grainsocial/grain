@@ -1,0 +1,57 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.group.getFounderEligibility",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Whether Grain vouches for the viewer to start groups on its group host (social.grain.group.getFounderAdmission), and which of its conditions the viewer meets: an account at least minimumAgeDays old on the network, by the first operation of its PLC history, and no spam label from Grain's labeler. Requires auth.",
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["eligible"],
+          "properties": {
+            "eligible": {
+              "type": "boolean",
+              "description": "Whether the viewer meets every condition, so that getFounderAdmission vouches for them."
+            },
+            "oldEnough": {
+              "type": "boolean",
+              "description": "Whether the viewer's account was made at least minimumAgeDays ago."
+            },
+            "minimumAgeDays": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How old, in days, an account must be before Grain vouches for it: seven unless this server says otherwise."
+            },
+            "accountAge": {
+              "type": "string",
+              "knownValues": ["known", "noHistory", "unknown"],
+              "description": "Whether Grain knows when the account was made: known (accountCreatedAt says when), noHistory (its DID has no PLC history, as a did:web has none, so Grain does not vouch for it), or unknown (the PLC directory did not say just now: ask again)."
+            },
+            "accountCreatedAt": {
+              "type": "string",
+              "format": "datetime",
+              "description": "When the account was made: the first operation of its PLC history. Absent where accountAge is not known."
+            },
+            "labeledSpam": {
+              "type": "boolean",
+              "description": "Whether Grain's labeler labels the account, or one of its records, spam."
+            },
+            "host": {
+              "type": "string",
+              "format": "uri",
+              "description": "The group host Grain vouches for people to, where they start groups. Absent where this server vouches for no one."
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "AuthenticationRequired",
+          "description": "No account asks."
+        }
+      ]
+    }
+  }
+}

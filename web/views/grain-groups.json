@@ -59,7 +59,7 @@
 											"props": {
 												"label": "Start a group",
 												"style": "button",
-												"href": "https://groups.grain.social"
+												"href": "https://grain.social/groups/start"
 											}
 										}
 									]
@@ -203,9 +203,9 @@
 									{
 										"step": "1",
 										"title": "Start a group",
-										"text": "Sign in at groups.grain.social with the account you use on Grain. Give the group a name, an address and how people join. You're its first admin.",
-										"href": "https://groups.grain.social",
-										"label": "Open groups.grain.social"
+										"text": "Once your account is a week old, Grain sends you to groups.grain.social, signed in with the account you use on Grain. Give the group a name, an address and how people join. You're its first admin.",
+										"href": "https://grain.social/groups/start",
+										"label": "Start a group"
 									},
 									{
 										"step": "2",

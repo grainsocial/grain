@@ -42,6 +42,7 @@ GRAIN_APNS_KEY_FILE=/data/certs/AuthKey.p8
 GRAIN_FCM_KEY_FILE=/data/certs/firebase.json
 CLOUDFLARE_ACCOUNT_ID=<id>
 CLOUDFLARE_AI_TOKEN=<token>    # Workers AI only, for Clef
+TURNSTILE_SECRET=<secret>      # the secret of /groups/start's Turnstile widget (docs/groups.md)
 ```
 
 What is not a secret is a flag in `docker-compose.yml`, set from `.env`

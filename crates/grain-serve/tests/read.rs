@@ -64,6 +64,7 @@ async fn world_of(cdn: Cdn, bsky_appview: Option<String>) -> World {
         cards: Default::default(),
         rankings: Default::default(),
         groups: None,
+        admission: Default::default(),
     })
     .await;
     let account = net::account().await;
@@ -1076,6 +1077,7 @@ async fn the_viewer_is_who_their_token_says() {
         cards: Default::default(),
         rankings: Default::default(),
         groups: None,
+        admission: Default::default(),
     })
     .await;
     let (status, body) = undid.get_with(&path, "Bearer x").await;
@@ -1207,6 +1209,7 @@ async fn the_feeds_are_named_by_uri() {
         cards: Default::default(),
         rankings: Default::default(),
         groups: None,
+        admission: Default::default(),
     })
     .await;
     for path in [

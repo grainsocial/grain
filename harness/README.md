@@ -98,6 +98,31 @@ brings its declaration. A
 member's write in a pool shows within moments, as the host tells
 grain-serve of it; every group is read whole again hourly.
 
+### Starting a group
+
+The host starts groups only for its founders (`INVITE_REQUIRED=true`):
+alice, bob and carol, who make the seed's groups, are its operators
+(`HOST_ADMINS`), and so founders; dave is not, and is the one to try Start
+a group as. Sign in as `dave.test` and open
+https://grain-world.localtest.me/groups/start (or the Groups page's Start a
+group). grain-serve vouches for an account of any age here
+(`--founder-age-days 0`, as every account is minutes old), to the host as
+its own DID (`--group-host-did did:web:opensocial.fyi`), sending the
+browser to the console's `/new?admit=` (`--group-host-url
+https://console.grain-groups.localtest.me`). The host takes grain-serve's
+admissions (`FOUNDER_ISSUERS=did:web:grain.social`) and reads its
+`did.json`, which names the key they're signed with, from grain-serve's
+port (`DID_WEB_HOSTS=grain.social=127.0.0.1:<port>`).
+
+The page's Turnstile widget uses Cloudflare's always-passing testing site
+key (the web's `TURNSTILE_SITE_KEY=1x00000000000000000000AA`), whose token
+is `XXXX.DUMMY.TOKEN.XXXX`. Cloudflare's testing secret verifies that for
+`example.com` and no action, which grain-serve refuses, so `groups.mjs`
+runs a Siteverify of its own (`siteverify`) that verifies that token for
+the shell's name and the action `start-group`, and grain-serve asks it
+(`--turnstile-api`, `--turnstile-hostnames grain-world.localtest.me`, any
+`TURNSTILE_SECRET`).
+
 ### grain-serve's tests of groups
 
 `crates/grain-serve/tests/groups/` (in the `spaces` test binary) starts

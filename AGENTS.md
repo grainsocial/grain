@@ -469,7 +469,10 @@ re-derivable: backfill fetches them from the network. These are not:
 hosts signs with: change it and every group's session is void; its `groups`
 key is the groups secret, which signs the URLs of groups' pool pictures and
 the tokens group hosts notify grain-serve with: change it and those out
-there fail until renewed), `push_token`, `preference`, `notification_pref`,
+there fail until renewed; its `atproto` key is the one its DID document
+names, which signs the admissions it vouches for people to start groups
+with: change it and those signed in the last ten minutes fail),
+`push_token`, `preference`, `notification_pref`,
 `notification_seen`, `label`, `mute`, `report`, `story_view`,
 `space_support`, `group_session` (each group's session an admin of it gave
 Grain at its host: lose it and the group is not connected until an admin

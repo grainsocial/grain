@@ -16,6 +16,10 @@
 //! Each is at the address the document is read from: `did:web` resolves at
 //! `https://<host>`, or the scheme `GRAIN_DID_WEB_SCHEME` names.
 //!
+//! It names one key, `#atproto`, as a service that signs does: the key it
+//! signs the admissions it vouches for people to start groups with
+//! ([`crate::admission`]), which a group host checks against it.
+//!
 //! Public, and read by pages on other sites, so any origin may read it.
 
 use crate::App;
@@ -44,8 +48,8 @@ pub fn auth(app: &App) -> Option<ServiceAuth> {
 }
 
 /// `/.well-known/did.json`: the server's DID document, or 404 for a server
-/// with no public URL, which has no DID. It signs nothing, so it names no
-/// key.
+/// with no public URL, which has no DID. It names its `#atproto` key where
+/// it keeps one, as a server with an index does.
 pub async fn did_document(State(app): State<Arc<App>>) -> Response {
     let Some(did) = &app.did else {
         let why = "this server has no public URL, and so no DID";
@@ -58,6 +62,7 @@ pub async fn did_document(State(app): State<Arc<App>>) -> Response {
         (LABELER, "AtprotoLabeler", endpoint.as_str()),
         (MENTION_SEARCH, "MentionSearchService", endpoint.as_str()),
     ];
+    let key = app.admission.key.as_ref().map(|key| key.public());
     let cached = [(header::CACHE_CONTROL, "public, max-age=3600")];
-    (cached, DidDocument(document(did, None, &services))).into_response()
+    (cached, DidDocument(document(did, key.as_ref(), &services))).into_response()
 }

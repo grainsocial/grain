@@ -70,6 +70,20 @@ services:
       - ${GRAIN_GROUP_PICTURES:-}
       - --site-url
       - ${GRAIN_SITE_URL:-}
+      # Starting groups (docs/groups.md): the group host grain vouches for
+      # people to, empty for none, and its DID, the did:web of that unless
+      # set; how old, in days, an account must be (7 unless set); and the
+      # hostnames of the page whose Turnstile tokens it takes, GRAIN_DOMAIN
+      # unless deploy.sh is told others. Its Turnstile secret,
+      # TURNSTILE_SECRET, is in serve.env.
+      - --group-host-url
+      - ${GRAIN_GROUP_HOST_URL:-}
+      - --group-host-did
+      - ${GRAIN_GROUP_HOST_DID:-}
+      - --founder-age-days
+      - ${GRAIN_FOUNDER_AGE_DAYS:-}
+      - --turnstile-hostnames
+      - ${GRAIN_TURNSTILE_HOSTNAMES:-}
       # /metrics and PUT /log, inside the container alone: read them with
       # docker exec (docs/observability.md).
       - --metrics
@@ -94,8 +108,9 @@ services:
     env_file:
       # The secrets and key files: GRAIN_CDN_KEY, GRAIN_CDN_SALT,
       # BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE (paths under
-      # /data/certs), CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN. Kept on
-      # the host, never in the repository (deploy/README.md).
+      # /data/certs), CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN and
+      # TURNSTILE_SECRET. Kept on the host, never in the repository
+      # (deploy/README.md).
       - path: /etc/grain-serve/serve.env
         required: false
     volumes:

@@ -6,7 +6,8 @@
 //! notifications ([`notification`]) and the devices they are pushed to
 //! ([`push`]), the stories it watched ([`story`]), muting ([`graph`]),
 //! moderation ([`moderation`]), permissioned spaces ([`spaces`]), groups
-//! ([`groups`]), what goes with a gallery ([`gallery`]), accounts
+//! ([`groups`]) and vouching for people to start them ([`admission`]),
+//! what goes with a gallery ([`gallery`]), accounts
 //! that go ([`accounts`]), draws the cards links unfurl into ([`og`]),
 //! and serves the apps' OAuth client document ([`apps`]); what it does
 //! not answer is not found.
@@ -15,6 +16,7 @@
 //! with what arrives and purged of what goes ([`edge`]).
 
 pub mod accounts;
+pub mod admission;
 pub mod apps;
 pub mod backfill;
 pub mod cdn;
@@ -80,11 +82,16 @@ pub const FLAGS: &[&str] = &[
     "--clef-url",
     "--check-index",
     "--metrics",
+    "--group-host-url",
+    "--turnstile-hostnames",
+    "--turnstile-api",
+    "--group-host-did",
+    "--founder-age-days",
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>]
-environment: GRAIN_ADMIN_DIDS, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--turnstile-hostnames <host>[,...]] [--turnstile-api <https://siteverify>] [--group-host-did <did>] [--founder-age-days <n>]
+environment: GRAIN_ADMIN_DIDS, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, TURNSTILE_SECRET, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
 /// secrets, key files and who its admins are, its environment.
@@ -156,6 +163,22 @@ pub struct Settings {
     /// `--metrics`: where `/metrics` and `PUT /log` are answered, apart
     /// from the rest ([`telemetry::admin`]). None answers them nowhere.
     pub metrics: Option<String>,
+    /// `--group-host-url`: the group host grain vouches for people to
+    /// start groups on ([`admission`]), where its console is. None
+    /// vouches for no one.
+    pub group_host: Option<String>,
+    /// `--group-host-did`: the group host's DID, an admission's `aud`.
+    /// None is the `did:web` of `--group-host-url`.
+    pub group_host_did: Option<String>,
+    /// `--founder-age-days`: how old, in days, an account must be before
+    /// grain vouches for it. None is [`admission::OLD_DAYS`].
+    pub founder_age_days: Option<u64>,
+    /// `TURNSTILE_SECRET` from the environment, and
+    /// `--turnstile-hostnames` and `--turnstile-api`, None being
+    /// [`admission::SITEVERIFY`]: how the page for starting a group's
+    /// Cloudflare Turnstile tokens are verified ([`admission::Turnstile`]).
+    /// With no secret, grain vouches for no one.
+    pub turnstile: Option<admission::Turnstile>,
 }
 
 /// `grain-serve`'s settings, from its arguments, the first being the
@@ -219,6 +242,23 @@ impl Settings {
             clef: classify::clef::Config::given(given),
             check_index: get("--check-index").map(PathBuf::from),
             metrics: get("--metrics"),
+            group_host: url("--group-host-url"),
+            group_host_did: get("--group-host-did"),
+            founder_age_days: match get("--founder-age-days") {
+                Some(n) => Some(n.parse().map_err(|_| "--founder-age-days takes a number")?),
+                None => None,
+            },
+            turnstile: get("TURNSTILE_SECRET").map(|secret| admission::Turnstile {
+                secret,
+                hostnames: get("--turnstile-hostnames")
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|host| !host.is_empty())
+                    .map(str::to_string)
+                    .collect(),
+                api: url("--turnstile-api").unwrap_or_else(|| admission::SITEVERIFY.into()),
+            }),
         })
     }
 
@@ -333,6 +373,19 @@ impl Settings {
         if let (Some(secret), Some(url)) = (&secret, pictures) {
             cdn = cdn.with_spaces(url, &secret.to_bytes());
         }
+        // What its DID document names `#atproto` and signs admissions
+        // with, kept in the index, for a server with a DID.
+        let key = match (&did, &index) {
+            (Some(_), Some(index)) => {
+                Some(groups::from_jwk(&index.oauth_key(admission::KID, made)?)?)
+            }
+            _ => None,
+        };
+        let host = self.group_host.as_deref();
+        let host_did = self.group_host_did.as_deref();
+        let host = host
+            .map(|url| admission::Host::at(url, host_did))
+            .transpose()?;
         // A client of group hosts under the key it was a client of PDSes
         // with.
         let groups = match (&secret, &index, &self.public_url) {
@@ -362,6 +415,13 @@ impl Settings {
             admins: self.admins.clone(),
             cards: og::Cards::default(),
             rankings: Default::default(),
+            admission: admission::Admission {
+                key,
+                host,
+                turnstile: self.turnstile.clone(),
+                old_days: self.founder_age_days.unwrap_or(admission::OLD_DAYS),
+                ..Default::default()
+            },
         })
     }
 }
@@ -390,6 +450,8 @@ pub struct App {
     pub cards: og::Cards,
     /// The For You rankings made lately ([`read::foryou::Rankings`]).
     pub rankings: read::foryou::Rankings,
+    /// What it vouches for people to start groups with ([`admission`]).
+    pub admission: admission::Admission,
 }
 
 impl App {
@@ -407,6 +469,7 @@ impl App {
             admins: Vec::new(),
             cards: og::Cards::default(),
             rankings: Default::default(),
+            admission: admission::Admission::default(),
         }
     }
 }
@@ -442,6 +505,14 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/_status", get(status::status))
         .route("/xrpc/_health", get(health))
         .route(atproto_server::did::PATH, get(did::did_document))
+        .route(
+            &format!("/xrpc/{}", admission::ELIGIBILITY),
+            get(admission::get_founder_eligibility),
+        )
+        .route(
+            &format!("/xrpc/{}", admission::ADMISSION),
+            get(admission::get_founder_admission),
+        )
         .route(&format!("/xrpc/{}", sync::LXM), post(sync::refresh_records))
         .route(
             &format!("/xrpc/{}", sync::INDEX_LXM),
@@ -640,6 +711,54 @@ mod tests {
     }
 
     #[test]
+    fn vouching_is_read_from_flags_and_the_secret() {
+        let secret = |name: &str| (name == "TURNSTILE_SECRET").then(|| "sekrit".to_string());
+        let flags = args(&[
+            "--group-host-url",
+            "https://groups.grain.social/",
+            "--turnstile-hostnames",
+            "grain.social, next.grain.social",
+        ]);
+        let set = Settings::parse(&flags, secret).unwrap();
+        assert_eq!(
+            set.group_host.as_deref(),
+            Some("https://groups.grain.social")
+        );
+        let turnstile = set.turnstile.clone().unwrap();
+        assert_eq!(turnstile.secret, "sekrit");
+        assert_eq!(turnstile.hostnames, ["grain.social", "next.grain.social"]);
+        assert_eq!(turnstile.api, admission::SITEVERIFY);
+        assert!(
+            !format!("{set:?}").contains("sekrit"),
+            "the secret is not shown"
+        );
+        // With no secret, no Turnstile, whatever the flags say.
+        let unset = Settings::parse(&flags, |_| None).unwrap();
+        assert_eq!(unset.turnstile, None);
+        let app = set.app(Ctx::new(Env::from_vars(|_| None))).unwrap();
+        let host = app.admission.host.as_ref().unwrap();
+        assert_eq!(host.did, "did:web:groups.grain.social");
+        assert!(app.admission.key.is_none(), "no DID and no index, no key");
+        assert_eq!(app.admission.old_days, admission::OLD_DAYS);
+        // A host whose DID is not its console's, and accounts of any age.
+        let local = args(&[
+            "--group-host-url",
+            "https://console.test",
+            "--group-host-did",
+            "did:web:opensocial.fyi",
+            "--founder-age-days",
+            "0",
+        ]);
+        let local = Settings::parse(&local, secret).unwrap();
+        let app = local.app(Ctx::new(Env::from_vars(|_| None))).unwrap();
+        let host = app.admission.host.as_ref().unwrap();
+        assert_eq!(host.did, "did:web:opensocial.fyi");
+        assert_eq!(app.admission.old_days, 0);
+        let days = Settings::parse(&args(&["--founder-age-days", "a week"]), secret);
+        assert_eq!(days.unwrap_err(), "--founder-age-days takes a number");
+    }
+
+    #[test]
     fn what_it_does_not_take_is_refused_with_its_usage() {
         let none = |_: &str| None;
         let unknown = Settings::parse(&args(&["--private"]), none).unwrap_err();
@@ -726,6 +845,10 @@ mod tests {
         assert_eq!(app.did.as_deref(), Some("did:web:grain.social"));
         assert_eq!(app.public_url.as_deref(), Some("https://grain.social"));
         assert!(app.groups.is_some(), "a DID and an index read groups");
+        assert!(
+            app.admission.key.is_some(),
+            "and keep the key that signs admissions"
+        );
         let bare = Settings::default().app(ctx()).unwrap();
         assert!(bare.index.is_none() && bare.did.is_none() && bare.public_url.is_none());
         let wrong = Settings {
