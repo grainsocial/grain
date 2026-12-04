@@ -1,10 +1,14 @@
-_Last Updated: June 3, 2025_
+_Last Updated: December 4, 2026_
 
 ## Overview
 
-Grain is a photo sharing app built on the [AT Protocol](https://atproto.com/). All data, including photos, galleries, favorites, and metadata, is public and stored on the AT Protocol network. Users can upload photos, create and favorite galleries, and view non-location EXIF metadata.
+Grain is a photo sharing app built on the [AT Protocol](https://atproto.com/). Users can upload photos, create and favorite galleries, post stories, comment, follow each other, join groups, and see the camera data and location attached to photos. Most of what you post is public and stored on the AT Protocol network; galleries in a members-only group are shown to its members (see Content).
 
-Grain is an open source project. These Terms apply to your use of the hosted version at `grain.social`, not to self-hosted instances or forks of the source code.
+Grain is an open source project. These Terms apply to your use of the hosted version at `grain.social`, the Grain apps for iOS and Android, and the group host at `groups.grain.social`. They don't apply to self-hosted instances or forks of the source code.
+
+## Who Can Use Grain
+
+You must be at least 13 years old to use Grain, or older where your jurisdiction sets a higher minimum.
 
 ## Account and Data Ownership
 
@@ -14,15 +18,25 @@ If you use a `grain.social` handle, your data may be stored on our own self-host
 
 ## Content
 
-You are responsible for any content you share. Do not upload content you do not have rights to. All uploads are publicly visible and cannot currently be set as private.
+You are responsible for any content you share. Do not upload content you do not have rights to.
 
-## Analytics
+Most uploads are public. A gallery posted to a members-only group is shown to that group's members instead, but it isn't end-to-end encrypted, and those who host it can read it. Our [Privacy Policy](/support/privacy) explains who can.
 
-We use [Goatcounter](https://www.goatcounter.com/) for basic analytics. No personal data is collected, tracked, or sold.
+## Groups
+
+A group's admins set its rules, decide who joins, and act on reports made to them. These Terms and our [Community Guidelines](/support/community-guidelines) apply in every group, and we can act on a group or its content as on any other.
+
+## Privacy
+
+Our [Privacy Policy](/support/privacy) explains what Grain keeps, who else handles it, and for how long.
 
 ## Prohibited Conduct
 
-Do not upload illegal content, harass users, impersonate others, or attempt to disrupt the network.
+Do not upload illegal content, harass users, impersonate others, or attempt to disrupt the network. Our [Community Guidelines](/support/community-guidelines) and [Child Safety Standards](/support/child-safety) set out what isn't allowed.
+
+## Moderation
+
+We label content and take it down from Grain when it breaks these Terms. Some content is scored automatically to help us find spam and nudity, but a person makes each decision, except that posts from accounts bridged from the fediverse are labelled as spam automatically. Because your data lives on your PDS, taking content down removes it from Grain, not from the network.
 
 ## Disclaimers
 

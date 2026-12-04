@@ -1,3 +1,5 @@
+_Last Updated: December 4, 2026_
+
 ## About Grain Social
 
 Grain Social is a photo-sharing service built on the AT Protocol. These guidelines apply specifically to Grain Social. While the protocol is decentralized and supports many independent services, our focus is on fostering a respectful, creative, and safe experience within our app.
@@ -36,4 +38,14 @@ We expect respectful conduct. This includes avoiding:
 
 ## Reporting Violations
 
-Help us keep the community safe. You can report photos, galleries, or accounts directly through the app or by contacting us at [support@grain.social](mailto:support@grain.social). Our moderation team will review and take action where needed.
+Help us keep the community safe. You can report galleries, stories, comments, groups and accounts directly through the app: open the item's menu and choose Report. You can also contact us at [support@grain.social](mailto:support@grain.social). Our moderation team will review and take action where needed.
+
+For a gallery in a group, you can report it to Grain or to the group's admins. A report to the admins goes to them alone, and they will see who made it. For anything illegal, or anything involving a child, choose Report to Grain. For a gallery that is members-only, write to us with its link.
+
+## Groups
+
+A group's admins can set rules of their own and act on reports made to them. These guidelines and our [Child Safety Standards](/support/child-safety) apply in every group, members-only ones included, and we act on group content as on any other.
+
+## How We Moderate
+
+We label content, and take it down from Grain, when it breaks these guidelines. Some content is scored automatically to help us find spam, scams, impersonation and nudity: a high score sends it to a person to review, and never takes anything down by itself. Posts from accounts bridged from the fediverse are labelled as spam automatically. See our [Privacy Policy](/support/privacy) for what is scored and by whom.

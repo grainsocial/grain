@@ -1,4 +1,4 @@
-_Last Updated: September 14, 2026_
+_Last Updated: December 4, 2026_
 
 ## Our Commitment
 
@@ -26,7 +26,9 @@ These standards are additional to, and read alongside, our [Community Guidelines
 
 ## Reporting to Us
 
-Every gallery, story, comment, and account on Grain carries a report control inside the app. Open the menu on the item, choose Report, pick the Child Safety category, and add any detail that helps us find the content. Reports go straight to our moderation queue and no account is needed beyond the one you are signed in with.
+Every gallery, story, comment, group, and account on Grain carries a report control inside the app. Open the menu on the item, choose Report, pick Something else, and say in the details that it concerns a child's safety, with anything that helps us find the content. Reports go straight to our moderation queue and no account is needed beyond the one you are signed in with.
+
+For a gallery in a group, choose Report to Grain. A report to a group's admins goes to them, not to us. For a gallery that is members-only, write to us with its link.
 
 You can also write to [support@grain.social](mailto:support@grain.social) at any time. We accept reports from anyone, whether or not they hold a Grain account.
 
@@ -36,7 +38,7 @@ Please do not download, save, or forward suspected child sexual abuse material i
 
 On obtaining actual knowledge of child sexual abuse material, Grain removes it, preserves the records required by law, and terminates the account responsible. We treat child safety reports ahead of every other kind of report in our queue.
 
-Because Grain is built on the AT Protocol, content lives in a user's own repository. Where material sits outside our control, we remove it from Grain's views and feeds, refuse to serve it, and notify the hosting provider so they can act on their copy.
+Because Grain is built on the AT Protocol, content lives in a user's own repository. Where material sits outside our control, we take it down from Grain: it leaves Grain's views and feeds, and we purge it from our image CDN. We notify the hosting provider so they can act on their copy.
 
 ## Compliance with Child Safety Laws
 

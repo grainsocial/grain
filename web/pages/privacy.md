@@ -1,40 +1,143 @@
-_Last Updated: April 12, 2026_
+_Last Updated: December 4, 2026_
 
-## Data Storage and Access
+## Who This Covers
 
-Your data is stored on the AT Protocol. If you use a `grain.social` handle, it may be stored on our PDS. We do not store or access data beyond the protocol's standard behavior.
+This policy covers Grain at `grain.social`, the Grain apps for iOS and Android, the group host at `groups.grain.social`, and the PDS for `grain.social` handles.
+
+## How Grain Works
+
+Grain is built on the [AT Protocol](https://atproto.com/). What you post lives in your own repository on your [PDS (Personal Data Server)](https://atproto.com/guides/glossary#pds-personal-data-server). That server hosts your account: ours if you have a `grain.social` handle, or Bluesky's, or another's. Grain reads the network and keeps an index, a copy of Grain's records, to draw feeds, search, profiles and notifications.
 
 ## Public Data
 
-All content on Grain is public. Private uploads are not currently supported.
+Most of what you post on Grain is public: your profile, galleries, photos, stories, favorites, comments, follows and blocks. Anyone can read these records, on Grain and in any other app on the network, and other services may keep copies. When you delete a record, it goes from your PDS and from Grain's index. We can't delete copies that others made.
+
+Stories leave the stories row after 24 hours. They stay public at their link, and in your story archive, until you delete them.
+
+Blocks are public records. Mutes are private: only Grain keeps them.
+
+## Members-Only Galleries in Groups
+
+Groups on Grain can keep their galleries members-only. A members-only gallery isn't public, but it isn't end-to-end encrypted either. It is written to the group's pool, a permissioned space, at your own PDS. These can read it: the group's members, your PDS, the group's host, and Grain, once an admin of the group has connected Grain to it. Grain keeps a copy of the pool's records to show them to members. It shows the pictures to members through links that expire within two hours.
+
+Leaving a group, or being removed from it, keeps your galleries in its pool. To delete them, use Delete my galleries here on the group's page.
+
+## Groups and the Group Host
+
+Groups started on Grain live on our group host, `groups.grain.social`. It keeps each group's profile, rules, roles and members, its invitations, its requests to join (with any message you add), and reports made to the group's admins. A group's admins see these, including who made a report to them. A group's profile is public unless the group shows it to members only.
+
+Before you start a group, Grain checks that your account is at least a week old. The check reads your account's history in the public PLC directory. Grain also checks that we haven't labelled your account as spam.
+
+## What Grain Keeps Besides Public Records
+
+- **Settings:** your pinned feeds, theme, defaults for new uploads, notification settings, and the announcements and invites you dismissed.
+- **Mutes:** the accounts and groups you muted.
+- **Story views:** which stories you watched, kept for a week.
+- **Notifications:** when you last read them.
+- **Push:** the device token and platform for each device you turn notifications on for (see Notifications below).
+- **Reports:** what you reported, the reason you chose, what you wrote, and your account.
+- **Moderation:** the labels and takedowns we give out, and the scores described under Moderation below.
+
+Grain also keeps the Bluesky posts and Bluesky follows of accounts that use Grain. These are public records. We use them to find a gallery's cross-post on Bluesky and to suggest people to follow.
+
+Grain doesn't hold your email address or password, except on our PDS: if you have a `grain.social` handle, the PDS holds the email address and password you signed up with, as any PDS does.
+
+## Signing In and Cookies
+
+You sign in at your own PDS. Grain's sign-in server keeps your session so that Grain can act for you: an access token that lasts an hour, and a refresh token that lasts 30 days and is renewed while you use Grain. On the web it sets these cookies, all of them needed for the site to work:
+
+- `__Host-grain-session`: the accounts you're signed in with, for 30 days, renewed as you use Grain.
+- `__Host-grain-signin`: a sign-in in progress, for 10 minutes.
+- `grain-scheme`: light or dark mode, for a year.
+
+When you type a handle to sign in, your browser or app asks [typeahead.waow.tech](https://typeahead.waow.tech), a service run by others, for matching accounts. Create one takes you to a PDS run by others, which has its own terms and policy.
 
 ## EXIF Metadata
 
-We optionally collect and display EXIF metadata from your photos, including camera make, model, and exposure information. You can control whether camera data is included in your uploads via Settings > Privacy. The metadata is stored according to standard AT Protocol storage mechanisms and is not retained outside the protocol or used for other purposes.
+Grain includes camera data from your photos by default: camera make and model, lens, exposure, aperture, focal length, ISO, flash, and when the photo was taken. It is stored with the photo on the AT Protocol, is public, and Grain keeps it in its index. You can turn it off for new uploads in Settings > Privacy.
 
-You can learn more about the types of metadata commonly embedded in photos at [exiv2.org](https://exiv2.org/tags.html).
+Grain re-encodes each photo as it is uploaded, which leaves the file's own metadata, GPS included, behind. You can learn more about the types of metadata commonly embedded in photos at [exiv2.org](https://exiv2.org/tags.html).
 
 ## Location Data
 
-Grain can optionally extract GPS coordinates from your photo metadata to display location information on your galleries. Location data is opt-in and can be disabled at any time via Settings > Privacy. When enabled, GPS coordinates are converted to an [H3](https://h3geo.org) hexagonal grid index and reverse-geocoded to a human-readable place name. The H3 index and place name are stored as part of your gallery record on the AT Protocol. Like all content on Grain, location data attached to galleries is public.
+Grain adds a location to new galleries and stories by default. You can turn it off at any time in Settings > Privacy. When it's on, Grain reads GPS coordinates from your photo's metadata. To name the place, Grain's server sends the coordinates to [OpenStreetMap's Nominatim](https://nominatim.org). The gallery or story then records the place's name, an [H3](https://h3geo.org) cell (an area about 130 metres across), and its address. Depending on the place, the address can include a street, a house number and a postal code. Like the rest of the gallery, this location is public.
 
-We do not collect or track your device location. Location data is derived solely from photo metadata that you choose to include.
+We do not collect or track your device location, and the apps don't ask for it. Location comes only from the photos you post.
+
+## Moderation
+
+To help moderators find spam, scams, impersonation and nudity, Grain sends some new content to [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) to be scored:
+
+- new photos, as a small copy;
+- the titles and descriptions of galleries;
+- the handles, display names, bios and gallery titles of accounts.
+
+Grain keeps each score with what was scored. A score never removes or hides anything by itself. A high score files a report, and a person reviews it. Accounts bridged from the fediverse by Bridgy Fed have their posts labelled as spam automatically.
+
+We keep reports, labels and takedowns, including after either account is deleted, so that we can enforce our rules.
+
+## Notifications
+
+If you turn on notifications in the iOS or Android app, Grain keeps your device's push token and sends notifications through Apple Push Notification service or Google's Firebase Cloud Messaging. A notification gives the other account's display name and what they did, such as favoriting your gallery or commenting on it. It does not include the comment's text. Grain deletes the token when you sign out, when Apple or Google say the device is gone, or when you delete your account.
+
+## Logs
+
+Grain's servers log each request: the page or method asked for, including any search terms, the app or browser asking, your account's DID when you're signed in, the result, and how long it took. They don't log your IP address, cookies, tokens, or what you post. Logs are kept for up to 30 days.
 
 ## Analytics
 
-We use [Goatcounter](https://www.goatcounter.com/) for analytics. It is privacy-focused: no IP addresses, cookies, or personal data is collected.
+We don't run analytics or tracking scripts.
 
 ## No Ads or Tracking
 
 We do not serve ads, use third-party tracking, or sell user data.
 
+## Who Else Handles Data
+
+- **Hetzner** runs our servers.
+- **Cloudflare** carries all traffic to `grain.social`, so it handles your IP address. It also runs our DNS, stores the pictures of accounts on our PDS, and scores content for moderation, as described above.
+- **Bunny.net** serves pictures through its CDN and stores our backups.
+- **Apple** and **Google** deliver push notifications.
+- **OpenStreetMap's Nominatim** names the place where a photo was taken.
+- **Resend** sends email for accounts on our PDS.
+- **typeahead.waow.tech** suggests accounts as you type a handle to sign in.
+- **Bluesky** relays the network that Grain reads. Grain also searches for accounts through Bluesky's public API.
+- **Germ:** when an account says on its profile that it takes messages on Germ, Grain shows a Message on Germ button. The button opens Germ, a separate service with its own policy.
+
+## How Long We Keep Data
+
+- Records in Grain's index: until they're deleted from your PDS, or your account is deleted.
+- Pictures in our CDN: up to a year. We purge them sooner when they're deleted or taken down.
+- Story views: a week.
+- Logs: up to 30 days.
+- Backups: taken nightly and kept for 14 days.
+- Reports, labels, takedowns and moderation scores: kept, as described under Moderation.
+
+## Deleting Your Account
+
+Settings > Account > Delete account deletes every Grain record from your PDS. Grain then forgets what it indexed from your account, along with your settings, notification state, push tokens, mutes and story views.
+
+Deleting your Grain account doesn't delete:
+
+- your atproto account, or other apps' data in it, including posts you cross-posted to Bluesky;
+- members-only galleries in groups (delete them first with Delete my galleries here on each group's page), or your memberships and requests at the group host;
+- reports, labels, takedowns and moderation scores;
+- backups, for up to 14 days;
+- copies that other services made.
+
+To delete your atproto account itself, ask your PDS. If you have a `grain.social` handle, write to us.
+
+## Your Choices
+
+You can change what your uploads include in Settings > Privacy, change notifications in Settings > Notifications, and delete any gallery, story or comment, or your whole account. Your data is in your own repository, so any AT Protocol tool can export it or move it to another PDS.
+
 ## Children's Privacy
 
-Grain is not intended for users under 13 years of age.
+Grain is not directed at children. You must be at least 13 years old to use Grain, or older where your jurisdiction sets a higher minimum. We remove accounts we determine to belong to someone below that age. See [Child Safety](/support/child-safety).
 
 ## Changes to Policy
 
-This policy may be updated. Material changes will be communicated via the app or site.
+This policy may be updated. The date at the top shows the last change. Material changes will be communicated via the app or site.
 
 ## Contact
 
