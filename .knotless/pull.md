@@ -21,8 +21,9 @@
 ## How it was checked
 
 <!-- Tests added or run, what was tried in the browser or the apps
-     against which server. What is left to CI. Screenshots of what it
-     changes on a page, attached. -->
+     against which server. What is left to CI. Pictures of each screen
+     and state it changes, desktop light and phone dark, attached as
+     `--image` (AGENTS.md, "Landing a change"). -->
 
 ## Shortcomings
 

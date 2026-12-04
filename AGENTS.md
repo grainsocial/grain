@@ -28,6 +28,19 @@ opened or pushed there.
 - review.knotless.dev reviews every open pull by the owner or a
   collaborator, at each head pushed. Read its review with `knotless show`
   and answer it by pushing, or in a comment saying why not.
+- A pull that changes what a screen draws (a view, a part, the app file's
+  frame, `web/src`, or the apps' own code under `ios/` or `android/`) shows
+  it: pictures of each screen and state it changes, a menu or dialog open
+  or a box being written in among them, desktop (1440 wide) in the light
+  theme and phone (390 wide) in the dark, each given to `knotless pull
+  create` (or `knotless pull edit`) as an `--image`. Only what the change
+  touches, and how it looked before where it changes a screen there
+  already. Take them from `just groups`'s world, which draws `web/` from
+  what HUD, grain-serve and group-host answer (`harness/README.md`;
+  `harness/groups-walk.mjs` shoots screens so), or, for the apps alone,
+  from the simulator or emulator. A screen that cannot be drawn yet, as
+  one needing a HUD not yet released, says so in the pull and gets its
+  pictures once it can.
 - Nothing lands on main until the owner says so for that pull: main
   deploys to production once its checks pass, `web/` with it
   (below). Open the pull and stop.
