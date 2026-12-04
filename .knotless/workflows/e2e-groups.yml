@@ -147,14 +147,21 @@ steps:
           [ -f "$log" ] && { echo "--- $log"; tail -n 60 "$log" | cut -c1-600; }
         done
       }
+      # How long the world takes to come up and to stop, beside the flows'
+      # own time, which Playwright says.
+      began=$(date +%s)
       (cd harness && node groups.mjs --hud /opt/hud/hud --group-host /opt/group-host > ../target/groups-world.log 2>&1) &
       world=$!
-      for i in $(seq 1 600); do
+      # Looked for five times a second, for ten minutes at most.
+      for i in $(seq 1 3000); do
         grep -q "ctrl-c stops it all" target/groups-world.log 2>/dev/null && break
         kill -0 $world 2>/dev/null || { said; exit 1; }
-        sleep 1
+        sleep 0.2
       done
       grep -q "ctrl-c stops it all" target/groups-world.log || { said; exit 1; }
+      # Each part of it, with its time, as harness/groups.mjs said them.
+      echo "the world came up in $(($(date +%s) - began))s:"
+      sed '/^The web /,$d' target/groups-world.log
       status=0
       (cd harness && npx playwright test -c groups-e2e/playwright.config.mjs) || status=$?
       if [ $status -ne 0 ]; then
@@ -170,5 +177,7 @@ steps:
           [ -f "$shot" ] && cp "$shot" "$KNOTLESS_RUN_OUTPUTS/$(basename "$(dirname "$shot")")-$(basename "$shot")"
         done
       fi
+      began=$(date +%s)
       kill $world 2>/dev/null; wait $world 2>/dev/null
+      echo "the world stopped in $(($(date +%s) - began))s"
       exit $status

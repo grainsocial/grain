@@ -8,7 +8,11 @@
 //
 //   cd harness && npx playwright test -c groups-e2e/playwright.config.mjs
 //
-// The flows go in order in one worker, each signing in once per person.
+// The flows run side by side, four workers at once, each worker signing in
+// once per person its flows need: each flow makes its own group and titles
+// its own galleries, so none reads what another writes. With four, the
+// longest flow alone bounds the run, and the runner's container (12 cores,
+// 10 GB) holds their browsers beside the world's servers, about 5.5 GB.
 
 import { defineConfig } from '@playwright/test';
 import { join } from 'node:path';
@@ -19,7 +23,8 @@ export default defineConfig({
 	testDir: '.',
 	testMatch: 'flows.spec.mjs',
 	outputDir: join(root, 'target/groups-e2e/results'),
-	workers: 1,
+	fullyParallel: true,
+	workers: 4,
 	timeout: 240_000,
 	expect: { timeout: 20_000 },
 	reporter: [['list']],

@@ -24,9 +24,12 @@
 // grain-serve, which reads the group. Gravel Grinders is left not
 // connected, to show that state.
 
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { crc32, deflateSync } from 'node:zlib';
+import { promisify } from 'node:util';
+
+const exec = promisify(execFile);
 
 // Pictures.
 
@@ -260,9 +263,9 @@ async function console_(world, account) {
 		);
 	const authorize = new URL('authorize.mjs', import.meta.url).pathname;
 	const back = new URL(
-		execFileSync(process.execPath, [authorize, account.handle, account.password, '--stop', to], {
-			encoding: 'utf8'
-		}).trim()
+		(
+			await exec(process.execPath, [authorize, account.handle, account.password, '--stop', to])
+		).stdout.trim()
 	);
 	// The console is the host at its own name: reached here at the host's.
 	const done = await fetch(`${world.host}${back.pathname}${back.search}`, {
@@ -336,9 +339,10 @@ export async function connectGrain(world, account, group) {
 	}
 }
 
-/// The host's command, as `account`, its output.
-function atgrp(world, account, ...args) {
-	return execFileSync(world.atgrp, args, {
+/// The host's command, as `account`, its output: run beside other work,
+/// as the seed makes its groups at once.
+async function atgrp(world, account, ...args) {
+	const { stdout } = await exec(world.atgrp, args, {
 		encoding: 'utf8',
 		env: {
 			...process.env,
@@ -349,16 +353,20 @@ function atgrp(world, account, ...args) {
 			ATGRP_PASSWORD: account.password
 		}
 	});
+	return stdout;
 }
 
 const b64 = (bytes) => Buffer.from(bytes).toString('base64url');
 
-/// A record key that is a TID, after every one made before it here.
+/// A record key that is a TID, after every one made before it here. Its
+/// clock id is this process's own, so the groups flows' workers, posting
+/// as the same person in the same millisecond, make no key twice.
 const S32 = '234567abcdefghijklmnopqrstuvwxyz';
+const clock = BigInt(randomBytes(2).readUInt16BE() & 1023);
 let lastTid = 0;
 function tid() {
 	lastTid = Math.max(Date.now() * 1000, lastTid + 1);
-	let n = (BigInt(lastTid) << 10n) | 1n;
+	let n = (BigInt(lastTid) << 10n) | clock;
 	let out = '';
 	for (let i = 0; i < 13; i++, n >>= 5n) out = S32[Number(n & 31n)] + out;
 	return out;
@@ -608,9 +616,9 @@ export async function postGallery(world, account, gallery, { group } = {}) {
 /// `group`'s members-only pool, made by its admin `account`: the space
 /// `social.grain.group.pool` keyed `self`, its members reading and writing
 /// it. Its URI.
-export function makePool(world, account, group) {
+export async function makePool(world, account, group) {
 	const policy = JSON.stringify(POOL);
-	atgrp(
+	await atgrp(
 		world,
 		account,
 		'space',
@@ -632,7 +640,16 @@ export async function setPicture(world, account, group, meta, colors, website) {
 	const asGroup = await GroupSession.start(world, account, group, meta);
 	const picture = await asGroup.upload(avatar(...colors));
 	const site = website ? ['--website', website] : [];
-	atgrp(world, account, 'profile', 'set', group, '--avatar', JSON.stringify(picture), ...site);
+	await atgrp(
+		world,
+		account,
+		'profile',
+		'set',
+		group,
+		'--avatar',
+		JSON.stringify(picture),
+		...site
+	);
 }
 
 /// A group made on the host as `g` says, `{name, displayName, description,
@@ -658,7 +675,7 @@ export async function makeGroup(world, g) {
 			}
 		}));
 	} else {
-		const made = atgrp(
+		const made = await atgrp(
 			world,
 			admin,
 			'group',
@@ -680,7 +697,7 @@ export async function makeGroup(world, g) {
 	if (g.avatar) await setPicture(world, admin, did, meta, g.avatar, g.website);
 
 	for (const [n, [title, text]] of (g.rules ?? []).entries())
-		atgrp(
+		await atgrp(
 			world,
 			admin,
 			'rule',
@@ -693,12 +710,12 @@ export async function makeGroup(world, g) {
 			'--order',
 			String(n + 1)
 		);
-	const pool = g.pool ? makePool(world, admin, did) : null;
+	const pool = g.pool ? await makePool(world, admin, did) : null;
 
 	let moderator = false;
 	for (const [name, roles] of Object.entries(g.members ?? {})) {
 		if (roles.includes('moderator') && !moderator) {
-			atgrp(
+			await atgrp(
 				world,
 				admin,
 				'role',
@@ -718,17 +735,17 @@ export async function makeGroup(world, g) {
 		// an open group, there only given the roles past `member`. A group
 		// joined by invite alone invites them first, which their asking takes.
 		if (g.joinPolicy === 'invite')
-			atgrp(world, admin, 'invite', 'send', did, accounts[name].handle);
+			await atgrp(world, admin, 'invite', 'send', did, accounts[name].handle);
 		await host(world, accounts[name], 'org.atgrp.requestJoin', { input: { group: did } });
 		if (g.joinPolicy !== 'open' || roles.length > 1)
-			atgrp(world, admin, 'member', 'assign', did, accounts[name].did, roles.join(','));
+			await atgrp(world, admin, 'member', 'assign', did, accounts[name].did, roles.join(','));
 	}
 	for (const [name, message] of Object.entries(g.requests ?? {}))
 		await host(world, accounts[name], 'org.atgrp.requestJoin', {
 			input: { group: did, message }
 		});
 	for (const [name, message] of Object.entries(g.invites ?? {}))
-		atgrp(world, admin, 'invite', 'send', did, accounts[name].handle, '--message', message);
+		await atgrp(world, admin, 'invite', 'send', did, accounts[name].handle, '--message', message);
 
 	return {
 		handle,
@@ -748,13 +765,19 @@ export async function makeGroup(world, g) {
 }
 
 /// Seeds `world`: `{pds, host, hostDid, atgrp, domain, accounts}`, each
-/// account by its name. Says each step with `log`. The groups, each with
-/// its handle, DID, spaces and who stands where.
+/// account by its name. Says each step with `log`, with how long it took.
+/// The groups, each with its handle, DID, spaces and who stands where.
+///
+/// What depends on nothing else here is made at once: each person's
+/// profile, each person's galleries (one after another, so they stand in
+/// order), and each group, connected to Grain once made.
 export async function seed(world, log) {
 	const { pds, accounts } = world;
 	const now = () => new Date().toISOString();
+	const took = (since) => `${((Date.now() - since) / 1000).toFixed(1)}s`;
 
-	for (const [name, p] of Object.entries(PEOPLE)) {
+	const profiles = Object.entries(PEOPLE).map(async ([name, p]) => {
+		const since = Date.now();
 		const account = accounts[name];
 		const { blob } = await call(pds, account, 'com.atproto.repo.uploadBlob', null, {
 			body: avatar(...p.avatar),
@@ -773,23 +796,30 @@ export async function seed(world, log) {
 			rkey: 'self',
 			record
 		});
-	}
-	log('profiles: alice, bob, carol, dave');
+		log(`profile: ${name}, in ${took(since)}`);
+	});
 
-	for (const [name, galleries] of Object.entries(GALLERIES)) {
-		for (const gallery of galleries) await postGallery(world, accounts[name], gallery);
-		log(`galleries: ${name}'s ${galleries.map((g) => g.title).join(', ')}`);
-	}
+	const galleries = Object.entries(GALLERIES).map(async ([name, theirs]) => {
+		const since = Date.now();
+		for (const gallery of theirs) await postGallery(world, accounts[name], gallery);
+		log(`galleries: ${name}'s ${theirs.map((g) => g.title).join(', ')}, in ${took(since)}`);
+	});
 
-	const groups = [];
-	for (const g of GROUPS) {
-		groups.push(await makeGroup(world, g));
-		log(`group: ${groups.at(-1).handle} (${groups.at(-1).did})`);
-	}
-	for (const [i, g] of GROUPS.entries()) {
-		if (g.connect === false) continue;
-		await connectGrain(world, accounts[g.admin], groups[i].did);
-		log(`connected: ${groups[i].handle}, approved by ${g.admin}`);
-	}
-	return groups;
+	const groups = GROUPS.map(async (g) => {
+		let since = Date.now();
+		const made = await makeGroup(world, g);
+		log(`group: ${made.handle} (${made.did}), in ${took(since)}`);
+		if (g.connect === false) return made;
+		since = Date.now();
+		await connectGrain(world, accounts[g.admin], made.did);
+		log(`connected: ${made.handle}, approved by ${g.admin}, in ${took(since)}`);
+		return made;
+	});
+
+	const [made] = await Promise.all([
+		Promise.all(groups),
+		Promise.all(profiles),
+		Promise.all(galleries)
+	]);
+	return made;
 }

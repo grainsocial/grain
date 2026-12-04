@@ -179,9 +179,26 @@ const until = async (what, url) => {
 			)
 		)
 			return;
-		await new Promise((r) => setTimeout(r, 250));
+		await new Promise((r) => setTimeout(r, 100));
 	}
 	throw new Error(`${what} did not come up at ${url}: see target/groups/logs`);
+};
+
+/// Each part of the world said once it is up: how long it took, and when,
+/// from the start, it was up.
+const began = Date.now();
+const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
+/// `work`, begun once every one of `after` is done, said as `what`. A
+/// failure waits for whoever awaits it.
+const part = (what, after, work) => {
+	const done = Promise.all(after).then(async () => {
+		const since = Date.now();
+		const value = await work();
+		console.log(`  ${what}: ${secs(Date.now() - since)}, up at ${secs(Date.now() - began)}`);
+		return value;
+	});
+	done.catch(() => {});
+	return done;
 };
 
 let stopping = false;
@@ -209,7 +226,10 @@ try {
 	const hostDid = 'did:web:opensocial.fyi';
 	const shell = named(NAMES.shell);
 
-	console.log('starting the PDS and PLC directory…');
+	console.log('starting each part once what it needs is up…');
+	// The PDS and PLC directory, and the host's console and the web, each on
+	// its dev server, need nothing else up to start: the dev servers ask the
+	// others only as they are asked.
 	// On the Node this runs on, which harness/.node-version names.
 	const pds = start(
 		'pds',
@@ -225,170 +245,183 @@ try {
 			wanted: (l) => l.startsWith('{"pds"')
 		}
 	);
-	const net = JSON.parse(await pds.line);
+	const netUp = part('the PDS and PLC directory', [], async () => JSON.parse(await pds.line));
+	// The host's console, where an admin approves Grain for a group: the
+	// host's web pages on their dev server, asking the host.
+	const consoleUp = part('its console', [], async () => {
+		start(
+			'console',
+			'npm',
+			['run', 'dev', '--', '--port', String(gc), '--strictPort', '--host', '127.0.0.1'],
+			{
+				cwd: join(groupHost, 'web'),
+				env: {
+					PORT: String(gc),
+					GROUP_HOST: `http://127.0.0.1:${gh}`,
+					ORIGIN: named(NAMES.console),
+					BODY_SIZE_LIMIT: '64M'
+				}
+			}
+		);
+		await until('the console', `http://127.0.0.1:${gc}/`);
+		alias(NAMES.console, gc);
+	});
+	const webUp = part('the web', [], async () => {
+		start(
+			'web',
+			join(root, 'web/node_modules/.bin/vite'),
+			['dev', '--port', String(web), '--strictPort', '--host', '127.0.0.1'],
+			{
+				cwd: join(root, 'web'),
+				env: {
+					HUD_INTERNAL_URL: `http://127.0.0.1:${hud}`,
+					PUBLIC_ORIGIN: shell,
+					SESSION_SECRET: randomBytes(32).toString('hex')
+				}
+			}
+		);
+		await until('the web', `http://127.0.0.1:${web}/robots.txt`);
+		alias(NAMES.shell, web);
+	});
+
+	// The rest are told of the PDS and the directory.
+	const net = await netUp;
 	const accounts = Object.fromEntries(net.accounts.map((a) => [a.handle.split('.')[0], a]));
 	// The host's founders: those the seed makes groups as. dave is none.
 	const founders = ['alice', 'bob', 'carol'].map((name) => accounts[name].did);
 
-	console.log('starting the group host…');
-	const host = start('group-host', join(groupHost, 'target/debug/group-host'), [], {
-		env: {
-			PORT: String(gh),
-			PUBLIC_URL: hostUrl,
-			SERVICE_DID: hostDid,
-			DATA_DIR: mkdtempSync(join(tmpdir(), 'grain-groups-host-')),
-			PLC_URL: net.plc,
-			DID_WEB_SCHEME: 'http',
-			// Its console, where an admin signs in through their PDS and
-			// approves Grain, at a name the PDS sends a browser back to.
-			CONSOLE_URL: named(NAMES.console),
-			HANDLE_DOMAIN: `.${NAMES.groups}.${DOMAIN}`,
-			HANDLE_RESOLVERS: net.pds,
-			RATE_LIMITS: 'off',
-			// Founders: its operators, and whom grain-serve vouches for, its
-			// did:web's document read from grain-serve itself.
-			INVITE_REQUIRED: 'true',
-			HOST_ADMINS: founders.join(','),
-			FOUNDER_ISSUERS: 'did:web:grain.social',
-			DID_WEB_HOSTS: `grain.social=127.0.0.1:${serve}`
-		},
-		wanted: (l) => l.includes('listening on')
+	const hostUp = part('the group host', [], async () => {
+		const host = start('group-host', join(groupHost, 'target/debug/group-host'), [], {
+			env: {
+				PORT: String(gh),
+				PUBLIC_URL: hostUrl,
+				SERVICE_DID: hostDid,
+				DATA_DIR: mkdtempSync(join(tmpdir(), 'grain-groups-host-')),
+				PLC_URL: net.plc,
+				DID_WEB_SCHEME: 'http',
+				// Its console, where an admin signs in through their PDS and
+				// approves Grain, at a name the PDS sends a browser back to.
+				CONSOLE_URL: named(NAMES.console),
+				HANDLE_DOMAIN: `.${NAMES.groups}.${DOMAIN}`,
+				HANDLE_RESOLVERS: net.pds,
+				RATE_LIMITS: 'off',
+				// Founders: its operators, and whom grain-serve vouches for, its
+				// did:web's document read from grain-serve itself.
+				INVITE_REQUIRED: 'true',
+				HOST_ADMINS: founders.join(','),
+				FOUNDER_ISSUERS: 'did:web:grain.social',
+				DID_WEB_HOSTS: `grain.social=127.0.0.1:${serve}`
+			},
+			wanted: (l) => l.includes('listening on')
+		});
+		await host.line;
+		// Its groups' addresses, before anything asks for a group's handle: a
+		// handle that failed to resolve is remembered as failing a while.
+		alias(NAMES.groups, gh);
 	});
-	await host.line;
-	// Its groups' addresses, before anything asks for a group's handle: a
-	// handle that failed to resolve is remembered as failing a while.
-	alias(NAMES.groups, gh);
-	// Its console, where an admin approves Grain for a group: the host's
-	// web pages on their dev server, asking the host.
-	start(
-		'console',
-		'npm',
-		['run', 'dev', '--', '--port', String(gc), '--strictPort', '--host', '127.0.0.1'],
-		{
-			cwd: join(groupHost, 'web'),
-			env: {
-				PORT: String(gc),
-				GROUP_HOST: `http://127.0.0.1:${gh}`,
-				ORIGIN: named(NAMES.console),
-				BODY_SIZE_LIMIT: '64M'
-			}
-		}
-	);
-	await until('the console', `http://127.0.0.1:${gc}/`);
-	alias(NAMES.console, gc);
 
-	const pdsWs = net.pds.replace(/^http/, 'ws');
-	stops.push(
-		await jetstream({
-			plc: net.plc,
-			sources: [pdsWs, hostUrl.replace(/^http/, 'ws')],
-			port: js,
-			log: (l) => console.error(l)
-		})
-	);
-	stops.push(await images({ plc: net.plc, port: img }));
-	alias(NAMES.images, img);
+	const imagesUp = part('the image CDN', [], async () => {
+		stops.push(await images({ plc: net.plc, port: img }));
+		alias(NAMES.images, img);
+	});
 
-	console.log('starting grain-serve…');
-	const index = mkdtempSync(join(tmpdir(), 'grain-groups-serve-'));
-	start(
-		'grain-serve',
-		join(root, 'target/debug/grain-serve'),
-		[
-			['--listen', `127.0.0.1:${serve}`],
-			['--index', join(index, 'index.db')],
-			// Its DID is grain.social's, which the views name it by: as such
-			// the PDS proxies to it and its feeds are named.
-			['--public-url', 'https://grain.social'],
-			['--jetstream', `ws://127.0.0.1:${js}`],
-			['--backfill', net.pds],
-			['--backfill-mirror', ''],
-			['--cdn', named(NAMES.images)],
-			// The pictures of groups' spaces, which grain-serve draws itself, at
-			// a name the browser reaches it by over https.
-			['--group-pictures', named(NAMES.pictures)],
-			// Where the group host reaches it, for its client document and its
-			// notices.
-			['--groups-url', `http://127.0.0.1:${serve}`],
-			// Where browsers start connecting a group and come back to, at the
-			// https name of it the pictures use, as a view's link must be https.
-			['--connect-url', named(NAMES.pictures)],
-			// Where an admin lands back from connecting a group: its page on the
-			// web.
-			['--site-url', shell],
-			// Start a group: vouching to the host, at its console's https name
-			// and as its own DID, for accounts of any age.
-			['--group-host-url', named(NAMES.console)],
-			['--group-host-did', hostDid],
-			['--founder-age-days', '0']
-		].flat(),
-		{
+	const hudData = mkdtempSync(join(tmpdir(), 'grain-groups-hud-'));
+	const hudUp = part('HUD', [], async () => {
+		start('hud', hudBin, ['serve'], {
 			env: {
-				GRAIN_CONFIG_DIR: join(index, 'config'),
-				GRAIN_CACHE_DIR: join(index, 'cache'),
-				GRAIN_PLC_URL: net.plc,
-				GRAIN_HANDLE_RESOLVER: net.pds,
-				GRAIN_ALLOW_PRIVATE: '1',
-				GRAIN_CA_CERTS: ca,
-				GRAIN_CDN_KEY: randomBytes(32).toString('hex'),
-				GRAIN_CDN_SALT: randomBytes(16).toString('hex'),
+				HUD_APPS: join(root, 'web'),
+				HUD_WORKSPACE: 'off',
+				HUD_PORT: String(hud),
+				HUD_BIND: '127.0.0.1',
+				HUD_PUBLIC_URL: shell,
+				HUD_CACHE_DIR: hudData,
+				HUD_DATA_DIR: hudData,
+				HUD_PLC_URL: net.plc,
+				HUD_HANDLE_RESOLVER: net.pds,
+				HUD_ALLOW_PRIVATE: '1',
+				HUD_SERVICES: services,
+				HUD_CA_CERTS: ca,
+				// Accounts suggested as a handle is typed (an Invite's Who), from
+				// grain-serve's own typeahead: the network's can't see this PDS.
+				HUD_TYPEAHEAD: `http://127.0.0.1:${serve}/xrpc/social.grain.actor.searchActorsTypeahead`,
+				// grain-serve's pictures, at the image CDN here, and of groups'
+				// spaces, at grain-serve itself.
+				HUD_ORIGINS: [named(NAMES.images), named(NAMES.pictures)].join(','),
+				HUD_IMAGE_CDN: '',
+				HUD_SIGN_UP_PDS: net.pds,
+				HUD_BACKLINKS: 'none',
+				HUD_FAVICONS: '',
+				HUD_RELAY: '',
 				RUST_LOG: 'info'
 			}
-		}
-	);
-	await until('grain-serve', `http://127.0.0.1:${serve}/healthz`);
-	alias(NAMES.pictures, serve);
-
-	console.log('starting HUD…');
-	const hudData = mkdtempSync(join(tmpdir(), 'grain-groups-hud-'));
-	start('hud', hudBin, ['serve'], {
-		env: {
-			HUD_APPS: join(root, 'web'),
-			HUD_WORKSPACE: 'off',
-			HUD_PORT: String(hud),
-			HUD_BIND: '127.0.0.1',
-			HUD_PUBLIC_URL: shell,
-			HUD_CACHE_DIR: hudData,
-			HUD_DATA_DIR: hudData,
-			HUD_PLC_URL: net.plc,
-			HUD_HANDLE_RESOLVER: net.pds,
-			HUD_ALLOW_PRIVATE: '1',
-			HUD_SERVICES: services,
-			HUD_CA_CERTS: ca,
-			// Accounts suggested as a handle is typed (an Invite's Who), from
-			// grain-serve's own typeahead: the network's can't see this PDS.
-			HUD_TYPEAHEAD: `http://127.0.0.1:${serve}/xrpc/social.grain.actor.searchActorsTypeahead`,
-			// grain-serve's pictures, at the image CDN here, and of groups'
-			// spaces, at grain-serve itself.
-			HUD_ORIGINS: [named(NAMES.images), named(NAMES.pictures)].join(','),
-			HUD_IMAGE_CDN: '',
-			HUD_SIGN_UP_PDS: net.pds,
-			HUD_BACKLINKS: 'none',
-			HUD_FAVICONS: '',
-			HUD_RELAY: '',
-			RUST_LOG: 'info'
-		}
+		});
+		await until('HUD', `http://127.0.0.1:${hud}/.well-known/oauth-protected-resource`);
 	});
-	await until('HUD', `http://127.0.0.1:${hud}/.well-known/oauth-protected-resource`);
 
-	console.log('starting the web…');
-	start(
-		'web',
-		join(root, 'web/node_modules/.bin/vite'),
-		['dev', '--port', String(web), '--strictPort', '--host', '127.0.0.1'],
-		{
-			cwd: join(root, 'web'),
-			env: {
-				HUD_INTERNAL_URL: `http://127.0.0.1:${hud}`,
-				PUBLIC_ORIGIN: shell,
-				SESSION_SECRET: randomBytes(32).toString('hex')
+	// Jetstream reads the firehoses from when it starts: the host's once it
+	// is up, and before anything is written to either.
+	const jetstreamUp = part('Jetstream', [hostUp], async () => {
+		stops.push(
+			await jetstream({
+				plc: net.plc,
+				sources: [net.pds.replace(/^http/, 'ws'), hostUrl.replace(/^http/, 'ws')],
+				port: js,
+				log: (l) => console.error(l)
+			})
+		);
+	});
+
+	const index = mkdtempSync(join(tmpdir(), 'grain-groups-serve-'));
+	const serveUp = part('grain-serve', [jetstreamUp], async () => {
+		start(
+			'grain-serve',
+			join(root, 'target/debug/grain-serve'),
+			[
+				['--listen', `127.0.0.1:${serve}`],
+				['--index', join(index, 'index.db')],
+				// Its DID is grain.social's, which the views name it by: as such
+				// the PDS proxies to it and its feeds are named.
+				['--public-url', 'https://grain.social'],
+				['--jetstream', `ws://127.0.0.1:${js}`],
+				['--backfill', net.pds],
+				['--backfill-mirror', ''],
+				['--cdn', named(NAMES.images)],
+				// The pictures of groups' spaces, which grain-serve draws itself, at
+				// a name the browser reaches it by over https.
+				['--group-pictures', named(NAMES.pictures)],
+				// Where the group host reaches it, for its client document and its
+				// notices.
+				['--groups-url', `http://127.0.0.1:${serve}`],
+				// Where browsers start connecting a group and come back to, at the
+				// https name of it the pictures use, as a view's link must be https.
+				['--connect-url', named(NAMES.pictures)],
+				// Where an admin lands back from connecting a group: its page on the
+				// web.
+				['--site-url', shell],
+				// Start a group: vouching to the host, at its console's https name
+				// and as its own DID, for accounts of any age.
+				['--group-host-url', named(NAMES.console)],
+				['--group-host-did', hostDid],
+				['--founder-age-days', '0']
+			].flat(),
+			{
+				env: {
+					GRAIN_CONFIG_DIR: join(index, 'config'),
+					GRAIN_CACHE_DIR: join(index, 'cache'),
+					GRAIN_PLC_URL: net.plc,
+					GRAIN_HANDLE_RESOLVER: net.pds,
+					GRAIN_ALLOW_PRIVATE: '1',
+					GRAIN_CA_CERTS: ca,
+					GRAIN_CDN_KEY: randomBytes(32).toString('hex'),
+					GRAIN_CDN_SALT: randomBytes(16).toString('hex'),
+					RUST_LOG: 'info'
+				}
 			}
-		}
-	);
-	await until('the web', `http://127.0.0.1:${web}/robots.txt`);
-	alias(NAMES.shell, web);
+		);
+		await until('grain-serve', `http://127.0.0.1:${serve}/healthz`);
+		alias(NAMES.pictures, serve);
+	});
 
-	console.log('seeding…');
 	const world = {
 		shell,
 		pds: net.pds,
@@ -406,7 +439,12 @@ try {
 		accounts,
 		logs
 	};
-	world.groups = await seed(world, (l) => console.log(`  ${l}`));
+	// The seed, as soon as the host and grain-serve are up, which it writes
+	// to and connects groups at, beside HUD and the dev servers coming up.
+	const seeded = part('the seed', [hostUp, serveUp], () =>
+		seed(world, (l) => console.log(`    ${l}`))
+	);
+	[world.groups] = await Promise.all([seeded, consoleUp, webUp, imagesUp, hudUp]);
 	writeFileSync(join(out, 'world.json'), JSON.stringify(world, null, 2));
 
 	const people = Object.values(accounts)

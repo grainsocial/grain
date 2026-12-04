@@ -18,8 +18,12 @@ needs on this machine, fresh each time, and stops it all on ctrl-c
 - a HUD server drawing `web/`, and the web on its dev server at
   **https://grain-world.localtest.me**.
 
-It prints every address, account and group. Logs go to `target/groups/logs`,
-and what it made to `target/groups/world.json`.
+Each part starts as soon as what it needs is up (the PDS and the dev
+servers at once; the group host, HUD and the image CDN once the PDS is up;
+Jetstream once the host is, then grain-serve), and the seed's people and
+groups are made at once, each said with how long it took. It prints every
+address, account and group. Logs go to `target/groups/logs`, and what it
+made to `target/groups/world.json`.
 
 The services keep the DIDs Grain's views name and listen here: HUD is told
 where (`HUD_SERVICES`), the PDS too (`pds.mjs --services`), and group-host

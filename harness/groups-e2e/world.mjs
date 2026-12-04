@@ -27,11 +27,11 @@ const SHELL = world.shell;
 /// Jetstream bringing a record.
 export const SYNC = 60_000;
 
-/// This run's mark, so its groups are its own on a world run before.
+/// This worker's mark, so its groups are its own on a world run before.
 const run = Date.now().toString(36);
 
-/// A picture to post, as a person picks one.
-export const picture = join(tmpdir(), `groups-e2e-${run}.png`);
+/// A picture to post, as a person picks one: each worker's its own.
+export const picture = join(tmpdir(), `groups-e2e-${run}-${process.pid}.png`);
 writeFileSync(picture, scene('lake'));
 
 /// A group made as `g` says (`makeGroup`), its handle and name the run's
@@ -51,7 +51,7 @@ export async function group(g) {
 /// `g`'s pool made by its admin, and Grain told by connecting it again,
 /// as Make galleries members-only does.
 export async function pooled(g) {
-	makePool(world, world.accounts[g.admin], g.did);
+	await makePool(world, world.accounts[g.admin], g.did);
 	await connectGrain(world, world.accounts[g.admin], g.did);
 }
 
@@ -87,7 +87,8 @@ export async function xrpc(method, params) {
 
 const pages = new Map();
 
-/// A page as `who`, signed in once at the PDS's own page; `out` is no one.
+/// A page as `who`, signed in once in this worker at the PDS's own page;
+/// `out` is no one.
 export async function as(browser, who) {
 	if (pages.has(who)) return pages.get(who);
 	const context = await browser.newContext({ ignoreHTTPSErrors: true });

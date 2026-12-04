@@ -3,8 +3,9 @@
 // galleries go (public beside a submission, its members-only pool, or
 // nowhere until it has one), with the move of a public gallery into a
 // pool, and Home asking an admin for a group's picture. Each flow makes
-// its own group (world.mjs), so they run on any world harness/groups.mjs
-// brought up.
+// its own group (world.mjs) and titles its galleries as no other flow
+// does, so they run on any world harness/groups.mjs brought up, side by
+// side.
 
 import { expect, test } from '@playwright/test';
 import {
@@ -26,8 +27,6 @@ import {
 	world,
 	xrpc
 } from './world.mjs';
-
-test.describe.configure({ mode: 'serial' });
 
 /// The path of the gallery titled `title` among those `page` shows.
 async function pathOf(page, title) {
