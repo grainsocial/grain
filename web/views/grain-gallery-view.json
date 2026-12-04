@@ -931,6 +931,12 @@
 													"$": "fullsize"
 												},
 												"width": 2000
+											},
+											{
+												"src": {
+													"$": "panorama"
+												},
+												"width": 6000
 											}
 										],
 										"alt": {

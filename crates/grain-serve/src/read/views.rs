@@ -10,7 +10,9 @@
 
 use super::moderation::{not_orphaned, shown, unblocked, unmuted};
 use super::{Reader, list, place};
-use crate::cdn::{AVATAR, AVATAR_THUMBNAIL, Cdn, FULLSIZE, LARGE, SMALL, THUMBNAIL};
+use crate::cdn::{
+    AVATAR, AVATAR_THUMBNAIL, Cdn, FULLSIZE, LARGE, PANORAMA, SMALL, THUMBNAIL, is_panorama,
+};
 use crate::index::Row;
 use crate::index::records::{
     Comment, Gallery, GalleryItem, Json, Photo, PhotoExif, Profile, Story,
@@ -236,6 +238,9 @@ impl Reader<'_> {
         });
         put(&mut view, "small", self.cdn.url(&photo.did, blob, SMALL));
         put(&mut view, "large", self.cdn.url(&photo.did, blob, LARGE));
+        let wide = is_panorama(&photo.record.aspect_ratio.0);
+        let panorama = wide.then(|| self.cdn.url(&photo.did, blob, PANORAMA));
+        put(&mut view, "panorama", panorama.flatten());
         put(&mut view, "alt", photo.record.alt.clone());
         typed("social.grain.photo.defs#photoView", view)
     }

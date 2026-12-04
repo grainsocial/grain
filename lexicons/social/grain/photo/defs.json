@@ -28,6 +28,11 @@
           "format": "uri",
           "description": "Fully-qualified URL of the image drawn 1440 pixels wide, for dense screens."
         },
+        "panorama": {
+          "type": "string",
+          "format": "uri",
+          "description": "Fully-qualified URL of the image fit within 6000 by 1000 pixels, for a panorama alone (a photo wider than 2:1): as tall as a carousel pans it, where fullsize's 2000 would shrink it to a sliver."
+        },
         "alt": {
           "type": "string",
           "description": "Alt text description of the image, for accessibility."

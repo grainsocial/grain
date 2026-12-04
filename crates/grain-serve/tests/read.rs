@@ -379,7 +379,11 @@ async fn a_gallery_is_hydrated_whole() {
     });
     let gallery = w.put(ALICE, "social.grain.gallery", "g1", record);
     let photo = w.item(ALICE, &gallery, "p1");
-    let second = w.item(ALICE, &gallery, "p2");
+    // The second a panorama, wider than 2:1, which a carousel pans.
+    let pano = json!({"photo": blob(), "alt": "fog", "aspectRatio": {"width": 11, "height": 2}, "createdAt": NOW});
+    let second = w.put(ALICE, "social.grain.photo", "p2", pano);
+    let item = json!({"gallery": gallery, "item": second, "position": 0, "createdAt": NOW});
+    w.put(ALICE, "social.grain.gallery.item", "p2", item);
     w.put(
         ALICE,
         "social.grain.photo.exif",
@@ -507,6 +511,13 @@ async fn a_gallery_is_hydrated_whole() {
             "{key}: {url}"
         );
     }
+    // A panorama alone has a size as tall as a carousel pans it.
+    assert!(first.get("panorama").is_none());
+    let panorama = items[1]["panorama"].as_str().unwrap();
+    assert!(
+        panorama.ends_with(&format!("/panorama/plain/{ALICE}/{BLOB}.jpg")),
+        "{panorama}"
+    );
     let exif = &first["exif"];
     assert_eq!(
         (

@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 /// The size an image is drawn at: an imgproxy preset, by the names
 /// Bluesky's CDN gives them too, and the widths of a photo's ladder,
 /// which Bluesky's CDN has not: there, [`SMALL`] is drawn as [`THUMBNAIL`]
-/// and [`LARGE`] as [`FULLSIZE`].
+/// and [`LARGE`] and [`PANORAMA`] as [`FULLSIZE`].
 pub const AVATAR: &str = "avatar";
 pub const AVATAR_THUMBNAIL: &str = "avatar_thumbnail";
 /// A photo 640 pixels wide, for grids and small screens.
@@ -37,6 +37,19 @@ pub const THUMBNAIL: &str = "feed_thumbnail";
 /// A photo 1440 pixels wide, for stories and dense screens.
 pub const LARGE: &str = "w1440";
 pub const FULLSIZE: &str = "feed_fullsize";
+/// A panorama, a photo wider than 2:1, fit within 6000 by 1000 pixels:
+/// as tall as a carousel pans it, which [`FULLSIZE`]'s 2000 box would
+/// shrink to a sliver. Drawn for panoramas alone ([`is_panorama`]).
+pub const PANORAMA: &str = "panorama";
+
+/// Whether a photo of `aspect_ratio` (`{ width, height }`) is a panorama,
+/// wider than 2:1, which a carousel pans across and [`PANORAMA`] draws.
+pub fn is_panorama(aspect_ratio: &Value) -> bool {
+    let side = |k: &str| aspect_ratio[k].as_f64().filter(|n| *n > 0.0);
+    side("width")
+        .zip(side("height"))
+        .is_some_and(|(w, h)| w > 2.0 * h)
+}
 
 /// The same sizes for what grain-serve draws itself, the OpenGraph cards
 /// and what the classifiers show Clef: each its namesake's twin in
@@ -55,6 +68,7 @@ pub const PRESETS: &[&str] = &[
     THUMBNAIL,
     LARGE,
     FULLSIZE,
+    PANORAMA,
     AVATAR_OG,
     THUMBNAIL_OG,
     FULLSIZE_OG,
@@ -172,7 +186,7 @@ impl Cdn {
             None => {
                 let preset = match preset.strip_suffix("_og").unwrap_or(preset) {
                     SMALL => THUMBNAIL,
-                    LARGE => FULLSIZE,
+                    LARGE | PANORAMA => FULLSIZE,
                     preset => preset,
                 };
                 format!("https://cdn.bsky.app/img/{preset}/plain/{did}/{cid}@jpeg")
@@ -302,7 +316,20 @@ mod tests {
         let at = |preset| cdn.at("did:plc:alice", "bafkreiblob", preset);
         assert_eq!(at(SMALL), at(THUMBNAIL));
         assert_eq!(at(LARGE), at(FULLSIZE));
+        assert_eq!(at(PANORAMA), at(FULLSIZE));
         assert!(at(AVATAR_THUMBNAIL).contains("/img/avatar_thumbnail/"));
+    }
+
+    /// A panorama is a photo wider than 2:1; 2:1 itself, a tall one, and
+    /// one whose ratio says no sides are not.
+    #[test]
+    fn a_panorama_is_wider_than_two_to_one() {
+        let is = |v: Value| is_panorama(&v);
+        assert!(is(serde_json::json!({ "width": 5500, "height": 1000 })));
+        assert!(!is(serde_json::json!({ "width": 2000, "height": 1000 })));
+        assert!(!is(serde_json::json!({ "width": 1000, "height": 5500 })));
+        assert!(!is(serde_json::json!({ "width": 5500, "height": 0 })));
+        assert!(!is(serde_json::json!({ "width": 5500 })));
     }
 
     #[test]
