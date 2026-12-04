@@ -107,6 +107,14 @@
 			"children": [
 				{
 					"component": "Bar",
+					"props": {
+						"title": [
+							"@",
+							{
+								"$": "actor.handle"
+							}
+						]
+					},
 					"children": [
 						{
 							"component": "Stack",
