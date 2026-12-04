@@ -17,24 +17,29 @@ const POST: &str = "app.bsky.feed.post";
 const NOW: &str = "2026-10-31T12:00:00.000Z";
 
 /// A gallery of `b`'s titled `title` of `photos` photos of `blob`, with
-/// `extra`.
+/// `extra`, written at once.
 async fn gallery(b: &Writer<'_>, title: &str, photos: usize, blob: &Value, extra: Value) -> String {
     let mut record = json!({ "title": title, "createdAt": NOW });
     record
         .as_object_mut()
         .unwrap()
         .extend(extra.as_object().unwrap().clone());
-    let gallery = b.make("social.grain.gallery", record).await;
+    let rkey = grain::keys::tid();
+    let gallery = b.uri("social.grain.gallery", &rkey);
+    let mut writes = vec![("social.grain.gallery", rkey, record)];
     for position in 0..photos {
         let photo = json!({
             "photo": blob, "alt": format!("hill {position}"),
             "aspectRatio": { "width": 4, "height": 3 }, "createdAt": NOW,
         });
-        let photo = b.make("social.grain.photo", photo).await;
+        let rkey = grain::keys::tid();
+        let uri = b.uri("social.grain.photo", &rkey);
+        writes.push(("social.grain.photo", rkey, photo));
         let item =
-            json!({ "gallery": gallery, "item": photo, "position": position, "createdAt": NOW });
-        b.make("social.grain.gallery.item", item).await;
+            json!({ "gallery": gallery, "item": uri, "position": position, "createdAt": NOW });
+        writes.push(("social.grain.gallery.item", grain::keys::tid(), item));
     }
+    b.make_all(&writes).await;
     gallery
 }
 

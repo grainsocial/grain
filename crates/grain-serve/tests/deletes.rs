@@ -109,42 +109,69 @@ struct Hung {
 impl Hung {
     /// A gallery placing two photos, one of them in another gallery too,
     /// the other's EXIF, `me`'s favorite of it, submission of it to a
-    /// group and comment on it, and `them`'s comment.
+    /// group and comment on it, all written at once, and `them`'s
+    /// comment.
     async fn new(me: &Writer<'_>, them: &Writer<'_>) -> Hung {
-        let gallery = json!({ "title": "fog", "createdAt": NOW });
-        let gallery = me.make("social.grain.gallery", gallery).await;
-        let kept = json!({ "title": "kept", "createdAt": NOW });
-        let kept_gallery = me.make("social.grain.gallery", kept).await;
-        let only_here = photo(me).await;
-        let shared = photo(me).await;
-        let items = [
-            item(me, &gallery, &only_here).await,
-            item(me, &gallery, &shared).await,
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(PNG)
+            .unwrap();
+        let blob = me.upload(png, "image/png").await;
+        let made = |collection: &str| me.uri(collection, &grain::keys::tid());
+        let placing = "social.grain.gallery.item";
+        let hung = Hung {
+            gallery: made("social.grain.gallery"),
+            kept_gallery: made("social.grain.gallery"),
+            only_here: made("social.grain.photo"),
+            shared: made("social.grain.photo"),
+            items: [made(placing), made(placing)],
+            kept_item: made(placing),
+            exif: made("social.grain.photo.exif"),
+            fav: made("social.grain.favorite"),
+            submission: made("social.grain.group.submission"),
+            comment: made("social.grain.comment"),
+            theirs: String::new(),
+        };
+        let photo = json!({ "photo": blob, "alt": "", "aspectRatio": { "width": 1, "height": 1 }, "createdAt": NOW });
+        let item = |gallery: &str, photo: &str| json!({ "gallery": gallery, "item": photo, "position": 0, "createdAt": NOW });
+        let (gallery, only_here) = (&hung.gallery, &hung.only_here);
+        let writes = [
+            (gallery, json!({ "title": "fog", "createdAt": NOW })),
+            (
+                &hung.kept_gallery,
+                json!({ "title": "kept", "createdAt": NOW }),
+            ),
+            (only_here, photo.clone()),
+            (&hung.shared, photo),
+            (&hung.items[0], item(gallery, only_here)),
+            (&hung.items[1], item(gallery, &hung.shared)),
+            (&hung.kept_item, item(&hung.kept_gallery, &hung.shared)),
+            (
+                &hung.exif,
+                json!({ "photo": only_here, "createdAt": NOW, "iSO": 100000000 }),
+            ),
+            (&hung.fav, json!({ "subject": gallery, "createdAt": NOW })),
+            (
+                &hung.submission,
+                json!({ "group": "did:plc:agroup", "gallery": gallery, "createdAt": NOW }),
+            ),
+            (
+                &hung.comment,
+                json!({ "text": "mine", "subject": gallery, "createdAt": NOW }),
+            ),
         ];
-        let kept_item = item(me, &kept_gallery, &shared).await;
-        let exif = json!({ "photo": only_here, "createdAt": NOW, "iSO": 100000000 });
-        let exif = me.make("social.grain.photo.exif", exif).await;
-        let fav = json!({ "subject": gallery, "createdAt": NOW });
-        let fav = me.make("social.grain.favorite", fav).await;
-        let submitted = json!({ "group": "did:plc:agroup", "gallery": gallery, "createdAt": NOW });
-        let submission = me.make("social.grain.group.submission", submitted).await;
-        let mine = json!({ "text": "mine", "subject": gallery, "createdAt": NOW });
-        let comment = me.make("social.grain.comment", mine).await;
+        let writes: Vec<(&str, String, Value)> = writes
+            .into_iter()
+            .map(|(uri, record)| {
+                let (_, collection, rkey) = grain_serve::index::record_uri(uri).unwrap();
+                (collection, rkey.to_string(), record)
+            })
+            .collect();
         let theirs = json!({ "text": "theirs", "subject": gallery, "createdAt": NOW });
-        let theirs = them.make("social.grain.comment", theirs).await;
-        Hung {
-            gallery,
-            kept_gallery,
-            only_here,
-            shared,
-            items,
-            kept_item,
-            exif,
-            fav,
-            submission,
-            comment,
-            theirs,
-        }
+        let (_, theirs) = tokio::join!(
+            me.make_all(&writes),
+            them.make("social.grain.comment", theirs)
+        );
+        Hung { theirs, ..hung }
     }
 
     /// What goes, children first: the EXIF, the items, the photo, the
@@ -165,19 +192,24 @@ impl Hung {
     }
 
     /// Whether what goes is gone and what stays is kept, at the PDS and in
-    /// `site`'s index.
+    /// `site`'s index, the PDS asked of each at once.
     async fn check_gone(&self, site: &Site) {
-        for uri in self.going() {
-            assert!(!at_pds(uri).await, "{uri} at the PDS");
-            assert!(!indexed(site, uri), "{uri} in the index");
-        }
-        for uri in [
+        let going = self.going();
+        let kept = [
             &self.kept_gallery,
             &self.shared,
             &self.kept_item,
             &self.theirs,
-        ] {
-            assert!(at_pds(uri).await, "{uri} kept");
+        ];
+        let read = going.iter().chain(&kept).map(|uri| at_pds(uri));
+        let held = futures::future::join_all(read).await;
+        let (gone, stays) = held.split_at(going.len());
+        for (uri, &held) in going.iter().zip(gone) {
+            assert!(!held, "{uri} at the PDS");
+            assert!(!indexed(site, uri), "{uri} in the index");
+        }
+        for (uri, &held) in kept.iter().zip(stays) {
+            assert!(held, "{uri} kept");
             assert!(indexed(site, uri), "{uri} kept in the index");
         }
     }
@@ -187,19 +219,12 @@ impl Hung {
 async fn an_app_commits_a_galleries_deletion_plan_at_its_pds() {
     // Its DID one a PDS signs service tokens for.
     let site = local_site().await;
-    let account = net::account().await;
-    let other = net::account().await;
-    let me = Writer::new(&site, &account).await;
-    let them = Writer::new(&site, &other).await;
+    let (account, other) = tokio::join!(net::account(), net::account());
+    let (me, them) = tokio::join!(Writer::new(&site, &account), Writer::new(&site, &other));
     let hung = Hung::new(&me, &them).await;
     let ctx = &site.app.ctx;
     let aud = site.app.did.as_deref().unwrap();
-    let mine = session::create(ctx, &account.did, &account.password)
-        .await
-        .unwrap();
-    let theirs = session::create(ctx, &other.did, &other.password)
-        .await
-        .unwrap();
+    let (mine, theirs) = (me.me.clone(), them.me.clone());
     let token = |who: &session::Session, lxm: &'static str| {
         let who = who.clone();
         async move {

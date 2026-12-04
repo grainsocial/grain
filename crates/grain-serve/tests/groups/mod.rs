@@ -22,11 +22,12 @@ use grain_serve::groups::Groups;
 use grain_serve::groups::sync::{self, RENEW_WITHIN};
 use grain_serve::index::{Applied, Index};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// grain-serve's DID, as its views name it.
 const SERVE: &str = "did:web:grain.social";
@@ -89,6 +90,9 @@ struct World {
     /// The host's checkout.
     bin: PathBuf,
     http: reqwest::Client,
+    /// Service tokens for grain-serve, by caller and method, and when
+    /// each was minted ([`World::token`]).
+    tokens: Mutex<HashMap<(String, String), (Instant, String)>>,
     child: Child,
     _dir: tempfile::TempDir,
 }
@@ -169,6 +173,7 @@ async fn world(checkout: PathBuf) -> World {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap(),
+        tokens: Mutex::default(),
         child,
         _dir: dir,
     }
@@ -433,7 +438,7 @@ impl World {
     }
 
     /// A gallery titled `title` of `who`'s in `pool`, with one photo of
-    /// `blob`: its URI.
+    /// `blob`, written at once: its URI.
     async fn pool_gallery(&self, who: &Person, pool: &str, title: &str, blob: Value) -> String {
         let (photo, item, gallery) = (grain::keys::tid(), grain::keys::tid(), grain::keys::tid());
         let did = who.account.did.as_str();
@@ -442,23 +447,21 @@ impl World {
         let writes = [
             (
                 "social.grain.photo",
-                &photo,
+                photo,
                 json!({"photo": blob, "alt": "", "aspectRatio": {"width": 1, "height": 1}, "createdAt": NOW}),
             ),
             (
                 "social.grain.gallery",
-                &gallery,
+                gallery,
                 json!({"title": title, "createdAt": NOW}),
             ),
             (
                 "social.grain.gallery.item",
-                &item,
+                item,
                 json!({"gallery": gallery_uri, "item": photo_uri, "position": 0, "createdAt": NOW}),
             ),
         ];
-        for (collection, rkey, record) in writes {
-            self.write_pool(who, pool, collection, rkey, record).await;
-        }
+        self.write_pool_all(who, pool, writes).await;
         gallery_uri
     }
 
@@ -483,12 +486,27 @@ impl World {
         uri
     }
 
+    /// A service token for `path`'s method at grain-serve, as `who`:
+    /// minted at their PDS, and used again for the same method while it
+    /// has most of its minute left, as every PDS call waits on the PDS
+    /// all the tests running share.
     async fn token(&self, who: &Person, path: &str) -> String {
         let nsid = path["/xrpc/".len()..].split('?').next().unwrap();
-        who.me
+        let key = (who.account.did.clone(), nsid.to_string());
+        let kept = self.tokens.lock().unwrap().get(&key).cloned();
+        if let Some((at, token)) = kept
+            && at.elapsed() < Duration::from_secs(30)
+        {
+            return token;
+        }
+        let token = who
+            .me
             .service_token(&self.ctx, SERVE, nsid, None)
             .await
-            .unwrap()
+            .unwrap();
+        let minted = (Instant::now(), token.clone());
+        self.tokens.lock().unwrap().insert(key, minted);
+        token
     }
 
     /// The query `path` as `who`, or signed out.
@@ -531,6 +549,29 @@ impl World {
             .await;
     }
 
+    /// `who` writes each of `writes`, `(collection, rkey, record)`, into
+    /// `pool` at their PDS in one `applyWrites`, as HUD writes a gallery
+    /// with its photos there.
+    async fn write_pool_all(
+        &self,
+        who: &Person,
+        pool: &str,
+        writes: impl IntoIterator<Item = (&str, String, Value)>,
+    ) {
+        let writes: Vec<Value> = writes
+            .into_iter()
+            .map(|(collection, rkey, mut record)| {
+                record["$type"] = collection.into();
+                json!({"$type": "com.atproto.space.applyWrites#create",
+                    "collection": collection, "rkey": rkey, "value": record})
+            })
+            .collect();
+        let did = who.account.did.as_str();
+        let input = json!({"repo": did, "space": pool, "writes": writes});
+        self.pds_call(who, "com.atproto.space.applyWrites", &input)
+            .await;
+    }
+
     /// The titles of the galleries in `group`'s pool, as `who` sees them.
     async fn pool_titles(&self, who: &Person, group: &str) -> Vec<String> {
         let path = format!("{FEED}?feed={}&actor={group}", q(ACTOR_FEED));
@@ -568,12 +609,7 @@ const NOW: &str = "2026-11-25T12:00:00.000Z";
 async fn a_members_only_group_is_read_through_the_session_its_admin_gave() {
     let Some(checkout) = checkout() else { return };
     let w = world(checkout).await;
-    let (alice, bob, carol, dave) = (
-        w.person().await,
-        w.person().await,
-        w.person().await,
-        w.person().await,
-    );
+    let (alice, bob, carol, dave) = tokio::join!(w.person(), w.person(), w.person(), w.person());
     let group = w.group(&alice, "rainshadow", "approval");
     for (n, (title, text)) in [
         ("Ride ready", "Lights after dusk."),
@@ -624,28 +660,26 @@ async fn a_members_only_group_is_read_through_the_session_its_admin_gave() {
     let writes = [
         (
             "social.grain.photo",
-            &photo,
+            photo,
             json!({"photo": blob, "alt": "", "aspectRatio": {"width": 1, "height": 1}, "createdAt": NOW}),
         ),
         (
             "social.grain.photo.exif",
-            &exif,
+            exif,
             json!({"photo": photo_uri, "make": "Fujifilm", "model": "X100V", "createdAt": NOW}),
         ),
         (
             "social.grain.gallery",
-            &gallery,
+            gallery,
             json!({"title": "Ferry day", "createdAt": NOW}),
         ),
         (
             "social.grain.gallery.item",
-            &item,
+            item,
             json!({"gallery": gallery_uri, "item": photo_uri, "position": 0, "createdAt": NOW}),
         ),
     ];
-    for (collection, rkey, record) in writes {
-        w.write_pool(&carol, &pool, collection, rkey, record).await;
-    }
+    w.write_pool_all(&carol, &pool, writes).await;
     w.declare(&group).await;
 
     // Not connected: its profile alone, as anyone may read it; its rules
@@ -1420,7 +1454,7 @@ async fn a_standing_changed_at_the_host_shows_at_once_when_refreshed() {
 async fn a_pool_is_read_member_by_member_as_its_notices_say() {
     let Some(checkout) = checkout() else { return };
     let w = world(checkout).await;
-    let (alice, carol, dave) = (w.person().await, w.person().await, w.person().await);
+    let (alice, carol, dave) = tokio::join!(w.person(), w.person(), w.person());
     let group = w.group(&alice, "coast", "approval");
     // A role for the group's stewards, who let people in, invite them and
     // moderate, but configure nothing: shown beside them by its name.
@@ -1469,16 +1503,20 @@ async fn a_pool_is_read_member_by_member_as_its_notices_say() {
     .await;
     // Carol's gallery, which she comments on more than a page of times;
     // and dave's.
-    let blob = w.upload(&carol, png()).await;
-    let carols = w.pool_gallery(&carol, &pool, "Tide pools", blob).await;
-    for _ in 0..101 {
+    let carols = async {
+        let blob = w.upload(&carol, png()).await;
+        let carols = w.pool_gallery(&carol, &pool, "Tide pools", blob).await;
         let comment = json!({"subject": carols, "text": "Again.", "createdAt": NOW});
-        let rkey = grain::keys::tid();
-        w.write_pool(&carol, &pool, "social.grain.comment", &rkey, comment)
-            .await;
-    }
-    let blob = w.upload(&dave, png()).await;
-    let daves = w.pool_gallery(&dave, &pool, "Kelp", blob).await;
+        let comments =
+            (0..101).map(|_| ("social.grain.comment", grain::keys::tid(), comment.clone()));
+        w.write_pool_all(&carol, &pool, comments).await;
+        carols
+    };
+    let daves = async {
+        let blob = w.upload(&dave, png()).await;
+        w.pool_gallery(&dave, &pool, "Kelp", blob).await
+    };
+    let (carols, daves) = tokio::join!(carols, daves);
     w.declare(&group).await;
     w.connect(&alice, &group).await;
 

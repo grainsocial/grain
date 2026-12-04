@@ -154,6 +154,32 @@ impl Writer<'_> {
         uri
     }
 
+    /// Records made at once, each `(collection, rkey, record)`, in one
+    /// `applyWrites` as the apps write a gallery with its photos, and
+    /// `site` told of them, as many at a time as it takes.
+    pub async fn make_all(&self, writes: &[(&str, String, Value)]) {
+        let writes: Vec<Value> = writes
+            .iter()
+            .map(|(collection, rkey, record)| {
+                json!({ "$type": "com.atproto.repo.applyWrites#create",
+                        "collection": collection, "rkey": rkey, "value": record })
+            })
+            .collect();
+        let input = json!({ "repo": self.me.did, "writes": writes });
+        let made = self.at_pds("com.atproto.repo.applyWrites", input).await;
+        let results = made["results"].as_array().unwrap();
+        let uris: Vec<&str> = results.iter().map(|r| r["uri"].as_str().unwrap()).collect();
+        for told in uris.chunks(grain_serve::sync::MAX_URIS) {
+            self.refresh(told).await;
+        }
+    }
+
+    /// The URI of the record at `collection`'s `rkey` in the account's
+    /// repo.
+    pub fn uri(&self, collection: &str, rkey: &str) -> String {
+        format!("at://{}/{collection}/{rkey}", self.me.did)
+    }
+
     /// A record put at `collection`'s `rkey`, and `site` told of it; its
     /// URI.
     pub async fn put(&self, collection: &str, rkey: &str, record: Value) -> String {
