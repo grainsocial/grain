@@ -69,6 +69,10 @@ steps:
       git checkout -q FETCH_HEAD
       cargo build --locked -p group-host --bin group-host -p atgrp --bin atgrp
       echo "$GROUP_HOST_COMMIT" > .built
+  # Each file the cached build saw unchanged given back its time then, so
+  # cargo rebuilds only the crates a change touches (harness/mtimes.mjs).
+  - name: mtimes
+    run: /opt/node/bin/node harness/mtimes.mjs target/mtimes.json
   - name: test
     run: |
       export PATH=/opt/node/bin:$PATH GRAIN_GROUP_HOST=/opt/group-host

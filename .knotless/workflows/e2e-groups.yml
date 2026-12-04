@@ -44,7 +44,7 @@ cache:
     /opt/group-host,
     /opt/hud,
     /opt/browsers,
-    /opt/chromium-debs,
+    /opt/chromium-root,
     web/node_modules,
     harness/node_modules,
   ]
@@ -100,17 +100,26 @@ steps:
       export PATH=/opt/node/bin:$PATH
       cd harness
       npx playwright install chromium
+      # Its libraries unpacked once, as e2e.yml has them.
       pkgs=$(npx playwright install-deps --dry-run chromium | sed -n "s/.*--no-install-recommends \([^\"']*\).*/\1/p")
       [ -n "$pkgs" ] || { echo "no packages in: $(npx playwright install-deps --dry-run chromium)"; exit 1; }
-      debs=/opt/chromium-debs
+      root=/opt/chromium-root
       want="$(. /etc/os-release && echo "$VERSION_ID") $pkgs"
-      if [ "$(cat $debs/.want 2>/dev/null)" != "$want" ]; then
-        mkdir -p $debs && rm -rf "${debs:?}"/* && mkdir -p $debs/partial
+      if [ "$(cat $root/.want 2>/dev/null)" != "$want" ]; then
+        mkdir -p $root && find $root -mindepth 1 -delete
+        mkdir -p /tmp/debs/partial
         apt-get update -qq
-        apt-get install -y -qq --no-install-recommends --download-only -o Dir::Cache::archives=$debs $pkgs
-        echo "$want" > $debs/.want
+        apt-get install -y -qq --no-install-recommends --download-only -o Dir::Cache::archives=/tmp/debs $pkgs
+        for deb in /tmp/debs/*.deb; do dpkg-deb -x "$deb" $root; done
+        rm -rf $root/usr/share/doc $root/usr/share/man /tmp/debs
+        echo "$want" > $root/.want
       fi
-      dpkg -i $debs/*.deb > /dev/null
+      t=$(date +%s.%N)
+      tar -C $root --exclude=./.want -cf - . | tar -C / --keep-directory-symlink -xf -
+      echo "$(du -sh $root | cut -f1) of libraries laid over / in $(awk -v a=$t -v b=$(date +%s.%N) 'BEGIN { printf "%.1fs", b - a }')"
+      ldconfig
+  - name: mtimes
+    run: /opt/node/bin/node harness/mtimes.mjs target/mtimes.json
   - name: build
     run: cargo build --locked -p grain-serve --bin grain-serve
   - name: flows
