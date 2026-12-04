@@ -78,6 +78,7 @@
             "social.grain.group.getRules",
             "social.grain.group.listGroups",
             "social.grain.group.muteGroup",
+            "social.grain.group.refreshStanding",
             "social.grain.group.setGalleryMode",
             "social.grain.moderation.describeLabels",
             "social.grain.notification.getUnreadCount",

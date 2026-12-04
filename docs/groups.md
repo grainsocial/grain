@@ -208,7 +208,19 @@ are read, and at each read of the group.
   `space::standing_labels` reads them: of a subject, the latest made,
   until it expires, and none on another space's records;
 - `/group-picture/...` at `--group-pictures`: a members-only pool's
-  pictures, at URLs it signs for a while, which HUD loads.
+  pictures, at URLs it signs for a while, which HUD loads;
+- `social.grain.group.refreshStanding`, called as the viewer: where
+  Grain is connected to the group, it is read again from its host (its
+  meta and members spaces and requests to join, `sync::group_part`)
+  before the answer, the viewer's `{member, pending}` as the index then
+  has them. Joining, accepting an invite, asking to join, cancelling a
+  request and leaving are the host's (`org.atgrp.*`), and the index
+  hears of them only by the host's notice, which may come after the page
+  reloads: grain.social's views call this through HUD's Action
+  `call.then` after each `org.atgrp.*` call, so the reload sees it. A
+  call made while the group is read waits for a read begun after it
+  rather than starting another (`sync::Reads`): the notice and the call,
+  which come together, read it once.
 
 The secret that signs those picture URLs and the notify tokens it gives
 hosts is `oauth_key`'s `groups` key, made on first start and kept in the

@@ -29,8 +29,10 @@
 //!
 //! Each credential registers grain-serve to be told of its space's changes
 //! (`notify`, [`notify`]), and is renewed before it lapses, ten minutes
-//! on; a slow read of every group catches anything missed. The queries
-//! answer from the index alone ([`crate::read::group`]).
+//! on; a slow read of every group catches anything missed, and a caller
+//! who just joined, left or asked to join at its host has it read again
+//! at once ([`standing`]). The queries answer from the index alone
+//! ([`crate::read::group`]).
 //!
 //! A group's galleries are kept two ways, and a group keeps those of both
 //! it holds whichever way it keeps new ones ([`gallery_mode`]):
@@ -50,6 +52,7 @@ pub mod image;
 pub mod notify;
 pub mod session;
 pub mod space;
+pub mod standing;
 pub mod sync;
 
 use crate::App;
@@ -109,13 +112,13 @@ pub fn from_jwk(jwk: &str) -> anyhow::Result<P256Key> {
     P256Key::from_bytes(&URL_SAFE_NO_PAD.decode(d)?)
 }
 
-/// Locks by key, each held while one task does what may not be done twice
-/// at once: a group's read.
+/// Each group's reads ([`sync::Reads`]), by its DID, kept while a task
+/// holds them.
 #[derive(Default)]
-struct Locks(Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>);
+struct Locks(Mutex<HashMap<String, Arc<sync::Reads>>>);
 
 impl Locks {
-    fn of(&self, key: &str) -> Arc<tokio::sync::Mutex<()>> {
+    fn of(&self, key: &str) -> Arc<sync::Reads> {
         let mut held = self.0.lock().unwrap();
         held.retain(|_, lock| Arc::strong_count(lock) > 1);
         held.entry(key.to_string()).or_default().clone()

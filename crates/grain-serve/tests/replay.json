@@ -6984,6 +6984,19 @@
   },
   {
     "answer": {
+      "member": false,
+      "pending": false
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.group.refreshStanding",
+    "from": "next: where the viewer stands in a group, read again after a call at its host (an Action's call.then)",
+    "input": {
+      "group": "did:plc:group"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
       "createdAt": "{recent}",
       "id": 1,
       "reasonType": "com.atproto.moderation.defs#reasonOther",

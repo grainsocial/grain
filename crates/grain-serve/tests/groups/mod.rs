@@ -47,6 +47,7 @@ const PREFERENCES: &str = "/xrpc/social.grain.actor.getPreferences";
 const NOTIFICATIONS: &str = "/xrpc/social.grain.notification.listNotifications";
 const POOL_POLICY: &str = r#"{"grants":[{"role":"member","read":true,"write":true}]}"#;
 const SET_GALLERY_MODE: &str = "/xrpc/social.grain.group.setGalleryMode";
+const REFRESH: &str = "/xrpc/social.grain.group.refreshStanding";
 
 /// The group-host checkout, where these run.
 fn checkout() -> Option<PathBuf> {
@@ -1371,6 +1372,48 @@ async fn the_only_admin_is_told_so_until_there_is_another() {
     })
     .await;
     assert_eq!(last_admin(&carol).await, (json!(false), json!(false)));
+}
+
+#[tokio::test]
+async fn a_standing_changed_at_the_host_shows_at_once_when_refreshed() {
+    let Some(checkout) = checkout() else { return };
+    let w = world(checkout).await;
+    let (alice, carol, dave) = (w.person().await, w.person().await, w.person().await);
+    let open = w.group(&alice, "commuters", "open");
+    let asking = w.group(&alice, "racers", "approval");
+    for group in [&open, &asking] {
+        w.declare(group).await;
+        w.connect(&alice, group).await;
+    }
+    // As the views do it: the host's method, then refreshStanding as
+    // HUD's `call.then` calls it, then the group's profile again, with no
+    // wait between for the host's notice.
+    let at_host = async |who: &Person, nsid: &str, group: &str| -> (Value, Value) {
+        w.host_call(who, nsid, Some(json!({"group": group}))).await;
+        let (status, said) = w.post(who, REFRESH, json!({"group": group})).await;
+        assert_eq!(status, 200, "{nsid}: {said}");
+        let (_, out) = w.get(Some(who), &format!("{PROFILE}?actor={group}")).await;
+        let viewer = &out["group"]["viewer"];
+        let shown = json!({"member": viewer["member"], "pending": viewer["pending"]});
+        (said, shown)
+    };
+    let standing = |member: bool, pending: bool| json!({"member": member, "pending": pending});
+
+    // Joining an open group: a member at once.
+    let (said, shown) = at_host(&carol, "org.atgrp.requestJoin", &open).await;
+    assert_eq!(said, standing(true, false));
+    assert_eq!(shown, said);
+    // Asking to join one that approves: pending at once, then not.
+    let (said, shown) = at_host(&dave, "org.atgrp.requestJoin", &asking).await;
+    assert_eq!(said, standing(false, true));
+    assert_eq!(shown, said);
+    let (said, shown) = at_host(&dave, "org.atgrp.cancelJoinRequest", &asking).await;
+    assert_eq!(said, standing(false, false));
+    assert_eq!(shown, said);
+    // Leaving: no member at once.
+    let (said, shown) = at_host(&carol, "org.atgrp.leaveGroup", &open).await;
+    assert_eq!(said, standing(false, false));
+    assert_eq!(shown, said);
 }
 
 #[tokio::test]

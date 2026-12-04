@@ -324,8 +324,8 @@ pub async fn callback(
     let kept = async {
         // Reading the group with the session buys credentials, which a
         // read of it already under way would hold too.
-        let lock = groups.reading.of(&group);
-        let _turn = lock.lock().await;
+        let reads = groups.reading.of(&group);
+        let _turn = reads.turn().await;
         if !configures(&app, &group, &session, member.as_deref(), &scope).await? {
             tracing::info!(%group, ?member, %scope, "connecting a group refused: the approver doesn't configure it");
             return Ok(Outcome::Refused);

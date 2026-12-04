@@ -3,7 +3,8 @@
 //! approved, refuses a read, a refresh or a revoke, asks again for what
 //! was refused, or pages what it lists. The host is a `did:web` on
 //! loopback, at each port it listens on a group or a member of one, each
-//! its own PDS.
+//! its own PDS; one asking grain-serve is a `did:web` of its own
+//! ([`viewer`]).
 
 mod common;
 
@@ -13,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use grain_serve::App;
-use grain_serve::groups::{Groups, session, sync};
+use grain_serve::groups::{Groups, session, standing, sync};
 use grain_serve::index::Index;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
@@ -236,6 +237,48 @@ async fn host(ports: usize) -> Host {
     Host { script, dids }
 }
 
+/// grain-serve's DID, which service tokens for it name.
+const SERVE: &str = "did:web:grain.social";
+
+/// One asking grain-serve, who signs their own service tokens.
+struct Viewer {
+    did: String,
+    key: grain::crypto::P256Key,
+}
+
+/// A `did:web` on loopback whose document names its signing key.
+async fn viewer() -> Viewer {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let did = did_of(&format!("http://localhost:{port}"));
+    let key = grain::crypto::P256Key::generate();
+    let doc = atproto::did::service_document(&did, &key.public(), &[]);
+    let app = Router::new().route(
+        "/.well-known/did.json",
+        get(move || async move { Json(doc) }),
+    );
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    Viewer { did, key }
+}
+
+impl Viewer {
+    /// A service token as them, for `lxm` at grain-serve.
+    fn token(&self, lxm: &str) -> String {
+        use atproto::service_auth::{Claims, sign};
+        let now = grain::keys::now_secs();
+        sign(
+            self.key.keypair(),
+            &Claims::new(&self.did, SERVE, Some(lxm), now, 60),
+        )
+    }
+}
+
+/// What a group's meta space lists: its profile, named `name`.
+fn about(name: &str) -> (u16, Value) {
+    let about = json!({"collection": "org.atgrp.about", "rkey": "self", "cid": cid(), "value": {"displayName": name}});
+    (200, json!({ "records": [about] }))
+}
+
 /// grain-serve reading groups, at the URL it serves on.
 struct Serve {
     app: Arc<App>,
@@ -264,6 +307,7 @@ async fn serve() -> Serve {
     let groups = Arc::new(groups);
     let app = || App {
         index: Some(index.clone()),
+        did: Some(SERVE.into()),
         groups: Some(groups.clone()),
         ..App::bare(ctx.clone())
     };
@@ -325,6 +369,21 @@ impl Serve {
 
     fn connected(&self, group: &str) -> bool {
         self.index.group_session(group).unwrap().is_some()
+    }
+
+    /// `group`'s name, as the index keeps it.
+    fn named(&self, group: &str) -> Option<String> {
+        let sql = "SELECT display_name FROM group_view WHERE did = ?1";
+        self.index
+            .read(|db| db.query_row(sql, [group], |r| r.get(0)))
+            .unwrap()
+    }
+
+    /// `social.grain.group.refreshStanding` with `input`, as `who`.
+    async fn refresh(&self, who: &Viewer, input: Value) -> (u16, Value) {
+        let path = format!("/xrpc/{}", standing::LXM);
+        let token = who.token(standing::LXM);
+        self.served.post_as(&path, &token, &input).await
     }
 }
 
@@ -658,10 +717,6 @@ async fn a_group_whose_face_turns_members_only_is_kept_so_and_read_still() {
     let group = &host.dids[0];
     let w = serve().await;
     w.declare(group);
-    let about = |name: &str| {
-        let about = json!({"collection": "org.atgrp.about", "rkey": "self", "cid": cid(), "value": {"displayName": name}});
-        (200, json!({ "records": [about] }))
-    };
     let meta = format!("listRecords org.atgrp.meta {group}");
     host.answer(&meta, &[about("Coast")]);
     sync::minute(&w.app).await;
@@ -707,4 +762,99 @@ async fn a_group_whose_face_turns_members_only_is_kept_so_and_read_still() {
     host.answer(&meta, &[about("Coast")]);
     sync::minute(&w.app).await;
     assert_eq!(kept(faced), 1);
+}
+
+#[tokio::test]
+async fn a_standing_is_read_again_from_a_connected_groups_host_alone() {
+    let host = host(1).await;
+    let group = &host.dids[0];
+    let w = serve().await;
+    let me = viewer().await;
+    w.declare(group);
+    let meta = format!("listRecords org.atgrp.meta {group}");
+    host.answer(&meta, &[about("Coast")]);
+    sync::minute(&w.app).await;
+    let asked = json!({"group": group});
+    let nowhere = json!({"member": false, "pending": false});
+
+    // Not connected: answered from the index as it is, the group not read,
+    // as Grain reads nothing of its roster.
+    host.answer(&meta, &[about("Tide")]);
+    assert_eq!(w.refresh(&me, asked.clone()).await, (200, nowhere.clone()));
+    assert_eq!(w.named(group).as_deref(), Some("Coast"));
+
+    // Connected: read again before the answer.
+    let scope = json!({"scope": format!("atproto {ADMIN} {ASKS}")});
+    host.answer("token authorization_code", &[(200, scope)]);
+    assert_eq!(w.connect(group).await, "connected");
+    host.answer(&meta, &[about("Dune")]);
+    assert_eq!(w.refresh(&me, asked.clone()).await, (200, nowhere));
+    assert_eq!(w.named(group).as_deref(), Some("Dune"));
+
+    // The host failing the read: it fails, and the group is kept as it
+    // was, connected still.
+    host.answer(&meta, &[error(500, "Unavailable")]);
+    let (status, failed) = w.refresh(&me, asked.clone()).await;
+    assert_eq!((status, &failed["error"]), (502, &json!("UpstreamFailure")));
+    assert_eq!(w.named(group).as_deref(), Some("Dune"));
+    assert!(w.connected(group));
+
+    // No group, or no one asking: refused, nothing read.
+    for wrong in [json!({"group": "coast"}), json!({})] {
+        let (status, refused) = w.refresh(&me, wrong).await;
+        assert_eq!((status, &refused["error"]), (400, &json!("InvalidRequest")));
+    }
+    let path = format!("/xrpc/{}", standing::LXM);
+    let (status, _) = w.served.post(&path, &asked).await;
+    assert_eq!(status, 401);
+    // A server with no index keeps no standing to answer.
+    let bare = common::served().await;
+    let (status, refused) = bare.post(&path, &asked).await;
+    assert_eq!(
+        (status, &refused["error"]),
+        (501, &json!("MethodNotImplemented"))
+    );
+}
+
+#[tokio::test]
+async fn a_read_called_while_one_is_under_way_waits_for_the_next() {
+    let host = host(1).await;
+    let group = &host.dids[0];
+    let w = serve().await;
+    w.declare(group);
+    let scope = json!({"scope": format!("atproto {ADMIN} {ASKS}")});
+    host.answer("token authorization_code", &[(200, scope)]);
+    assert_eq!(w.connect(group).await, "connected");
+    let meta = format!("listRecords org.atgrp.meta {group}");
+    // Each read of the group lists its meta space once: the name kept
+    // says how many read it.
+    let names =
+        |n: usize| -> Vec<(u16, Value)> { (1..=n).map(|i| about(&i.to_string())).collect() };
+    let part = || sync::group_part(&w.app, group);
+
+    // Three at once: the first reads; the other two, called while it
+    // did, wait for one read begun after them, not two.
+    host.answer(&meta, &names(4));
+    let (a, b, c) = tokio::join!(part(), part(), part());
+    assert!(a.is_ok() && b.is_ok() && c.is_ok());
+    assert_eq!(w.named(group).as_deref(), Some("2"));
+
+    // A read of the group whole covers a read of its part; not the other
+    // way round.
+    host.answer(&meta, &names(4));
+    let whole = || sync::group(&w.app, group);
+    let (a, b, c) = tokio::join!(part(), whole(), part());
+    assert!(a.is_ok() && b.is_ok() && c.is_ok());
+    assert_eq!(w.named(group).as_deref(), Some("2"));
+    host.answer(&meta, &names(4));
+    let (a, b, c) = tokio::join!(part(), part(), whole());
+    assert!(a.is_ok() && b.is_ok() && c.is_ok());
+    assert_eq!(w.named(group).as_deref(), Some("3"));
+
+    // A read that failed counts for nothing: the next one called reads.
+    let failing = [vec![error(500, "Unavailable")], names(3)].concat();
+    host.answer(&meta, &failing);
+    let (a, b, c) = tokio::join!(part(), part(), part());
+    assert!(a.is_err() && b.is_ok() && c.is_ok());
+    assert_eq!(w.named(group).as_deref(), Some("1"));
 }

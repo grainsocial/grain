@@ -33,6 +33,7 @@ use atproto::space::{SpaceLabel, SpaceRecordUri, SpaceRef, standing_labels};
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 /// How often every group is read whole, for what its notices missed.
@@ -189,20 +190,78 @@ pub async fn pool_repo(app: &App, group: &str, member: &str) -> Result<()> {
     run(app, group, Part::Repo(member)).await
 }
 
-/// Reads `part` of `did`, one read of a group at a time. A read that finds
-/// the group's session ended reads it whole again, not connected.
+/// A group's reads, one at a time ([`run`]), numbered as each takes its
+/// turn.
+///
+/// The invariant that lets a call read nothing: a read that began after
+/// the call was made, and succeeded, read the group as it stood when the
+/// call was made, or later. So a call that, given its turn, finds such a
+/// read done, of as much of the group as it would read, has what it asked
+/// for and does not read it again: a host's notice of a join and the
+/// joiner's own `refreshStanding` ([`super::standing`]), which come at
+/// once, read the group once, not twice, and anyone calling that again
+/// and again reads it once per read already under way. A read that failed
+/// counts for nothing: the next call reads.
+#[derive(Default)]
+pub(super) struct Reads {
+    /// How many reads have taken their turn: a call made when this was
+    /// `n` waits for any numbered past `n`, which began after it.
+    begun: AtomicU64,
+    /// Held through each read, and through connecting the group.
+    turn: tokio::sync::Mutex<Done>,
+}
+
+/// The number of the latest read of a group that succeeded: of all but
+/// its members' records in its pool ([`Part::Group`]), or more; and of it
+/// whole.
+#[derive(Default)]
+pub(super) struct Done {
+    group: u64,
+    whole: u64,
+}
+
+impl Reads {
+    /// The group's turn, for what may not be done while it is read.
+    pub(super) async fn turn(&self) -> tokio::sync::MutexGuard<'_, Done> {
+        self.turn.lock().await
+    }
+}
+
+/// Reads `part` of `did`, one read of a group at a time, unless a read of
+/// as much that began after this call did succeeds first ([`Reads`]). A
+/// read that finds the group's session ended reads it whole again, not
+/// connected.
 async fn run(app: &App, did: &str, part: Part<'_>) -> Result<()> {
     let groups = app.groups.as_deref();
     let groups = groups.ok_or_else(|| anyhow!("this server reads no groups"))?;
-    let lock = groups.reading.of(did);
-    let _turn = lock.lock().await;
-    match read(app, did, &part).await {
+    let reads = groups.reading.of(did);
+    let called = reads.begun.load(Ordering::SeqCst);
+    let mut done = reads.turn().await;
+    let covered = match part {
+        Part::Whole => done.whole,
+        Part::Group => done.group,
+        Part::Repo(_) => 0,
+    };
+    if covered > called {
+        return Ok(());
+    }
+    let n = reads.begun.fetch_add(1, Ordering::SeqCst) + 1;
+    let mut whole = matches!(part, Part::Whole);
+    let read = match read(app, did, &part).await {
         Err(e) if Ended::of(&e) => {
             session::end(app, did)?;
+            whole = true;
             read(app, did, &Part::Whole).await
         }
         other => other,
+    };
+    if read.is_ok() && whole {
+        done.whole = n;
     }
+    if read.is_ok() && (whole || matches!(part, Part::Group)) {
+        done.group = n;
+    }
+    read
 }
 
 /// Whether `e` is a host saying the group is gone, or switched off:
