@@ -8,11 +8,12 @@
 # web/package-lock.json changes (the npm-ci shared step).
 #
 # `hud check` is HUD's own loader, as hud-grain runs it at startup: the hud
-# binary is built from HUD's public repository at the tag of the version
-# the app file names (`"hud": ">=0.3.0"`: v0.3.0), the version
-# `just hud-version` sets with the packages', and kept in /opt/hud, so it
-# is built again only when that version moves; its build (Rust, and HUD's
-# pages, which it embeds) is deleted once the binary is out of it.
+# binary of the version the app file names (`"hud": ">=0.3.0"`: v0.3.0),
+# the version `just hud-version` sets with the packages', fetched from
+# HUD's release of it (harness/hud-binary.mjs), or, for a version with
+# none, built from HUD's public repository at its tag; kept in /opt/hud
+# until that version moves. A build (Rust, and HUD's pages, which it
+# embeds) is deleted once the binary is out of it.
 #
 # ios/ is not checked: an iOS app builds only on macOS, with Xcode, and
 # these runners are Linux. Build it on a Mac (ios/README.md), or with Xcode
@@ -44,21 +45,27 @@ steps:
       set -e
       tag=v$(node -p "require('./web/grain.social.json').hud.replace(/^>=/, '')")
       if [ "$(cat /opt/hud/VERSION 2>/dev/null)" != "$tag" ]; then
-        apt-get update -qq
-        apt-get install -y -qq --no-install-recommends build-essential ca-certificates curl git >/dev/null
-        export RUSTUP_HOME=/tmp/rustup CARGO_HOME=/tmp/cargo
-        # The Rust HUD's Dockerfile builds hud-grain's image with.
-        curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal --no-modify-path --default-toolchain 1.98.0
-        git init -q /tmp/hud
-        git -C /tmp/hud fetch -q --depth 1 https://knotless.dev/chadtmiller.com/hud "refs/tags/$tag"
-        git -C /tmp/hud checkout -q FETCH_HEAD
-        (cd /tmp/hud/web && npm ci --no-audit --no-fund && npm run build)
-        (cd /tmp/hud && /tmp/cargo/bin/cargo build --release --locked -p hud)
         # /opt/hud is the cache's mount: emptied, not removed.
         mkdir -p /opt/hud && rm -f /opt/hud/hud /opt/hud/COMMIT /opt/hud/VERSION
-        cp /tmp/hud/target/release/hud /opt/hud/hud
+        # HUD's release of it, or, for a version with none, built.
+        got=0
+        node harness/hud-binary.mjs "${tag#v}" /opt/hud/hud || got=$?
+        [ "$got" = 0 ] || [ "$got" = 2 ] || exit "$got"
+        if [ "$got" = 2 ]; then
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends build-essential ca-certificates curl git >/dev/null
+          export RUSTUP_HOME=/tmp/rustup CARGO_HOME=/tmp/cargo
+          # The Rust HUD's Dockerfile builds hud-grain's image with.
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal --no-modify-path --default-toolchain 1.98.0
+          git init -q /tmp/hud
+          git -C /tmp/hud fetch -q --depth 1 https://knotless.dev/chadtmiller.com/hud "refs/tags/$tag"
+          git -C /tmp/hud checkout -q FETCH_HEAD
+          (cd /tmp/hud/web && npm ci --no-audit --no-fund && npm run build)
+          (cd /tmp/hud && /tmp/cargo/bin/cargo build --release --locked -p hud)
+          cp /tmp/hud/target/release/hud /opt/hud/hud
+          rm -rf /tmp/hud /tmp/rustup /tmp/cargo
+        fi
         echo "$tag" > /opt/hud/VERSION
-        rm -rf /tmp/hud /tmp/rustup /tmp/cargo
       fi
       HUD_WORKSPACE=off /opt/hud/hud check web
   - name: views

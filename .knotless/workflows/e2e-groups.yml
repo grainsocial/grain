@@ -31,6 +31,7 @@ on:
         harness/groups-e2e/**,
         harness/authorize.mjs,
         harness/pds.mjs,
+        harness/hud-binary.mjs,
         harness/package.json,
         harness/package-lock.json,
         .knotless/workflows/e2e-groups.yml,
@@ -85,15 +86,21 @@ steps:
       export PATH=/opt/node/bin:$PATH
       tag=v$(node -p "require('./web/grain.social.json').hud.replace(/^>=/, '')")
       if [ "$(cat /opt/hud/VERSION 2>/dev/null)" != "$tag" ]; then
-        git init -q /tmp/hud
-        git -C /tmp/hud fetch -q --depth 1 https://knotless.dev/chadtmiller.com/hud "refs/tags/$tag"
-        git -C /tmp/hud checkout -q FETCH_HEAD
-        (cd /tmp/hud/web && npm ci --no-audit --no-fund && npm run build)
-        (cd /tmp/hud && cargo build --release --locked -p hud)
         mkdir -p /opt/hud && rm -f /opt/hud/hud /opt/hud/VERSION
-        cp /tmp/hud/target/release/hud /opt/hud/hud
+        # HUD's release of it, or, for a version with none, built.
+        got=0
+        node harness/hud-binary.mjs "${tag#v}" /opt/hud/hud || got=$?
+        [ "$got" = 0 ] || [ "$got" = 2 ] || exit "$got"
+        if [ "$got" = 2 ]; then
+          git init -q /tmp/hud
+          git -C /tmp/hud fetch -q --depth 1 https://knotless.dev/chadtmiller.com/hud "refs/tags/$tag"
+          git -C /tmp/hud checkout -q FETCH_HEAD
+          (cd /tmp/hud/web && npm ci --no-audit --no-fund && npm run build)
+          (cd /tmp/hud && cargo build --release --locked -p hud)
+          cp /tmp/hud/target/release/hud /opt/hud/hud
+          rm -rf /tmp/hud
+        fi
         echo "$tag" > /opt/hud/VERSION
-        rm -rf /tmp/hud
       fi
   - name: chromium
     run: |

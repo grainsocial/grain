@@ -7,9 +7,9 @@
 # they work together. Each flow that fails leaves the page as it was then
 # among the check's outputs, as a picture, beside what the servers said.
 #
-# HUD is built as web.yml builds it, from HUD's public repository at the
-# tag of the version the app file names (`"hud": ">=0.32.0"`: v0.32.0), and
-# kept in /opt/hud, built again only when that version moves. HUD's front
+# HUD is had as web.yml has it, the version the app file names
+# (`"hud": ">=0.32.0"`: v0.32.0) fetched from HUD's release or built at its
+# tag, and kept in /opt/hud until that version moves. HUD's front
 # is on 443, at client.grain.internal, which /etc/hosts puts at 127.0.0.1
 # (harness/e2e/setup.mjs says why).
 #
@@ -36,6 +36,7 @@ on:
         Cargo.lock,
         harness/e2e/**,
         harness/pds.mjs,
+        harness/hud-binary.mjs,
         harness/tls-proxy.mjs,
         harness/groups-net.mjs,
         harness/package.json,
@@ -74,16 +75,22 @@ steps:
       export PATH=/opt/node/bin:$PATH
       tag=v$(node -p "require('./web/grain.social.json').hud.replace(/^>=/, '')")
       if [ "$(cat /opt/hud/VERSION 2>/dev/null)" != "$tag" ]; then
-        git init -q /tmp/hud
-        git -C /tmp/hud fetch -q --depth 1 https://knotless.dev/chadtmiller.com/hud "refs/tags/$tag"
-        git -C /tmp/hud checkout -q FETCH_HEAD
-        (cd /tmp/hud/web && npm ci --no-audit --no-fund && npm run build)
-        (cd /tmp/hud && cargo build --release --locked -p hud)
         # /opt/hud is the cache's mount: emptied, not removed.
         mkdir -p /opt/hud && rm -f /opt/hud/hud /opt/hud/COMMIT /opt/hud/VERSION
-        cp /tmp/hud/target/release/hud /opt/hud/hud
+        # HUD's release of it, or, for a version with none, built.
+        got=0
+        node harness/hud-binary.mjs "${tag#v}" /opt/hud/hud || got=$?
+        [ "$got" = 0 ] || [ "$got" = 2 ] || exit "$got"
+        if [ "$got" = 2 ]; then
+          git init -q /tmp/hud
+          git -C /tmp/hud fetch -q --depth 1 https://knotless.dev/chadtmiller.com/hud "refs/tags/$tag"
+          git -C /tmp/hud checkout -q FETCH_HEAD
+          (cd /tmp/hud/web && npm ci --no-audit --no-fund && npm run build)
+          (cd /tmp/hud && cargo build --release --locked -p hud)
+          cp /tmp/hud/target/release/hud /opt/hud/hud
+          rm -rf /tmp/hud
+        fi
         echo "$tag" > /opt/hud/VERSION
-        rm -rf /tmp/hud
       fi
   - name: chromium
     run: |
