@@ -398,24 +398,8 @@ permissioned spaces, as the Atmosphere Groups proposal has them:
 grain-serve reads each group through a session as the group that an admin
 of it gave Grain at its host, and its pool, `social.grain.group.pool`, at
 its members' own PDSes (`docs/groups.md`, `harness/README.md`). The tests
-run them on the reference PDS (`@atproto/pds`, above), but
-it is not the only server that serves spaces: pds.js and
-[zds](https://tangled.org/zat.dev/zds) do too, and zds is the stricter, so
-it is the one that finds our assumptions:
-
-- It validates the requested OAuth scope against the `scope` in the client's
-  published metadata document. Scopes asked for only of PDSes that serve
-  spaces widen the request past that document unless they are registered on
-  the client too: for the apps' client, `REGISTERED` in
-  `crates/grain-serve/src/apps.rs` holds them all.
-- Space reads name the repo `repo`, never `did`. pds.js hosts one account and
-  falls back to it, which hides the difference.
-- `com.atproto.space.listRepos` is credential-only. A session does not work
-  there even for the account that owns the space.
-
-When touching the space client (`crates/grain-serve/src/groups/space.rs`),
-check a call against both servers' handlers: `packages/spaces/src/handlers/`
-in pds.js, `src/atproto/space.zig` in zds.
+run them on the reference PDS (`@atproto/pds`, above), the server grain
+builds against.
 
 ## Photo writes always send `alt`
 
