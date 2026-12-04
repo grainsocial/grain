@@ -19,47 +19,49 @@ lists a person's invites until their own invites space holds them.
 Grain decides who may start groups on its group host
 (groups.grain.social) and never calls the host: it vouches for a person
 with a short-lived admission it signs, and the host, which takes Grain's
-admissions (its `FOUNDER_ISSUERS`), makes them a founder. The Groups
-page's Start a group opens grain.social's `/groups/start`
-(`web/src/routes/groups/start`), which asks grain-serve, through HUD as
-the account in use, `social.grain.group.getFounderEligibility`: whether
-the account is at least a week old on the network (`--founder-age-days`
-days), and whether Grain's labeler labels it, or one of its records,
-`spam`. An account's age is the `createdAt` of the first operation in its
-PLC audit log (`<PLC directory>/<did>/log/audit`, the directory
-`GRAIN_PLC_URL` names), asked once, with a ten-second limit, and kept in
-memory by DID, as it never changes. A `did:web` has no PLC history, so
-Grain does not vouch for one (`accountAge` `noHistory`); a directory that
-does not answer leaves the age unknown for that request (`unknown`), and
-nothing is signed: the page asks to try again. The page shows the one
-requirement, "Your account is at least a week old" (or as many days as
-`minimumAgeDays` says), and, where it is not yet, the day it will be. One
-that meets both passes Cloudflare Turnstile on the page, and its form
-sends the token to
-`social.grain.group.getFounderAdmission`, which checks the conditions
-again (`AccountAgeUnknown` where the directory still does not say),
-verifies the token at Siteverify (for the action `start-group`, from one
-of `--turnstile-hostnames`), and answers `<group host>/new?admit=<jwt>`,
-where the page sends the browser (`crates/grain-serve/src/admission.rs`).
+admissions (its `FOUNDER_ISSUERS`), makes them a founder. Signed in, the
+Groups page (`web/views/grain-groups.json`, drawn alike by the web and
+the apps) asks grain-serve, through HUD as the account in use,
+`social.grain.group.getFounderEligibility`: whether the account is at
+least a week old on the network (`--founder-age-days` days), and whether
+Grain's labeler labels it, or one of its records, `spam`. An account's
+age is the `createdAt` of the first operation in its PLC audit log
+(`<PLC directory>/<did>/log/audit`, the directory `GRAIN_PLC_URL` names),
+asked once, with a ten-second limit, and kept in memory by DID, as it
+never changes; `oldEnoughAt` is when it will be old enough. A `did:web`
+has no PLC history, so Grain does not vouch for one (`accountAge`
+`noHistory`); a directory that does not answer leaves the age unknown
+for that request (`unknown`), and nothing is signed.
+
+Where the account is eligible, the page asks
+`social.grain.group.getFounderAdmission` too, as it is drawn, which
+checks the conditions again (`AccountAgeUnknown` where the directory
+still does not say) and answers `<group host>/new?admit=<jwt>`
+(`crates/grain-serve/src/admission.rs`): both of the page's Start a group
+buttons link there. Where it is not, they give way to why, in a line:
+the day the account will be old enough, no PLC history, the age not read
+just now, or the spam label. Signed out, they sign in. What keeps bots
+out is these conditions, one admission per account at the host, and the
+host's own limits. `/groups/start`, the page this was before, redirects
+to `/groups`.
 
 The admission is atproto's service-auth JWT plus `sub`, the person:
 `iss` grain-serve's DID, `aud` the host's (`--group-host-did`, else the
 `did:web` of `--group-host-url`), `lxm`
-`org.atgrp.internal.redeemAdmission`, lasting
-ten minutes, with a random `jti`, signed ES256 with the P-256 key
-grain-serve's DID document names `#atproto`. That key is grain-serve's
-own, `oauth_key`'s `atproto`, made on first start and kept in the index;
-not the key it is an OAuth client of PDSes and group hosts with, which
-every group's session is bound to, so either can change without the
-other. Lose it and a new one is made, and the document names it: an
-admission signed before then fails, and its person presses Start a group
-again.
+`org.atgrp.internal.redeemAdmission`, lasting thirty minutes, as it is
+made when the page is drawn and its person may stay on the page a while
+before pressing Start a group; with a random `jti`, signed ES256 with
+the P-256 key grain-serve's DID document names `#atproto`. That key is
+grain-serve's own, `oauth_key`'s `atproto`, made on first start and kept
+in the index; not the key it is an OAuth client of PDSes and group hosts
+with, which every group's session is bound to, so either can change
+without the other. Lose it and a new one is made, and the document names
+it: an admission signed before then fails, and its person opens Groups
+again for a new one. One lapsed fails at the host the same way.
 
-A server without `--group-host-url`, `TURNSTILE_SECRET` or a DID and an
-index vouches for no one: `getFounderEligibility` answers no `host`, the
-page says starting a group isn't open, and `getFounderAdmission` is not
-implemented. Without the web's `TURNSTILE_SITE_KEY` the page draws no
-widget and says the same.
+A server without `--group-host-url`, or a DID and an index, vouches for
+no one: `getFounderEligibility` answers no `host`, the page says starting
+a group isn't open yet, and `getFounderAdmission` is not implemented.
 
 ## Connecting a group
 
@@ -290,19 +292,6 @@ The first four are grain-serve's public URL unless set
 | `--group-host-url`      | `GRAIN_GROUP_HOST_URL`      | the group host Grain vouches for people to start groups on, its console's URL: it sends them to its `/new`      |
 | `--group-host-did`      | `GRAIN_GROUP_HOST_DID`      | the group host's DID, an admission's `aud`: the `did:web` of `--group-host-url` unless set                      |
 | `--founder-age-days`    | `GRAIN_FOUNDER_AGE_DAYS`    | how old, in days, an account must be before Grain vouches for it: 7 unless set                                  |
-| `--turnstile-hostnames` | `GRAIN_TURNSTILE_HOSTNAMES` | the hostnames of the pages Turnstile's tokens are taken from, comma-separated: `GRAIN_DOMAIN` unless set        |
-
-Starting a group needs Cloudflare Turnstile's widget for `/groups/start`:
-its secret is grain-serve's `TURNSTILE_SECRET`, in
-`/etc/grain-serve/serve.env` (`deploy/README.md`), and its site key the
-web's `TURNSTILE_SITE_KEY` (`web/src/env.ts`). `--turnstile-api` names
-another Siteverify than Cloudflare's, as the tests and `just groups` do.
-A production `GRAIN_TURNSTILE_HOSTNAMES` never names `localhost`.
-Cloudflare's testing secret answers for a hostname of `example.com` and
-no action, which grain-serve refuses, so on this machine its testing
-site key (`1x00000000000000000000AA`, whose token is
-`XXXX.DUMMY.TOKEN.XXXX`) goes with a Siteverify of one's own, as
-`harness/groups.mjs` runs one.
 
 HUD in front of the pages must load images from the pictures' origin
 (its `HUD_ORIGINS`) and be 0.25.0 or later for the group views.

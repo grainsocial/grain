@@ -596,14 +596,15 @@ fn masked_str(s: &str) -> String {
 }
 
 /// Whether `s` is an atproto datetime of the last [`RECENT`] seconds, or
-/// a little ahead.
+/// a little ahead: up to eight days, as when an account made now is a
+/// week old (`oldEnoughAt`).
 fn recent_time(s: &str) -> bool {
     let b = s.as_bytes();
     if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' {
         return false;
     }
     let now = grain::keys::now_micros();
-    let (from, to) = (now - RECENT * 1_000_000, now + 86_400_000_000);
+    let (from, to) = (now - RECENT * 1_000_000, now + 8 * 86_400_000_000);
     // ISO times of one form order as text.
     s[..19] >= grain::keys::iso(from)[..19] && s[..19] <= grain::keys::iso(to)[..19]
 }

@@ -125,14 +125,13 @@ production does and drives it in Chromium with Playwright
 (`harness/e2e/`): `setup.mjs` makes the world (the stock PDS and PLC from
 `harness/pds.mjs`; grain-serve as `did:web:grain.social`, the appview the
 views call; a HUD server on Grain's views, sign-in on, handing the rest to
-the web's build, `node serve.js`, through `HUD_WEB`; an image CDN; a
-group host with no groups in the place of grain's, which grain-serve
-vouches for people to; and a Siteverify for the start page's Turnstile
-tokens, whose script the browser is given a fake of), and `flows.spec.mjs`
+the web's build, `node serve.js`, through `HUD_WEB`; an image CDN; and a
+group host with no groups in the place of grain's, at an https front of
+its own, which grain-serve vouches for people to), and `flows.spec.mjs`
 signs in through the web's sign-in screen, HUD's page and the PDS's
 approval page, then makes, favorites, comments on, edits and deletes a
-gallery, follows, edits a profile, starts a group as far as the group
-host, and signs out, reading each write back
+gallery, follows, edits a profile, starts a group from the Groups page as
+far as the group host, and signs out, reading each write back
 on the screen and at the PDS, and fails on any call grain-serve or HUD
 logged as failed. HUD is built from its tag of the version the app file
 names, as the `web` check builds it, and kept in `/opt/hud`.
@@ -474,7 +473,7 @@ key is the groups secret, which signs the URLs of groups' pool pictures and
 the tokens group hosts notify grain-serve with: change it and those out
 there fail until renewed; its `atproto` key is the one its DID document
 names, which signs the admissions it vouches for people to start groups
-with: change it and those signed in the last ten minutes fail),
+with: change it and those signed in the last thirty minutes fail),
 `push_token`, `preference`, `notification_pref`,
 `notification_seen`, `label`, `mute`, `report`, `story_view`,
 `space_support`, `group_session` (each group's session an admin of it gave

@@ -34,10 +34,5 @@ export const variables = defineEnvVars({
 			if (value.length < 32) throw new Error('SESSION_SECRET must be at least 32 characters');
 			return value;
 		}
-	},
-	TURNSTILE_SITE_KEY: {
-		description:
-			"The site key of the Cloudflare Turnstile widget on /groups/start, the page that sends people to Grain's group host to start a group: grain-serve verifies its tokens with the widget's secret (`TURNSTILE_SECRET`, docs/groups.md). Unset, the page says starting a group from Grain isn't open here.",
-		schema: (value) => value || null
 	}
 });

@@ -4,7 +4,7 @@
 	"method": "social.grain.group.listGroups",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Grain's Groups: what a group is and how to start one, over the groups worth browsing, those shared in most lately first, each opening its profile (no params)",
+	"description": "Grain's Groups: what a group is, the groups worth browsing, and Start a group with Grain's admission for an account it vouches for (no params)",
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"measure": "wide",
 	"query": {
@@ -15,6 +15,22 @@
 				"$": ["displayName", "handle"]
 			}
 		},
+		"join": [
+			{
+				"as": "founder",
+				"query": "social.grain.group.getFounderEligibility",
+				"params": {},
+				"when": "me",
+				"fresh": true
+			},
+			{
+				"as": "admission",
+				"query": "social.grain.group.getFounderAdmission",
+				"params": {},
+				"when": "joins.founder.eligible",
+				"fresh": true
+			}
+		],
 		"layout": {
 			"component": "Stack",
 			"props": {
@@ -49,20 +65,10 @@
 									}
 								},
 								{
-									"component": "Row",
+									"component": "Use",
 									"props": {
-										"style": "buttons"
-									},
-									"children": [
-										{
-											"component": "Link",
-											"props": {
-												"label": "Start a group",
-												"style": "button",
-												"href": "https://grain.social/groups/start"
-											}
-										}
-									]
+										"part": "#start"
+									}
 								}
 							]
 						},
@@ -204,8 +210,18 @@
 										"step": "1",
 										"title": "Start a group",
 										"text": "Once your account is a week old, Grain sends you to groups.grain.social, signed in with the account you use on Grain. Give the group a name, an address and how people join. You're its first admin.",
-										"href": "https://grain.social/groups/start",
-										"label": "Start a group"
+										"start": true,
+										"me": {
+											"$root": "me"
+										},
+										"joins": {
+											"founder": {
+												"$root": "joins.founder"
+											},
+											"admission": {
+												"$root": "joins.admission"
+											}
+										}
 									},
 									{
 										"step": "2",
@@ -275,18 +291,13 @@
 												{
 													"component": "Stack",
 													"props": {
-														"when": "href"
+														"when": "start"
 													},
 													"children": [
 														{
-															"component": "Link",
+															"component": "Use",
 															"props": {
-																"label": {
-																	"$": "label"
-																},
-																"href": {
-																	"$": "href"
-																}
+																"part": "#start"
 															}
 														}
 													]
@@ -445,6 +456,224 @@
 			"description": "Share galleries with your camera club, crew or class. How groups on Grain work, how to start one, and groups to join.",
 			"type": "website",
 			"canonical": "/groups"
+		}
+	},
+	"parts": {
+		"start": {
+			"description": "Start a group: signed out, sign in; signed in, the admission's link where Grain vouches for the account, else why not yet",
+			"layout": {
+				"component": "Stack",
+				"props": {
+					"gap": "sm"
+				},
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"unless": "me"
+						},
+						"children": [
+							{
+								"component": "Text",
+								"props": {
+									"value": "Sign in to start a group.",
+									"style": "muted"
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": "me",
+							"unless": "joins.founder"
+						},
+						"children": [
+							{
+								"component": "Text",
+								"props": {
+									"value": "Grain couldn't check your account just now. Try again in a moment.",
+									"style": "muted"
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": "joins.founder",
+							"unless": "joins.founder.host"
+						},
+						"children": [
+							{
+								"component": "Text",
+								"props": {
+									"value": "Starting a group from Grain isn't open yet. Check back soon.",
+									"style": "muted"
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": "joins.founder.host"
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"when": "joins.founder.labeledSpam"
+								},
+								"children": [
+									{
+										"component": "Text",
+										"props": {
+											"value": "Grain can't vouch for this account right now. You can still join groups.",
+											"style": "muted"
+										}
+									}
+								]
+							},
+							{
+								"component": "Stack",
+								"props": {
+									"when": "joins.founder.eligible"
+								},
+								"children": [
+									{
+										"component": "Stack",
+										"props": {
+											"when": "joins.admission.url"
+										},
+										"children": [
+											{
+												"component": "Row",
+												"props": {
+													"style": "buttons"
+												},
+												"children": [
+													{
+														"component": "Link",
+														"props": {
+															"label": "Start a group",
+															"style": "button",
+															"href": {
+																"$": "joins.admission.url"
+															}
+														}
+													}
+												]
+											}
+										]
+									},
+									{
+										"component": "Stack",
+										"props": {
+											"unless": "joins.admission.url"
+										},
+										"children": [
+											{
+												"component": "Text",
+												"props": {
+													"value": "Grain couldn't send you on just now. Try again in a moment.",
+													"style": "muted"
+												}
+											}
+										]
+									}
+								]
+							},
+							{
+								"component": "Stack",
+								"props": {
+									"unless": "joins.founder.labeledSpam"
+								},
+								"children": [
+									{
+										"component": "Stack",
+										"props": {
+											"when": "joins.founder.oldEnoughAt",
+											"unless": "joins.founder.eligible",
+											"gap": "xs"
+										},
+										"children": [
+											{
+												"component": "Row",
+												"props": {
+													"gap": "xs",
+													"align": "center"
+												},
+												"children": [
+													{
+														"component": "Icon",
+														"props": {
+															"name": "clock",
+															"tint": "gray"
+														}
+													},
+													{
+														"component": "Text",
+														"props": {
+															"value": "You can start a group on",
+															"style": "muted"
+														}
+													},
+													{
+														"component": "Time",
+														"props": {
+															"value": {
+																"$": "joins.founder.oldEnoughAt"
+															}
+														}
+													}
+												]
+											},
+											{
+												"component": "Text",
+												"props": {
+													"value": {
+														"$": "joins.founder.minimumAgeDays"
+													},
+													"countNoun": ["day", "days"],
+													"prefix": "Grain vouches for accounts at least ",
+													"suffix": " old.",
+													"style": "muted"
+												}
+											}
+										]
+									},
+									{
+										"component": "Stack",
+										"props": {
+											"unless": "joins.founder.oldEnoughAt"
+										},
+										"children": [
+											{
+												"component": "Text",
+												"props": {
+													"value": {
+														"$pick": [
+															{
+																"$": "joins.founder.accountAge"
+															},
+															{
+																"noHistory": "Grain can't vouch for a did:web account yet.",
+																"unknown": "Couldn't check your account's age. Try again soon."
+															}
+														]
+													},
+													"style": "muted"
+												}
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}
 		}
 	}
 }

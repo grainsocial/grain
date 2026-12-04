@@ -83,15 +83,13 @@ pub const FLAGS: &[&str] = &[
     "--check-index",
     "--metrics",
     "--group-host-url",
-    "--turnstile-hostnames",
-    "--turnstile-api",
     "--group-host-did",
     "--founder-age-days",
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--turnstile-hostnames <host>[,...]] [--turnstile-api <https://siteverify>] [--group-host-did <did>] [--founder-age-days <n>]
-environment: GRAIN_ADMIN_DIDS, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, TURNSTILE_SECRET, RUST_LOG";
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>]
+environment: GRAIN_ADMIN_DIDS, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
 /// secrets, key files and who its admins are, its environment.
@@ -173,12 +171,6 @@ pub struct Settings {
     /// `--founder-age-days`: how old, in days, an account must be before
     /// grain vouches for it. None is [`admission::OLD_DAYS`].
     pub founder_age_days: Option<u64>,
-    /// `TURNSTILE_SECRET` from the environment, and
-    /// `--turnstile-hostnames` and `--turnstile-api`, None being
-    /// [`admission::SITEVERIFY`]: how the page for starting a group's
-    /// Cloudflare Turnstile tokens are verified ([`admission::Turnstile`]).
-    /// With no secret, grain vouches for no one.
-    pub turnstile: Option<admission::Turnstile>,
 }
 
 /// `grain-serve`'s settings, from its arguments, the first being the
@@ -248,17 +240,6 @@ impl Settings {
                 Some(n) => Some(n.parse().map_err(|_| "--founder-age-days takes a number")?),
                 None => None,
             },
-            turnstile: get("TURNSTILE_SECRET").map(|secret| admission::Turnstile {
-                secret,
-                hostnames: get("--turnstile-hostnames")
-                    .unwrap_or_default()
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|host| !host.is_empty())
-                    .map(str::to_string)
-                    .collect(),
-                api: url("--turnstile-api").unwrap_or_else(|| admission::SITEVERIFY.into()),
-            }),
         })
     }
 
@@ -418,7 +399,6 @@ impl Settings {
             admission: admission::Admission {
                 key,
                 host,
-                turnstile: self.turnstile.clone(),
                 old_days: self.founder_age_days.unwrap_or(admission::OLD_DAYS),
                 ..Default::default()
             },
@@ -711,30 +691,13 @@ mod tests {
     }
 
     #[test]
-    fn vouching_is_read_from_flags_and_the_secret() {
-        let secret = |name: &str| (name == "TURNSTILE_SECRET").then(|| "sekrit".to_string());
-        let flags = args(&[
-            "--group-host-url",
-            "https://groups.grain.social/",
-            "--turnstile-hostnames",
-            "grain.social, next.grain.social",
-        ]);
-        let set = Settings::parse(&flags, secret).unwrap();
+    fn vouching_is_read_from_flags() {
+        let flags = args(&["--group-host-url", "https://groups.grain.social/"]);
+        let set = Settings::parse(&flags, |_| None).unwrap();
         assert_eq!(
             set.group_host.as_deref(),
             Some("https://groups.grain.social")
         );
-        let turnstile = set.turnstile.clone().unwrap();
-        assert_eq!(turnstile.secret, "sekrit");
-        assert_eq!(turnstile.hostnames, ["grain.social", "next.grain.social"]);
-        assert_eq!(turnstile.api, admission::SITEVERIFY);
-        assert!(
-            !format!("{set:?}").contains("sekrit"),
-            "the secret is not shown"
-        );
-        // With no secret, no Turnstile, whatever the flags say.
-        let unset = Settings::parse(&flags, |_| None).unwrap();
-        assert_eq!(unset.turnstile, None);
         let app = set.app(Ctx::new(Env::from_vars(|_| None))).unwrap();
         let host = app.admission.host.as_ref().unwrap();
         assert_eq!(host.did, "did:web:groups.grain.social");
@@ -749,12 +712,12 @@ mod tests {
             "--founder-age-days",
             "0",
         ]);
-        let local = Settings::parse(&local, secret).unwrap();
+        let local = Settings::parse(&local, |_| None).unwrap();
         let app = local.app(Ctx::new(Env::from_vars(|_| None))).unwrap();
         let host = app.admission.host.as_ref().unwrap();
         assert_eq!(host.did, "did:web:opensocial.fyi");
         assert_eq!(app.admission.old_days, 0);
-        let days = Settings::parse(&args(&["--founder-age-days", "a week"]), secret);
+        let days = Settings::parse(&args(&["--founder-age-days", "a week"]), |_| None);
         assert_eq!(days.unwrap_err(), "--founder-age-days takes a number");
     }
 

@@ -39,9 +39,8 @@
 # set, and GRAIN_SITE_URL, the pages groups are drawn on (docs/groups.md);
 # GRAIN_GROUP_HOST_URL, the group host grain vouches for people to start
 # groups on, GRAIN_GROUP_HOST_DID, its DID (the did:web of that unless
-# set), GRAIN_FOUNDER_AGE_DAYS, how old an account must be (7 unless set),
-# and GRAIN_TURNSTILE_HOSTNAMES, the hostnames of the page whose
-# Turnstile tokens it takes (GRAIN_DOMAIN unless set);
+# set), and GRAIN_FOUNDER_AGE_DAYS, how old an account must be (7 unless
+# set);
 # GRAIN_APNS_KEY_ID, GRAIN_APNS_TEAM_ID, GRAIN_APNS_TOPIC and
 # GRAIN_FCM_PROJECT_ID; GRAIN_ADMIN_DIDS, the accounts that moderate;
 # GRAIN_LOG, what serve logs, as RUST_LOG takes it (info).
@@ -149,7 +148,6 @@ $SSH "
   echo "GRAIN_DOMAIN=$DOMAIN"
   echo "GRAIN_PROXY_NETWORK=$NETWORK"
   echo "GRAIN_DATA=$DATA"
-  echo "GRAIN_TURNSTILE_HOSTNAMES=${GRAIN_TURNSTILE_HOSTNAMES:-$DOMAIN}"
   # Set, even empty: empty turns Jetstream, backfill or the Bluesky
   # appview off, where unset is compose's default.
   [ -z "${GRAIN_JETSTREAM+set}" ] || echo "GRAIN_JETSTREAM=$GRAIN_JETSTREAM"

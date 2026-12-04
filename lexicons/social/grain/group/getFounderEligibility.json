@@ -34,6 +34,11 @@
               "format": "datetime",
               "description": "When the account was made: the first operation of its PLC history. Absent where accountAge is not known."
             },
+            "oldEnoughAt": {
+              "type": "string",
+              "format": "datetime",
+              "description": "When the account is minimumAgeDays old, to the second: accountCreatedAt and that many days. Absent where accountAge is not known."
+            },
             "labeledSpam": {
               "type": "boolean",
               "description": "Whether Grain's labeler labels the account, or one of its records, spam."

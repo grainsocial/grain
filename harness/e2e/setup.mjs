@@ -6,12 +6,11 @@
 // sign-in on, handing every request it does not answer itself to the web's
 // build (HUD_WEB), as hud-grain hands them to grain-web; that build, `node
 // serve.js` as web/Dockerfile runs it, calling HUD's /mcp; an image CDN
-// for grain-serve's pictures (harness/groups-net.mjs); a group host with
-// no groups in the place of grain's, so nothing leaves the world, its page
-// for starting a group the one grain-serve vouches for people to; and a
-// Siteverify of the world's own for that page's Turnstile tokens. Where it
-// all is and who is in it goes to the flows in E2E_WORLD. Returns the
-// teardown.
+// for grain-serve's pictures (harness/groups-net.mjs); and a group host
+// with no groups in the place of grain's, so nothing leaves the world, its
+// page for starting a group the one grain-serve vouches for people to, at
+// an https front, as HUD links only there. Where it all is and who is in
+// it goes to the flows in E2E_WORLD. Returns the teardown.
 //
 // HUD is reached at an https origin with no port, as grain.social is: only
 // there are the web's sign-ins its own documented client
@@ -24,12 +23,14 @@
 //   certificate of the run's own authority, which HUD, grain-serve and the
 //   PDS are told to trust. HUD resolves the name with the system's
 //   resolver, so a line of /etc/hosts must put it at 127.0.0.1, as the e2e
-//   check's does; the browser is told so itself. The image CDN is behind
-//   another, on a free port. The check's way: it runs as root.
+//   check's does; the browser is told so itself. The image CDN and the
+//   group host are behind others, on free ports. The check's way: it runs
+//   as root.
 // - With E2E_PORTLESS naming a portless binary whose proxy is on 443 (as
-//   `just groups` has it, harness/README.md): `grain-e2e.localtest.me` and
-//   `grain-e2e-img.localtest.me`, aliased to HUD and the image CDN, with
-//   portless's authority. This machine's way.
+//   `just groups` has it, harness/README.md): `grain-e2e.localtest.me`,
+//   `grain-e2e-img.localtest.me` and `grain-e2e-groups.localtest.me`,
+//   aliased to HUD, the image CDN and the group host, with portless's
+//   authority. This machine's way.
 //
 // E2E_HUD names the hud binary (/opt/hud/hud, where the check builds it).
 // Each server's output goes to target/e2e/logs, for the check to show when
@@ -91,32 +92,6 @@ const groupHost = (port) =>
 			if (method === 'org.atgrp.internal.getActorInvites')
 				return res.end(JSON.stringify({ invites: [] }));
 			res.writeHead(501).end(JSON.stringify({ error: 'MethodNotImplemented', message: method }));
-		});
-		server.listen(port, '127.0.0.1', () => done(() => server.close()));
-	});
-
-/// What the page's Turnstile widget gives with Cloudflare's always-passing
-/// testing site key (the web's `TURNSTILE_SITE_KEY`), as the flows' fake of
-/// Cloudflare's script gives it (pages.mjs), and that key.
-export const TURNSTILE_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
-const TURNSTILE_SITE_KEY = '1x00000000000000000000AA';
-
-/// Siteverify on `port`, answering the testing key's token as Cloudflare
-/// answers a real one from the page at `hostname`, for its action, and
-/// refusing any other, as harness/groups.mjs's. Returns `stop`.
-const siteverify = (port, hostname) =>
-	new Promise((done) => {
-		const server = httpServer((req, res) => {
-			let body = '';
-			req.on('data', (chunk) => (body += chunk));
-			req.on('end', () => {
-				const human = new URLSearchParams(body).get('response') === TURNSTILE_TOKEN;
-				const said = human
-					? { success: true, action: 'start-group', hostname, 'error-codes': [] }
-					: { success: false, 'error-codes': ['invalid-input-response'] };
-				res.writeHead(200, { 'content-type': 'application/json' });
-				res.end(JSON.stringify(said));
-			});
 		});
 		server.listen(port, '127.0.0.1', () => done(() => server.close()));
 	});
@@ -231,10 +206,12 @@ const certificates = (dir, host) => {
 	return { ca: at('ca.pem'), cert: at('cert.pem'), key: at('key.pem') };
 };
 
-/// The https fronts of HUD (on `hud`) and the image CDN (on `img`), either
-/// way (above): `{ ca, base, cdn, open, stop }`, `open` putting them up
-/// once their servers listen.
-const fronts = async (dir, hud, img, children) => {
+/// The https fronts of HUD (on `hud`), the image CDN (on `img`) and the
+/// group host (on `groups`), whose page for starting a group the Groups
+/// page links to, as HUD links only to https, either way (above): `{ ca,
+/// base, cdn, groups, open, stop }`, `open` putting them up once their
+/// servers listen.
+const fronts = async (dir, hud, img, groups, children) => {
 	if (PORTLESS) {
 		const state = process.env.PORTLESS_STATE_DIR ?? join(homedir(), '.portless');
 		const port = (() => {
@@ -248,12 +225,13 @@ const fronts = async (dir, hud, img, children) => {
 			throw new Error(
 				`E2E_PORTLESS: no portless proxy on 443 (${PORTLESS}, ${state}): start it as harness/README.md says`
 			);
-		const names = { 'grain-e2e': hud, 'grain-e2e-img': img };
+		const names = { 'grain-e2e': hud, 'grain-e2e-img': img, 'grain-e2e-groups': groups };
 		const portless = (...args) => execFileSync(PORTLESS, args, { stdio: 'ignore' });
 		return {
 			ca: join(state, 'ca.pem'),
 			base: 'https://grain-e2e.localtest.me',
 			cdn: 'https://grain-e2e-img.localtest.me',
+			groups: 'https://grain-e2e-groups.localtest.me',
 			open: async () => {
 				for (const [name, at] of Object.entries(names))
 					portless('alias', name, String(at), '--force');
@@ -282,14 +260,16 @@ const fronts = async (dir, hud, img, children) => {
 		children.push(front.child);
 		return (await front.line).trim();
 	};
-	const cdnPort = await free();
+	const [cdnPort, groupsPort] = await Promise.all([free(), free()]);
 	return {
 		ca: tls.ca,
 		base: `https://${HOST}`,
 		cdn: `https://${HOST}:${cdnPort}`,
+		groups: `https://${HOST}:${groupsPort}`,
 		open: async () => {
 			await proxy('tls-proxy', hud, 443);
 			await proxy('tls-proxy-images', img, cdnPort);
+			await proxy('tls-proxy-groups', groups, groupsPort);
 		},
 		stop: () => {}
 	};
@@ -309,15 +289,14 @@ export default async function setup() {
 	};
 	try {
 		const dir = mkdtempSync(join(tmpdir(), 'grain-e2e-'));
-		const [serve, hud, web, img, groups, sv] = await Promise.all(Array.from({ length: 6 }, free));
-		const front = await fronts(dir, hud, img, children);
+		const [serve, hud, web, img, groups] = await Promise.all(Array.from({ length: 5 }, free));
+		const front = await fronts(dir, hud, img, groups, children);
 		stops.push(front.stop);
 		const services = [
 			`${APPVIEW}=http://127.0.0.1:${serve}`,
 			`${GROUPS}=http://127.0.0.1:${groups}`
 		].join(',');
 		stops.push(await groupHost(groups));
-		stops.push(await siteverify(sv, new URL(front.base).hostname));
 
 		// On the Node this runs on, which harness/.node-version names. It
 		// reaches grain-serve at its port whatever did:web:grain.social's
@@ -367,14 +346,11 @@ export default async function setup() {
 				['--backfill-mirror', ''],
 				['--cdn', `${front.cdn}/`],
 				// Start a group: vouching to the group host above as grain's
-				// (did:web:groups.grain.social), for accounts of any age, as every
-				// account here is minutes old, their Turnstile tokens verified by
-				// the world's Siteverify for the front's name.
-				['--group-host-url', `http://127.0.0.1:${groups}`],
+				// (did:web:groups.grain.social), at its https front, for
+				// accounts of any age, as every account here is minutes old.
+				['--group-host-url', front.groups],
 				['--group-host-did', 'did:web:groups.grain.social'],
-				['--founder-age-days', '0'],
-				['--turnstile-api', `http://127.0.0.1:${sv}/siteverify`],
-				['--turnstile-hostnames', new URL(front.base).hostname]
+				['--founder-age-days', '0']
 			].flat(),
 			{
 				env: {
@@ -387,8 +363,7 @@ export default async function setup() {
 					GRAIN_CA_CERTS: front.ca,
 					GRAIN_CDN_KEY: randomBytes(32).toString('hex'),
 					GRAIN_CDN_SALT: randomBytes(16).toString('hex'),
-					RUST_LOG: 'info',
-					TURNSTILE_SECRET: 'grain-e2e'
+					RUST_LOG: 'info'
 				}
 			}
 		);
@@ -444,8 +419,7 @@ export default async function setup() {
 				BODY_SIZE_LIMIT: '64M',
 				HUD_INTERNAL_URL: `http://127.0.0.1:${hud}`,
 				PUBLIC_ORIGIN: front.base,
-				SESSION_SECRET: randomBytes(32).toString('hex'),
-				TURNSTILE_SITE_KEY
+				SESSION_SECRET: randomBytes(32).toString('hex')
 			}
 		});
 		children.push(pages.child);
@@ -459,7 +433,7 @@ export default async function setup() {
 			pds: net.pds,
 			plc: net.plc,
 			accounts: net.accounts,
-			groupHost: `http://127.0.0.1:${groups}`
+			groupHost: front.groups
 		});
 	} catch (e) {
 		stop();

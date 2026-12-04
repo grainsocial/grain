@@ -7198,11 +7198,12 @@
       "eligible": false,
       "labeledSpam": false,
       "minimumAgeDays": 7,
-      "oldEnough": false
+      "oldEnough": false,
+      "oldEnoughAt": "{recent}"
     },
     "as": "app",
     "call": "GET /xrpc/social.grain.group.getFounderEligibility",
-    "from": "next: /groups/start, the page's checks (web/src/routes/groups/start/+page.server.ts)",
+    "from": "next: Groups signed in, its founder join (views/grain-groups.json)",
     "status": 200
   },
   {
@@ -7211,8 +7212,8 @@
       "message": "this server vouches for no one to start groups"
     },
     "as": "app",
-    "call": "GET /xrpc/social.grain.group.getFounderAdmission?turnstile=XXXX.DUMMY.TOKEN.XXXX",
-    "from": "next: /groups/start's form, its Turnstile token (web/src/routes/groups/start/+page.server.ts)",
+    "call": "GET /xrpc/social.grain.group.getFounderAdmission",
+    "from": "next: Groups where the account is eligible, its admission join (views/grain-groups.json)",
     "status": 501
   }
 ]

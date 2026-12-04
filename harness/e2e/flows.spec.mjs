@@ -335,22 +335,20 @@ test("a year's slides are anyone's, posted and added to a story by her alone", a
 	expect(await records('alice', 'social.grain.story')).toEqual([]);
 });
 
-// Starting a group: past Turnstile, Continue sends the form, and grain.social
-// sends alice on to the group host's page for starting one, with Grain's
-// admission for her, a service token from grain.social for the host's
-// redeemAdmission. The form stays on the page, its widget's token in it,
-// until the browser has taken it: one taken off the page as it is sent is
-// never sent.
+// Starting a group: the Groups page asks grain-serve whether it vouches for
+// alice, and for her admission as it is drawn, and its Start a group links
+// to the group host's page for starting one with it, a service token from
+// grain.social for the host's redeemAdmission. The host's page opens in a
+// tab of its own, as the web opens every page off the app.
 test('starting a group sends alice to the group host, vouched for', async () => {
-	await go(alice, '/groups/start');
+	await go(alice, '/groups');
 	const main = alice.getByRole('main');
-	await expect(main.getByRole('heading', { name: 'Start a group', exact: true })).toBeVisible();
-	const send = main.getByRole('button', { name: /^Continue to / });
-	await expect(send).toBeEnabled();
-	await send.click();
+	const start = main.getByRole('link', { name: 'Start a group', exact: true }).first();
+	await expect(start).toBeVisible();
+	const [opened] = await Promise.all([alice.context().waitForEvent('page'), start.click()]);
 	const host = new URL(world.groupHost).origin;
-	await alice.waitForURL((u) => u.origin === host && u.pathname === '/new', { timeout: 15_000 });
-	const admit = new URL(alice.url()).searchParams.get('admit');
+	await opened.waitForURL((u) => u.origin === host && u.pathname === '/new', { timeout: 15_000 });
+	const admit = new URL(opened.url()).searchParams.get('admit');
 	const [, payload] = admit.split('.');
 	expect(JSON.parse(Buffer.from(payload, 'base64url').toString())).toMatchObject({
 		iss: 'did:web:grain.social',
@@ -358,7 +356,8 @@ test('starting a group sends alice to the group host, vouched for', async () => 
 		sub: who.alice.did,
 		lxm: 'org.atgrp.internal.redeemAdmission'
 	});
-	await expect(alice.getByRole('heading', { name: 'Start a group' })).toBeVisible();
+	await expect(opened.getByRole('heading', { name: 'Start a group' })).toBeVisible();
+	await opened.close();
 });
 
 // Signing out revokes the session at HUD: the cookie the browser held,

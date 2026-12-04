@@ -8,18 +8,20 @@
 //!   first operation of its PLC history ([`Admission::age`]), and no `spam`
 //!   label from grain's labeler.
 //! - [`ADMISSION`], `social.grain.group.getFounderAdmission`: for a caller
-//!   who meets them, once Cloudflare Turnstile verifies the token the page
-//!   gave ([`Turnstile::verify`]), the admission ([`sign`]) in the address
-//!   the caller is sent to, `<group host>/new?admit=<jwt>`.
+//!   who meets them, checked again as it asks, the admission ([`sign`]) in
+//!   the address the caller is sent to, `<group host>/new?admit=<jwt>`.
+//!   Grain's Start a group view (`web/views/grain-group-start.json`) asks
+//!   for it as it is drawn, and links to that address.
 //!
 //! The admission is atproto's service-auth JWT with `sub`, the person
 //! admitted: from grain's DID to the host's (`did:web` of its URL), for
 //! the host's `org.atgrp.internal.redeemAdmission` ([`REDEEM`]), lasting
-//! ten minutes. It is signed with the key grain's DID document names
-//! `#atproto` ([`crate::did`]): a P-256 key of its own, made on first start
-//! and kept in the index (`oauth_key`'s [`KID`]), apart from the key it is
-//! an OAuth client with, which a group's session is bound to. The host
-//! checks it against that document; grain never calls the host.
+//! thirty minutes ([`LIFETIME`]). It is signed with the key grain's DID
+//! document names `#atproto` ([`crate::did`]): a P-256 key of its own,
+//! made on first start and kept in the index (`oauth_key`'s [`KID`]),
+//! apart from the key it is an OAuth client with, which a group's session
+//! is bound to. The host checks it against that document; grain never
+//! calls the host.
 
 use crate::App;
 use crate::index::Index;
@@ -27,7 +29,7 @@ use crate::xrpc::Failure;
 use atproto::service_auth::Claims;
 use axum::Json;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use grain::crypto::P256Key;
@@ -45,29 +47,23 @@ pub const ADMISSION: &str = "social.grain.group.getFounderAdmission";
 pub const REDEEM: &str = "org.atgrp.internal.redeemAdmission";
 /// The key the DID document names `#atproto`, as `oauth_key` keeps it.
 pub const KID: &str = "atproto";
-/// How long an admission lasts, in seconds.
-pub const LIFETIME: u64 = 600;
+/// How long an admission lasts, in seconds: thirty minutes, as it is made
+/// when the view is drawn and its person may stay on it a while before
+/// they go on to the host.
+pub const LIFETIME: u64 = 1_800;
 /// How old an account must be before grain vouches for it, in days, unless
 /// `--founder-age-days` says: a week.
 pub const OLD_DAYS: u64 = 7;
-/// Cloudflare's Siteverify, where a Turnstile token is verified.
-pub const SITEVERIFY: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-/// The Turnstile action the page's widget names, which a token verified
-/// must be for.
-pub const ACTION: &str = "start-group";
 /// The label that keeps grain from vouching for an account.
 pub const SPAM: &str = "spam";
-/// How long Siteverify may take.
-const VERIFYING: Duration = Duration::from_secs(10);
 /// How long the PLC directory may take to give an account's history.
 const ASKING_PLC: Duration = Duration::from_secs(10);
 /// How many accounts' first operations are kept: past it, they are let go
 /// and asked again ([`Made`]).
 const KEPT: usize = 100_000;
 
-/// What grain vouches with: its `#atproto` key, the group host it vouches
-/// to, and how it verifies the page's Turnstile token. A server lacking
-/// any vouches for no one.
+/// What grain vouches with: its `#atproto` key and the group host it
+/// vouches to. A server lacking either vouches for no one.
 pub struct Admission {
     /// The key the DID document names `#atproto`, for a server with a DID
     /// and an index, which keeps it.
@@ -75,8 +71,6 @@ pub struct Admission {
     /// `--group-host-url` and `--group-host-did`: the group host it vouches
     /// to.
     pub host: Option<Host>,
-    /// `TURNSTILE_SECRET` and the rest: how the page's token is verified.
-    pub turnstile: Option<Turnstile>,
     /// `--founder-age-days`: how old, in days, an account must be before
     /// it vouches for it, [`OLD_DAYS`] unless set.
     pub old_days: u64,
@@ -91,7 +85,6 @@ impl Default for Admission {
         Admission {
             key: None,
             host: None,
-            turnstile: None,
             old_days: OLD_DAYS,
             made: Made::default(),
         }
@@ -209,73 +202,6 @@ impl Host {
     }
 }
 
-/// Cloudflare Turnstile, as grain verifies the page's tokens: its widget's
-/// secret, the pages' hostnames a token must be from, and Siteverify.
-#[derive(Clone, PartialEq)]
-pub struct Turnstile {
-    /// `TURNSTILE_SECRET`, from the environment.
-    pub secret: String,
-    /// `--turnstile-hostnames`: the hostnames of the pages its widget is
-    /// on. With none, every token is refused.
-    pub hostnames: Vec<String>,
-    /// `--turnstile-api`: Siteverify, such as [`SITEVERIFY`].
-    pub api: String,
-}
-
-impl std::fmt::Debug for Turnstile {
-    /// Its hostnames and API, never the secret.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Turnstile")
-            .field("hostnames", &self.hostnames)
-            .field("api", &self.api)
-            .finish()
-    }
-}
-
-impl Turnstile {
-    /// Whether Siteverify verifies `token` as one for [`ACTION`] from one
-    /// of the pages' hostnames; why not, otherwise, a failure to ask
-    /// included: none is taken unverified.
-    pub async fn verify(&self, http: &reqwest::Client, token: &str) -> Result<(), String> {
-        if token.is_empty() || token.len() > 2048 {
-            return Err("no token, or one too long".into());
-        }
-        if self.hostnames.is_empty() {
-            return Err("no hostname is the pages'".into());
-        }
-        let form = form_urlencoded::Serializer::new(String::new())
-            .append_pair("secret", &self.secret)
-            .append_pair("response", token)
-            .finish();
-        let asked = http
-            .post(&self.api)
-            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(form)
-            .timeout(VERIFYING)
-            .send()
-            .await
-            .map_err(|e| format!("Siteverify unreachable: {e}"))?;
-        if !asked.status().is_success() {
-            return Err(format!("Siteverify answered {}", asked.status()));
-        }
-        let said: Value = asked
-            .json()
-            .await
-            .map_err(|e| format!("Siteverify answered no JSON: {e}"))?;
-        if said["success"] != true {
-            return Err(format!("not verified: {}", said["error-codes"]));
-        }
-        if said["action"] != ACTION {
-            return Err(format!("a token for {}", said["action"]));
-        }
-        let hostname = said["hostname"].as_str().unwrap_or_default();
-        if !self.hostnames.iter().any(|h| h == hostname) {
-            return Err(format!("a token from {hostname}"));
-        }
-        Ok(())
-    }
-}
-
 /// Which of grain's conditions an account meets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Standing {
@@ -307,23 +233,44 @@ impl Standing {
         })
     }
 
+    /// When it is [`Standing::old_days`] old, to the second, where its age
+    /// is known.
+    pub fn old_enough_at(&self) -> Option<String> {
+        let Age::Made(made) = &self.age else {
+            return None;
+        };
+        let days = i64::try_from(self.old_days).ok()?.checked_mul(86_400)?;
+        let at = utc_secs(made)?.checked_add(days)?.checked_mul(1_000)?;
+        Some(atproto::time::iso(at))
+    }
+
     /// Whether it was made at least [`Standing::old_days`] ago.
     pub fn old_enough(&self) -> bool {
-        let Age::Made(made) = &self.age else {
-            return false;
-        };
-        let ago = self.old_days.saturating_mul(86_400 * 1_000_000);
-        let since = grain::keys::iso(grain::keys::now_micros().saturating_sub(ago));
+        let now = grain::keys::now_iso();
         // Each a UTC datetime, to the second.
-        made.get(..19)
-            .zip(since.get(..19))
-            .is_some_and(|(made, since)| made <= since)
+        self.old_enough_at()
+            .is_some_and(|at| at.get(..19) <= now.get(..19))
     }
 
     /// Whether grain vouches for the account.
     pub fn eligible(&self) -> bool {
         self.old_enough() && !self.labeled_spam
     }
+}
+
+/// The seconds since 1970 of a UTC datetime, `2026-01-01T00:00:00.000Z`,
+/// to the second: days from its date as Howard Hinnant's `days_from_civil`
+/// counts them.
+fn utc_secs(at: &str) -> Option<i64> {
+    let n = |from: usize, to: usize| at.get(from..to)?.parse::<i64>().ok();
+    let (y, m, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
+    let secs = n(11, 13)? * 3_600 + n(14, 16)? * 60 + n(17, 19)?;
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let year = y - era * 400;
+    let day = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    let days = year * 365 + year / 4 - year / 100 + day;
+    Some((era * 146_097 + days - 719_468) * 86_400 + secs)
 }
 
 /// An admission of `sub` from `iss` to `aud`, the host, made at `now`
@@ -387,6 +334,9 @@ pub async fn get_founder_eligibility(
     if let Age::Made(made) = &standing.age {
         answer["accountCreatedAt"] = made.clone().into();
     }
+    if let Some(at) = standing.old_enough_at() {
+        answer["oldEnoughAt"] = at.into();
+    }
     if let Some(host) = vouching(&app) {
         answer["host"] = host.url.clone().into();
     }
@@ -396,13 +346,13 @@ pub async fn get_founder_eligibility(
 /// The host `app` vouches to, where it has all it vouches with.
 fn vouching(app: &App) -> Option<&Host> {
     let a = &app.admission;
-    let ready = a.key.is_some() && a.turnstile.is_some() && app.did.is_some();
+    let ready = a.key.is_some() && app.did.is_some();
     a.host.as_ref().filter(|_| ready)
 }
 
 /// `social.grain.group.getFounderAdmission`: for a caller grain vouches
-/// for, once Turnstile verifies the page's token, the address of the
-/// host's page for starting a group with their admission.
+/// for, as it stands when it asks, the address of the host's page for
+/// starting a group with their admission.
 pub async fn get_founder_admission(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -412,12 +362,10 @@ pub async fn get_founder_admission(
     let did = crate::viewer::viewer(&app, &headers, ADMISSION).await?;
     let did = did.ok_or_else(Failure::authentication_required)?;
     crate::viewer::unshared();
-    let params = crate::read::checked(ADMISSION, &uri)?;
-    let token = params.required("turnstile")?;
+    // A `turnstile`, which the page before the view sent, is let be.
+    crate::read::checked(ADMISSION, &uri)?;
     let a = &app.admission;
-    let (Some(host), Some(key), Some(turnstile), Some(issuer)) =
-        (vouching(&app), &a.key, &a.turnstile, &app.did)
-    else {
+    let (Some(host), Some(key), Some(issuer)) = (vouching(&app), &a.key, &app.did) else {
         let why = "this server vouches for no one to start groups";
         return Err(Failure::new(
             StatusCode::NOT_IMPLEMENTED,
@@ -434,11 +382,6 @@ pub async fn get_founder_admission(
     if !standing.eligible() {
         let why = "grain does not vouch for this account to start groups yet";
         return Err(Failure::new(StatusCode::FORBIDDEN, "NotEligible", why));
-    }
-    if let Err(why) = turnstile.verify(&app.ctx.http, token).await {
-        tracing::info!(%did, %why, "a Turnstile token refused");
-        let why = "Cloudflare Turnstile did not verify the token";
-        return Err(Failure::new(StatusCode::FORBIDDEN, "TurnstileRefused", why));
     }
     let admission = sign(key, issuer, &host.did, &did, grain::keys::now_secs());
     tracing::info!(%did, host = %host.did, "an admission signed");
@@ -474,7 +417,7 @@ mod tests {
         assert_eq!(part(0), json!({"typ": "JWT", "alg": "ES256"}));
         assert_eq!(part(1)["sub"], "did:plc:alice");
         let later = atproto::service_auth::verify(&jwt, &key.public(), now + LIFETIME);
-        assert!(later.is_err(), "lapsed after ten minutes");
+        assert!(later.is_err(), "lapsed after thirty minutes");
         let other = P256Key::generate().public();
         assert!(atproto::service_auth::verify(&jwt, &other, now).is_err());
     }
@@ -512,24 +455,35 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn no_token_and_no_page_are_refused_before_siteverify_is_asked() {
-        // Siteverify at a port nothing listens on: refused before it is asked.
-        let turnstile = |hostnames: Vec<String>| Turnstile {
-            secret: "s".into(),
-            hostnames,
-            api: "http://127.0.0.1:1/siteverify".into(),
+    #[test]
+    fn an_account_is_old_enough_its_days_after_it_was_made() {
+        assert_eq!(utc_secs("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(utc_secs("2000-03-01T00:00:00.000Z"), Some(951_868_800));
+        assert_eq!(utc_secs("not a datetime"), None);
+        let standing = |made: &str, old_days: u64| Standing {
+            age: Age::Made(made.into()),
+            old_days,
+            labeled_spam: false,
         };
-        let http = reqwest::Client::new();
-        let page = turnstile(vec!["grain.test".into()]);
-        let none = page.verify(&http, "").await.unwrap_err();
-        assert_eq!(none, "no token, or one too long");
-        let long = page.verify(&http, &"x".repeat(2049)).await.unwrap_err();
-        assert_eq!(long, "no token, or one too long");
-        let nowhere = turnstile(Vec::new())
-            .verify(&http, "human")
-            .await
-            .unwrap_err();
-        assert_eq!(nowhere, "no hostname is the pages'");
+        // Over a leap day, and a year's end, to the second.
+        let leap = standing("2028-02-27T10:30:00.500Z", 2);
+        assert_eq!(
+            leap.old_enough_at().as_deref(),
+            Some("2028-02-29T10:30:00.000Z")
+        );
+        let new_year = standing("2025-12-29T23:59:59.000Z", 7);
+        assert_eq!(
+            new_year.old_enough_at().as_deref(),
+            Some("2026-01-05T23:59:59.000Z")
+        );
+        assert!(new_year.old_enough(), "long since");
+        let now = standing(&grain::keys::now_iso(), 7);
+        assert!(!now.old_enough());
+        assert!(!standing("2026-01-01T00:00:00.000Z", u64::MAX).old_enough());
+        let unknown = Standing {
+            age: Age::Unknown,
+            ..now
+        };
+        assert_eq!(unknown.old_enough_at(), None);
     }
 }

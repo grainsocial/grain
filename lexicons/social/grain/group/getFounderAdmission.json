@@ -4,15 +4,14 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Vouch for the viewer to start groups on Grain's group host: once the viewer meets getFounderEligibility's conditions and Grain verifies the page's Cloudflare Turnstile token, an admission Grain signs for them (a JWT for the host's org.atgrp.internal.redeemAdmission, lasting ten minutes), in the address the viewer is sent to. Requires auth.",
+      "description": "Vouch for the viewer to start groups on Grain's group host: once Grain checks again that the viewer meets getFounderEligibility's conditions, an admission Grain signs for them (a JWT for the host's org.atgrp.internal.redeemAdmission, lasting thirty minutes), in the address the viewer is sent to. Requires auth.",
       "parameters": {
         "type": "params",
-        "required": ["turnstile"],
         "properties": {
           "turnstile": {
             "type": "string",
             "maxLength": 2048,
-            "description": "The token the page's Cloudflare Turnstile challenge gave, which Grain verifies once."
+            "description": "Ignored. The Cloudflare Turnstile token Grain's page for starting a group once sent, before Grain stopped asking for one."
           }
         }
       },
@@ -42,10 +41,6 @@
         {
           "name": "AccountAgeUnknown",
           "description": "The PLC directory did not say just now when the viewer's account was made: ask again."
-        },
-        {
-          "name": "TurnstileRefused",
-          "description": "Cloudflare Turnstile did not verify the token for this page."
         }
       ]
     }
