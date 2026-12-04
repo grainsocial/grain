@@ -3,8 +3,7 @@
 //! from the mirror as STAR-lite, from the PDS as a CAR when the mirror has
 //! no good copy, newer writes standing, and failures waited on or given up.
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod pds;
+use crate::net as pds;
 
 use atproto_client::sync::Export;
 use axum::extract::{Query, State};

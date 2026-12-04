@@ -3,10 +3,7 @@
 //! reference PDS. Every answer goes through `common`, so
 //! `harness/answers.mjs` holds it to its lexicon.
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
-
-mod common;
+use crate::{common, net};
 
 use grain::env::Ctx;
 use grain::session::{self, Session};

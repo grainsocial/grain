@@ -5,11 +5,7 @@
 //! to its lexicon. What is taken down is purged from a CDN of the test's
 //! own ([`cdn`]).
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
-
-mod cdn;
-mod common;
+use crate::{cdn, common, net};
 
 use grain::env::Ctx;
 use grain::session::{self, Session};

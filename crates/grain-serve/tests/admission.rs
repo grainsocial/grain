@@ -6,7 +6,7 @@
 //! and a `did:web`, which has none. Every answer goes through `common`, so
 //! `harness/answers.mjs` holds it to its lexicon.
 
-mod common;
+use crate::common;
 
 use atproto::keys::PublicKey;
 use atproto::service_auth::{self, Claims};

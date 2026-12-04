@@ -2,11 +2,7 @@
 //! app logging in at its own PDS as the client it names, and calling
 //! grain-serve through that PDS ([`grain_serve::apps`]).
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
-
-mod common;
-mod site;
+use crate::{common, net, site};
 
 use atproto_client::oauth::{Authorize, Credentials};
 use grain_serve::apps;

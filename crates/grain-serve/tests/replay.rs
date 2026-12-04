@@ -30,14 +30,10 @@
 //! otherwise or with a call added (`status` and `answer` left out):
 //!
 //! ```sh
-//! GRAIN_REPLAY=record just t --test replay
+//! GRAIN_REPLAY=record just t --test serve replay::
 //! ```
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
-
-mod common;
-mod site;
+use crate::{net, site};
 
 use base64::Engine;
 use grain::session;

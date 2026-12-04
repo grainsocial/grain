@@ -1,7 +1,7 @@
 //! The server answers atproto's health check with its version, and its
 //! DID document, and a method it does not serve as XRPC refuses one.
 
-mod common;
+use crate::common;
 
 use serde_json::json;
 

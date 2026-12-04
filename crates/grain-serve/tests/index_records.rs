@@ -12,10 +12,7 @@
 //! to; grain's other collections it keeps unchecked. So the tests write as
 //! the apps do, and nothing reaches for grain.social.
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
-
-mod common;
+use crate::{common, net};
 
 use atproto_client::xrpc::Xrpc;
 use grain::env::Ctx;

@@ -11,6 +11,11 @@
 // The tests are built once, instrumented, and each test binary is run
 // against a harness, several at a time, rather than one after another as
 // `cargo test` would: harnesses shared by every binary, as `just pds` is.
+// grain-serve's integration tests, one binary, run a module at a time, as
+// though each of its files were a binary (`partsOf` below), and a module
+// longer than its share of them all is split by its tests over several
+// processes (`runsOf`), so the longest test, not the longest module, is
+// as long as they take.
 // The longest runs, as the last run timed them, start first. A binary that
 // fails is run once more: passing then, it is reported FLAKY, with its
 // first failure, and passes. Failing again only in tests
@@ -49,9 +54,9 @@
 // COV_JOBS sets how many run at once; COV_HARNESSES how many stock PDSes
 // they share, a run going to the one with the fewest at the time;
 // COV_CLEAN=1 builds every workspace crate again first; COV_ONLY=a,b runs
-// only the test binaries named (failing the gate); COV_TOOLCHAIN names the
-// toolchain, stable unless it says otherwise, as CI's image's is named
-// for its version.
+// only the test binaries, or modules of grain-serve's, named (failing the
+// gate); COV_TOOLCHAIN names the toolchain, stable unless it says
+// otherwise, as CI's image's is named for its version.
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -215,9 +220,6 @@ const made = built.stdout
 		test: !!m.profile.test,
 		name: m.profile.test ? `${m.target.name} (${m.target.kind[0]})` : m.target.name
 	}));
-const tests = made.filter((m) => m.test && (!only || only.includes(m.name.split(' ')[0])));
-const bins = made.filter((m) => !m.test);
-console.log(`built ${tests.length} test binaries in ${took()}`);
 
 const sha = (file) =>
 	new Promise((ok, fail) => {
@@ -228,6 +230,43 @@ const sha = (file) =>
 			.on('error', fail);
 	});
 await Promise.all(made.map(async (m) => (m.sha = await sha(m.exe))));
+
+// grain-serve's integration tests are one binary, `serve`, a module for
+// each file of its tests/, built and linked once rather than once a file
+// (tests/serve.rs). Each module runs as its file did when it was a binary
+// of its own: in a process of its own, by its tests' names, under its
+// file's name (`spaces (test)`), so that each is scheduled, stored,
+// reported FLAKY and quarantined as one, and split further by its tests
+// when it is long (`runsOf` below). Tests at its root run as `serve (test)`.
+const split = new Set(['serve (test)']);
+/// The runs a test binary makes: itself, or one for each of its modules.
+const partsOf = (m) => {
+	if (!split.has(m.name)) return [m];
+	const listed = execFileSync(m.exe, ['--list', '--format', 'terse'], {
+		cwd: m.dir,
+		env: { ...env, LLVM_PROFILE_FILE: join(runsDir, 'list', '%p.profraw') },
+		encoding: 'utf8'
+	});
+	const parts = new Map();
+	for (const [, test] of listed.matchAll(/^(\S+): test$/gm)) {
+		const part = test.includes('::') ? test.split('::')[0] : m.name.split(' ')[0];
+		parts.set(part, [...(parts.get(part) ?? []), test]);
+	}
+	return [...parts].map(([part, names]) => ({
+		...m,
+		name: `${part} (test)`,
+		tests: names,
+		args: [...names, '--exact']
+	}));
+};
+const tests = made
+	.filter((m) => m.test)
+	.flatMap(partsOf)
+	.filter((m) => !only || only.includes(m.name.split(' ')[0]));
+const bins = made.filter((m) => !m.test);
+console.log(
+	`built ${made.filter((m) => m.test).length} test binaries in ${took()}, ${tests.length} to run`
+);
 
 // Which executables a profile may be of: those whose sections are the
 // sizes its header gives for counters and names.
@@ -277,8 +316,9 @@ const groupHost = process.env.GROUP_HOST_COMMIT ?? process.env.GRAIN_GROUP_HOST 
 const hostOf = (t) => (t.name.split(' ')[0] === 'spaces' ? groupHost : '');
 // A run's key, and the binaries besides its own it rests on: those of its
 // own package always, as one may be stopped before it writes a profile,
-// and those it was seen to run.
-const keyOf = (t, net) => hashOf(t.sha, harnessed, net, hostOf(t));
+// and those it was seen to run. A module of a binary split into runs is
+// keyed by its tests too.
+const keyOf = (t, net) => hashOf(t.sha, harnessed, net, hostOf(t), ...(t.args ?? []));
 const depOf = (m) => `${m.test ? 'test' : 'bin'} ${m.name}`;
 const own = (t) =>
 	Object.fromEntries(bins.filter((b) => b.pkg === t.pkg).map((b) => [depOf(b), b.sha]));
@@ -347,17 +387,42 @@ try {
 const timeKey = (t) => `${t.net} ${t.name}`;
 /// How long a run of `t` may go on, in ms (see the top).
 const limitOf = (t) =>
-	Number(process.env.COV_TIMEOUT) * 1000 || Math.max(600_000, 3 * (times[timeKey(t)] ?? 0));
+	Number(process.env.COV_TIMEOUT) * 1000 ||
+	Math.max(600_000, 3 * (t.guess ?? times[timeKey(t)] ?? 0));
 const all = tests.map((t) => {
 	const net = netFor(t);
 	return { ...t, net, key: keyOf(t, net) };
 });
 const reused = all.filter(stored);
+/// The runs that make `list`: each as it is, but a module of grain-serve's
+/// tests that took longer last time than its share of all of them, `jobs`
+/// at a time, is split by its tests into runs of about that share each, in
+/// processes of their own, so that no one run sets how long they all
+/// take. Its parts are reported, quarantined and timed as the module, and
+/// it is stored as one once every part has passed.
+const runsOf = (list) => {
+	const share = Math.max(10_000, list.reduce((a, r) => a + (times[timeKey(r)] ?? 0), 0) / jobs);
+	return list.flatMap((r) => {
+		const last = times[timeKey(r)] ?? 0;
+		const k = Math.min(r.tests?.length ?? 1, Math.ceil(last / share));
+		if (k < 2) return [{ ...r, group: r }];
+		return Array.from({ length: k }, (_, i) => {
+			const these = r.tests.filter((_, j) => j % k === i);
+			return {
+				...r,
+				group: r,
+				args: [...these, '--exact'],
+				part: `${i + 1}/${k}`,
+				guess: last / k
+			};
+		});
+	});
+};
 // The longest first, as the last run timed them, so that the last to
 // finish is not one started late: the integration tests before the rest
 // where there is no time yet.
-const guess = (t) => times[timeKey(t)] ?? (t.name.endsWith('(test)') ? 1e9 : 0);
-const runs = all.filter((r) => !reused.includes(r)).sort((a, b) => guess(b) - guess(a));
+const guess = (t) => t.guess ?? times[timeKey(t)] ?? (t.name.endsWith('(test)') ? 1e9 : 0);
+const runs = runsOf(all.filter((r) => !reused.includes(r))).sort((a, b) => guess(b) - guess(a));
 console.log(
 	`${reused.length} of ${all.length} runs passed before, as they are now, ${runs.length} to run`
 );
@@ -372,8 +437,9 @@ if (runs.length) await bringUp();
 
 let dirs = 0;
 /// One binary against one harness, its output kept to show if it fails,
-/// its profiles in a directory of their own.
-const one = (t, args = []) =>
+/// its profiles in a directory of their own: the tests of a module, for
+/// a binary split into runs (`partsOf`).
+const one = (t, args = t.args ?? []) =>
 	new Promise((ok) => {
 		const profiles = join(runsDir, String(dirs++));
 		mkdirSync(profiles, { recursive: true });
@@ -424,10 +490,11 @@ const one = (t, args = []) =>
 		});
 	});
 
-/// Keeps a passing run: its profiles merged into one, and what it ran.
-const keepRun = (r, line) => {
-	const raws = readdirSync(r.profiles).map((f) => join(r.profiles, f));
-	const deps = own(r);
+/// Keeps a module, or a binary, whose runs all passed: their profiles
+/// merged into one, and what they ran.
+const keepRun = (g, results) => {
+	const raws = results.flatMap((r) => readdirSync(r.profiles).map((f) => join(r.profiles, f)));
+	const deps = own(g);
 	for (const f of raws) {
 		// One with no counters counts nothing, and is of no binary of ours.
 		if (counters(f) === 0n) continue;
@@ -435,11 +502,11 @@ const keepRun = (r, line) => {
 		// A profile of no executable this build made: kept out of the store.
 		if (!of)
 			return console.log(
-				`not stored: ${r.net} ${r.name} wrote ${basename(f)}, of no binary this build made`
+				`not stored: ${g.net} ${g.name} wrote ${basename(f)}, of no binary this build made`
 			);
-		for (const m of of) if (m.exe !== r.exe) deps[depOf(m)] = m.sha;
+		for (const m of of) if (m.exe !== g.exe) deps[depOf(m)] = m.sha;
 	}
-	const tmp = join(store, `.tmp-${process.pid}-${r.key}`);
+	const tmp = join(store, `.tmp-${process.pid}-${g.key}`);
 	rmSync(tmp, { recursive: true, force: true });
 	mkdirSync(tmp, { recursive: true });
 	if (raws.length)
@@ -450,12 +517,22 @@ const keepRun = (r, line) => {
 			'-o',
 			join(tmp, 'run.profdata')
 		]);
-	if (existsSync(r.answers)) cpSync(r.answers, join(tmp, 'answers'), { recursive: true });
-	if (existsSync(r.plans)) cpSync(r.plans, join(tmp, 'plans'), { recursive: true });
+	// Each run's answers and plans, side by side.
+	results.forEach((r, i) => {
+		for (const [from, to] of [
+			[r.answers, 'answers'],
+			[r.plans, 'plans']
+		]) {
+			if (!existsSync(from)) continue;
+			mkdirSync(join(tmp, to), { recursive: true });
+			for (const f of readdirSync(from)) copyFileSync(join(from, f), join(tmp, to, `${i}-${f}`));
+		}
+	});
+	const line = results.map((r) => r.line).join('; ');
 	const result = { deps, line, profiled: raws.length > 0, at: new Date().toISOString() };
 	writeFileSync(join(tmp, 'result.json'), JSON.stringify(result));
-	rmSync(join(store, r.key), { recursive: true, force: true });
-	renameSync(tmp, join(store, r.key));
+	rmSync(join(store, g.key), { recursive: true, force: true });
+	renameSync(tmp, join(store, g.key));
 };
 
 // Tests failing now and then, while they are fixed: each by net, binary
@@ -478,8 +555,11 @@ const quarantined = (r) => {
 };
 
 const failed = [];
-/// Runs each of `list`, `jobs` at a time, keeping those that pass.
+/// Runs each of `list`, `jobs` at a time, keeping the modules and binaries
+/// whose runs all pass.
 const runAll = async (list) => {
+	for (const r of list) Object.assign(r.group, { left: 0, spent: 0, passed: [], clean: true });
+	for (const r of list) r.group.left++;
 	let next = 0;
 	await Promise.all(
 		Array.from({ length: jobs }, async () => {
@@ -487,25 +567,28 @@ const runAll = async (list) => {
 				const first = await one(list[next++]);
 				// One that hung would hang again.
 				const r = first.code === 0 || first.timedOut ? first : await one(first);
-				const line = r.timedOut
+				const named = r.part ? `${r.name} ${r.part}` : r.name;
+				r.line = r.timedOut
 					? 'killed, still running at its limit'
 					: (r.out.match(/^test result: .*$/m)?.[0] ?? `exited with ${r.code}`);
 				const held = r.code === 0 ? [] : quarantined(r);
 				const said = r.code === 0 ? 'ok  ' : held.length ? 'HELD' : 'FAIL';
-				console.log(`${said} ${r.net.padEnd(6)} ${r.name}: ${line}`);
+				console.log(`${said} ${r.net.padEnd(6)} ${named}: ${r.line}`);
 				for (const n of held) console.log(`QUARANTINED: ${r.net} ${r.name} ${n}`);
 				if (r.code !== 0 && !held.length) {
 					failed.push(first, r);
 					continue;
 				}
-				times[timeKey(r)] = r.ms;
 				for (const f of readdirSync(r.profiles)) profile(join(r.profiles, f));
 				answer(r.answers);
 				plan(r.plans);
+				const g = r.group;
+				g.spent += r.ms;
 				if (held.length) {
 					// Failed only where it is known to: counted, never stored. What
 					// only a held test reaches is not reached when it fails, so each
 					// is run alone, up to three times, for a run that passes.
+					g.clean = false;
 					for (const n of held) {
 						let alone;
 						for (let i = 0; i < 3 && alone?.code !== 0; i++) alone = await one(r, [n, '--exact']);
@@ -515,22 +598,30 @@ const runAll = async (list) => {
 							for (const f of readdirSync(alone.profiles)) profile(join(alone.profiles, f));
 					}
 					console.log(
-						`---- its runs, which failed:\n${first.out}\n----\n${r.out}\n---- end of ${r.net} ${r.name}`
+						`---- its runs, which failed:\n${first.out}\n----\n${r.out}\n---- end of ${r.net} ${named}`
 					);
 				} else if (r !== first) {
 					// Passed only the second time: it says so, plainly, and is not stored.
+					g.clean = false;
 					const names = [...first.out.matchAll(/^test (\S+) \.\.\. FAILED$/gm)].map((m) => m[1]);
 					for (const n of names.length ? names : ['(the binary itself)'])
 						console.log(`FLAKY: ${r.net} ${r.name} ${n}`);
 					console.log(
-						`---- its first run, which failed:\n${first.out}\n---- end of ${r.net} ${r.name}`
+						`---- its first run, which failed:\n${first.out}\n---- end of ${r.net} ${named}`
 					);
-				} else if (store) keepRun(r, line);
+				} else g.passed.push(r);
+				// A module split into runs is timed as their sum, the time it
+				// would take in one, as the share it is split by is.
+				if (--g.left === 0) {
+					times[timeKey(g)] = g.spent;
+					if (store && g.clean) keepRun(g, g.passed);
+				}
 			}
 		})
 	);
 	writeFileSync(timed, JSON.stringify(times, null, 1));
-	for (const r of failed) console.log(`\n---- ${r.net} ${r.name}\n${r.out}`);
+	for (const r of failed)
+		console.log(`\n---- ${r.net} ${r.part ? `${r.name} ${r.part}` : r.name}\n${r.out}`);
 	if (failed.length) process.exit(1);
 };
 await runAll(runs);
@@ -658,7 +749,7 @@ let status = gate();
 if (status !== 0 && reused.length) {
 	console.log(`short with ${reused.length} runs stored: running them again`);
 	await bringUp();
-	await runAll(reused);
+	await runAll(runsOf(reused));
 	status = gate();
 }
 stop();

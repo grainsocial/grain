@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+# The integration tests are one binary, each file of tests/ a module of
+# tests/serve.rs: built and linked once, rather than once a file, each
+# link holding the whole server (instrumented, in the test check).
+autotests = false
 
 [dependencies]
 grain.workspace = true
@@ -39,3 +43,7 @@ axum = { workspace = true, features = ["http2"] }
 png.workspace = true
 tokio-tungstenite.workspace = true
 zstd.workspace = true
+
+[[test]]
+name = "serve"
+path = "tests/serve.rs"

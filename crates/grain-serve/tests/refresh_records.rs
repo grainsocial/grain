@@ -5,11 +5,7 @@
 //! version, changes nothing. A photo refreshed warms a CDN of the test's
 //! own ([`cdn`]), and one refreshed as deleted is purged from it.
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
-
-mod cdn;
-mod common;
+use crate::{cdn, common, net};
 
 use atproto_client::stream::jetstream::{Event, Op, What};
 use atproto_client::sync::Proof;

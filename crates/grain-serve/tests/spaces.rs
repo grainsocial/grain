@@ -3,12 +3,10 @@
 //! post into a group's members-only pool; and groups, read from their
 //! group host ([`groups`]).
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
+use crate::{net, site};
 
-mod common;
+#[path = "groups/mod.rs"]
 mod groups;
-mod site;
 
 use site::{Writer, local_site};
 

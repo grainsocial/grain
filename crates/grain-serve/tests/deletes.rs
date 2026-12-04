@@ -3,12 +3,7 @@
 //! saying an account was deleted. What an account deletes is purged from
 //! a CDN of the test's own ([`cdn`]).
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
-
-mod cdn;
-mod common;
-mod site;
+use crate::{cdn, common, net, site};
 
 use base64::Engine;
 use grain::session;

@@ -3,10 +3,7 @@
 //! each with service tokens from the reference PDS for the appview
 //! `GRAIN_APPVIEW` and `GRAIN_APPVIEW_DID` name.
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
-
-mod common;
+use crate::{common, net};
 
 use atproto_client::xrpc::Auth;
 use grain::env::Ctx;

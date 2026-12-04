@@ -2,7 +2,7 @@
 //! on a local socket, and the index fills from what they carry, warming
 //! and purging a CDN of the test's own ([`cdn`]) as it does.
 
-mod cdn;
+use crate::cdn;
 
 use atproto_client::stream::Timing;
 use futures::SinkExt;

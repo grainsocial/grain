@@ -63,7 +63,12 @@ instrumented, through `harness/cov.mjs`, and fails:
   `binary`, `test`, `until`): failing only there it is logged
   `QUARANTINED` and passes, until the day named. A binary still running
   at its limit, three times its last time and never under ten minutes,
-  is killed and fails.
+  is killed and fails. grain-serve's integration tests are one binary,
+  `serve` (`crates/grain-serve/tests/serve.rs`), each file of its tests a
+  module, so the server is linked into one test binary rather than one a
+  file; the check runs each module in a process of its own, a long one
+  split by its tests over several (`2/3` in the log), and names it where
+  it names a binary, by its file (`spaces (test)`).
 - on any XRPC answer grain-serve's tests received that its lexicon in
   `lexicons/` does not allow (`harness/answers.mjs`): an output that is not
   valid, a parameter it does not declare, a failure that is not
@@ -88,8 +93,8 @@ instrumented, through `harness/cov.mjs`, and fails:
   in the shapes they send them (a handle where a lexicon says DID, an `@`,
   an empty value, a limit left out), each with its answer, in
   `replay.json`. A change meant to answer one otherwise records it anew
-  (`GRAIN_REPLAY=record just t --test replay`), and the pull shows the
-  answers it changes. `harness/replay.mjs` fails a method a client calls
+  (`GRAIN_REPLAY=record just t --test serve replay::`), and the pull shows
+  the answers it changes. `harness/replay.mjs` fails a method a client calls
   that `replay.json` does not: add the call as the client sends it.
 
 A run that passed is kept in `/opt/testcache` on the runner

@@ -5,10 +5,8 @@
 //! Every answer goes through `common`, so `harness/answers.mjs` holds it
 //! to its lexicon.
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
+use crate::{common, net};
 
-mod common;
 #[path = "read/groups.rs"]
 mod groups;
 #[path = "read/wrapped.rs"]

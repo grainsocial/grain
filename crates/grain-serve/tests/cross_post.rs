@@ -4,11 +4,7 @@
 //! story, writes it as an `app.bsky.feed.post` at its PDS and tells the
 //! server, and the gallery it links to says so straight after.
 
-#[path = "../../grain/tests/common/mod.rs"]
-mod net;
-
-mod common;
-mod site;
+use crate::{common, net, site};
 
 use base64::Engine;
 use serde_json::{Value, json};

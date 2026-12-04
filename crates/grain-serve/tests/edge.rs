@@ -5,8 +5,7 @@
 //! `jetstream.rs`, `refreshRecords`' in `refresh_records.rs`, a takedown
 //! in `moderation.rs`, and an account deleting its data in `deletes.rs`.
 
-mod cdn;
-mod common;
+use crate::cdn;
 
 use cdn::{AVATARS, BROKEN, FAILING, HANGING, KEY, PHOTO, STORY, Stand, stand};
 use grain::env::{Ctx, Env};

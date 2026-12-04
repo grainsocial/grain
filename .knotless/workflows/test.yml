@@ -76,9 +76,12 @@ steps:
   - name: test
     run: |
       export PATH=/opt/node/bin:$PATH GRAIN_GROUP_HOST=/opt/group-host
-      # Half the host's cores, as two test runs go side by side, over two
-      # PDSes, as one PDS is one node process (harness/cov.mjs).
-      COV_STORE=/opt/testcache COV_JOBS=$(( $(nproc) / 2 )) COV_HARNESSES=2 COV_TOOLCHAIN=$(rustup show active-toolchain | cut -d' ' -f1) \
+      # Ten runs at once over two PDSes (harness/cov.mjs). The runs wait on
+      # the network far more than they compute: at ten, they used 1.6 of
+      # the container's 4 CPUs and each PDS, one node process, 0.3, and
+      # the longest test, not the share of runs each slot takes, was how
+      # long they took. nproc names the host's cores, not the container's.
+      COV_STORE=/opt/testcache COV_JOBS=10 COV_HARNESSES=2 COV_TOOLCHAIN=$(rustup show active-toolchain | cut -d' ' -f1) \
         node harness/cov.mjs
   - name: answers
     run: |

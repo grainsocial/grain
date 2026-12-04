@@ -120,15 +120,15 @@ names the key they're signed with, from grain-serve's port
 
 ### grain-serve's tests of groups
 
-`crates/grain-serve/tests/groups/` (in the `spaces` test binary) starts
-group-host from the checkout `GRAIN_GROUP_HOST` names
+`crates/grain-serve/tests/groups/` (in the `spaces` module of the `serve`
+test binary) starts group-host from the checkout `GRAIN_GROUP_HOST` names
 (`target/debug/group-host` and `atgrp` built) per test, over the reference
 PDS, and makes its groups as the seed does. Without `GRAIN_GROUP_HOST` they
 pass trivially:
 
 ```sh
 GRAIN_GROUP_HOST=~/code/group-host \
-  GRAIN_ANSWERS=/tmp/answers GRAIN_PLANS=/tmp/plans cargo test -p grain-serve --test spaces
+  GRAIN_ANSWERS=/tmp/answers GRAIN_PLANS=/tmp/plans cargo test -p grain-serve --test serve spaces::
 node harness/answers.mjs /tmp/answers && node harness/plans.mjs /tmp/plans
 ```
 

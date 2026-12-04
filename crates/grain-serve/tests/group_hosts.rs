@@ -6,7 +6,7 @@
 //! its own PDS; one asking grain-serve is a `did:web` of its own
 //! ([`viewer`]).
 
-mod common;
+use crate::common;
 
 use axum::extract::{Form, Query, State};
 use axum::http::{HeaderMap, StatusCode};

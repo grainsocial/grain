@@ -2,7 +2,7 @@
 //! Every answer goes through `common`, so `harness/answers.mjs` holds it to
 //! its lexicon.
 
-mod common;
+use crate::common;
 
 use grain_serve::App;
 use grain_serve::index::{Index, Label};
