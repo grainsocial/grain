@@ -1,0 +1,51 @@
+# Submits the iOS app to the App Store, and releases it, when asked at
+# main: ios/tools/app_store.py over the App Store Connect API, from the
+# builds Xcode Cloud uploads to TestFlight (ios/README.md, "App Store").
+# `just ios-release` asks for it:
+#
+#   just ios-release submit "Groups, and a faster Home."   # TestFlight's newest build, for review
+#   just ios-release status                                # where each version and build is
+#   just ios-release release                               # an approved version held (MANUAL=1) on sale
+#   just ios-release complete                              # a phased release to everyone now
+#
+# Its variables (`knotless run rerun --workflow ios-release -e ...`):
+# ACTION (status unless given: submit, release, complete), and for submit
+# NOTES (What's New), BUILD (a build number, not the newest), MANUAL (1:
+# held after approval for release), ALL_AT_ONCE (1: not phased over seven
+# days), WAIT (minutes to wait for the build's processing, 20 unless
+# given), DRY_RUN (1: find it all, change nothing).
+#
+# It runs on ci.knotless.dev alone, like deploy, so the key never reaches
+# the hosted runner that checks pulls. Its secrets, a team key of App Store
+# Connect's with the App Manager role (Users and Access → Integrations),
+# are sealed to that runner and to main:
+#
+#   knotless secret set knotless://grain.social/grain ASC_KEY_ID --runner ci.knotless.dev --ref refs/heads/main
+#   knotless secret set ... ASC_ISSUER_ID ...
+#   knotless secret set ... ASC_PRIVATE_KEY ... < AuthKey_<key id>.p8
+on:
+  asked: { refs: [refs/heads/main] }
+image: alpine:3.22
+runners: [ci.knotless.dev]
+secrets: [ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY]
+steps:
+  - name: tools
+    run: apk add --no-cache python3 openssl >/dev/null
+  - name: app store
+    timeout: 30
+    run: |
+      cd ios
+      action="${ACTION:-status}"
+      set -- "$action"
+      if [ "$action" = submit ]; then
+        set -- "$@" --wait "${WAIT:-20}"
+        [ -z "${BUILD:-}" ] || set -- "$@" --build "$BUILD"
+        [ "${MANUAL:-}" != 1 ] || set -- "$@" --manual
+        [ "${ALL_AT_ONCE:-}" != 1 ] || set -- "$@" --all-at-once
+        [ "${DRY_RUN:-}" != 1 ] || set -- "$@" --dry-run
+        if [ -n "${NOTES:-}" ]; then
+          printf '%s\n' "$NOTES" > /tmp/whats-new.txt
+          set -- "$@" --notes /tmp/whats-new.txt
+        fi
+      fi
+      python3 tools/app_store.py "$@"

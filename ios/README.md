@@ -19,6 +19,7 @@ guest; Sign in goes through the server's OAuth.
 - `GrainUITests/`: walks the app and pages through stories, saving its screens; `LocationsTests.swift` opens Locations (Explore → Places, See all), taps into the map's gathered pins until a place's own shows and opens it, its timings in `GRAIN_SHOTS/locations.txt`; `LastTreeTests.swift` opens a gallery from Home, goes back, opens it again and leaves the tab and comes back, checking each screen is there at once and read afresh, what it saw when in `GRAIN_SHOTS/last-tree.txt`; `SignInTests.swift`, signed out, opens Sign in from Notifications and types a handle, saving the sheet empty (`sign-in`) and with the accounts suggested (`sign-in-suggest`); with GRAIN_TEST_HANDLE and GRAIN_TEST_PASSWORD (a test PDS's account, never a real one) it is refused for a handle that is no account, then signs in; `PinTests.swift`, with the same test account (signing in where the app is signed out) and a camera of Explore's it has not pinned (GRAIN_CAMERA, else Canon EOS 650D), pins and unpins the camera pushed from Explore, which keeps its back and title, then unpins it chosen in Home's strip, where it becomes a screen pushed over Home's root.
 - `HUD/`: a local package depending on `hud.HUDKit` from HUD's Swift registry, as XcodeGen names no registry package; its `.swiftpm/configuration/registries.json` names the registry for the `hud` scope. `project.yml`'s `postGenCommand` copies that and the pins, `Package.resolved`, into the project's workspace, where Xcode reads them; `just hud-version` moves the version.
 - `ci_scripts/ci_post_clone.sh`: Xcode Cloud's hook, generating the project as `just ios` does.
+- `tools/app_store.py`: TestFlight's build submitted to the App Store and released, over the App Store Connect API (below, "App Store").
 
 ## Generate, build, launch
 
@@ -108,6 +109,35 @@ workflow's environment holds as secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, and
 `ASC_PRIVATE_KEY`, the downloaded `.p8`'s contents. Without them, or should
 the API fail, the build log says why (`marketing-version:`) and the build
 takes `project.yml`'s version, as before.
+
+## App Store
+
+From TestFlight to the App Store is the `ios-release` workflow
+(`.knotless/workflows/ios-release.yml`), asked for at main, which runs
+`tools/app_store.py` over the App Store Connect API on a Linux runner:
+
+```sh
+just ios-release status                     # each version's state, the newest builds
+just ios-release submit "What changed"      # for review
+just ios-release release                    # an approved version held with -e MANUAL=1
+just ios-release complete                   # a phased release to everyone now
+```
+
+`submit` takes the newest build Apple has processed (waiting up to 20
+minutes for one still processing; `-e BUILD=<n>` names another) and the
+App Store version of its own TestFlight version, made unless one is there
+to edit, so the two numbers never part as 12 and 13 did (above). It sets
+What's New to the notes for every localization and submits it for review,
+to be released by Apple once approved, phased over seven days (`-e
+ALL_AT_ONCE=1` to everyone; `-e MANUAL=1` holds it for `release`). `-e
+DRY_RUN=1` finds all it would use and changes nothing. A build of a version
+approved already is refused: Xcode Cloud's next build is of the one after.
+
+It runs as the same key Xcode Cloud asks with, sealed to ci.knotless.dev
+and to main as `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_PRIVATE_KEY` (the
+workflow's head has the commands); that key's App Manager role submits and
+releases too. From a checkout, the same three in the environment run
+`python3 tools/app_store.py` from `ios/`.
 
 ## Build numbers
 

@@ -3,51 +3,73 @@
 This app is grain-android's next version: the same Play listing
 (`social.grain`), the same upload key, and versionCodes past grain-android's.
 
-## On the machine that releases
+## The android-release workflow
 
-Each lives in `android/`, kept out of git (`.gitignore`), copied from
-grain-android's checkout:
+Releases are built and published on the runner, at main, when asked:
+`.knotless/workflows/android-release.yml` builds the bundle with versionCode
+one past the highest Play holds (`publish_play.py --next-version-code`,
+passed as `-PversionCode`), signs it with the upload key and submits it to
+a track. No one raises versionCode by hand; `versionName` in
+`app/build.gradle.kts` is still raised by a pull when it should read
+differently.
 
-| File | What |
-| --- | --- |
-| `keystore.properties` | `storeFile`, `storePassword`, `keyAlias`, `keyPassword` |
-| `upload-keystore.jks` | grain-android's upload key, which `keystore.properties` names |
-| `app/src/release/google-services.json` | Firebase's config for push (`grain-android-4d6d5`) |
-| `play-service-account.json` | the service account `tools/publish_play.py` publishes as |
-
-```sh
-cp <grain-android>/keystore.properties <grain-android>/upload-keystore.jks android/
-cp <grain-android>/play-service-account.json android/
-cp <grain-android>/app/src/release/google-services.json android/app/src/release/
-```
-
-The upload key is not the app's signing key: Play App Signing re-signs
-every bundle with the app's own, which Google holds. A lost upload key is
-reset through Play support. Without `keystore.properties` a release builds
-unsigned, so the `android` check and a fresh clone still compile it, and
-Play refuses it.
-
-## Cutting a release
-
-1. Raise `versionCode` (every upload takes a new one, even a build that
-   never ships) and `versionName` in `app/build.gradle.kts`.
-2. Try the release build on a device before uploading it. R8 strips what
+1. Try the release build on a device before releasing it. R8 strips what
    nothing names, and that fails only in a release build, as an empty
    screen: `just android-release-run` installs it, signed with the upload
    key, as `social.grain` on the device attached (uninstall Play's first:
    Play's copy is signed with the app's key, not the upload key).
-3. `just android-publish` builds the bundle
-   (`app/build/outputs/bundle/release/app-release.aab`) and submits it to
-   the internal track. Try it from Play there: signing in, push, a
-   grain.social link opening in the app (`/.well-known/assetlinks.json`
-   names Play's signing key).
-4. `just android-publish production --rollout 0.2` to a fifth of everyone;
-   `just android-rollout <versionCode> 0.5`, then `just android-rollout
-   <versionCode>` to all, without building again.
+2. `just android-release` builds main and submits it to the internal track.
+   Try it from Play there: signing in, push, a grain.social link opening in
+   the app (`/.well-known/assetlinks.json` names Play's signing key). The
+   run's log names the versionCode it took.
+3. `just android-release production 0.2 <versionCode>` sends that same build
+   to a fifth of everyone, `just android-release production 0.5
+   <versionCode>` to half, `just android-release production ""
+   <versionCode>` to all, building nothing. Release notes go fourth:
+   `just android-release internal "" "" "What changed"`.
 
-`--dry-run` after any of them runs it all and discards it at the end, which
-checks the credentials and the bundle without spending a versionCode.
-Committing submits for review; it does not go live at once.
+`-e DRY_RUN=1` (`knotless run rerun knotless://grain.social/grain --ref
+refs/heads/main --workflow android-release -e DRY_RUN=1`) runs it all and
+discards it at the end, which checks the credentials and the bundle
+without spending a versionCode. Asked for on another branch, it builds an
+unsigned bundle and publishes nothing. Committing submits for review; it
+does not go live at once.
+
+## Its secrets
+
+Sealed to runner.knotless.dev, where it builds, and to main, so no pull
+sees them; each from grain-android's checkout, where it began:
+
+| Secret | What |
+| --- | --- |
+| `ANDROID_UPLOAD_KEYSTORE` | grain-android's upload key, `upload-keystore.jks`, base64 |
+| `ANDROID_KEYSTORE_PROPERTIES` | `keystore.properties`: `storeFile=upload-keystore.jks`, `storePassword`, `keyAlias`, `keyPassword` |
+| `GOOGLE_SERVICES_JSON` | Firebase's config for push (`grain-android-4d6d5`) |
+| `PLAY_SERVICE_ACCOUNT` | the service account `tools/publish_play.py` publishes as |
+
+```sh
+repo=knotless://grain.social/grain
+seal="--runner runner.knotless.dev --ref refs/heads/main"
+base64 < upload-keystore.jks | knotless secret set $repo ANDROID_UPLOAD_KEYSTORE $seal
+knotless secret set $repo ANDROID_KEYSTORE_PROPERTIES $seal < keystore.properties
+knotless secret set $repo GOOGLE_SERVICES_JSON $seal < app/src/release/google-services.json
+knotless secret set $repo PLAY_SERVICE_ACCOUNT $seal < play-service-account.json
+```
+
+The upload key is not the app's signing key: Play App Signing re-signs
+every bundle with the app's own, which Google holds. A lost upload key is
+reset through Play support.
+
+## From a checkout
+
+`just android-release-run` reads the same files in `android/`, kept out of
+git (`.gitignore`): `keystore.properties`, `upload-keystore.jks` and
+`app/src/release/google-services.json`. Without `keystore.properties` a
+release builds unsigned, so the `android` check and a fresh clone still
+compile it, and Play refuses it. `tools/publish_play.py` runs from
+`android/` too, with `play-service-account.json` there, should the runner
+be out of reach: build with `./gradlew :app:bundleRelease
+-PversionCode=$(python3 tools/publish_play.py --next-version-code)`.
 
 ## Once it is live
 

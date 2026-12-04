@@ -92,6 +92,6 @@ it), the build makes no token and registers nothing.
 
 ## Releasing
 
-Signed with grain-android's upload key, from `keystore.properties` in
-`android/` on the machine that releases, and published to Play with
-`just android-publish`: `RELEASE.md` says how.
+Built on the runner, signed with grain-android's upload key and published
+to Play, when asked at main by `just android-release` (the
+android-release workflow): `RELEASE.md` says how.

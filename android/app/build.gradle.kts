@@ -47,7 +47,9 @@ android {
         applicationId = "social.grain"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
+        // `-PversionCode=<n>`: the android-release workflow's, one past the
+        // highest Play holds (android/RELEASE.md); this one otherwise.
+        versionCode = providers.gradleProperty("versionCode").map(String::toInt).getOrElse(17)
         versionName = "0.9.1"
     }
 

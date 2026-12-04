@@ -1,0 +1,93 @@
+# Releases the Android app to Google Play when asked, at main, as
+# android/RELEASE.md's steps do from a checkout: the release bundle built
+# with versionCode one past the highest Play holds, signed with
+# grain-android's upload key, and submitted to a track with
+# android/tools/publish_play.py. `just android-release` asks for it:
+#
+#   just android-release                    # internal track
+#   just android-release production 0.2     # a fifth of everyone
+#   just android-release production 0.5 18  # versionCode 18, at Play already, to half
+#   just android-release production "" 18   # and to everyone
+#
+# Its variables (`knotless run rerun --workflow android-release -e ...`):
+# TRACK (internal unless given), ROLLOUT (a fraction; everyone without it),
+# VERSION_CODE (a build Play holds, moved to TRACK with nothing built),
+# NOTES (the release notes, en-US, 500 characters at most) and DRY_RUN (1:
+# all of it, the upload too, then discarded, spending no versionCode).
+#
+# It runs on runner.knotless.dev, where the android check builds: the
+# build needs x86_64 (android.yml says why) and memory. Its secrets are
+# sealed to that runner and to main alone, so a pull never sees them:
+#
+#   base64 < android/upload-keystore.jks | knotless secret set knotless://grain.social/grain ANDROID_UPLOAD_KEYSTORE --runner runner.knotless.dev --ref refs/heads/main
+#   knotless secret set ... ANDROID_KEYSTORE_PROPERTIES ... < android/keystore.properties
+#   knotless secret set ... GOOGLE_SERVICES_JSON ... < android/app/src/release/google-services.json
+#   knotless secret set ... PLAY_SERVICE_ACCOUNT ... < android/play-service-account.json
+#
+# Asked for on another branch, it builds the bundle unsigned with the
+# build file's versionCode and publishes nothing: a check that the release
+# build still builds here.
+on:
+  asked: { refs: [refs/heads/*] }
+image: eclipse-temurin:17-jdk
+runners: [runner.knotless.dev]
+secrets: [ANDROID_UPLOAD_KEYSTORE, ANDROID_KEYSTORE_PROPERTIES, GOOGLE_SERVICES_JSON, PLAY_SERVICE_ACCOUNT]
+cache: [/opt/android-sdk, /root/.gradle/caches, /root/.gradle/wrapper]
+env:
+  ANDROID_HOME: /opt/android-sdk
+  GRADLE_FLAGS: >-
+    --no-daemon
+    -Dorg.gradle.jvmargs=-Xmx1536m
+    -Pkotlin.compiler.execution.strategy=in-process
+    -Dorg.gradle.workers.max=2
+steps:
+  - name: tools
+    run: |
+      apt-get update -qq
+      apt-get install -y -qq git unzip curl python3 openssl >/dev/null
+      android/tools/sdk.sh
+  - name: credentials
+    run: |
+      if [ "$KNOTLESS_RUN_REF" != refs/heads/main ]; then
+        echo "$KNOTLESS_RUN_REF is not main: an unsigned bundle, nothing published"
+        exit 0
+      fi
+      for name in ANDROID_UPLOAD_KEYSTORE ANDROID_KEYSTORE_PROPERTIES GOOGLE_SERVICES_JSON PLAY_SERVICE_ACCOUNT; do
+        eval "value=\${$name:-}"
+        [ -n "$value" ] || { echo "$name is not set for this runner at main: see android-release.yml"; exit 1; }
+      done
+      cd android
+      printf '%s' "$ANDROID_UPLOAD_KEYSTORE" | base64 -d > upload-keystore.jks
+      printf '%s\n' "$ANDROID_KEYSTORE_PROPERTIES" > keystore.properties
+      printf '%s\n' "$PLAY_SERVICE_ACCOUNT" > play-service-account.json
+      mkdir -p app/src/release
+      printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/src/release/google-services.json
+  - name: bundle
+    timeout: 30
+    run: |
+      if [ -n "${VERSION_CODE:-}" ]; then
+        echo "versionCode $VERSION_CODE is at Play already: nothing to build"
+        exit 0
+      fi
+      cd android
+      if [ "$KNOTLESS_RUN_REF" = refs/heads/main ]; then
+        code=$(python3 tools/publish_play.py --next-version-code)
+        echo "versionCode $code"
+        ./gradlew $GRADLE_FLAGS :app:bundleRelease -PversionCode="$code"
+      else
+        ./gradlew $GRADLE_FLAGS :app:bundleRelease
+      fi
+      ls -l app/build/outputs/bundle/release/app-release.aab
+  - name: publish
+    run: |
+      [ "$KNOTLESS_RUN_REF" = refs/heads/main ] || exit 0
+      cd android
+      set -- --track "${TRACK:-internal}" --yes
+      [ -z "${ROLLOUT:-}" ] || set -- "$@" --rollout "$ROLLOUT"
+      [ -z "${VERSION_CODE:-}" ] || set -- "$@" --version-code "$VERSION_CODE"
+      [ "${DRY_RUN:-}" != 1 ] || set -- "$@" --dry-run
+      if [ -n "${NOTES:-}" ]; then
+        printf '%s\n' "$NOTES" > /tmp/release-notes.txt
+        set -- "$@" --notes /tmp/release-notes.txt
+      fi
+      python3 tools/publish_play.py "$@"

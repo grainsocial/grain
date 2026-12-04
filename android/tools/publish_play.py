@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Upload a release bundle to Google Play and submit it for review, from
-android/ (`just android-publish`, `just android-rollout`):
+android/ (the android-release workflow, `just android-release`):
 
     python3 tools/publish_play.py --track internal
     python3 tools/publish_play.py --track production --rollout 0.2
@@ -15,6 +15,10 @@ the credentials and the bundle are both good.
 Passing `--version-code` skips the upload and re-points a track at a build
 that's already there. That's how a staged rollout gets advanced: run it again
 with a larger `--rollout`, or with none at all to go to the full audience.
+
+`--next-version-code` prints one past the highest versionCode Play holds,
+bundles and APKs alike, and changes nothing: the android-release workflow
+builds with it, so no one raises versionCode by hand.
 
 Deliberately stdlib-only, so it runs as-is with no packages to install.
 The one piece Python can't do unaided is signing the service account's JWT with
@@ -271,6 +275,18 @@ def publish(
     return 0
 
 
+def next_version_code(credentials: dict) -> int:
+    """One past the highest versionCode uploaded, in an edit discarded after."""
+    token = access_token(credentials)
+    edit_id = api(token, "POST", "/edits")["id"]
+    try:
+        bundles = api(token, "GET", f"/edits/{edit_id}/bundles").get("bundles", [])
+        apks = api(token, "GET", f"/edits/{edit_id}/apks").get("apks", [])
+    finally:
+        api(token, "DELETE", f"/edits/{edit_id}")
+    return max((int(upload["versionCode"]) for upload in bundles + apks), default=0) + 1
+
+
 # MARK: - CLI
 
 
@@ -330,9 +346,19 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--yes", action="store_true", help="skip the production confirmation prompt"
     )
+    parser.add_argument(
+        "--next-version-code",
+        action="store_true",
+        help="print one past the highest versionCode Play holds, and change nothing",
+    )
     args = parser.parse_args(argv)
 
     try:
+        # Asked before a bundle is built, to build it with: no bundle needed.
+        if args.next_version_code:
+            print(next_version_code(load_credentials()))
+            return 0
+
         if args.rollout is not None and not 0 < args.rollout < 1:
             raise PublishError("--rollout must be between 0 and 1; omit it to release to everyone.")
 
@@ -342,7 +368,7 @@ def main(argv: list[str]) -> int:
             raise PublishError("--aab and --version-code do the same job; pass only one.")
         aab = None if args.version_code else args.aab
         if aab is not None and not aab.exists():
-            raise PublishError(f"No bundle at {aab}. Build it with `./gradlew :app:bundleRelease`, or use `just android-publish`.")
+            raise PublishError(f"No bundle at {aab}. Build it with `./gradlew :app:bundleRelease`.")
 
         notes = None
         if args.notes:

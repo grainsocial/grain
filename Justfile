@@ -168,19 +168,25 @@ android-release-run: android
     cd android && ./gradlew :app:installRelease --console=plain -q
     adb shell am start -n social.grain/social.grain.MainActivity
 
-# The release bundle Play takes, signed with the upload key, submitted to
-# a track (internal unless named), arguments on to
-# android/tools/publish_play.py: `just android-publish production
-# --rollout 0.2`, `--dry-run` to check it all and submit nothing. Raise
-# versionCode first (android/RELEASE.md).
-android-publish track="internal" *args: android
-    cd android && ./gradlew :app:bundleRelease --console=plain -q
-    cd android && python3 tools/publish_play.py --track {{track}} {{args}}
+# Asks the android-release workflow to release main to Google Play
+# (android/RELEASE.md): built with the next versionCode, signed with the
+# upload key, submitted to a track. `just android-release` to internal,
+# `just android-release production 0.2` to a fifth of everyone; a build
+# Play holds moved on, nothing built: `just android-release production 0.5
+# 18`, `just android-release production "" 18` to everyone. Release notes
+# fourth.
+android-release track="internal" rollout="" version_code="" notes="":
+    knotless run rerun knotless://grain.social/grain --ref refs/heads/main --workflow android-release -e TRACK={{quote(track)}} {{ if rollout == "" { "" } else { "-e ROLLOUT=" + quote(rollout) } }} {{ if version_code == "" { "" } else { "-e VERSION_CODE=" + quote(version_code) } }} {{ if notes == "" { "" } else { "-e NOTES=" + quote(notes) } }}
+    @echo "knotless run list knotless://grain.social/grain --ref refs/heads/main --workflow android-release --log"
 
-# A production staged rollout moved on, the build already at Play: `just
-# android-rollout 16 0.5`, or `just android-rollout 16` to everyone.
-android-rollout version_code fraction="":
-    cd android && python3 tools/publish_play.py --track production --version-code {{version_code}} {{ if fraction == "" { "" } else { "--rollout " + fraction } }}
+# Asks the ios-release workflow to act on the App Store (ios/README.md,
+# "App Store"): `just ios-release status`, `just ios-release submit "<What's
+# New>"` (TestFlight's newest build, for review), `just
+# ios-release release`, `just ios-release complete`. More of its variables
+# after: `just ios-release submit "<notes>" -e MANUAL=1 -e DRY_RUN=1`.
+ios-release action="status" notes="" *vars:
+    knotless run rerun knotless://grain.social/grain --ref refs/heads/main --workflow ios-release -e ACTION={{quote(action)}} {{ if notes == "" { "" } else { "-e NOTES=" + quote(notes) } }} {{vars}}
+    @echo "knotless run list knotless://grain.social/grain --ref refs/heads/main --workflow ios-release --log"
 
 # HUD's version, the one its registries' packages are taken at, moved in
 # the three places that take them: web/'s @hud packages (package.json and
