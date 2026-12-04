@@ -22,10 +22,10 @@ differently.
    Try it from Play there: signing in, push, a grain.social link opening in
    the app (`/.well-known/assetlinks.json` names Play's signing key). The
    run's log names the versionCode it took.
-3. `just android-release production 0.2 <versionCode>` sends that same build
-   to a fifth of everyone, `just android-release production 0.5
-   <versionCode>` to half, `just android-release production ""
-   <versionCode>` to all, building nothing. Release notes go fourth:
+3. `just android-release production "" <versionCode>` sends that same build
+   to everyone at once, building nothing. A staged rollout is there when
+   wanted, a fraction second: `just android-release production 0.2
+   <versionCode>` to a fifth. Release notes go fourth:
    `just android-release internal "" "" "What changed"`.
 
 `-e DRY_RUN=1` (`knotless run rerun knotless://grain.social/grain --ref

@@ -12,10 +12,10 @@ TestFlight (README.md, "TestFlight" and "Versions"). `submit` takes it from
 there through the App Store Connect API: the newest build Apple has
 processed, the App Store version of its own TestFlight version (made
 unless one is there to edit), its What's New set to the notes, released
-over seven days (phased; `--all-at-once` to everyone) once Apple approves
-it (`--manual` holds it for `release`), and submitted for review.
-`release` puts a version held after approval on sale; `complete` ends a
-phased release, to everyone now. `status` says where the versions and the
+to everyone once Apple approves it (`--phased` over seven days; `--manual`
+holds it for `release`), and submitted for review. `release` puts a
+version held after approval on sale; `complete` ends a phased release, to
+everyone now. `status` says where the versions and the
 newest builds are, and changes nothing; so does `submit --dry-run`, once it
 has found all it would use.
 
@@ -358,7 +358,7 @@ def submit(client: Client, args) -> int:
         ),
         f"build {build['number']}, uploaded {build['uploaded']}",
         "released by Apple once approved" if release == "AFTER_APPROVAL" else "held for `release` once approved",
-        "to everyone at once" if args.all_at_once else "phased, over seven days",
+        "phased, over seven days" if args.phased else "to everyone at once",
     ]
     if notes:
         plan.append(f"What's New: {notes}")
@@ -410,9 +410,9 @@ def submit(client: Client, args) -> int:
             print(f"What's New set for {localization['attributes']['locale']}.")
 
     phased = phased_release(client, version_id)
-    if args.all_at_once and phased:
+    if not args.phased and phased:
         client.call("DELETE", f"/v1/appStoreVersionPhasedReleases/{phased['id']}")
-    elif not args.all_at_once and not phased:
+    elif args.phased and not phased:
         client.call(
             "POST",
             "/v1/appStoreVersionPhasedReleases",
@@ -545,7 +545,7 @@ def main(argv: list[str]) -> int:
     sub.add_argument("--build", help="this build number, not the newest")
     sub.add_argument("--notes", type=Path, help="file holding What's New, for every localization")
     sub.add_argument("--manual", action="store_true", help="hold it after approval, for `release`")
-    sub.add_argument("--all-at-once", action="store_true", help="to everyone, not phased over seven days")
+    sub.add_argument("--phased", action="store_true", help="over seven days, not to everyone at once")
     sub.add_argument("--wait", type=int, default=0, help="minutes to wait for the build's processing")
     sub.add_argument("--dry-run", action="store_true", help="find it all, change nothing")
     args = parser.parse_args(argv)

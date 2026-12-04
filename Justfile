@@ -170,11 +170,10 @@ android-release-run: android
 
 # Asks the android-release workflow to release main to Google Play
 # (android/RELEASE.md): built with the next versionCode, signed with the
-# upload key, submitted to a track. `just android-release` to internal,
-# `just android-release production 0.2` to a fifth of everyone; a build
-# Play holds moved on, nothing built: `just android-release production 0.5
-# 18`, `just android-release production "" 18` to everyone. Release notes
-# fourth.
+# upload key, submitted to a track. `just android-release` to internal;
+# a build Play holds moved on, nothing built: `just android-release
+# production "" 18` to everyone at once, or a staged rollout's fraction
+# second, `just android-release production 0.2 18`. Release notes fourth.
 android-release track="internal" rollout="" version_code="" notes="":
     knotless run rerun knotless://grain.social/grain --ref refs/heads/main --workflow android-release -e TRACK={{quote(track)}} {{ if rollout == "" { "" } else { "-e ROLLOUT=" + quote(rollout) } }} {{ if version_code == "" { "" } else { "-e VERSION_CODE=" + quote(version_code) } }} {{ if notes == "" { "" } else { "-e NOTES=" + quote(notes) } }}
     @echo "knotless run list knotless://grain.social/grain --ref refs/heads/main --workflow android-release --log"

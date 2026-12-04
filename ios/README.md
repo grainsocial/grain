@@ -128,8 +128,8 @@ minutes for one still processing; `-e BUILD=<n>` names another) and the
 App Store version of its own TestFlight version, made unless one is there
 to edit, so the two numbers never part as 12 and 13 did (above). It sets
 What's New to the notes for every localization and submits it for review,
-to be released by Apple once approved, phased over seven days (`-e
-ALL_AT_ONCE=1` to everyone; `-e MANUAL=1` holds it for `release`). `-e
+to be released to everyone once Apple approves it (`-e PHASED=1` over
+seven days; `-e MANUAL=1` holds it for `release`). `-e
 DRY_RUN=1` finds all it would use and changes nothing. A build of a version
 approved already is refused: Xcode Cloud's next build is of the one after.
 

@@ -11,8 +11,8 @@
 # Its variables (`knotless run rerun --workflow ios-release -e ...`):
 # ACTION (status unless given: submit, release, complete), and for submit
 # NOTES (What's New), BUILD (a build number, not the newest), MANUAL (1:
-# held after approval for release), ALL_AT_ONCE (1: not phased over seven
-# days), WAIT (minutes to wait for the build's processing, 20 unless
+# held after approval for release), PHASED (1: over seven days, not to
+# everyone at once), WAIT (minutes to wait for the build's processing, 20 unless
 # given), DRY_RUN (1: find it all, change nothing).
 #
 # It runs on ci.knotless.dev alone, like deploy, so the key never reaches
@@ -41,7 +41,7 @@ steps:
         set -- "$@" --wait "${WAIT:-20}"
         [ -z "${BUILD:-}" ] || set -- "$@" --build "$BUILD"
         [ "${MANUAL:-}" != 1 ] || set -- "$@" --manual
-        [ "${ALL_AT_ONCE:-}" != 1 ] || set -- "$@" --all-at-once
+        [ "${PHASED:-}" != 1 ] || set -- "$@" --phased
         [ "${DRY_RUN:-}" != 1 ] || set -- "$@" --dry-run
         if [ -n "${NOTES:-}" ]; then
           printf '%s\n' "$NOTES" > /tmp/whats-new.txt

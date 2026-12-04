@@ -5,9 +5,9 @@
 # android/tools/publish_play.py. `just android-release` asks for it:
 #
 #   just android-release                    # internal track
-#   just android-release production 0.2     # a fifth of everyone
-#   just android-release production 0.5 18  # versionCode 18, at Play already, to half
-#   just android-release production "" 18   # and to everyone
+#   just android-release production "" 18   # versionCode 18, at Play already, to everyone
+#   just android-release production         # a new build straight to everyone
+#   just android-release production 0.2 18  # a staged rollout, to a fifth
 #
 # Its variables (`knotless run rerun --workflow android-release -e ...`):
 # TRACK (internal unless given), ROLLOUT (a fraction; everyone without it),
