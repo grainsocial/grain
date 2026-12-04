@@ -343,6 +343,7 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
                 galleries: "none".into(),
                 roles: json!({}),
                 meta_refused: true,
+                host: host_service(app, did, &r.host).await,
                 ..Group::default()
             };
             return Ok(index.keep_group(&private)?);
@@ -351,6 +352,7 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     };
     let mut kept = profile(did, &records);
     kept.handle = grain::identity::handle(&app.ctx, did).await;
+    kept.host = host_service(app, did, &r.host).await;
     if r.connected() {
         members(app, &r, &mut kept).await?;
         kept.requests = requests(index, &r).await?;
@@ -427,6 +429,20 @@ async fn whole_pool(
         }
     }
     Ok(())
+}
+
+/// The service `did`'s members reach its host at, `host`, its PDS
+/// ([`super::host`]): none where the host names none, which leaves the
+/// group's members nothing to call there from Grain.
+async fn host_service(app: &App, did: &str, host: &str) -> Option<String> {
+    let groups = app.groups.as_deref()?;
+    match groups.hosts.service(app, host).await {
+        Ok(service) => Some(service),
+        Err(e) => {
+            tracing::info!(%did, %host, error = %format!("{e:#}"), "a group's host names no service for its members");
+            None
+        }
+    }
 }
 
 /// The group `did` as its meta space's `records` say: its profile and how

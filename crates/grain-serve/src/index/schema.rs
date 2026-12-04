@@ -114,6 +114,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
+    V22,
 ];
 
 const V1: &str = "
@@ -714,4 +715,12 @@ UPDATE group_view SET rank_at = active_at
 DROP INDEX group_view_active;
 ALTER TABLE group_view DROP COLUMN active_at;
 CREATE INDEX group_view_rank ON group_view (rank_at);
+";
+
+/// The service a group's members reach its host at (`group_view.host`,
+/// [`crate::groups::host`]): the host's DID and `#atgrp`, which their own
+/// PDSes proxy their calls to as they ask to join, leave or report. Null
+/// until the group is read again, or where its host names no such service.
+const V22: &str = "
+ALTER TABLE group_view ADD COLUMN host TEXT;
 ";

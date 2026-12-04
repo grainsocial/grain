@@ -40,6 +40,9 @@ pub struct Group {
     /// Whether a read of its meta space as anyone was refused: its face
     /// is its members' alone, and Grain, not connected, read none of it.
     pub meta_refused: bool,
+    /// The service its members reach its host at, `<host DID>#atgrp`,
+    /// where its host names one ([`crate::groups::host`]).
+    pub host: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -253,8 +256,9 @@ impl Index {
         let galleries = chosen.as_deref().unwrap_or(&group.galleries);
         tx.execute(
             "INSERT INTO group_view (did, handle, display_name, description, avatar, url,
-               join_policy, galleries, pool, member_count, roles, synced_at, meta_refused)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+               join_policy, galleries, pool, member_count, roles, synced_at, meta_refused,
+               host)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 g,
                 group.handle,
@@ -269,6 +273,7 @@ impl Index {
                 group.roles.to_string(),
                 now,
                 group.meta_refused,
+                group.host,
             ],
         )?;
         for (i, r) in group.rules.iter().enumerate() {

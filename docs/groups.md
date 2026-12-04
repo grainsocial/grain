@@ -14,6 +14,17 @@ the host and at their own PDS, with the host's published methods, but
 for one of its internal ones, `org.atgrp.internal.getActorInvites`, which
 lists a person's invites until their own invites space holds them.
 
+Those calls go to the group's own host, wherever it runs: a member's PDS
+proxies each to the service each group's views name as its `host`
+(`atproto-proxy: <host DID>#atgrp`). grain-serve finds it as it reads the
+group (`crates/grain-serve/src/groups/host.rs`): the group's DID names its
+host only as its PDS, a URL, so it asks that URL whose DID it is
+(`com.atproto.server.describeServer`), and takes `<DID>#atgrp` only where
+that DID's document names the same URL as its `#atgrp`, as group-host's
+does. A host that names no such service leaves its groups without a
+`host`, and their members nothing to call there from Grain. What is found
+is kept an hour by host, and kept past that while the host can't be asked.
+
 ## Starting a group
 
 Grain decides who may start groups on its group host

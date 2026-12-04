@@ -9,6 +9,11 @@
       "properties": {
         "did": { "type": "string", "format": "did" },
         "handle": { "type": "string" },
+        "host": {
+          "type": "string",
+          "maxLength": 2100,
+          "description": "The service the group's members reach its group-host at, through their own PDS (atproto-proxy): the host's DID and #atgrp, as did:web:groups.grain.social#atgrp. The group's own host, wherever it runs; absent where the host names no such service."
+        },
         "displayName": { "type": "string" },
         "description": { "type": "string" },
         "url": {
@@ -227,6 +232,11 @@
       "properties": {
         "did": { "type": "string", "format": "did" },
         "handle": { "type": "string", "format": "handle" },
+        "host": {
+          "type": "string",
+          "maxLength": 2100,
+          "description": "The service the group's members reach its group-host at: as groupView's host."
+        },
         "displayName": { "type": "string" },
         "avatar": { "type": "string", "format": "uri" },
         "submission": {
@@ -248,6 +258,11 @@
       "properties": {
         "did": { "type": "string", "format": "did" },
         "handle": { "type": "string", "format": "handle" },
+        "host": {
+          "type": "string",
+          "maxLength": 2100,
+          "description": "The service the group's members reach its group-host at: as groupView's host."
+        },
         "displayName": { "type": "string" },
         "avatar": { "type": "string", "format": "uri" }
       }

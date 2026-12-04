@@ -48,6 +48,7 @@
 
 pub mod connect;
 pub mod gallery_mode;
+pub mod host;
 pub mod image;
 pub mod notify;
 pub mod session;
@@ -152,6 +153,8 @@ pub struct Groups {
     /// Where grain-serve is in each space it has heard of: the last
     /// revision it saw, so that a notice after one it missed is told.
     checkpoints: Mutex<HashMap<String, SpaceCheckpoint>>,
+    /// The services the group hosts it reads answer their members at.
+    hosts: host::Hosts,
 }
 
 impl Groups {
@@ -172,6 +175,7 @@ impl Groups {
             reading: Locks::default(),
             credentials: Arc::default(),
             checkpoints: Mutex::default(),
+            hosts: host::Hosts::default(),
         }
     }
 

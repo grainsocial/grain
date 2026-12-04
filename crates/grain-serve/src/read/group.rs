@@ -75,6 +75,9 @@ pub struct Kept {
     /// Whether it has a members-only pool Grain reads, whichever way its
     /// galleries are kept now.
     pub pool: bool,
+    /// The service its members reach its host at, `<host DID>#atgrp`,
+    /// where its host names one ([`crate::groups::host`]).
+    pub host: Option<String>,
 }
 
 /// SQL that holds where the group `v`, a row of `group_view`, shows its
@@ -91,7 +94,8 @@ pub fn face_public(v: &str) -> String {
 fn groups_sql() -> String {
     format!(
         "SELECT v.did, v.handle, v.display_name, v.description, v.avatar, v.join_policy,
-           v.galleries, v.member_count, v.roles, v.url, {}, v.pool IS NOT NULL FROM group_view v
+           v.galleries, v.member_count, v.roles, v.url, {}, v.pool IS NOT NULL, v.host
+         FROM group_view v
          WHERE v.did IN (SELECT value FROM json_each(?1))",
         face_public("v")
     )
@@ -414,6 +418,7 @@ impl Reader<'_> {
             Option<String>,
             bool,
             bool,
+            Option<String>,
         );
         let rows: Vec<Row> = self.all(&groups_sql(), [list(dids)])?;
         Ok(rows
@@ -432,6 +437,7 @@ impl Reader<'_> {
                     website,
                     public,
                     pool,
+                    host,
                 )| {
                     let kept = Kept {
                         did: did.clone(),
@@ -450,6 +456,7 @@ impl Reader<'_> {
                         website,
                         public,
                         pool,
+                        host,
                         roles: serde_json::from_str(&roles).unwrap_or(Value::Null),
                     };
                     (did, kept)
@@ -509,6 +516,7 @@ impl Reader<'_> {
     /// those who see its face.
     pub fn group_ref(&self, g: &Kept) -> rusqlite::Result<Value> {
         let mut view = json!({"did": g.did, "handle": self.group_handle(g)?});
+        put(&mut view, "host", g.host.clone());
         if self.sees_face(g)? {
             put(&mut view, "displayName", g.display_name.clone());
             put(&mut view, "avatar", self.group_avatar(g));
@@ -652,6 +660,7 @@ impl Reader<'_> {
             "handle": handle,
             "url": format!("https://{handle}"),
         });
+        put(&mut view, "host", g.host.clone());
         let state = self.viewer_state(g)?;
         if self.sees_face(g)? {
             view["galleries"] = g.galleries.as_str().into();

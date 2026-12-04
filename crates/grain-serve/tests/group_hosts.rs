@@ -100,12 +100,17 @@ fn cid() -> String {
 /// A host listening on `ports` many ports.
 async fn host(ports: usize) -> Host {
     let script: Script = Arc::default();
-    // Each DID's document, unless the script says otherwise (`did.json`).
+    // Each DID's document, unless the script says otherwise (`did.json`):
+    // its own PDS and group host, as group-host's DID names its address
+    // for both.
     let did_doc = |State(script): State<Script>, headers: HeaderMap| async move {
         let at = origin(&headers);
         let doc = json!({
             "id": did_of(&at),
-            "service": [{"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": at}],
+            "service": [
+                {"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": at},
+                {"id": "#atgrp", "type": "AtgrpGroupHost", "serviceEndpoint": at},
+            ],
         });
         scripted(&script, "did.json", doc)
     };
@@ -185,6 +190,7 @@ async fn host(ports: usize) -> Host {
         };
         let default = match nsid.as_str() {
             "com.atproto.server.getSession" => json!({"did": did_of(&origin(&headers))}),
+            "com.atproto.server.describeServer" => json!({"did": did_of(&origin(&headers))}),
             "com.atproto.space.getDelegationToken" => json!({"token": "delegated"}),
             "com.atproto.space.listWriters" => json!({"repos": []}),
             "org.atgrp.listJoinRequests" => json!({"requests": []}),
@@ -762,6 +768,43 @@ async fn a_group_whose_face_turns_members_only_is_kept_so_and_read_still() {
     host.answer(&meta, &[about("Coast")]);
     sync::minute(&w.app).await;
     assert_eq!(kept(faced), 1);
+}
+
+#[tokio::test]
+async fn a_groups_views_name_its_own_host_for_its_members_to_call() {
+    let host = host(2).await;
+    let (ours, theirs) = (&host.dids[0], &host.dids[1]);
+    let w = serve().await;
+    for group in [ours, theirs] {
+        w.declare(group);
+        let meta = format!("listRecords org.atgrp.meta {group}");
+        host.answer(&meta, &[about("Coast")]);
+    }
+    let group = |did: &str| {
+        let path = format!(
+            "/xrpc/social.grain.group.getRules?group={}",
+            did.replace('%', "%25")
+        );
+        let served = &w.served;
+        async move {
+            let (status, answer) = served.get(&path).await;
+            assert_eq!(status, 200, "{answer}");
+            answer["group"].clone()
+        }
+    };
+    // Its host names itself, and its DID names the host's address as its
+    // #atgrp: members' calls go there, the service its views name.
+    sync::group(&w.app, ours).await.unwrap();
+    assert_eq!(group(ours).await["host"], format!("{ours}#atgrp"));
+
+    // A host that says it is another's DID, whose document names another
+    // address, is not taken at its word: the group names no host to call.
+    let other = (200, json!({"did": ours}));
+    host.answer("com.atproto.server.describeServer", &[other]);
+    sync::group(&w.app, theirs).await.unwrap();
+    let named = group(theirs).await;
+    assert_eq!(named["did"], theirs.as_str());
+    assert!(named.get("host").is_none(), "{named}");
 }
 
 #[tokio::test]
