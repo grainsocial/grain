@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.37.2/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.38.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"app": "Grain",
 	"description": "Grain's page for an account: their Grain profile and galleries, newest first; one's own adds where to go in Grain",
@@ -760,6 +760,15 @@
 																	"input": {
 																		"group": {
 																			"$": "actor.did"
+																		}
+																	},
+																	"then": {
+																		"method": "social.grain.group.refreshStanding",
+																		"service": "did:web:grain.social#grain_appview",
+																		"input": {
+																			"group": {
+																				"$input": "group"
+																			}
 																		}
 																	}
 																}
@@ -2456,6 +2465,15 @@
 											"group": {
 												"$": "actor.did"
 											}
+										},
+										"then": {
+											"method": "social.grain.group.refreshStanding",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"group": {
+													"$input": "group"
+												}
+											}
 										}
 									}
 								}
@@ -2511,6 +2529,15 @@
 												"input": {
 													"group": {
 														"$": "actor.did"
+													}
+												},
+												"then": {
+													"method": "social.grain.group.refreshStanding",
+													"service": "did:web:grain.social#grain_appview",
+													"input": {
+														"group": {
+															"$input": "group"
+														}
 													}
 												}
 											}
@@ -2578,6 +2605,15 @@
 																	"group": {
 																		"$": "actor.did"
 																	}
+																},
+																"then": {
+																	"method": "social.grain.group.refreshStanding",
+																	"service": "did:web:grain.social#grain_appview",
+																	"input": {
+																		"group": {
+																			"$input": "group"
+																		}
+																	}
 																}
 															}
 														}
@@ -2616,6 +2652,15 @@
 																"input": {
 																	"group": {
 																		"$": "actor.did"
+																	}
+																},
+																"then": {
+																	"method": "social.grain.group.refreshStanding",
+																	"service": "did:web:grain.social#grain_appview",
+																	"input": {
+																		"group": {
+																			"$input": "group"
+																		}
 																	}
 																}
 															}

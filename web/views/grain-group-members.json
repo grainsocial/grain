@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.37.2/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.38.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.group.getMembers",
 	"app": "Grain",
@@ -476,6 +476,15 @@
 																						"group": {
 																							"$root": "response.group.did"
 																						}
+																					},
+																					"then": {
+																						"method": "social.grain.group.refreshStanding",
+																						"service": "did:web:grain.social#grain_appview",
+																						"input": {
+																							"group": {
+																								"$input": "group"
+																							}
+																						}
 																					}
 																				}
 																			}
@@ -503,6 +512,15 @@
 																					"input": {
 																						"group": {
 																							"$root": "response.group.did"
+																						}
+																					},
+																					"then": {
+																						"method": "social.grain.group.refreshStanding",
+																						"service": "did:web:grain.social#grain_appview",
+																						"input": {
+																							"group": {
+																								"$input": "group"
+																							}
 																						}
 																					}
 																				}
@@ -731,6 +749,15 @@
 																			"input": {
 																				"group": {
 																					"$root": "response.group.did"
+																				}
+																			},
+																			"then": {
+																				"method": "social.grain.group.refreshStanding",
+																				"service": "did:web:grain.social#grain_appview",
+																				"input": {
+																					"group": {
+																						"$input": "group"
+																					}
 																				}
 																			}
 																		}
