@@ -138,8 +138,8 @@ approval page, then makes, favorites, comments on, edits and deletes a
 gallery, follows, edits a profile, starts a group from the Groups page as
 far as the group host, and signs out, reading each write back
 on the screen and at the PDS, and fails on any call grain-serve or HUD
-logged as failed. HUD is built from its tag of the version the app file
-names, as the `web` check builds it, and kept in `/opt/hud`.
+logged as failed. HUD is the version the app file names, fetched from
+HUD's release of it as the `web` check fetches it, and kept in `/opt/hud`.
 
 HUD's front is on 443, at an https origin with no port, as grain.social's
 is: only there does `@hud/shell` name the web by its client document
@@ -339,8 +339,10 @@ the build bundles them all and the image needs no `node_modules`.
 
 The `web` check (`.knotless/workflows/web.yml`) runs `oxfmt --check web
 harness` (`just fmt` writes it), then `HUD_WORKSPACE=off
-hud check web`, with a `hud` built from HUD's tag of the version the app
-file names (`"hud": ">=0.3.0"`: `v0.3.0`) and kept between runs, then
+hud check web`, with the `hud` of the version the app file names
+(`"hud": ">=0.3.0"`: `v0.3.0`), fetched from HUD's release of it
+(`harness/hud-binary.mjs`; built from HUD's tag for a version with none)
+and kept between runs, then
 `web/check-apps.mjs` (Grain's own rules: view names, links, permission
 sets, fonts), then svelte-check, its unit tests (`npm run
 unit`, `node:test` over `web/src/**/*.test.ts`) and the SvelteKit build, on a

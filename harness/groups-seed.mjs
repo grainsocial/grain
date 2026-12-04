@@ -359,10 +359,11 @@ async function atgrp(world, account, ...args) {
 const b64 = (bytes) => Buffer.from(bytes).toString('base64url');
 
 /// A record key that is a TID, after every one made before it here. Its
-/// clock id is this process's own, so the groups flows' workers, posting
-/// as the same person in the same millisecond, make no key twice.
+/// clock id is this process's own, its pid's low ten bits, so the groups
+/// flows' workers, posting as the same person in the same millisecond, make
+/// no key twice: their pids are a few apart, never 1024.
 const S32 = '234567abcdefghijklmnopqrstuvwxyz';
-const clock = BigInt(randomBytes(2).readUInt16BE() & 1023);
+const clock = BigInt(process.pid & 1023);
 let lastTid = 0;
 function tid() {
 	lastTid = Math.max(Date.now() * 1000, lastTid + 1);
