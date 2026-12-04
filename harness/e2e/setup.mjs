@@ -6,10 +6,12 @@
 // sign-in on, handing every request it does not answer itself to the web's
 // build (HUD_WEB), as hud-grain hands them to grain-web; that build, `node
 // serve.js` as web/Dockerfile runs it, calling HUD's /mcp; an image CDN
-// for grain-serve's pictures (harness/groups-net.mjs); and a group host
-// with no groups in the place of grain's, so nothing leaves the world.
-// Where it all is and who is in it goes to the flows in E2E_WORLD. Returns
-// the teardown.
+// for grain-serve's pictures (harness/groups-net.mjs); a group host with
+// no groups in the place of grain's, so nothing leaves the world, its page
+// for starting a group the one grain-serve vouches for people to; and a
+// Siteverify of the world's own for that page's Turnstile tokens. Where it
+// all is and who is in it goes to the flows in E2E_WORLD. Returns the
+// teardown.
 //
 // HUD is reached at an https origin with no port, as grain.social is: only
 // there are the web's sign-ins its own documented client
@@ -72,16 +74,49 @@ const GROUPS = 'did:web:groups.grain.social#atgrp';
 
 /// A group host with no groups on `port`, in the place of grain's: the
 /// views ask it for the account's invites, of which there are none, and
-/// it implements nothing else, so no call leaves the world for it. Returns
+/// it implements nothing else, so no call leaves the world for it; its page
+/// for starting a group (`/new`), where grain.social sends an account it
+/// vouches for with its admission (`?admit=`), is a page saying so. Returns
 /// `stop`.
 const groupHost = (port) =>
 	new Promise((done) => {
 		const server = httpServer((req, res) => {
-			const method = new URL(req.url, 'http://host').pathname.replace(/^\/xrpc\//, '');
+			const path = new URL(req.url, 'http://host').pathname;
+			if (req.method === 'GET' && path === '/new') {
+				res.setHeader('content-type', 'text/html; charset=utf-8');
+				return res.end('<!doctype html><title>Start a group</title><h1>Start a group</h1>');
+			}
+			const method = path.replace(/^\/xrpc\//, '');
 			res.setHeader('content-type', 'application/json');
 			if (method === 'org.atgrp.internal.getActorInvites')
 				return res.end(JSON.stringify({ invites: [] }));
 			res.writeHead(501).end(JSON.stringify({ error: 'MethodNotImplemented', message: method }));
+		});
+		server.listen(port, '127.0.0.1', () => done(() => server.close()));
+	});
+
+/// What the page's Turnstile widget gives with Cloudflare's always-passing
+/// testing site key (the web's `TURNSTILE_SITE_KEY`), as the flows' fake of
+/// Cloudflare's script gives it (pages.mjs), and that key.
+export const TURNSTILE_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
+const TURNSTILE_SITE_KEY = '1x00000000000000000000AA';
+
+/// Siteverify on `port`, answering the testing key's token as Cloudflare
+/// answers a real one from the page at `hostname`, for its action, and
+/// refusing any other, as harness/groups.mjs's. Returns `stop`.
+const siteverify = (port, hostname) =>
+	new Promise((done) => {
+		const server = httpServer((req, res) => {
+			let body = '';
+			req.on('data', (chunk) => (body += chunk));
+			req.on('end', () => {
+				const human = new URLSearchParams(body).get('response') === TURNSTILE_TOKEN;
+				const said = human
+					? { success: true, action: 'start-group', hostname, 'error-codes': [] }
+					: { success: false, 'error-codes': ['invalid-input-response'] };
+				res.writeHead(200, { 'content-type': 'application/json' });
+				res.end(JSON.stringify(said));
+			});
 		});
 		server.listen(port, '127.0.0.1', () => done(() => server.close()));
 	});
@@ -274,7 +309,7 @@ export default async function setup() {
 	};
 	try {
 		const dir = mkdtempSync(join(tmpdir(), 'grain-e2e-'));
-		const [serve, hud, web, img, groups] = await Promise.all(Array.from({ length: 5 }, free));
+		const [serve, hud, web, img, groups, sv] = await Promise.all(Array.from({ length: 6 }, free));
 		const front = await fronts(dir, hud, img, children);
 		stops.push(front.stop);
 		const services = [
@@ -282,6 +317,7 @@ export default async function setup() {
 			`${GROUPS}=http://127.0.0.1:${groups}`
 		].join(',');
 		stops.push(await groupHost(groups));
+		stops.push(await siteverify(sv, new URL(front.base).hostname));
 
 		// On the Node this runs on, which harness/.node-version names. It
 		// reaches grain-serve at its port whatever did:web:grain.social's
@@ -329,7 +365,16 @@ export default async function setup() {
 				// mirror, and the PDS for a directory, which lists no one.
 				['--backfill', net.pds],
 				['--backfill-mirror', ''],
-				['--cdn', `${front.cdn}/`]
+				['--cdn', `${front.cdn}/`],
+				// Start a group: vouching to the group host above as grain's
+				// (did:web:groups.grain.social), for accounts of any age, as every
+				// account here is minutes old, their Turnstile tokens verified by
+				// the world's Siteverify for the front's name.
+				['--group-host-url', `http://127.0.0.1:${groups}`],
+				['--group-host-did', 'did:web:groups.grain.social'],
+				['--founder-age-days', '0'],
+				['--turnstile-api', `http://127.0.0.1:${sv}/siteverify`],
+				['--turnstile-hostnames', new URL(front.base).hostname]
 			].flat(),
 			{
 				env: {
@@ -342,7 +387,8 @@ export default async function setup() {
 					GRAIN_CA_CERTS: front.ca,
 					GRAIN_CDN_KEY: randomBytes(32).toString('hex'),
 					GRAIN_CDN_SALT: randomBytes(16).toString('hex'),
-					RUST_LOG: 'info'
+					RUST_LOG: 'info',
+					TURNSTILE_SECRET: 'grain-e2e'
 				}
 			}
 		);
@@ -398,7 +444,8 @@ export default async function setup() {
 				BODY_SIZE_LIMIT: '64M',
 				HUD_INTERNAL_URL: `http://127.0.0.1:${hud}`,
 				PUBLIC_ORIGIN: front.base,
-				SESSION_SECRET: randomBytes(32).toString('hex')
+				SESSION_SECRET: randomBytes(32).toString('hex'),
+				TURNSTILE_SITE_KEY
 			}
 		});
 		children.push(pages.child);
@@ -411,7 +458,8 @@ export default async function setup() {
 			cdn: front.cdn,
 			pds: net.pds,
 			plc: net.plc,
-			accounts: net.accounts
+			accounts: net.accounts,
+			groupHost: `http://127.0.0.1:${groups}`
 		});
 	} catch (e) {
 		stop();

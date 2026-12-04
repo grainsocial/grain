@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { ErrorMessage, Glyph, Loading } from '@hud/renderer';
+	import { ErrorMessage, Loading, Tree, type UiNode, type UiTree } from '@hud/renderer';
 
 	let { data, form } = $props();
 
@@ -35,10 +35,114 @@
 		return format.format(made + days * DAY);
 	});
 
+	const text = (value: string, style = 'body'): UiNode => ({
+		c: 'Text',
+		p: { runs: [{ text: value }], style }
+	});
+	const button = (label: string, url: string): UiNode => ({
+		c: 'Link',
+		p: { label, style: 'button', open: { url } }
+	});
+	/** Where the account can't go on, why, and the way back. */
+	const stopped = (
+		title: string,
+		words: string,
+		action: UiNode | null = button('Back to Groups', '/groups')
+	): UiNode => ({
+		c: 'Empty',
+		p: { icon: 'people', title, text: words },
+		k: action ? [action] : []
+	});
+
+	/** Why the account can't start a group from here, where it can't. */
+	const why = $derived.by((): UiNode | null => {
+		if (!standing) return null;
+		if (!host) return stopped("Starting a group from Grain isn't open yet", 'Check back soon.');
+		if (standing.labeledSpam)
+			return stopped("Grain can't vouch for this account right now", 'You can still join groups.');
+		if (standing.accountAge === 'noHistory')
+			return stopped(
+				"Grain can't vouch for this account",
+				"Grain tells how old an account is from its did:plc history, and this account's DID is a did:web."
+			);
+		if (standing.accountAge === 'unknown')
+			return stopped(
+				"Grain couldn't check how old your account is",
+				'Try again in a moment.',
+				button('Try again', '/groups/start')
+			);
+		if (!standing.eligible)
+			return stopped(
+				openOn ? `You can start a group on ${openOn}` : "Grain can't vouch for this account yet",
+				`Grain vouches for accounts at least ${age} old.`
+			);
+		if (!data.siteKey)
+			return stopped("Starting a group from Grain isn't open here yet", 'Check back soon.');
+		return null;
+	});
+
+	/** The page as the app's views draw one: who it is for, what Grain checks, and why not, where it stops. */
+	const page = $derived.by((): UiTree => {
+		const met = standing?.oldEnough === true;
+		const check: UiNode = {
+			c: 'List',
+			p: { style: 'rows' },
+			items: [
+				{
+					k: [
+						{
+							c: 'Row',
+							p: { gap: 'sm', align: 'center' },
+							k: [
+								{
+									c: 'Icon',
+									p: met
+										? { name: 'check', tint: 'green', label: 'Done' }
+										: { name: 'clock', tint: 'gray', label: 'Not yet' }
+								},
+								text(`Your account is at least ${age} old`)
+							]
+						}
+					]
+				}
+			]
+		};
+		const lead = host
+			? `Groups live at ${host}. Grain checks a few things first, then sends you there signed in and ready to start one.`
+			: "Starting a group from Grain isn't open yet.";
+		return {
+			v: 1,
+			trusted: true,
+			root: {
+				c: 'Stack',
+				p: { gap: 'lg' },
+				k: [
+					{
+						c: 'Header',
+						p: { ...(host && { kicker: host }), title: 'Start a group', subtitle: lead }
+					},
+					check,
+					...(why ? [why] : [])
+				]
+			}
+		};
+	});
+
 	/** Turnstile's widget, once it is drawn; whether it passed, which the button waits for; and whether the form is on its way. */
 	let box: HTMLElement | undefined = $state();
 	let passed = $state(false);
 	let sending = $state(false);
+
+	/**
+	 * The form sent: once, its button held. The form stays on the page, its
+	 * widget's token in it, as the browser takes it after this: one taken off
+	 * the page now is never sent (Chrome cancels it, the form not
+	 * connected), so the page is hidden under the loading state, not removed.
+	 */
+	function send(event: SubmitEvent) {
+		if (sending) event.preventDefault();
+		sending = true;
+	}
 
 	// The widget, drawn explicitly so the button knows when it passed: its
 	// token goes with the form as `cf-turnstile-response`, which grain-serve
@@ -83,67 +187,40 @@
 
 <main>
 	<a class="back" href="/groups">‹ Groups</a>
-	{#if sending}
-		<Loading label={`Sending you to ${host}…`} />
-	{:else if !standing}
+	{#if !standing}
 		<ErrorMessage
 			title="Grain couldn't check your account"
 			message="Try again in a moment."
 			onretry={() => location.reload()}
 		/>
 	{:else}
-		{#if host}<p class="kicker">{host}</p>{/if}
-		<h1>Start a group</h1>
-		<p class="lead">
-			{#if host}Groups live at {host}. Grain checks a few things first, then sends you there signed
-				in and ready to start one.{:else}Starting a group from Grain isn't open yet.{/if}
-		</p>
-		<ul class="checks">
-			<li class:met={standing.oldEnough === true}>
-				<span class="mark" aria-hidden="true"
-					><svg viewBox="0 0 24 24"><Glyph name={standing.oldEnough ? 'check' : 'minus'} /></svg
-					></span
-				>
-				<span>Your account is at least {age} old</span>
-			</li>
-		</ul>
-		{#if form?.error}
-			<p class="notice" role="alert">{form.error}</p>
+		{#if sending}
+			<Loading label={`Sending you to ${host}…`} />
 		{/if}
-		{#if standing.labeledSpam}
-			<p class="notice">Grain can't vouch for this account right now.</p>
-		{:else if standing.accountAge === 'noHistory'}
-			<p class="notice">
-				Grain can only tell how old an account is from its did:plc history, and this account's DID
-				is a did:web, so Grain can't vouch for it to start a group.
-			</p>
-		{:else if standing.accountAge === 'unknown'}
-			<p class="notice">
-				Grain couldn't check how old your account is just now. Try again in a moment.
-			</p>
-			<button class="button" type="button" onclick={() => location.reload()}>Try again</button>
-		{:else if !standing.eligible}
-			<p class="notice">
-				{openOn ? `You can start a group on ${openOn}.` : "Grain can't vouch for this account yet."}
-			</p>
-			<a class="button" href="/groups">Back to Groups</a>
-		{:else if host && !data.siteKey}
-			<p class="notice">Starting a group from Grain isn't open here yet.</p>
-		{:else if ready}
-			<form method="POST" onsubmit={() => (sending = true)}>
-				<div class="turnstile" bind:this={box}></div>
-				<button class="button" type="submit" disabled={!passed}>Continue to {host}</button>
-			</form>
-		{/if}
+		<div class="page" hidden={sending}>
+			<Tree ui={page} onopenlink={(url) => location.assign(url)} />
+			{#if form?.error}
+				<ErrorMessage title="Grain couldn't send you on" message={form.error} />
+			{/if}
+			{#if ready}
+				<form method="POST" onsubmit={send}>
+					<div class="turnstile" bind:this={box}></div>
+					<button class="button" type="submit" disabled={!passed || sending} aria-busy={sending}
+						>Continue to {host}</button
+					>
+				</form>
+			{/if}
+		</div>
 	{/if}
 </main>
 
 <style>
+	/* As the app's screens: its reading width, centred, at the frame's padding. */
 	main {
 		box-sizing: border-box;
-		max-width: 36rem;
+		max-width: 40rem;
 		margin: 0 auto;
-		padding: var(--hud-space-5) var(--hud-space-4);
+		padding: var(--hud-space-4);
 		color: var(--color-text-primary);
 		font-family: var(--font-sans);
 	}
@@ -151,75 +228,19 @@
 	.back {
 		display: inline-block;
 		margin-bottom: var(--hud-space-4);
-		color: var(--color-text-secondary);
+		color: var(--color-text-info);
+		font-weight: var(--font-weight-semibold);
 		text-decoration: none;
 	}
 
-	.kicker {
-		margin: 0;
-		color: var(--color-text-secondary);
-		font-size: var(--font-text-xs-size);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-	}
-
-	h1 {
-		margin: var(--hud-space-1) 0 var(--hud-space-2);
-		font-size: var(--font-heading-lg-size);
-		line-height: var(--font-heading-lg-line-height);
-	}
-
-	.lead {
-		margin: 0 0 var(--hud-space-4);
-		color: var(--color-text-secondary);
-	}
-
-	.checks {
-		margin: 0 0 var(--hud-space-4);
-		padding: 0;
-		list-style: none;
-	}
-
-	.checks li {
+	.page {
 		display: flex;
-		align-items: center;
-		gap: var(--hud-space-2);
-		padding: var(--hud-space-1) 0;
-		color: var(--color-text-secondary);
+		flex-direction: column;
+		gap: var(--hud-space-4);
 	}
 
-	.mark {
-		display: inline-grid;
-		place-items: center;
-		width: 1.25rem;
-		height: 1.25rem;
-		border-radius: var(--border-radius-full);
-		background: var(--color-background-tertiary);
-		color: var(--color-text-tertiary);
-	}
-
-	.met .mark {
-		background: var(--hud-tint-green);
-		color: var(--hud-color-on-role);
-	}
-
-	.mark svg {
-		width: 0.8rem;
-		height: 0.8rem;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 3;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-
-	.notice {
-		margin: 0 0 var(--hud-space-4);
-		padding: var(--hud-space-3) var(--hud-space-4);
-		border: var(--border-width-regular) solid var(--color-border-warning);
-		border-radius: var(--border-radius-md);
-		background: var(--color-background-warning);
-		color: var(--color-text-warning);
+	.page[hidden] {
+		display: none;
 	}
 
 	.turnstile {
@@ -227,27 +248,26 @@
 		margin-bottom: var(--hud-space-4);
 	}
 
+	/* The page's one act, as the renderer draws a view's button. */
 	.button {
-		display: inline-block;
-		box-sizing: border-box;
-		padding: var(--hud-space-2) var(--hud-space-5);
-		border: 0;
+		padding: var(--hud-space-2) var(--hud-space-4);
+		border: var(--border-width-regular) solid var(--color-background-action);
 		border-radius: var(--border-radius-full);
 		background: var(--color-background-action);
 		color: var(--color-text-on-action);
 		font: inherit;
+		font-size: var(--font-text-sm-size);
 		font-weight: var(--font-weight-semibold);
-		text-align: center;
-		text-decoration: none;
 		cursor: pointer;
-	}
-
-	form .button {
-		width: 100%;
 	}
 
 	.button:disabled {
 		opacity: 0.5;
 		cursor: default;
+	}
+
+	.button:focus-visible {
+		outline: 2px solid var(--color-ring-primary);
+		outline-offset: 2px;
 	}
 </style>

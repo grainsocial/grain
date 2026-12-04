@@ -4,11 +4,39 @@
 import { expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { logs } from './setup.mjs';
+import { logs, TURNSTILE_TOKEN } from './setup.mjs';
 
 export const world = JSON.parse(process.env.E2E_WORLD);
 export const who = Object.fromEntries(world.accounts.map((a) => [a.handle.split('.')[0], a]));
 export const url = (path) => world.base + path;
+
+/// Cloudflare's Turnstile script, as /groups/start loads it, faked: its
+/// widget passes at once, putting the testing key's token in the form as
+/// the real one does (a hidden `cf-turnstile-response`) and telling the
+/// page, and the page's `onload` is called as the script's URL names it.
+const TURNSTILE = `(() => {
+	let drawn = 0;
+	const widgets = new Map();
+	window.turnstile = {
+		render(el, options) {
+			const input = document.createElement('input');
+			input.type = 'hidden';
+			input.name = 'cf-turnstile-response';
+			input.value = ${JSON.stringify(TURNSTILE_TOKEN)};
+			el.append(input);
+			const id = String(++drawn);
+			widgets.set(id, input);
+			options.callback?.(input.value);
+			return id;
+		},
+		remove(id) {
+			widgets.get(id)?.remove();
+			widgets.delete(id);
+		}
+	};
+	const onload = new URL(document.currentScript.src).searchParams.get('onload');
+	if (onload) window[onload]?.();
+})();`;
 
 /// What the browsers said that a screen did not show: errors, and requests
 /// that failed, newest last.
@@ -16,7 +44,8 @@ export const said = [];
 
 /// A browser of its own, signed in to no one, its page ready to open. It
 /// reaches the web, the image CDN and the PDS, and nothing else: anything
-/// off the world is refused, so no flow reads or writes past it.
+/// off the world is refused, so no flow reads or writes past it, and
+/// Cloudflare's Turnstile script is the fake above.
 export const browse = async (browser) => {
 	const context = await browser.newContext();
 	const local = new Set(
@@ -27,6 +56,9 @@ export const browse = async (browser) => {
 	await context.route(
 		(u) => !local.has(u.hostname),
 		(route) => route.abort('blockedbyclient')
+	);
+	await context.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', (route) =>
+		route.fulfill({ contentType: 'text/javascript', body: TURNSTILE })
 	);
 	const page = await context.newPage();
 	// What the browser said, for a flow that fails to show.

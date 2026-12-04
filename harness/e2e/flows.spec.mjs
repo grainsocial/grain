@@ -18,7 +18,8 @@ import {
 	records,
 	said,
 	signIn,
-	who
+	who,
+	world
 } from './pages.mjs';
 
 test.describe.configure({ mode: 'serial' });
@@ -332,6 +333,32 @@ test("a year's slides are anyone's, posted and added to a story by her alone", a
 	await expect(his.getByRole('button', { name: 'More' })).toHaveCount(0);
 	expect(await records('alice', 'app.bsky.feed.post')).toEqual([]);
 	expect(await records('alice', 'social.grain.story')).toEqual([]);
+});
+
+// Starting a group: past Turnstile, Continue sends the form, and grain.social
+// sends alice on to the group host's page for starting one, with Grain's
+// admission for her, a service token from grain.social for the host's
+// redeemAdmission. The form stays on the page, its widget's token in it,
+// until the browser has taken it: one taken off the page as it is sent is
+// never sent.
+test('starting a group sends alice to the group host, vouched for', async () => {
+	await go(alice, '/groups/start');
+	const main = alice.getByRole('main');
+	await expect(main.getByRole('heading', { name: 'Start a group', exact: true })).toBeVisible();
+	const send = main.getByRole('button', { name: /^Continue to / });
+	await expect(send).toBeEnabled();
+	await send.click();
+	const host = new URL(world.groupHost).origin;
+	await alice.waitForURL((u) => u.origin === host && u.pathname === '/new', { timeout: 15_000 });
+	const admit = new URL(alice.url()).searchParams.get('admit');
+	const [, payload] = admit.split('.');
+	expect(JSON.parse(Buffer.from(payload, 'base64url').toString())).toMatchObject({
+		iss: 'did:web:grain.social',
+		aud: 'did:web:groups.grain.social',
+		sub: who.alice.did,
+		lxm: 'org.atgrp.internal.redeemAdmission'
+	});
+	await expect(alice.getByRole('heading', { name: 'Start a group' })).toBeVisible();
 });
 
 // Signing out revokes the session at HUD: the cookie the browser held,
