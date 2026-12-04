@@ -5,10 +5,13 @@
 # (hetzner-infra's services/grain-web) with Grain's app for HUD from the
 # same commit. hud-grain, the HUD in front of grain.social that answers
 # its own paths and hands the pages to the app, is restarted on those
-# apps; then the app rolls over to the candidate with no gap, a new
-# container beside the old. If either does not come up healthy, both go
-# back to what ran before and the run fails. hud-grain itself is deployed
-# from hetzner-infra's services/hud.
+# apps, or where they need a newer HUD than it runs (the app file's
+# `"hud": ">=<version>"`), made anew on that version, from HUD's release
+# of it, the binary this repository's checks ran; then the app rolls over
+# to the candidate with no gap, a new container beside the old. If either
+# does not come up healthy, the apps, the HUD and the app go back to what
+# ran before and the run fails. hud-grain's settings are deployed from
+# hetzner-infra's services/hud.
 #
 # It runs on ci.knotless.dev alone, the runner on knotless.dev's own host,
 # so the key never reaches the hosted runner that checks pulls. There
@@ -35,7 +38,9 @@ steps:
       apk add --no-cache curl git openssh-client >/dev/null
       git config --global --add safe.directory "$PWD"
   - name: build
-    timeout: 20
+    # A HUD version with no binary released is built from its tag on the
+    # box, which takes minutes.
+    timeout: 45
     run: deploy/web-deploy.sh build
   - name: deploy
     timeout: 10

@@ -291,8 +291,11 @@ hud <HUD checkout>` runs `HUD_APPS=$PWD/web HUD_PORT=8787 cargo run -p
 hud -- serve` in that checkout; restart it after editing a view or a part.
 
 The app file says the HUD it needs (`"hud": ">=0.3.0"`): an older HUD
-refuses it with that message alone. So hud-grain is deployed with a HUD
-that has what a change here uses before the change deploys; a view using
+refuses it with that message alone. The web's deploy takes hud-grain to
+that version with the app when it runs an older one, from HUD's release
+of it, the binary the `web` and `e2e` checks ran (hetzner-infra's
+`services/grain-web`, "A newer HUD"), so `just hud-version` is all a
+change needing a newer HUD does here. A view using
 a prop the deployed HUD may lack writes it `?prop`, which an older HUD
 drops with a warning. The lexicons HUD checks the views and push against,
 and serves them with in place of any it bundles, so a HUD that drops or
