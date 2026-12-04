@@ -1,6 +1,8 @@
 // Before the flows: a world of their own, run as production runs grain.social.
-// The reference PDS and a PLC directory (harness/pds.mjs) with alice, bob
-// and carol on it, alice with a Bluesky profile and the others with none;
+// The reference PDS and a PLC directory (harness/pds.mjs) with alice, bob,
+// carol, dave and erin on it, alice and erin with a Bluesky profile and
+// the others with none, so the flows running side by side each write as
+// accounts of their own (flows.spec.mjs);
 // grain-serve over an index of its own, as did:web:grain.social, the
 // appview the views call; a HUD server drawing Grain's views in web/, its
 // sign-in on, handing every request it does not answer itself to the web's
@@ -61,6 +63,9 @@ import { images } from '../groups-net.mjs';
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 /// Where the servers' output goes.
 export const logs = join(root, 'target/e2e/logs');
+/// Each account's browser state once signed in (signing-in.spec.mjs), for
+/// the flows after to open their browsers with.
+export const signedIn = join(root, 'target/e2e/signed-in');
 /// The https name of the front on 443, without portless: the browser is
 /// told it is at 127.0.0.1 (playwright.config.mjs).
 export const HOST = 'client.grain.internal';
@@ -96,11 +101,17 @@ const groupHost = (port) =>
 		server.listen(port, '127.0.0.1', () => done(() => server.close()));
 	});
 
-/// The profile alice has on Bluesky, which her first sign-in seeds her
-/// Grain profile from (the app file's `setup`).
-export const BLUESKY_PROFILE = {
-	displayName: 'Alice Liddell',
-	description: 'Photographs from down the rabbit hole.'
+/// The profiles alice and erin have on Bluesky, which their first sign-in
+/// seeds their Grain profile from (the app file's `setup`).
+export const BLUESKY_PROFILES = {
+	alice: {
+		displayName: 'Alice Liddell',
+		description: 'Photographs from down the rabbit hole.'
+	},
+	erin: {
+		displayName: 'Erin Marsh',
+		description: 'Salt flats and slow shutters.'
+	}
 };
 
 /// A port free a moment ago.
@@ -277,6 +288,7 @@ const fronts = async (dir, hud, img, groups, children) => {
 
 export default async function setup() {
 	mkdirSync(logs, { recursive: true });
+	mkdirSync(signedIn, { recursive: true });
 	if (!existsSync(HUD))
 		throw new Error(
 			`no hud binary at ${HUD}: build HUD's tag of web/grain.social.json's version and name it in E2E_HUD`
@@ -297,6 +309,28 @@ export default async function setup() {
 			`${GROUPS}=http://127.0.0.1:${groups}`
 		].join(',');
 		stops.push(await groupHost(groups));
+		/// How long each part took to come up, in the check's log.
+		const began = Date.now();
+		const up = (what) => console.log(`${what} up at ${((Date.now() - began) / 1000).toFixed(1)}s`);
+
+		// The web's build, as web/Dockerfile runs it, HUD in front of it
+		// saying the request's own host and scheme. It asks HUD nothing until
+		// a page is asked of it, so it starts beside the rest.
+		const pages = start('web', process.execPath, ['serve.js'], {
+			cwd: join(root, 'web'),
+			env: {
+				NODE_ENV: 'production',
+				HOST: '127.0.0.1',
+				PORT: String(web),
+				HOST_HEADER: 'x-forwarded-host',
+				PROTOCOL_HEADER: 'x-forwarded-proto',
+				BODY_SIZE_LIMIT: '64M',
+				HUD_INTERNAL_URL: `http://127.0.0.1:${hud}`,
+				PUBLIC_ORIGIN: front.base,
+				SESSION_SECRET: randomBytes(32).toString('hex')
+			}
+		});
+		children.push(pages.child);
 
 		// On the Node this runs on, which harness/.node-version names. It
 		// reaches grain-serve at its port whatever did:web:grain.social's
@@ -307,7 +341,7 @@ export default async function setup() {
 			process.execPath,
 			[
 				'harness/pds.mjs',
-				...['--accounts', 'alice,bob,carol'],
+				...['--accounts', 'alice,bob,carol,dave,erin'],
 				...['--services', services],
 				...['--lexicons', join(root, 'web/lexicons')]
 			],
@@ -315,19 +349,25 @@ export default async function setup() {
 		);
 		children.push(pds.child);
 		const net = JSON.parse(await pds.line);
-		const [alice] = net.accounts;
-		const token = await session(net.pds, alice);
-		const put = await fetch(`${net.pds}/xrpc/com.atproto.repo.putRecord`, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-			body: JSON.stringify({
-				repo: alice.did,
-				collection: 'app.bsky.actor.profile',
-				rkey: 'self',
-				record: { $type: 'app.bsky.actor.profile', ...BLUESKY_PROFILE }
+		up('the PDS');
+		await Promise.all(
+			net.accounts.map(async (account) => {
+				const [name] = account.handle.split('.');
+				if (!BLUESKY_PROFILES[name]) return;
+				const token = await session(net.pds, account);
+				const put = await fetch(`${net.pds}/xrpc/com.atproto.repo.putRecord`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+					body: JSON.stringify({
+						repo: account.did,
+						collection: 'app.bsky.actor.profile',
+						rkey: 'self',
+						record: { $type: 'app.bsky.actor.profile', ...BLUESKY_PROFILES[name] }
+					})
+				});
+				if (!put.ok) throw new Error(`${name}'s Bluesky profile: ${await put.text()}`);
 			})
-		});
-		if (!put.ok) throw new Error(`alice's Bluesky profile: ${await put.text()}`);
+		);
 
 		stops.push(await images({ plc: net.plc, port: img }));
 		const server = start(
@@ -369,6 +409,7 @@ export default async function setup() {
 		);
 		children.push(server.child);
 		await until('grain-serve', `http://127.0.0.1:${serve}/healthz`);
+		up('grain-serve');
 
 		// HUD, as hud-grain runs it: Grain's apps alone, sign-in on at its
 		// https origin, the web behind it.
@@ -405,27 +446,11 @@ export default async function setup() {
 		});
 		children.push(hudServer.child);
 		await until('HUD', `http://127.0.0.1:${hud}/_health`);
-
-		// The web's build, as web/Dockerfile runs it, HUD in front of it
-		// saying the request's own host and scheme.
-		const pages = start('web', process.execPath, ['serve.js'], {
-			cwd: join(root, 'web'),
-			env: {
-				NODE_ENV: 'production',
-				HOST: '127.0.0.1',
-				PORT: String(web),
-				HOST_HEADER: 'x-forwarded-host',
-				PROTOCOL_HEADER: 'x-forwarded-proto',
-				BODY_SIZE_LIMIT: '64M',
-				HUD_INTERNAL_URL: `http://127.0.0.1:${hud}`,
-				PUBLIC_ORIGIN: front.base,
-				SESSION_SECRET: randomBytes(32).toString('hex')
-			}
-		});
-		children.push(pages.child);
+		up('HUD');
 		await until('the web', `http://127.0.0.1:${web}/_app/version.json`);
 		await front.open();
 		await until('the front', `${front.base}/_status`, readFileSync(front.ca));
+		up('the front');
 
 		process.env.E2E_WORLD = JSON.stringify({
 			base: front.base,

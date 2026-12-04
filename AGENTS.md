@@ -132,14 +132,17 @@ production does and drives it in Chromium with Playwright
 views call; a HUD server on Grain's views, sign-in on, handing the rest to
 the web's build, `node serve.js`, through `HUD_WEB`; an image CDN; and a
 group host with no groups in the place of grain's, at an https front of
-its own, which grain-serve vouches for people to), and `flows.spec.mjs`
-signs in through the web's sign-in screen, HUD's page and the PDS's
-approval page, then makes, favorites, comments on, edits and deletes a
+its own, which grain-serve vouches for people to). `signing-in.spec.mjs`
+signs each account in through the web's sign-in screen, HUD's page and
+the PDS's approval page, side by side, and keeps its browser's state;
+then `flows.spec.mjs` makes, favorites, comments on, edits and deletes a
 gallery, follows, edits a profile, starts a group from the Groups page as
-far as the group host, and signs out, reading each write back
-on the screen and at the PDS, and fails on any call grain-serve or HUD
-logged as failed. HUD is the version the app file names, fetched from
-HUD's release of it as the `web` check fetches it, and kept in `/opt/hud`.
+far as the group host, and signs out, reading each write back on the
+screen and at the PDS, its groups side by side in two workers, each as
+accounts no other writes as; and last `answered.spec.mjs` fails on
+any call grain-serve or HUD logged as failed. HUD is the version the app
+file names, fetched from HUD's release of it as the `web` check fetches
+it, and kept in `/opt/hud`.
 
 HUD's front is on 443, at an https origin with no port, as grain.social's
 is: only there does `@hud/shell` name the web by its client document

@@ -6,8 +6,16 @@
 //   just e2e <HUD checkout>    the flows, over the stock PDS
 //
 // Each run seeds a world of its own (setup.mjs) on free ports, its front on
-// 443. The flows go in order in one worker, as each writes to the world
-// the next reads.
+// 443. Three projects, in turn: `signing in` (signing-in.spec.mjs), alice
+// and bob signing in in a world with no galleries yet; then `flows`
+// (flows.spec.mjs), whose groups run side by side, each in order inside,
+// as accounts the others do not write as; then `answered`
+// (answered.spec.mjs), whether every call the screens made was answered,
+// once all of them have run, passed or not.
+//
+// Two workers: the gallery's life, the longest group, in one, and the
+// rest, about as long together, in the other; a third mostly idled. The
+// check's container (~3 GB) held up to 2.4 GB with two, 2.8 GB with three.
 
 import { defineConfig } from '@playwright/test';
 import { join } from 'node:path';
@@ -15,10 +23,15 @@ import { HOST, root } from './setup.mjs';
 
 export default defineConfig({
 	testDir: '.',
-	testMatch: 'flows.spec.mjs',
 	globalSetup: './setup.mjs',
 	outputDir: join(root, 'target/e2e/results'),
-	workers: 1,
+	projects: [
+		{ name: 'signing in', testMatch: 'signing-in.spec.mjs', teardown: 'answered' },
+		{ name: 'flows', testMatch: 'flows.spec.mjs', dependencies: ['signing in'] },
+		{ name: 'answered', testMatch: 'answered.spec.mjs' }
+	],
+	fullyParallel: true,
+	workers: 2,
 	timeout: 90_000,
 	expect: { timeout: 15_000 },
 	reporter: [['list']],

@@ -1,10 +1,10 @@
 // What the flows share: the world they run over, and how a screen is
 // opened, signed in to and written from, as a person does it.
 
-import { expect } from '@playwright/test';
+import { test as base, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { logs } from './setup.mjs';
+import { BLUESKY_PROFILES, logs, signedIn } from './setup.mjs';
 
 export const world = JSON.parse(process.env.E2E_WORLD);
 export const who = Object.fromEntries(world.accounts.map((a) => [a.handle.split('.')[0], a]));
@@ -14,12 +14,34 @@ export const url = (path) => world.base + path;
 /// that failed, newest last.
 export const said = [];
 
-/// A browser of its own, signed in to no one, its page ready to open. It
+/// Playwright's `test`, each flow that failed showing what the browsers
+/// said during it.
+export const test = base.extend({
+	said: [
+		async ({}, use, info) => {
+			await use(said);
+			if (info.status !== info.expectedStatus && said.length)
+				console.log(said.slice(-40).join('\n'));
+			said.length = 0;
+		},
+		{ auto: true }
+	]
+});
+
+/// Where `name`'s browser state is kept once signed in.
+const kept = (name) => join(signedIn, `${name}.json`);
+
+/// Keeps the browser state of `page`, signed in as `name`, for the flows
+/// after to open `name`'s browsers with (`browse`).
+export const keep = (page, name) => page.context().storageState({ path: kept(name) });
+
+/// A browser of its own, its page ready to open: signed in to no one, or
+/// as `name` was signed in before (`keep`), sharing that session. It
 /// reaches the web, the image CDN, the PDS and the group host's page for
 /// starting a group, and nothing else: anything off the world is refused,
 /// so no flow reads or writes past it.
-export const browse = async (browser) => {
-	const context = await browser.newContext();
+export const browse = async (browser, name) => {
+	const context = await browser.newContext(name ? { storageState: kept(name) } : {});
 	const local = new Set(
 		['127.0.0.1', 'localhost', world.base, world.cdn, world.groupHost].map((at) =>
 			at.includes('//') ? new URL(at).hostname : at
@@ -78,6 +100,15 @@ export const eventually = (read, check, timeout = 15_000) =>
 /// The sidebar.
 export const nav = (page) => page.getByRole('navigation', { name: 'Main' });
 
+/// `name`'s profile's name, as the profile screen draws it: on the screen
+/// shown, as the shell keeps those it came from, hidden, beside it.
+export const profileName = (page, name, shown) =>
+	page
+		.getByRole('main')
+		.getByText(`${shown} @${who[name].handle}`)
+		.filter({ visible: true })
+		.first();
+
 /// Signs in as `name` from the sidebar's Sign in: the web's sign-in screen
 /// (its handle the login hint), HUD's own page, which goes on to the
 /// account's PDS, then the PDS's page to sign in and approve on, which
@@ -99,6 +130,19 @@ export const signIn = async (page, name) => {
 	await page.waitForURL(back);
 	await ready(page);
 	await expect(nav(page).getByRole('button', { name: 'Log out' })).toBeVisible();
+};
+
+/// A browser of its own signed in as `name` (`signIn`), once their first
+/// sign-in has seeded their Grain profile, from Bluesky where they have one.
+export const signedInAs = async (browser, name) => {
+	const page = await browse(browser);
+	await go(page, '/');
+	await signIn(page, name);
+	await eventually(
+		() => record(name, 'social.grain.actor.profile', 'self'),
+		(r) => expect(r?.value).toMatchObject(BLUESKY_PROFILES[name] ?? {})
+	);
+	return page;
 };
 
 /// A photo, as a camera would hand one over: a JPEG drawn by the page's own

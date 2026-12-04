@@ -2,7 +2,7 @@
 # build behind a HUD server, grain-serve as the appview its views call, and
 # the reference PDS and PLC, in Chromium, signing in through the PDS's own
 # approval page, then each write the screens make, each read back on the
-# screen and from the PDS (harness/e2e/flows.spec.mjs). check.yml and
+# screen and from the PDS (harness/e2e), several flows at once. check.yml and
 # test.yml check grain-serve, web.yml the web and its views; this, that
 # they work together. Each flow that fails leaves the page as it was then
 # among the check's outputs, as a picture, beside what the servers said.
@@ -139,9 +139,18 @@ steps:
       export PATH=/opt/node/bin:$PATH
       # HUD's front, which HUD reaches the web's client document at.
       grep -q 'client\.grain\.internal' /etc/hosts || echo "127.0.0.1 client.grain.internal" >> /etc/hosts
+      # The most memory the container's processes held while the flows ran,
+      # for the workers playwright.config.mjs runs at once (~3 GB here).
+      (peak=0; while sleep 0.5; do
+        m=$(awk '$1 == "anon" { print $2 }' /sys/fs/cgroup/memory.stat 2>/dev/null) || exit 0
+        [ -n "$m" ] && [ "$m" -gt "$peak" ] && peak=$m && echo "$peak" > /tmp/flows-peak
+      done) > /dev/null 2>&1 &
+      sampler=$!
       rm -rf target/e2e
       status=0
       (cd harness && E2E_HUD=/opt/hud/hud npx playwright test -c e2e/playwright.config.mjs) || status=$?
+      kill $sampler 2>/dev/null || true
+      echo "memory: at most $(($(cat /tmp/flows-peak 2>/dev/null || echo 0) / 1048576)) MiB anonymous"
       if [ $status -ne 0 ]; then
         # What each failed page held, and the browser said; then what the
         # servers said, the last of it, less the web's own files.
