@@ -6,9 +6,12 @@ import SwiftUI
 /// web/grain.social.json's tabs along the foot, each
 /// a navigation stack of HUD's server-resolved views drawn by HUDKit, its
 /// tool calls made on the HUD server's /mcp, signed in or as a guest.
-/// Launched with `-server <url>`, it calls that server. Its app delegate is
-/// HUDKit's push delegate, which hands the shell's push APNs's token and
-/// the notifications tapped; a grain.social link opens as its route.
+/// Launched with `-server <url>`, it calls that server; a Debug build
+/// launched with `-open <path>` opens that route, as a link would (`just
+/// parity` opens each screen so, Debug builds having no grain.social
+/// links). Its app delegate is HUDKit's push delegate, which hands the
+/// shell's push APNs's token and the notifications tapped; a grain.social
+/// link opens as its route.
 @main
 struct GrainApp: App {
 	@UIApplicationDelegateAdaptor(PushAppDelegate.self) private var delegate
@@ -21,7 +24,12 @@ struct GrainApp: App {
 	var body: some Scene {
 		WindowGroup {
 			ShellView(shell: shell)
-				.onAppear { delegate.push = shell.push }
+				.onAppear {
+					delegate.push = shell.push
+					#if DEBUG
+					if let path = UserDefaults.standard.string(forKey: "open") { shell.openPath(path) }
+					#endif
+				}
 				.onOpenURL { url in
 					guard url.host() == "grain.social" else { return }
 					let query = url.query(percentEncoded: true).map { "?\($0)" } ?? ""

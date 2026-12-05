@@ -17,7 +17,8 @@ final class SignInTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
 		app = XCUIApplication()
-		app.launchArguments = env["GRAIN_SERVER"].map { ["-server", $0] } ?? []
+		app.launchArguments = (env["GRAIN_SERVER"].map { ["-server", $0] } ?? [])
+			+ (env["GRAIN_SIGN_IN_VIA"].map { ["-signInVia", $0] } ?? [])
 		app.launch()
 	}
 
@@ -67,21 +68,70 @@ final class SignInTests: XCTestCase {
 
 		// The test account, signed in at its PDS.
 		field.tap()
-		field.clearAndType(handle + "\n")
+		field.clearAndType("")
+		signIn(field, as: handle, password: password, shooting: true)
+		sleep(3)
+		shot("sign-in-done")
+	}
+
+	/// Signed in as the test account unless an account is in use already
+	/// (Notifications offers no Sign in): `just parity`'s first step on a
+	/// simulator, whose screens it then opens with the tokens kept. With
+	/// GRAIN_SIGN_IN_VIA, the app is launched `-signInVia` it and approved
+	/// in a browser elsewhere (`Shell.authenticate`), which the PDS of the
+	/// local world needs; else in the system's sheet with
+	/// GRAIN_TEST_PASSWORD. With GRAIN_PARITY_METRICS, it writes there, as
+	/// JSON, the screen's size in points and `top`, where a screen's content
+	/// starts under the status bar (its navigation bar's top), which the
+	/// triptychs crop at.
+	func testSignedIn() throws {
+		guard let handle = env["GRAIN_TEST_HANDLE"] else { throw XCTSkip("GRAIN_TEST_HANDLE names no test account") }
+		let bar = app.tabBars.firstMatch
+		XCTAssertTrue(bar.waitForExistence(timeout: 10))
+		bar.buttons["Notifications"].tap()
+		let offered = app.buttons["Sign in"].firstMatch
+		if offered.waitForExistence(timeout: 8) {
+			offered.tap()
+			let field = app.textFields["Your handle"]
+			XCTAssertTrue(field.waitForExistence(timeout: 10), "No handle field")
+			field.tap()
+			if env["GRAIN_SIGN_IN_VIA"] != nil {
+				field.typeText(handle + "\n")
+				XCTAssertTrue(field.waitForNonExistence(timeout: 180), "The sheet stayed")
+			} else {
+				signIn(field, as: handle, password: env["GRAIN_TEST_PASSWORD"] ?? "")
+			}
+		}
+		guard let metrics = env["GRAIN_PARITY_METRICS"] else { return }
+		let navigation = app.navigationBars.firstMatch
+		let top = navigation.waitForExistence(timeout: 10)
+			? navigation.frame.minY
+			: XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch.frame.maxY
+		let screen = app.windows.firstMatch.frame
+		try "{\"top\": \(top), \"width\": \(screen.width), \"height\": \(screen.height)}"
+			.write(toFile: metrics, atomically: true, encoding: .utf8)
+	}
+
+	/// `handle` typed into the sheet's `field` and signed in, through the
+	/// system's browser sheet and its PDS's page, until the sheet goes.
+	private func signIn(_ field: XCUIElement, as handle: String, password: String, shooting: Bool = false) {
+		let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+		field.typeText(handle + "\n")
 		if springboard.buttons["Continue"].waitForExistence(timeout: 10) { springboard.buttons["Continue"].tap() }
 		let web = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
 		let secret = web.secureTextFields.firstMatch
-		XCTAssertTrue(secret.waitForExistence(timeout: 20), "No password field at the PDS")
-		shot("sign-in-pds")
-		secret.tap()
-		secret.typeText(password + "\n")
-		sleep(4)
-		for label in ["Accept", "Authorize", "Allow"] where web.buttons[label].exists {
-			web.buttons[label].tap()
+		let approve = web.buttons.matching(NSPredicate(format: "label IN %@", ["Accept", "Authorize", "Allow"])).firstMatch
+		// The PDS's password, unless its own session in the browser is still signed in.
+		XCTAssertTrue(secret.waitForExistence(timeout: 20) || approve.exists, "No password field at the PDS")
+		if secret.exists {
+			if shooting { shot("sign-in-pds") }
+			secret.tap()
+			secret.typeText(password + "\n")
+			_ = approve.waitForExistence(timeout: 10)
+			sleep(1)
 		}
+		if approve.exists { approve.tap() }
 		XCTAssertTrue(field.waitForNonExistence(timeout: 30), "The sheet stayed")
-		sleep(3)
-		shot("sign-in-done")
 	}
 
 	private func shot(_ name: String) {

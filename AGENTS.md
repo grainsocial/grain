@@ -255,7 +255,8 @@ The `Justfile` holds the recipes, as knotless's does; `just` lists them.
 - `just web <HUD url>`, `just web-build` — the web, below;
   `just hud <HUD checkout>` — a HUD server drawing it; `just ios` — the iOS
   app's Xcode project; `just android-build`, `just android-run` — the
-  Android app built, and installed and started
+  Android app built, and installed and started; `just parity [routes]` —
+  the same screens on the three side by side, below
 
 ## The web and the iOS and Android apps
 
@@ -426,6 +427,41 @@ a page is open. Answered by the catch-all route, each was a page drawn as
 the account, its sessions refreshed. `web/static/service-worker.js`
 answers it instead with a worker that deletes the old one's caches and
 unregisters itself; keep it while any browser may still have the old one.
+
+## Looking the same on the web, iOS and Android
+
+The three draw the same views from the same app file, and are to look the
+same, as near to the pixel as each platform allows: a screen that differs
+on one of them is a bug in that one, or in HUD's kit for it. Nobody sees
+that by reading a diff, so it is looked at, every time:
+
+- A pull that changes a view or a part (`web/views/`, `web/parts/`), the
+  app file (`web/grain.social.json`), HUD's version (`just hud-version`) or
+  the native shells (`ios/`, `android/`) shows `just parity`'s triptychs of
+  the screens it touches, dark and light, as pictures on the pull
+  (`--image`), taken from its own checkout. A difference between the
+  three it leaves is said in its body, with why.
+- An app release (`just android-release`, the App Store's `just
+  ios-release submit`, a TestFlight build meant for review) goes out only
+  after `just parity` has run over every route from the commit it is built
+  from and someone has looked at the whole of `target/parity/index.html`,
+  which the release's pull or notes say.
+
+`just parity [routes…]` (`harness/parity/parity.mjs`) needs the local
+world up (`just groups`, `harness/README.md`), a booted iPhone simulator and
+the Android emulator. Signed in as alice.test on each, it takes every route
+of the app file (or those named: a pattern, a part of a screen's name such
+as `messages`, or a path), its parameters filled from the world, which it
+gives what the routes need once (a gallery of alice's with a place, a
+camera and a hashtag, a story, bob's favorite of it): the web in Chromium
+at the simulator's size; iOS from this checkout's Debug build, each screen
+opened by launching it with `-open <path>`, a hook Debug builds alone have
+(`ios/Grain/GrainApp.swift`); Android from its debug build, each opened as
+its link's intent. Each screen is taken once it stops changing, cropped
+below the status bar and drawn at one point to a pixel, beside the others,
+into `target/parity/<route>-<scheme>.png`, with `index.html` showing all
+and `parity.json` what was taken and why not. The simulator's and the
+emulator's appearance follow each pass. Options are in the script's head.
 
 ## Groups and permissioned spaces
 

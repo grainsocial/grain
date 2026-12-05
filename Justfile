@@ -161,6 +161,17 @@ android-run server="-": android
     cd android && ./gradlew :app:installDebug --console=plain -q
     adb shell am start -n social.grain.debug/social.grain.MainActivity {{ if server == "-" { "" } else { "--es server '" + server + "'" } }}
 
+# The same screens on the web, iOS and Android, side by side
+# (harness/parity/parity.mjs): each route of web/grain.social.json, or those
+# named (`just parity messages /profile/bob.test`), signed in as alice.test
+# on the local world (`just groups`), dark and light, the iOS and Android
+# apps built from this checkout and installed on the booted simulator and
+# the emulator, into target/parity/<route>-<scheme>.png and its index.html.
+# `--only web,ios`, `--scheme dark`, `--sim <udid>`, `--serial <adb serial>`,
+# `--no-build` and `--as bob` say otherwise.
+parity *args: android
+    node harness/parity/parity.mjs {{args}}
+
 # The release build, signed with the upload key (android/RELEASE.md),
 # installed as social.grain on the device attached and started: R8's
 # release-only failures show here before Play has the bundle.

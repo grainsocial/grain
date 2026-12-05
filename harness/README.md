@@ -182,3 +182,46 @@ run's mark in their handles and names), so it runs again on the same
 world, and asserts what the screens show and what grain-serve answers. The
 `e2e-groups` check (`.knotless/workflows/e2e-groups.yml`) runs it on the
 runner over a world of its own.
+
+### Parity: the same screens on the web, iOS and Android
+
+`just parity [routes…]` (`parity/parity.mjs`; AGENTS.md, "Looking the same
+on the web, iOS and Android") takes each route of `web/grain.social.json`
+over this world, signed in as alice, on the web, the iOS simulator and the
+Android emulator, and lays each screen's three side by side in
+`target/parity/<route>-<scheme>.png`, with `index.html` showing them all.
+It finds the world by the `groups.mjs` serving `grain-world.localtest.me`
+(or `--world <world.json>`), and writes into it, once, what the routes need
+that the seed lacks: a gallery of alice's with a place, a camera and
+`#harbor` ("Harbor at first light"), a story, and bob's favorite of the
+gallery.
+
+- iOS: a booted iPhone simulator (`--sim <udid>`, else the first booted
+  one). The script trusts portless's CA on it (`simctl keychain
+  add-root-cert`), builds this checkout's Debug app (`--bundle`, by default
+  `social.grain.parity`, beside the store's), signs it in once through
+  `GrainUITests`' `testSignedIn` with the app launched `-signInVia <dir>`,
+  so Chromium approves its request (the simulator's WebKit keeps no
+  secure cookies of the PDS at `http://localhost`, as Safari's doesn't),
+  and opens each screen by launching it `-open <path>`.
+- Android: one emulator attached (`--serial`), a Google APIs image, which
+  `adb root` takes. The script makes it reach the world: `adb reverse
+  tcp:443 tcp:443` (`*.localtest.me` is 127.0.0.1 there too, so every
+  name reaches portless's proxy; binding 443 takes root), `adb reverse` of
+  the PDS's port, and portless's CA in the user store
+  (`/data/misc/user/0/cacerts-added/<subject_hash_old>.0`), which the debug
+  build and Chrome trust. It builds the debug build at grain.social's
+  `android.minimumVersionCode` (the update gate reads it from there), points
+  it at the world (`--es server`), signs it in through its sign-in screen
+  and Chrome's tab, and opens each screen as its link's intent. Open
+  Chrome once on a fresh emulator first: its first-run screens can hold
+  the tab.
+
+Each native screen is taken once three takes a moment apart match; the
+simulator's appearance and the emulator's night mode follow each pass and
+are put back after. The platforms go one after another, never two devices
+drawing at once, and `--only` takes one in its turn: `--only ios` while the
+simulator is yours, `--only android` later, each triptych showing what
+this run left out as the last run took it (kept in
+`target/parity/raw/<platform>/`). `--scheme dark` takes one pass, and
+`--no-build` reinstalls what was built last.

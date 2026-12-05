@@ -571,7 +571,7 @@ final class Shell {
 		do {
 			let auth = try await AuthServer.discover(serverURL)
 			let request = SignInRequest(server: auth, hint: String(hint), create: create)
-			let callback = try await web.authenticate(using: request.url, callbackURLScheme: AuthServer.callbackScheme, preferredBrowserSession: .shared)
+			let callback = try await authenticate(request.url, using: web)
 			let tokens = try await auth.exchange(request.code(from: callback), for: request)
 			let same = again != nil && tokens.did == was
 			if session != nil, !same {
@@ -590,6 +590,30 @@ final class Shell {
 		} catch {
 			signInError = error.localizedDescription
 		}
+	}
+
+	/// Where signing in at `url` came back to: the system's browser sheet's
+	/// answer; or, in a Debug build launched with `-signInVia <dir>`, a
+	/// browser's elsewhere: `url` is written to `<dir>/authorize`, and the
+	/// URL it came back to read from `<dir>/callback` once something writes
+	/// it. `just parity` signs in so, approving in Chromium, as the
+	/// simulator's WebKit keeps no secure cookies of a PDS at
+	/// http://localhost, as the local world's is.
+	private func authenticate(_ url: URL, using web: WebAuthenticationSession) async throws -> URL {
+		#if DEBUG
+		if let dir = UserDefaults.standard.string(forKey: "signInVia") {
+			let asked = URL(fileURLWithPath: dir).appendingPathComponent("authorize")
+			let back = URL(fileURLWithPath: dir).appendingPathComponent("callback")
+			try? FileManager.default.removeItem(at: back)
+			try url.absoluteString.write(to: asked, atomically: true, encoding: .utf8)
+			for _ in 0..<600 {
+				if let text = try? String(contentsOf: back, encoding: .utf8), let callback = URL(string: text) { return callback }
+				try await Task.sleep(for: .milliseconds(300))
+			}
+			throw SignInError.invalid("Nothing came back to \(back.path).")
+		}
+		#endif
+		return try await web.authenticate(using: url, callbackURLScheme: AuthServer.callbackScheme, preferredBrowserSession: .shared)
 	}
 
 	/// Sign the account in use in again, its DID the hint, so its server asks

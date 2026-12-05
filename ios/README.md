@@ -56,6 +56,13 @@ ios` and Xcode Cloud (`ci_scripts/ci_post_clone.sh`) make
 on this Mac (`hud serve`) is `-server http://localhost:8787`, though
 signing in needs https.
 
+A Debug build launched with `-open <path>` opens that route as a link
+would (`xcrun simctl launch --terminate-running-process booted
+social.grain.grain -server <url> -open /messages`): Debug builds take no
+grain.social links, and `just parity` (AGENTS.md, "Looking the same on the
+web, iOS and Android") opens each screen so, signing in first with
+`GrainUITests`' `SignInTests/testSignedIn`.
+
 ## Push
 
 As grain-ios does: once someone is signed in (at launch, or on signing
