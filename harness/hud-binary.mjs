@@ -1,8 +1,9 @@
 // The `hud` server of a version, as HUD's release-server workflow publishes
-// it: a static x86_64 Linux binary, fetched from HUD's releases on
-// knotless in seconds where building HUD from source took minutes. The
-// checks that run a HUD (web, e2e, e2e-groups) fetch it, and build it
-// only for a version that has none.
+// it, and its preview workflow each preview of HUD's main: a static x86_64
+// Linux binary, fetched from HUD's releases on knotless in seconds where
+// building HUD from source took minutes. The checks that run a HUD (web,
+// e2e, e2e-groups) fetch it, and build it (harness/hud-source.sh) only for
+// a version that has none.
 //
 //   node harness/hud-binary.mjs <version> <path to write it to>
 //

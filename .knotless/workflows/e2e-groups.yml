@@ -8,7 +8,8 @@
 # its own CA.
 #
 # group-host is built as test.yml builds it, from the same commit, HUD as
-# e2e.yml builds it, from its tag of the version the app file names; each
+# e2e.yml has it, the version the app file names, fetched or built at its
+# tag or a preview's commit; each
 # is kept in /opt and built again only when its commit or version moves.
 # A flow that fails leaves its page among the check's outputs, as a
 # picture, beside what the servers said.
@@ -32,6 +33,7 @@ on:
         harness/authorize.mjs,
         harness/pds.mjs,
         harness/hud-binary.mjs,
+        harness/hud-source.sh,
         harness/package.json,
         harness/package-lock.json,
         .knotless/workflows/e2e-groups.yml,
@@ -84,23 +86,21 @@ steps:
     run: |
       set -e
       export PATH=/opt/node/bin:$PATH
-      tag=v$(node -p "require('./web/grain.social.json').hud.replace(/^>=/, '')")
-      if [ "$(cat /opt/hud/VERSION 2>/dev/null)" != "$tag" ]; then
+      version=$(node -p "require('./web/grain.social.json').hud.replace(/^>=/, '')")
+      if [ "$(cat /opt/hud/VERSION 2>/dev/null)" != "$version" ]; then
         mkdir -p /opt/hud && rm -f /opt/hud/hud /opt/hud/VERSION
         # HUD's release of it, or, for a version with none, built.
         got=0
-        node harness/hud-binary.mjs "${tag#v}" /opt/hud/hud || got=$?
+        node harness/hud-binary.mjs "$version" /opt/hud/hud || got=$?
         [ "$got" = 0 ] || [ "$got" = 2 ] || exit "$got"
         if [ "$got" = 2 ]; then
-          git init -q /tmp/hud
-          git -C /tmp/hud fetch -q --depth 1 https://knotless.dev/chadtmiller.com/hud "refs/tags/$tag"
-          git -C /tmp/hud checkout -q FETCH_HEAD
+          sh harness/hud-source.sh "$version" /tmp/hud
           (cd /tmp/hud/web && npm ci --no-audit --no-fund && npm run build)
           (cd /tmp/hud && cargo build --release --locked -p hud)
           cp /tmp/hud/target/release/hud /opt/hud/hud
           rm -rf /tmp/hud
         fi
-        echo "$tag" > /opt/hud/VERSION
+        echo "$version" > /opt/hud/VERSION
       fi
   - name: chromium
     run: |

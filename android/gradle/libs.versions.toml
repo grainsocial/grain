@@ -12,9 +12,9 @@ coroutines = "1.10.2"
 okhttp = "5.5.0"
 coil = "3.5.0"
 # HUD's Android kit, place.hud:hudkit, from HUD's Maven registry
-# (settings.gradle.kts): the version web/package.json's @hud packages and
-# ios/HUDKit/Package.swift's hud.HUDKit are (`just hud-version`).
-hud = "0.41.0"
+# (settings.gradle.kts): the version web/package.json's @hud packages are,
+# a release or a preview of HUD (`just hud-version`).
+hud = "0.42.1-main.20261205002001.d349ea0bdab2"
 
 [libraries]
 hudkit = { group = "place.hud", name = "hudkit", version.ref = "hud" }

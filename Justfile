@@ -191,14 +191,59 @@ ios-release action="status" notes="" *vars:
 # the three places that take them: web/'s @hud packages (package.json and
 # its lock), ios/'s hud.HUDKit (ios/HUD/Package.swift and the pins,
 # ios/Package.resolved) and android/'s hudkit (gradle/libs.versions.toml's
-# `hud`); and the app file's `hud` with them, the HUD the web check builds
-# for `hud check`, and the `$schema` of the app file, of each view and of
-# the parts, HUD's JSON Schemas at that version's tag: `just hud-version 0.3.0`.
+# `hud`); and the app file's `hud` with them, the HUD the checks run for
+# `hud check` and the flows, and the `$schema` of the app file, of each
+# view and of the parts, HUD's JSON Schemas at that version's tag: `just
+# hud-version 0.3.0`.
+#
+# Or a preview of HUD, published from each commit to HUD's main
+# (`0.41.1-main.<UTC commit time>.<sha12>`), or `next`, the newest one
+# (the highest @hud/shell HUD's registry has, which keeps no dist-tags):
+# the @hud packages (exact), the app file's `hud` and hudkit at it; the
+# `$schema`s and HUDKit at HUD's latest release, as a preview has no tag
+# and no HUDKit. A preview older than that release is refused for the
+# release.
 hud-version version:
-    cd web && npm install --save-dev --no-audit --no-fund @hud/renderer@^{{version}} @hud/shell@^{{version}} @hud/shared@^{{version}}
-    sed -i.bak -E 's/^([[:space:]]*"hud": ">=)[^"]*"/\1{{version}}"/' web/grain.social.json
-    sed -i.bak -E 's#(/hud/raw/v)[^/]*(/schemas/json/)#\1{{version}}\2#' web/grain.social.json web/views/*.json web/parts/*.json
-    sed -i.bak -E 's/(id: "hud\.HUDKit", exact: ")[^"]*"/\1{{version}}"/' ios/HUD/Package.swift
-    sed -i.bak -E 's/("version" : ")[^"]*"/\1{{version}}"/' ios/Package.resolved
-    sed -i.bak -E 's/^hud = "[^"]*"/hud = "{{version}}"/' android/gradle/libs.versions.toml
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # The version asked for (`next`: the highest, a preview), and the
+    # latest release, by semver over the versions HUD's registry has.
+    read -r version release < <(HUD_VERSIONS=$(cd web && npm view @hud/shell versions --json) node -e '
+        const [asked] = process.argv.slice(1);
+        const release = /^\d+\.\d+\.\d+$/;
+        const preview = /^\d+\.\d+\.\d+-main\.\d{14}\.[0-9a-f]{12}$/;
+        const cmp = (a, b) => {
+            const [x, p = ""] = a.split("-"), [y, q = ""] = b.split("-");
+            const n = x.split(".").map(Number), m = y.split(".").map(Number);
+            return n[0] - m[0] || n[1] - m[1] || n[2] - m[2] || !p - !q || (p < q ? -1 : p > q ? 1 : 0);
+        };
+        const all = [].concat(JSON.parse(process.env.HUD_VERSIONS)).filter((v) => release.test(v) || preview.test(v)).sort(cmp);
+        const latest = all.filter((v) => release.test(v)).at(-1);
+        const quit = (why) => { console.error(why); process.exit(1); };
+        const version = asked === "next" ? all.at(-1) : asked;
+        if (asked === "next" && !preview.test(version))
+            quit(`HUD has published no preview since its release ${latest}: nothing changed`);
+        if (!release.test(version) && !preview.test(version))
+            quit(`${version}: neither a release (x.y.z), a preview (x.y.z-main.<time>.<sha12>) nor next`);
+        if (!all.includes(version)) quit(`HUD has published no ${version}`);
+        if (preview.test(version) && cmp(version, latest) < 0)
+            quit(`HUD ${latest} is released since preview ${version}: take it, just hud-version ${latest}`);
+        console.log(version, release.test(version) ? version : latest);
+    ' {{quote(version)}})
+    if [ "$version" = "$release" ]; then
+        range="^$version" exact=""
+    else
+        range="$version" exact="--save-exact"
+    fi
+    (cd web && npm install --save-dev $exact --no-audit --no-fund "@hud/renderer@$range" "@hud/shell@$range" "@hud/shared@$range")
+    sed -i.bak -E 's/^([[:space:]]*"hud": ">=)[^"]*"/\1'"$version"'"/' web/grain.social.json
+    sed -i.bak -E 's/^hud = "[^"]*"/hud = "'"$version"'"/' android/gradle/libs.versions.toml
+    sed -i.bak -E 's#(/hud/raw/v)[^/]*(/schemas/json/)#\1'"$release"'\2#' web/grain.social.json web/views/*.json web/parts/*.json
+    sed -i.bak -E 's/(id: "hud\.HUDKit", exact: ")[^"]*"/\1'"$release"'"/' ios/HUD/Package.swift
+    sed -i.bak -E 's/("version" : ")[^"]*"/\1'"$release"'"/' ios/Package.resolved
     rm web/grain.social.json.bak web/views/*.json.bak web/parts/*.json.bak ios/HUD/Package.swift.bak ios/Package.resolved.bak android/gradle/libs.versions.toml.bak
+    echo "HUD $version: web's @hud packages ($range), the app file's hud (>=$version), android's hudkit"
+    echo "HUD $release: the \$schemas (v$release) and iOS's hud.HUDKit"
+    if [ "$release" != "$version" ]; then
+        echo "$version is a preview of HUD; once HUD releases past it: just hud-version <that release>"
+    fi

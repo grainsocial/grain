@@ -316,7 +316,8 @@ changes a bundled Grain lexicon cannot refuse the app, are `lexicons/`'s
 own: `web/lexicons/social/grain` and `web/lexicons/org/atgrp` are links to
 them, which HUD follows, and the deploy copies what they link to. The
 app file, views and parts name HUD's JSON Schemas (`$schema`) at the tag
-of that version (`v0.3.0`), for an editor's completion.
+of that version (`v0.3.0`), or on a preview of HUD's latest release, for
+an editor's completion.
 
 The app file's `"kits": {"oldest": …}` is the oldest HUD kit an app build
 Grain still serves carries (builds that send no version count as 0.2.0):
@@ -347,21 +348,47 @@ package; `ios/HUD/.swiftpm/configuration/registries.json` names the
 registry, and `just ios` copies it and the pins, `ios/Package.resolved`,
 into the project's workspace, where Xcode reads them), and `android/`
 `place.hud:hudkit` from the Maven registry (`settings.gradle.kts`). A
-change to them is made in HUD and released there. To take a new version,
-bump it in the three places at once, `web/package.json` (with its
-lock), `ios/HUD/Package.swift` (with `ios/Package.resolved`) and
+change to them is made in HUD. To take a new version, bump it in the
+three places at once, `web/package.json` (with its lock),
+`ios/HUD/Package.swift` (with `ios/Package.resolved`) and
 `android/gradle/libs.versions.toml`'s `hud`, and the app file's `hud`
-with them, and the `$schema` of the app file, each view and the parts (HUD's JSON
-Schemas at that tag): `just hud-version <x.y.z>` does it all, in a pull of its own
-that the checks build. Every package of `web/` is a devDependency, so
+with them, and the `$schema` of the app file, each view and the parts
+(HUD's JSON Schemas at that tag): `just hud-version <x.y.z>` does it all,
+in a pull of its own that the checks build. Never edit the `@hud`
+versions or pins by hand. Every package of `web/` is a devDependency, so
 the build bundles them all and the image needs no `node_modules`.
+
+A grain change that needs a fix in HUD:
+
+1. Develop against HUD's code first: `just hud <HUD checkout>`, the
+   checkout carrying the fix, and `just web`.
+2. Open the fix as a pull on HUD, with its `.changeset/` file (HUD's
+   AGENTS.md).
+3. Once it lands on HUD's main, HUD publishes a preview of that commit
+   within minutes, `<x.y.z+1>-main.<UTC commit time>.<sha12>`: the `@hud`
+   packages, hudkit and the `hud` binary, not HUDKit.
+4. On grain's branch, `just hud-version next` (the newest preview) or
+   `just hud-version <preview>`: the `@hud` packages (exact), the app
+   file's `hud` and hudkit at it, the `$schema`s and HUDKit at HUD's
+   latest release, as a preview has no tag and no HUDKit. The pull's
+   checks run against that preview: its binary, or one built from its
+   commit (`harness/hud-source.sh`).
+5. It may land on main and deploy on the preview, when the owner says a
+   fix is needed fast. hud-grain runs that preview or newer first
+   (hetzner-infra), else the deploy's `hud check` refuses the app and the
+   deploy fails. A preview deploys only on a hud-grain with HUD's
+   prerelease-comparison fix: before it, a HUD that is a preview refuses
+   an app naming any other `hud`, and fails every `$kit` gate.
+6. When HUD next releases, move to the release: `just hud-version
+   <x.y.z>`. `just hud-version` refuses a preview older than HUD's
+   latest release.
 
 The `web` check (`.knotless/workflows/web.yml`) runs `oxfmt --check web
 harness` (`just fmt` writes it), then `HUD_WORKSPACE=off
 hud check web`, with the `hud` of the version the app file names
-(`"hud": ">=0.3.0"`: `v0.3.0`), fetched from HUD's release of it
-(`harness/hud-binary.mjs`; built from HUD's tag for a version with none)
-and kept between runs, then
+(`"hud": ">=0.3.0"`: 0.3.0, or a preview), fetched from HUD's release of it
+(`harness/hud-binary.mjs`; for a version with none, built from HUD's tag
+or a preview's commit, `harness/hud-source.sh`) and kept between runs, then
 `web/check-apps.mjs` (Grain's own rules: view names, links, permission
 sets, fonts), then svelte-check, its unit tests (`npm run
 unit`, `node:test` over `web/src/**/*.test.ts`) and the SvelteKit build, on a
