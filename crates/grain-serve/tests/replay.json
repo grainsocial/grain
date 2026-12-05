@@ -7435,6 +7435,132 @@
   },
   {
     "answer": {
+      "convo": {
+        "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a",
+        "lastMessage": {
+          "author": "did:plc:alice",
+          "cid": "bafyreiavhajk4x7kbnz2aen7fc6xz2utmrcdpq76gjqlpmwx4hrpt5dl3y",
+          "sentAt": "{recent}",
+          "text": "next week again?",
+          "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m3"
+        },
+        "members": [
+          {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+            "did": "did:plc:alice",
+            "displayName": "Alice",
+            "handle": "alice.test"
+          },
+          {
+            "cid": "{cid}",
+            "did": "{viewer}",
+            "displayName": "Viewer",
+            "handle": "{viewer.handle}"
+          }
+        ],
+        "muted": true,
+        "unreadCount": 0
+      }
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.chat.muteConvo",
+    "from": "next: Mute in a conversation's menu (views/grain-chat.json, views/grain-chat-with.json) and on a conversation in Messages (views/grain-chats.json)",
+    "input": {
+      "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "convo": {
+        "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a",
+        "lastMessage": {
+          "author": "did:plc:alice",
+          "cid": "bafyreiavhajk4x7kbnz2aen7fc6xz2utmrcdpq76gjqlpmwx4hrpt5dl3y",
+          "sentAt": "{recent}",
+          "text": "next week again?",
+          "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m3"
+        },
+        "members": [
+          {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+            "did": "did:plc:alice",
+            "displayName": "Alice",
+            "handle": "alice.test"
+          },
+          {
+            "cid": "{cid}",
+            "did": "{viewer}",
+            "displayName": "Viewer",
+            "handle": "{viewer.handle}"
+          }
+        ],
+        "unreadCount": 0
+      }
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.chat.unmuteConvo",
+    "from": "next: Unmute in a conversation's menu (views/grain-chat.json, views/grain-chat-with.json) and on a conversation in Messages (views/grain-chats.json)",
+    "input": {
+      "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a"
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.chat.leaveConvo",
+    "from": "next: Leave conversation in a conversation's menu (views/grain-chat.json, views/grain-chat-with.json) and on a conversation in Messages (views/grain-chats.json)",
+    "input": {
+      "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "convos": [
+        {
+          "convo": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b",
+          "lastMessage": {
+            "author": "{viewer}",
+            "cid": "{cid}",
+            "sentAt": "{recent}",
+            "text": "love the garden",
+            "uri": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b/{viewer}/social.grain.chat.message/m4"
+          },
+          "members": [
+            {
+              "cid": "{cid}",
+              "did": "{viewer}",
+              "displayName": "Viewer",
+              "handle": "{viewer.handle}"
+            },
+            {
+              "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "cid": "bafyreiehcchgd7fyu4sn3jwzh4suh4z4qkczojakdab5wrey7gatk2i7pq",
+              "did": "did:plc:carol",
+              "displayName": "Carol",
+              "handle": "carol.test"
+            }
+          ],
+          "unreadCount": 0
+        }
+      ]
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.chat.listConvos",
+    "from": "next: the Messages tab once a conversation is left, which a message after brings back (views/grain-chats.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "preferences": [
         {
           "$type": "social.grain.actor.defs#pinnedFeedsPref",

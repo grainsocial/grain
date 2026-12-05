@@ -235,12 +235,37 @@ labeler, which anyone may query and so would learn the record exists.
   session is, in a pull of its own. Named at creation, every conversation
   admits it already: none needs its starter to come back.
 
+## Leaving and muting
+
+Each is the account's alone, kept by grain-serve, not as a record: the
+space, its member list and the other member's copy are untouched, as
+Bluesky's `leaveConvo` and `muteConvo` and Instagram's Delete chat have
+it.
+
+- `social.grain.chat.leaveConvo` keeps when the account left
+  (`chat_left`) and marks the conversation read. It leaves their
+  `listConvos` and `getUnreadCount`, and `getMessages` answers them only
+  the messages Grain held after; push of a message Grain held before stops.
+  A message Grain holds after, the other member's or their own, brings it
+  back, with only what came after: leaving does not stop anyone writing,
+  blocking does. Availability still answers the conversation, so writing
+  from a profile's Message goes into it rather than starting another.
+- `social.grain.chat.muteConvo` (`chat_muted`): no push of its messages,
+  and out of `getUnreadCount`, the Messages badge, but still listed, its
+  `convoView` `muted`, with its own `unreadCount`. `unmuteConvo` undoes
+  it.
+- Neither touches moderation: a report is taken from one who left, kept
+  with the messages around it, and takedowns hide as before.
+
+Both tables are among what the appview cannot rebuild (AGENTS.md).
+
 ## What grain-serve serves
 
 - `social.grain.chat.listConvos`, `getMessages`, `getConvoAvailability`,
   `getUnreadCount`; `updateRead`, read state kept in the index for the viewer
   alone, not as records. A message Grain holds new marks the conversation
   read by its author up to it, as writing answers what came before.
+  `leaveConvo`, `muteConvo` and `unmuteConvo`, above.
 - The space reader groups have (atproto-client's, which checks each
   answer's MAC under the writer's `#atproto_kem` key and the copy's LtHash
   against its commit), taken apart from them: a credential per
@@ -253,8 +278,8 @@ labeler, which anyone may query and so would learn the record exists.
 ## Not yet
 
 Group conversations, photos uploaded into a message, reactions, links and
-mentions, a push setting of messages' own (`notificationsPref`), muting a
-conversation, leaving one, deleting one, writing Grain's `!takedown` labels
+mentions, a push setting of messages' own (`notificationsPref`), deleting
+a conversation, writing Grain's `!takedown` labels
 into a conversation ("Moderation"), and deleting one's conversations with
 one's account: `getAccountDeletionPlan` plans `applyWrites` deletes in the
 account's own repository, a shape with no room for a space, so its

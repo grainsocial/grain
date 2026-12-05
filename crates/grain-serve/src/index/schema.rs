@@ -74,6 +74,8 @@
 //!   for a message, the `messages` around it as Grain held them then;
 //! - `chat_takedown`, what an admin took down in a conversation: a
 //!   message, an account's messages there, or the conversation;
+//! - `chat_left` and `chat_muted`, the conversations each account left
+//!   (since when) or muted, for it alone;
 //! - `mute`, `preference`, `push_token`, `story_view`, `space_support`;
 //! - `notification_seen`, when each account last saw its notifications
 //!   (`updateSeen`'s `seenAt`, in UTC as [`grain::keys::iso`] writes it),
@@ -117,7 +119,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25,
+    V22, V23, V24, V25, V26,
 ];
 
 const V1: &str = "
@@ -799,4 +801,20 @@ ALTER TABLE report ADD COLUMN messages TEXT;
 /// and tags as its record has them, as JSON; null for one with none.
 const V25: &str = "
 ALTER TABLE chat_message ADD COLUMN facets TEXT;
+";
+
+/// What an account chose of a conversation, for it alone, neither
+/// re-derivable ([`super::chat`]):
+///
+/// - `chat_left`, when it left one (`leaveConvo`): out of its list and
+///   count, and of what it reads there, until a message Grain holds after;
+/// - `chat_muted`, those it muted (`muteConvo`), and when: no push, and out
+///   of its count.
+const V26: &str = "
+CREATE TABLE chat_left (
+  did TEXT NOT NULL, space TEXT NOT NULL, left_at TEXT NOT NULL,
+  PRIMARY KEY (did, space)) WITHOUT ROWID;
+CREATE TABLE chat_muted (
+  did TEXT NOT NULL, space TEXT NOT NULL, muted_at TEXT NOT NULL,
+  PRIMARY KEY (did, space)) WITHOUT ROWID;
 ";

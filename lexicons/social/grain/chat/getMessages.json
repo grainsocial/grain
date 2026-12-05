@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "A conversation of the viewer's and its messages, the newest first, paging back to older ones. Requires auth, as a member of it.",
+      "description": "A conversation of the viewer's and its messages, the newest first, paging back to older ones; where the viewer left it (leaveConvo), only those Grain held after. Requires auth, as a member of it.",
       "parameters": {
         "type": "params",
         "required": ["convo"],

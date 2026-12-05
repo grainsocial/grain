@@ -20,9 +20,17 @@
 //! - a message counts ([`counted`]) where its author is the authority or
 //!   an account its member list lets write, is active, and neither a
 //!   `!takedown` standing in it nor Grain's admins name it or its author;
-//!   a gallery a message shares shows where the viewer may see it.
+//!   a gallery a message shares shows where the viewer may see it;
+//! - what each account chose of it, for itself alone: one it left
+//!   (`chat_left`, `leaveConvo`) is out of its list ([`present`]) and its
+//!   count, and it reads only the messages Grain held after
+//!   ([`messages_sql`]), until a message Grain holds after brings it back;
+//!   one it muted (`chat_muted`) stays listed, drawn `muted`, but is out
+//!   of its count, and pushes it nothing.
 //!
-//! What is hidden is kept, for when it shows again.
+//! What is hidden is kept, for when it shows again. Neither leaving nor
+//! muting touches what moderation reads: a report is taken from one who
+//! left ([`convo_view`] still answers it), and kept with what was said.
 
 use crate::index::chat::{MESSAGE, message_uri};
 use crate::index::preferences::ALLOW_INCOMING;
@@ -111,43 +119,66 @@ pub fn unblocked_all(viewer: &str, space: &str) -> String {
     )
 }
 
+/// SQL that holds where `viewer` did not leave the conversation `space`,
+/// or a message that counts came since, Grain holding it after.
+pub fn present(viewer: &str, space: &str) -> String {
+    format!(
+        "NOT EXISTS (SELECT 1 FROM chat_left lf WHERE lf.did = {viewer} AND lf.space = {space}
+           AND NOT EXISTS (SELECT 1 FROM chat_member lo JOIN chat_message lx
+             ON lx.space = lo.space AND lx.author = lo.did
+             WHERE lo.space = lf.space AND lx.held_at > lf.left_at AND {}))",
+        counted("lx")
+    )
+}
+
+/// SQL that holds where `viewer` muted the conversation `space`.
+fn muted(viewer: &str, space: &str) -> String {
+    format!("EXISTS (SELECT 1 FROM chat_muted u WHERE u.did = {viewer} AND u.space = {space})")
+}
+
 /// The viewer `?1`'s conversations that show to them, after the cursor
-/// `(?2, ?3)`, the one with the newest message first.
+/// `(?2, ?3)`, the one with the newest message first: one they left only
+/// once a message came since.
 fn list_sql() -> String {
     format!(
         "SELECT m.space, m.last_at FROM chat_member m JOIN chat_convo c ON c.space = m.space
          WHERE m.did = ?1 AND m.read = 1 AND (m.last_at, m.space) < (?2, ?3)
-           AND {} AND {} AND {}
+           AND {} AND {} AND {} AND {}
          ORDER BY m.last_at DESC, m.space DESC LIMIT ?4",
         open("c"),
         visible("?1"),
-        unblocked_all("?1", "m.space")
+        unblocked_all("?1", "m.space"),
+        present("?1", "m.space")
     )
 }
 
-/// How many of the viewer `?1`'s conversations that show to them hold a
-/// message of another's newer than they read.
+/// How many of the viewer `?1`'s conversations that show to them, and
+/// that they did not mute, hold a message of another's newer than they
+/// read. One they left counts only once a message came since, as leaving
+/// marked it read: a message newer than that is one that brings it back.
 fn unread_convos_sql() -> String {
     format!(
         "SELECT count(*) FROM chat_member m JOIN chat_convo c ON c.space = m.space
-         WHERE m.did = ?1 AND m.read = 1 AND {} AND {} AND {}
+         WHERE m.did = ?1 AND m.read = 1 AND {} AND {} AND {} AND NOT {}
            AND EXISTS (SELECT 1 FROM chat_member o JOIN chat_message x
              ON x.space = o.space AND x.author = o.did
              WHERE o.space = m.space AND o.did <> ?1 AND x.held_at > m.read_at AND {})",
         open("c"),
         visible("?1"),
         unblocked_all("?1", "m.space"),
+        muted("?1", "m.space"),
         counted("x")
     )
 }
 
 /// The conversation `?1`, where it shows to `?2`, an account in it that
-/// may read it, and what `?2` last read of it.
+/// may read it, what `?2` last read of it, and whether `?2` muted it.
 fn convo_sql() -> String {
     format!(
-        "SELECT c.authority, m.read_at FROM chat_convo c JOIN chat_member m
+        "SELECT c.authority, m.read_at, {} FROM chat_convo c JOIN chat_member m
            ON m.did = ?2 AND m.space = c.space AND m.read = 1
          WHERE c.space = ?1 AND {}",
+        muted("?2", "c.space"),
         open("c")
     )
 }
@@ -166,11 +197,14 @@ fn unread_sql() -> String {
 }
 
 /// The messages of `?1` that count, the newest first, after the cursor
-/// `(?2, ?3, ?4)`.
+/// `(?2, ?3, ?4)`, as `?6` reads them: where it left the conversation,
+/// only those Grain held after.
 fn messages_sql() -> String {
     format!(
         "SELECT m.author, m.rkey, m.text, m.facets, m.embed, m.sent_at, m.cid FROM chat_message m
          WHERE m.space = ?1 AND (m.sent_at, m.author, m.rkey) < (?2, ?3, ?4) AND {}
+           AND m.held_at > coalesce(
+             (SELECT lf.left_at FROM chat_left lf WHERE lf.did = ?6 AND lf.space = m.space), '')
          ORDER BY m.sent_at DESC, m.author DESC, m.rkey DESC LIMIT ?5",
         counted("m")
     )
@@ -188,17 +222,22 @@ fn galleries_sql() -> String {
 }
 
 /// The accounts in `?1` the message `?2`/`?3` is pushed to, where it
-/// counts: each other one that may read it, that it shows to, and that
-/// neither blocks its author.
+/// counts: each other one that may read it, that it shows to, that
+/// neither blocks its author, that did not mute it, and that did not leave
+/// it after Grain held the message.
 fn recipients_sql() -> String {
     format!(
         "SELECT o.did FROM chat_member o JOIN chat_convo c ON c.space = o.space
            JOIN chat_message x ON x.space = o.space AND x.author = ?2 AND x.rkey = ?3
-         WHERE o.space = ?1 AND o.did <> ?2 AND o.read = 1 AND {} AND {} AND {} AND {}",
+         WHERE o.space = ?1 AND o.did <> ?2 AND o.read = 1 AND {} AND {} AND {} AND {}
+           AND NOT {}
+           AND NOT EXISTS (SELECT 1 FROM chat_left lf WHERE lf.did = o.did AND lf.space = o.space
+             AND lf.left_at >= x.held_at)",
         open("c"),
         counted("x"),
         unblocked("?2", "o.did"),
-        visible("o.did")
+        visible("o.did"),
+        muted("o.did", "o.space")
     )
 }
 
@@ -289,12 +328,14 @@ fn message_views(
         .collect())
 }
 
-/// The conversation `space` as `viewer` sees it: a `convoView`; none
-/// where the index does not hold it, it does not show, or `viewer` is not
-/// an account in it that may read it.
+/// The conversation `space` as `viewer` sees it: a `convoView`, its last
+/// message one `viewer` reads ([`messages_sql`]); none where the index
+/// does not hold it, it does not show, or `viewer` is not an account in
+/// it that may read it. One `viewer` left is answered still, as
+/// availability finds it and a report names it.
 pub fn convo_view(r: &Reader, viewer: &str, space: &str) -> rusqlite::Result<Option<Value>> {
-    let found: Vec<(String, String)> = r.all(&convo_sql(), [space, viewer])?;
-    let Some((authority, read_at)) = found.into_iter().next() else {
+    let found: Vec<(String, String, bool)> = r.all(&convo_sql(), [space, viewer])?;
+    let Some((authority, read_at, muted)) = found.into_iter().next() else {
         return Ok(None);
     };
     let mut members: Vec<(String,)> = r.all(MEMBERS_SQL, [space])?;
@@ -307,9 +348,12 @@ pub fn convo_view(r: &Reader, viewer: &str, space: &str) -> rusqlite::Result<Opt
         r.db.query_row(&unread_sql(), params![space, viewer, read_at], |x| x.get(0))?;
     let mut stmt = r.db.prepare_cached(&messages_sql())?;
     let end = crate::read::PAST_THE_END;
-    let last = stmt.query_map(params![space, end, "", "", 1], row)?;
+    let last = stmt.query_map(params![space, end, "", "", 1, viewer], row)?;
     let last = last.collect::<rusqlite::Result<Vec<Row>>>()?;
     let mut view = json!({"convo": space, "members": views, "unreadCount": unread});
+    if muted {
+        view["muted"] = true.into();
+    }
     if let Some(last) = message_views(r, viewer, space, &last)?.pop() {
         view["lastMessage"] = last;
     }
@@ -358,7 +402,10 @@ pub fn get_messages(r: &Reader, p: &Params) -> Result<Value, Failure> {
         }
     };
     let mut stmt = r.db.prepare_cached(&messages_sql())?;
-    let rows = stmt.query_map(params![space, sent_at, author, rkey, limit as i64 + 1], row)?;
+    let rows = stmt.query_map(
+        params![space, sent_at, author, rkey, limit as i64 + 1, viewer],
+        row,
+    )?;
     let rows = rows.collect::<rusqlite::Result<Vec<Row>>>()?;
     let keys: Vec<(String, String)> = rows
         .iter()

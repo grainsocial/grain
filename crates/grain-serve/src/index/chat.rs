@@ -5,8 +5,9 @@
 //! each repo in it was last read. A conversation is kept repo by repo as
 //! each is read, hidden while its authority's PDS refuses Grain, and
 //! forgotten whole. What an account read of one (`updateRead`) is kept
-//! beside its row, and what an admin took down in one (`chat_takedown`,
-//! V24) apart from them: nothing on the network says either again.
+//! beside its row, what it left or muted (`chat_left`, `chat_muted`, V26)
+//! and what an admin took down in one (`chat_takedown`, V24) apart from
+//! them: nothing on the network says any of it again.
 
 use super::{Index, PutError, refused};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -118,6 +119,13 @@ const TAKE_DOWN_SQL: &str =
     "INSERT OR IGNORE INTO chat_takedown (space, subject, taken_by, taken_at)
   VALUES (?1, ?2, ?3, ?4)";
 const PUT_BACK_SQL: &str = "DELETE FROM chat_takedown WHERE space = ?1 AND subject = ?2";
+/// `?1` left `?2` at `?3`, whenever it left it before.
+const LEFT_SQL: &str = "INSERT INTO chat_left (did, space, left_at) VALUES (?1, ?2, ?3)
+  ON CONFLICT (did, space) DO UPDATE SET left_at = excluded.left_at";
+const MUTE_SQL: &str =
+    "INSERT OR IGNORE INTO chat_muted (did, space, muted_at) VALUES (?1, ?2, ?3)";
+const UNMUTE_SQL: &str = "DELETE FROM chat_muted WHERE did = ?1 AND space = ?2";
+const FORGET_LEFT_SQL: &str = "DELETE FROM chat_left WHERE did = ?1 AND space = ?2";
 /// A message held, and those sent just before and after it, as a report
 /// keeps them.
 const AT_SQL: &str = "SELECT author, rkey, cid, text, facets, embed, sent_at FROM chat_message
@@ -300,6 +308,8 @@ impl Index {
         let tx = db.transaction()?;
         for gone in dids(&tx, space)? {
             tx.execute(LEAVE_SQL, [&gone, space])?;
+            tx.execute(FORGET_LEFT_SQL, [&gone, space])?;
+            tx.execute(UNMUTE_SQL, [&gone, space])?;
         }
         tx.execute("DELETE FROM chat_message WHERE space = ?1", [space])?;
         tx.execute("DELETE FROM chat_repo WHERE space = ?1", [space])?;
@@ -476,6 +486,35 @@ impl Index {
         let db = self.db.lock().unwrap();
         Ok(db.execute(READ_SQL, params![did, space, grain::keys::now_iso()])? == 1)
     }
+
+    /// `did`, one of `space`'s accounts, leaves it now (`leaveConvo`), for
+    /// itself alone: marked read up to now, and left out of what it lists,
+    /// counts and reads there until a message the index holds after
+    /// ([`crate::chat::read`]). Whether it is one of them.
+    pub fn leave_convo(&self, did: &str, space: &str) -> rusqlite::Result<bool> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let now = grain::keys::now_iso();
+        if tx.execute(READ_SQL, params![did, space, now])? == 0 {
+            return Ok(false);
+        }
+        tx.execute(LEFT_SQL, params![did, space, now])?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// `did` mutes `space` (`muteConvo`), or unmutes it (`muted` false),
+    /// for itself alone: whether that changed what was kept.
+    pub fn mute_convo(&self, did: &str, space: &str, muted: bool) -> rusqlite::Result<bool> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let changed = match muted {
+            true => tx.execute(MUTE_SQL, params![did, space, grain::keys::now_iso()])?,
+            false => tx.execute(UNMUTE_SQL, [did, space])?,
+        } == 1;
+        tx.commit()?;
+        Ok(changed)
+    }
 }
 
 /// The accounts in `space`, by DID.
@@ -501,6 +540,10 @@ pub fn queries() -> Vec<String> {
         REPO_SQL,
         READ_SQL,
         WROTE_SQL,
+        LEFT_SQL,
+        MUTE_SQL,
+        UNMUTE_SQL,
+        FORGET_LEFT_SQL,
         ANEW_SQL,
         MOVED_SQL,
         TAKE_DOWN_SQL,

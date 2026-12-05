@@ -978,3 +978,165 @@ async fn grains_moderation_writes_in_each_conversation_and_reports_keep_what_was
         );
     }
 }
+
+const LEAVE: &str = "/xrpc/social.grain.chat.leaveConvo";
+const MUTE: &str = "/xrpc/social.grain.chat.muteConvo";
+const UNMUTE: &str = "/xrpc/social.grain.chat.unmuteConvo";
+
+#[tokio::test]
+async fn muting_and_leaving_are_each_accounts_own() {
+    let w = moderated().await;
+    let (alice, bob, carol) = (w.person().await, w.person().await, w.person().await);
+    let admin = w.admin.as_ref().unwrap();
+    w.takes(&bob, "all").await;
+    let space = w.start(&alice, &bob).await;
+    w.say(&alice, &space, "hi bob").await;
+    w.say(&bob, &space, "hello alice").await;
+    assert_eq!(w.ok(&alice, UNREAD).await, json!({"count": 1}));
+
+    // Muted, it stays in alice's list, drawn so, with what she has not
+    // read, but is out of her count, and bob's messages push her nothing.
+    let (status, out) = w.post(&alice, MUTE, json!({"convo": space})).await;
+    assert_eq!(status, 200, "{out}");
+    assert_eq!(out["convo"]["muted"], true);
+    let listed = w.ok(&alice, LIST).await;
+    assert_eq!(listed["convos"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["convos"][0]["muted"], true);
+    assert_eq!(listed["convos"][0]["unreadCount"], 1);
+    assert_eq!(w.ok(&alice, UNREAD).await, json!({"count": 0}));
+    let quiet = w.say(&bob, &space, "still there?").await;
+    assert!(
+        w.pushed(&quiet).is_empty(),
+        "nothing pushed to alice, muted"
+    );
+    assert_eq!(w.ok(&alice, UNREAD).await, json!({"count": 0}));
+    // Muting again changes nothing; bob's own view is untouched.
+    let (status, again) = w.post(&alice, MUTE, json!({"convo": space})).await;
+    assert_eq!((status, &again["convo"]["muted"]), (200, &json!(true)));
+    assert!(w.ok(&bob, LIST).await["convos"][0].get("muted").is_none());
+    // Unmuted, it counts and pushes again.
+    let (status, out) = w.post(&alice, UNMUTE, json!({"convo": space})).await;
+    assert_eq!(status, 200, "{out}");
+    assert!(out["convo"].get("muted").is_none(), "{out}");
+    assert_eq!(w.ok(&alice, UNREAD).await, json!({"count": 1}));
+    let ping = w.say(&bob, &space, "ping").await;
+    let pushes = w.pushed(&ping);
+    assert_eq!(pushes.len(), 1);
+    assert_eq!(pushes[0].0, alice.did);
+
+    // A message Grain held before she left pushes her nothing after.
+    let before = w.say(&bob, &space, "before you go").await;
+    let hello = w.message_ref(&alice, &space, "hello alice").await;
+    // alice leaves: gone from her list and count, and what she reads there
+    // starts after; bob's copy is untouched.
+    let (status, out) = w.post(&alice, LEAVE, json!({"convo": space})).await;
+    assert_eq!((status, &out), (200, &json!({"convo": space})));
+    assert!(
+        w.pushed(&before).is_empty(),
+        "nothing pushed to alice, left"
+    );
+    assert!(w.listed(&alice).await.is_empty());
+    assert_eq!(w.ok(&alice, UNREAD).await, json!({"count": 0}));
+    assert!(w.texts(&alice, &space).await.is_empty());
+    assert_eq!(w.listed(&bob).await, [space.as_str()]);
+    let all = [
+        "before you go",
+        "ping",
+        "still there?",
+        "hello alice",
+        "hi bob",
+    ];
+    assert_eq!(w.texts(&bob, &space).await, all);
+    // Hers to find still, as availability finds it, with nothing in it.
+    let found = w.available(&alice, &bob).await;
+    assert_eq!(found["convo"]["convo"], space);
+    assert!(found["convo"].get("lastMessage").is_none(), "{found}");
+    assert_eq!(found["convo"]["unreadCount"], 0);
+
+    // Moderation still reads it: alice's report of bob's message, from
+    // before she left, keeps what was said around it, and an admin's
+    // takedown still hides it.
+    let (status, filed) = w.report(&alice, &hello).await;
+    assert_eq!(status, 200, "{filed}");
+    let path = format!("{GET_REPORT}?id={}", filed["id"]);
+    let report = w.ok(admin, &path).await["report"].clone();
+    let kept = report["messages"].as_array().unwrap();
+    let said: Vec<&str> = kept.iter().map(|m| m["text"].as_str().unwrap()).collect();
+    let around = [
+        "hi bob",
+        "hello alice",
+        "still there?",
+        "ping",
+        "before you go",
+    ];
+    assert_eq!(said, around, "{report}");
+    let whole = json!({"$type": "social.grain.chat.defs#convoRef", "convo": space});
+    w.take_down(whole.clone(), true).await;
+    assert!(w.listed(&bob).await.is_empty());
+    w.take_down(whole, false).await;
+
+    // bob writes again: it is back for alice, with only what came after.
+    let back = w.say(&bob, &space, "you there?").await;
+    assert_eq!(w.listed(&alice).await, [space.as_str()]);
+    assert_eq!(w.texts(&alice, &space).await, ["you there?"]);
+    let listed = w.ok(&alice, LIST).await;
+    assert_eq!(listed["convos"][0]["unreadCount"], 1);
+    assert_eq!(listed["convos"][0]["lastMessage"]["text"], "you there?");
+    assert_eq!(w.ok(&alice, UNREAD).await, json!({"count": 1}));
+    let pushes = w.pushed(&back);
+    assert_eq!(pushes.len(), 1);
+    assert_eq!(pushes[0].0, alice.did);
+    assert_eq!(w.texts(&bob, &space).await.len(), 6);
+
+    // Left again, her own message brings it back as well.
+    w.post(&alice, LEAVE, json!({"convo": space})).await;
+    assert!(w.listed(&alice).await.is_empty());
+    w.say(&alice, &space, "sorry, here").await;
+    assert_eq!(w.listed(&alice).await, [space.as_str()]);
+    assert_eq!(w.texts(&alice, &space).await, ["sorry, here"]);
+
+    // Only an account in it leaves or mutes it.
+    for path in [LEAVE, MUTE, UNMUTE] {
+        let (status, refused) = w.post(&carol, path, json!({"convo": space})).await;
+        assert_eq!(
+            (status, refused["error"].as_str()),
+            (400, Some("ConvoNotFound")),
+            "{path}"
+        );
+        let (status, refused) = w.post(&alice, path, json!({"space": space})).await;
+        assert_eq!(
+            (status, refused["error"].as_str()),
+            (400, Some("InvalidRequest")),
+            "{path}"
+        );
+    }
+    assert!(w.listed(&carol).await.is_empty());
+    assert!(!w.index.leave_convo(&carol.did, &space).unwrap());
+    assert!(!w.index.mute_convo(&alice.did, &space, false).unwrap());
+
+    // Forgotten, the conversation takes what each chose with it.
+    w.post(&alice, MUTE, json!({"convo": space})).await;
+    w.post(&bob, LEAVE, json!({"convo": space})).await;
+    let chose = |table: &str, did: &str| -> i64 {
+        let sql = format!("SELECT count(*) FROM {table} WHERE did = ?1 AND space = ?2");
+        let found = w
+            .index
+            .read(|db| db.query_row(&sql, [did, &space], |r| r.get(0)));
+        found.unwrap()
+    };
+    assert_eq!(
+        (
+            chose("chat_muted", &alice.did),
+            chose("chat_left", &bob.did)
+        ),
+        (1, 1)
+    );
+    assert!(w.index.forget_convo(&space).unwrap());
+    assert_eq!(
+        (
+            chose("chat_muted", &alice.did),
+            chose("chat_left", &bob.did)
+        ),
+        (0, 0)
+    );
+}

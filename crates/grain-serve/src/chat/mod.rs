@@ -18,7 +18,12 @@
 //!   oldest should each have started one, and Grain's moderation account,
 //!   for the client to name a writer in one it starts;
 //! - [`UPDATE_READ`], `social.grain.chat.updateRead`: a conversation marked
-//!   read by the viewer, up to now, kept for them alone.
+//!   read by the viewer, up to now, kept for them alone;
+//! - [`LEAVE`], `social.grain.chat.leaveConvo`: a conversation left by the
+//!   viewer, for them alone, until a message comes after ([`read`]);
+//! - [`MUTE`] and [`UNMUTE`], `social.grain.chat.muteConvo` and
+//!   `unmuteConvo`: a conversation that pushes the viewer nothing and is
+//!   out of their count, or no longer.
 //!
 //! `listConvos`, `getMessages` and `getUnreadCount` read the index alone,
 //! among [`crate::read::METHODS`].
@@ -43,11 +48,14 @@ pub const KIND: &str = "social.grain.chat.convo";
 
 pub const AVAILABILITY: &str = "social.grain.chat.getConvoAvailability";
 pub const UPDATE_READ: &str = "social.grain.chat.updateRead";
+pub const LEAVE: &str = "social.grain.chat.leaveConvo";
+pub const MUTE: &str = "social.grain.chat.muteConvo";
+pub const UNMUTE: &str = "social.grain.chat.unmuteConvo";
 
-/// The longest `convo` `updateRead` takes, as its lexicon bounds it.
+/// The longest `convo` the procedures take, as their lexicons bound it.
 const MOST_CONVO_BYTES: usize = 2048;
 
-/// `router` with `getConvoAvailability` and `updateRead`.
+/// `router` with `getConvoAvailability` and the procedures.
 pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
     router
         .route(
@@ -55,6 +63,9 @@ pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
             get(get_convo_availability),
         )
         .route(&format!("/xrpc/{UPDATE_READ}"), post(update_read))
+        .route(&format!("/xrpc/{LEAVE}"), post(leave_convo))
+        .route(&format!("/xrpc/{MUTE}"), post(mute_convo))
+        .route(&format!("/xrpc/{UNMUTE}"), post(unmute_convo))
 }
 
 fn index(app: &App) -> Result<&crate::index::Index, Failure> {
@@ -118,35 +129,89 @@ pub async fn get_convo_availability(
     Ok(Json(out))
 }
 
+/// The input of the procedures on one of the caller's conversations.
 #[derive(Deserialize)]
-struct Read {
+struct Named {
     convo: String,
 }
 
-/// `social.grain.chat.updateRead`: the conversation marked read by the
-/// caller up to now; refused for one they may not read, or that does not
-/// show, as one Grain does not know.
-pub async fn update_read(
-    State(app): State<Arc<App>>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Result<Json<Value>, Failure> {
-    let index = index(&app)?;
-    let did = crate::viewer::writer(&app, &headers, UPDATE_READ).await?;
-    let input: Read = serde_json::from_slice(&body)
+/// The caller of `lxm`, a procedure on one of its conversations, and the
+/// conversation `body` names: refused for one it may not read, or that
+/// does not show, as one Grain does not know.
+async fn caller(
+    app: &App,
+    headers: &HeaderMap,
+    body: &[u8],
+    lxm: &str,
+) -> Result<(String, String), Failure> {
+    let index = index(app)?;
+    let did = crate::viewer::writer(app, headers, lxm).await?;
+    let input: Named = serde_json::from_slice(body)
         .map_err(|e| Failure::invalid(format!("the input is not {{convo}}: {e}")))?;
     if input.convo.len() > MOST_CONVO_BYTES {
         let why = format!("convo is at most {MOST_CONVO_BYTES} bytes");
         return Err(Failure::invalid(why));
     }
-    let view = index.read(|db| read::convo_view(&reader(&app, db, &did), &did, &input.convo))?;
+    let view = index.read(|db| read::convo_view(&reader(app, db, &did), &did, &input.convo))?;
     if view.is_none() {
         return Err(read::convo_not_found());
     }
-    index.mark_read(&did, &input.convo)?;
-    let view = index.read(|db| read::convo_view(&reader(&app, db, &did), &did, &input.convo))?;
+    Ok((did, input.convo))
+}
+
+/// `{convo}`, the conversation `space` as `did` sees it now.
+fn answer(app: &App, did: &str, space: &str) -> Result<Json<Value>, Failure> {
+    let view = index(app)?.read(|db| read::convo_view(&reader(app, db, did), did, space))?;
     let view = view.ok_or_else(read::convo_not_found)?;
     Ok(Json(json!({ "convo": view })))
+}
+
+/// `social.grain.chat.updateRead`: the conversation marked read by the
+/// caller up to now.
+pub async fn update_read(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, Failure> {
+    let (did, convo) = caller(&app, &headers, &body, UPDATE_READ).await?;
+    index(&app)?.mark_read(&did, &convo)?;
+    answer(&app, &did, &convo)
+}
+
+/// `social.grain.chat.leaveConvo`: the conversation left by the caller,
+/// for them alone, until a message comes after; answered by its space, as
+/// Bluesky's answers by its id.
+pub async fn leave_convo(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, Failure> {
+    let (did, convo) = caller(&app, &headers, &body, LEAVE).await?;
+    index(&app)?.leave_convo(&did, &convo)?;
+    Ok(Json(json!({ "convo": convo })))
+}
+
+/// `social.grain.chat.muteConvo`: the conversation muted by the caller.
+pub async fn mute_convo(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, Failure> {
+    let (did, convo) = caller(&app, &headers, &body, MUTE).await?;
+    index(&app)?.mute_convo(&did, &convo, true)?;
+    answer(&app, &did, &convo)
+}
+
+/// `social.grain.chat.unmuteConvo`: the conversation unmuted by the
+/// caller.
+pub async fn unmute_convo(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, Failure> {
+    let (did, convo) = caller(&app, &headers, &body, UNMUTE).await?;
+    index(&app)?.mute_convo(&did, &convo, false)?;
+    answer(&app, &did, &convo)
 }
 
 #[cfg(test)]

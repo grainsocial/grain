@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "The viewer's conversations, the one with the newest message first. One another account started shows only once the viewer has written in it, or where the viewer takes messages from that account (chatPref); one with an account either blocks is left out. Requires auth.",
+      "description": "The viewer's conversations, the one with the newest message first. One another account started shows only once the viewer has written in it, or where the viewer takes messages from that account (chatPref); one with an account either blocks is left out, as is one the viewer left (leaveConvo) until a message comes after. Requires auth.",
       "parameters": {
         "type": "params",
         "properties": {

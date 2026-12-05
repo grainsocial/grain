@@ -25,6 +25,10 @@
           "type": "integer",
           "minimum": 0,
           "description": "How many of the other member's messages are newer than what the viewer last read (updateRead)."
+        },
+        "muted": {
+          "type": "boolean",
+          "description": "True where the viewer muted it (muteConvo): it pushes nothing to them and is left out of their getUnreadCount. Absent where not."
         }
       }
     },

@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "How many of the viewer's conversations, as listConvos shows them, hold a message they have not read. Requires auth.",
+      "description": "How many of the viewer's conversations, as listConvos shows them, hold a message they have not read, less those they muted (muteConvo). Requires auth.",
       "output": {
         "encoding": "application/json",
         "schema": {
