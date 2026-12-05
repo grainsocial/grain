@@ -14,7 +14,7 @@ coil = "3.5.0"
 # HUD's Android kit, place.hud:hudkit, from HUD's Maven registry
 # (settings.gradle.kts): the version web/package.json's @hud packages are,
 # a release or a preview of HUD (`just hud-version`).
-hud = "0.43.1-main.20261205040632.43e694be47a9"
+hud = "0.43.1-main.20261205045456.00bd786390b5"
 
 [libraries]
 hudkit = { group = "place.hud", name = "hudkit", version.ref = "hud" }
