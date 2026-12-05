@@ -14,6 +14,11 @@ pub const DISMISSED_INVITES: &str = "dismissedInvites";
 /// Grain: a JSON array of `{notice}`.
 pub const DISMISSED_NOTICES: &str = "dismissedNotices";
 
+/// The `preference` key of who may start a conversation with an account
+/// on Grain (`chatPref`'s `allowIncoming`): a JSON string, `all`,
+/// `follows` or `none`; none kept is `follows` ([`crate::chat`]).
+pub const ALLOW_INCOMING: &str = "allowIncoming";
+
 /// The `preference` key of the years an account shared of its Wrapped
 /// ([`crate::read::wrapped`]), as `shareYearInReview` still keeps them for
 /// the app builds that call it, though nothing reads them: every year is

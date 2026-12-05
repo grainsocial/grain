@@ -335,7 +335,7 @@ pub async fn callback(
             match reading.make_pool().await {
                 // The host says the session may not: the approver's roles
                 // may not make spaces.
-                Err(e) if super::space::no_such_space(&e) => {
+                Err(e) if crate::spaces::sync::no_such_space(&e) => {
                     tracing::info!(%group, ?member, error = %format!("{e:#}"), "making a group's pool refused");
                     return Ok(Outcome::PoolRefused);
                 }
@@ -402,7 +402,7 @@ async fn configures(
     let r = Reading::with(app, group, session.clone()).await?;
     match r.records(&super::members(group), group, None).await {
         Ok(records) => Ok(super::sync::configures(&records, member)),
-        Err(e) if super::space::no_such_space(&e) => Ok(false),
+        Err(e) if crate::spaces::sync::no_such_space(&e) => Ok(false),
         Err(e) => Err(e),
     }
 }

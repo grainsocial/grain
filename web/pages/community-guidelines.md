@@ -36,11 +36,17 @@ We expect respectful conduct. This includes avoiding:
 - Graphic violence or non-consensual sexual content
 - Misleading impersonation of individuals or organizations
 
+## Messages
+
+These guidelines apply to messages as to everything else on Grain. Don't use messages to spam, harass, or pressure someone, to send sexual content to someone who hasn't asked for it, or to keep contacting someone who has blocked you or asked you to stop. Use Who can message you in Settings to choose who can start a conversation with you, and block anyone you don't want to hear from.
+
 ## Reporting Violations
 
-Help us keep the community safe. You can report galleries, stories, comments, groups and accounts directly through the app: open the item's menu and choose Report. You can also contact us at [support@grain.social](mailto:support@grain.social). Our moderation team will review and take action where needed.
+Help us keep the community safe. You can report galleries, stories, comments, messages, groups and accounts directly through the app: open the item's menu and choose Report. You can also contact us at [support@grain.social](mailto:support@grain.social). Our moderation team will review and take action where needed.
 
 For a gallery in a group, you can report it to Grain or to the group's admins. A report to the admins goes to them alone, and they will see who made it. For anything illegal, or anything involving a child, choose Report to Grain. For a gallery that is members-only, write to us with its link.
+
+To report a message, open its menu in the conversation and choose Report. Our moderators see it with the messages around it, so you don't need to keep it, and you can block the account too.
 
 ## Groups
 

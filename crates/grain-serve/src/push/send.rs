@@ -179,9 +179,20 @@ const NAME_SQL: &str = "SELECT display_name FROM profile WHERE did = ?1 AND disp
 const SUBJECT_SQL: &str = "SELECT subject FROM favorite WHERE uri = ?1
     UNION ALL SELECT subject FROM comment WHERE uri = ?1";
 
+/// Keeps that the record at `uri` was pushed, as of now, forgetting those
+/// pushed more than [`KEPT`] ago: whether it was not pushed before.
+pub fn first_push(db: &Connection, uri: &str) -> rusqlite::Result<bool> {
+    db.execute(FORGET_SQL, [KEPT])?;
+    Ok(db.execute(PUSHED_SQL, (uri, grain::keys::now_iso()))? == 1)
+}
+
 /// What the record at `uri` pushes, to whom: none if it is not recent,
-/// was pushed already, or notifies no one who wants it pushed.
+/// was pushed already, or notifies no one who wants it pushed. A message
+/// in a conversation, as [`crate::chat::read::pushes`] has it.
 pub fn pushes(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Message)>> {
+    if uri.starts_with("at:space/") {
+        return crate::chat::read::pushes(db, uri);
+    }
     let Some((author, collection, _)) = record_uri(uri) else {
         return Ok(Vec::new());
     };
@@ -196,8 +207,7 @@ pub fn pushes(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Messa
     if recent.flatten() != Some(true) {
         return Ok(Vec::new());
     }
-    db.execute(FORGET_SQL, [KEPT])?;
-    if db.execute(PUSHED_SQL, (uri, grain::keys::now_iso()))? == 0 {
+    if !first_push(db, uri)? {
         return Ok(Vec::new());
     }
     let arising = notification::arising(db, uri)?;

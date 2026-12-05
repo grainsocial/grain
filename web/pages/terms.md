@@ -2,7 +2,7 @@ _Last Updated: December 4, 2026_
 
 ## Overview
 
-Grain is a photo sharing app built on the [AT Protocol](https://atproto.com/). Users can upload photos, create and favorite galleries, post stories, comment, follow each other, join groups, and see the camera data and location attached to photos. Most of what you post is public and stored on the AT Protocol network; galleries in a members-only group are shown to its members (see Content).
+Grain is a photo sharing app built on the [AT Protocol](https://atproto.com/). Users can upload photos, create and favorite galleries, post stories, comment, follow each other, message each other, join groups, and see the camera data and location attached to photos. Most of what you post is public and stored on the AT Protocol network; galleries in a members-only group are shown to its members (see Content), and messages to the people in the conversation (see Messages).
 
 Grain is an open source project. These Terms apply to your use of the hosted version at `grain.social`, the Grain apps for iOS and Android, and the group host at `groups.grain.social`. They don't apply to self-hosted instances or forks of the source code.
 
@@ -21,6 +21,10 @@ If you use a `grain.social` handle, your data may be stored on our own self-host
 You are responsible for any content you share. Do not upload content you do not have rights to.
 
 Most uploads are public. A gallery posted to a members-only group is shown to that group's members instead, but it isn't end-to-end encrypted, and those who host it can read it. Our [Privacy Policy](/support/privacy) explains who can.
+
+## Messages
+
+You are responsible for the messages you send, and our community standards apply to them as to anything else you post. Messages aren't end-to-end encrypted: our [Privacy Policy](/support/privacy) explains who can read them. We can suspend or terminate an account for what it sends in messages.
 
 ## Groups
 

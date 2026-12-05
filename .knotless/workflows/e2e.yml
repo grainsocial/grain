@@ -161,10 +161,15 @@ steps:
           [ -f "$log" ] && { echo "--- $log"; grep -v '"url.path":"/_app/' "$log" | tail -n 80 | cut -c1-600; }
         done
       fi
-      # The page each failed flow ended on, named for the flow, and the logs.
+      # The page each failed flow ended on, named for the flow; the pictures
+      # the flows take for pulls to show (target/e2e/shots, pages.mjs's
+      # `shot`), passed or not; and the logs.
       if [ -n "${KNOTLESS_RUN_OUTPUTS:-}" ] && [ -d target/e2e ]; then
         for shot in target/e2e/results/*/test-failed-*.png; do
           [ -f "$shot" ] && cp "$shot" "$KNOTLESS_RUN_OUTPUTS/$(basename "$(dirname "$shot")").png"
+        done
+        for shot in target/e2e/shots/*.png; do
+          [ -f "$shot" ] && cp "$shot" "$KNOTLESS_RUN_OUTPUTS/"
         done
         for log in target/e2e/logs/*.log; do
           [ -f "$log" ] && cp "$log" "$KNOTLESS_RUN_OUTPUTS/$(basename "$log")"

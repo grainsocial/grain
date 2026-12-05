@@ -16,7 +16,7 @@ Grain explicitly prohibits, and will act on, all of the following:
 
 - Uploading, sharing, requesting, or linking to child sexual abuse material
 - Any sexual content depicting, describing, or involving a minor
-- Sexualising a minor, including through captions, alt text, comments, or hashtags
+- Sexualising a minor, including through captions, alt text, comments, messages, or hashtags
 - Grooming, sextortion, or any attempt to solicit a minor for sexual purposes
 - Trafficking, exploitation, or predatory behaviour directed at minors
 - Promoting, normalising, or expressing support for CSAE
@@ -29,6 +29,8 @@ These standards are additional to, and read alongside, our [Community Guidelines
 Every gallery, story, comment, group, and account on Grain carries a report control inside the app. Open the menu on the item, choose Report, pick Something else, and say in the details that it concerns a child's safety, with anything that helps us find the content. Reports go straight to our moderation queue and no account is needed beyond the one you are signed in with.
 
 For a gallery in a group, choose Report to Grain. A report to a group's admins goes to them, not to us. For a gallery that is members-only, write to us with its link.
+
+Messages don't have a report control yet. To report a message, write to [support@grain.social](mailto:support@grain.social) with the account's handle and when it was sent, and block the account. Grain can read the conversations started on Grain, so we can review the messages you report.
 
 You can also write to [support@grain.social](mailto:support@grain.social) at any time. We accept reports from anyone, whether or not they hold a Grain account.
 

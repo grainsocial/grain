@@ -471,6 +471,7 @@ async fn a_server_with_no_public_url_or_index_has_no_years() {
         bsky_appview: None,
         public_url: None,
         admins: Vec::new(),
+        moderation: None,
         cards: Default::default(),
         rankings: Default::default(),
         groups: None,

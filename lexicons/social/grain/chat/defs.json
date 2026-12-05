@@ -1,0 +1,115 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.chat.defs",
+  "defs": {
+    "convoView": {
+      "type": "object",
+      "description": "A conversation as the viewer sees it.",
+      "required": ["convo", "members", "unreadCount"],
+      "properties": {
+        "convo": {
+          "type": "string",
+          "description": "The conversation's space, as an at:space/ URI: at:space/<authority>/social.grain.chat.convo/<key>."
+        },
+        "members": {
+          "type": "array",
+          "description": "Both accounts in it, the viewer among them, by their Grain profiles: the people, not Grain's appview or Grain's moderation account (getConvoAvailability's moderation), which its member list names too.",
+          "items": { "type": "ref", "ref": "social.grain.actor.defs#profileView" }
+        },
+        "lastMessage": {
+          "type": "ref",
+          "ref": "#messageView",
+          "description": "Its newest message. Absent while it has none Grain shows."
+        },
+        "unreadCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many of the other member's messages are newer than what the viewer last read (updateRead)."
+        }
+      }
+    },
+    "messageView": {
+      "type": "object",
+      "description": "A message as Grain shows it.",
+      "required": ["uri", "cid", "author", "text", "sentAt"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The message's record, as an at:space/ URI: its conversation's, then <author DID>/social.grain.chat.message/<rkey>."
+        },
+        "cid": {
+          "type": "string",
+          "format": "cid",
+          "description": "The version of its record Grain holds, which a report of it names (#messageRef)."
+        },
+        "author": {
+          "type": "string",
+          "format": "did",
+          "description": "Who sent it: one of the conversation's members, whose profile its convoView carries."
+        },
+        "text": {
+          "type": "string"
+        },
+        "embed": {
+          "type": "union",
+          "refs": ["#galleryEmbedView"]
+        },
+        "sentAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When it was sent: its createdAt, or when Grain first held it where that is earlier, so a clock set ahead orders nothing."
+        }
+      }
+    },
+    "galleryEmbedView": {
+      "type": "object",
+      "description": "A gallery a message shares.",
+      "required": ["uri"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "format": "at-uri"
+        },
+        "gallery": {
+          "type": "ref",
+          "ref": "social.grain.gallery.defs#galleryView",
+          "description": "The gallery, where the viewer may see it. Absent where it is deleted, taken down, or its author blocks the viewer or is blocked by them."
+        }
+      }
+    },
+    "messageRef": {
+      "type": "object",
+      "description": "A message in a conversation, as a report names it (com.atproto.moderation.createReport's subject), as chat.bsky.convo.defs#messageRef is Bluesky's: its record's space address and the version reported.",
+      "required": ["uri"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "The message's record, as an at:space/ URI (a messageView's uri)."
+        },
+        "cid": {
+          "type": "string",
+          "format": "cid",
+          "description": "The version of it reported (a messageView's cid): a report names one, a takedown need not."
+        }
+      }
+    },
+    "convoRef": {
+      "type": "object",
+      "description": "A conversation, or one account's messages in it, as an admin takes them down (com.atproto.admin.updateSubjectStatus's subject).",
+      "required": ["convo"],
+      "properties": {
+        "convo": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "The conversation's space, as an at:space/ URI."
+        },
+        "author": {
+          "type": "string",
+          "format": "did",
+          "description": "An account in it, whose messages there alone are meant; the whole conversation where absent."
+        }
+      }
+    }
+  }
+}

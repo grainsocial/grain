@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.42.0/schemas/json/parts.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.43.0/schemas/json/parts.json",
 	"$type": "place.hud.parts",
 	"parts": {
 		"comment": {
@@ -767,6 +767,117 @@
 							"reasonType": "com.atproto.moderation.defs#reasonOther",
 							"subject": {
 								"$type": "com.atproto.repo.strongRef",
+								"uri": {
+									"$": "uri"
+								},
+								"cid": {
+									"$": "cid"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"chatMessage": {
+			"description": "A message in a conversation, in its bubble: its text, and the gallery it shares, opening it",
+			"layout": {
+				"component": "Stack",
+				"props": {
+					"gap": "xs"
+				},
+				"children": [
+					{
+						"component": "Text",
+						"props": {
+							"value": {
+								"$": "text"
+							}
+						}
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": "embed.gallery"
+						},
+						"children": [
+							{
+								"component": "Link",
+								"props": {
+									"label": {
+										"$": "embed.gallery.title"
+									},
+									"icon": "photo",
+									"href": {
+										"$": "embed.uri"
+									}
+								}
+							}
+						]
+					}
+				]
+			}
+		},
+		"messageReport": {
+			"description": "Report a message in a conversation to grain.social's moderators, who see it with the messages around it (a messageView in scope)",
+			"layout": {
+				"component": "Compose",
+				"props": {
+					"label": "Report",
+					"title": "Report this message",
+					"send": "Report",
+					"fields": [
+						{
+							"name": "reasonType",
+							"kind": "choice",
+							"label": "Why",
+							"required": true,
+							"options": [
+								{
+									"label": "Spam",
+									"value": "com.atproto.moderation.defs#reasonSpam"
+								},
+								{
+									"label": "Nudity",
+									"value": "social.grain.moderation.defs#reasonNudity"
+								},
+								{
+									"label": "Sexual content",
+									"value": "com.atproto.moderation.defs#reasonSexual"
+								},
+								{
+									"label": "Harassment",
+									"value": "com.atproto.moderation.defs#reasonRude"
+								},
+								{
+									"label": "Misleading",
+									"value": "com.atproto.moderation.defs#reasonMisleading"
+								},
+								{
+									"label": "Copyright",
+									"value": "social.grain.moderation.defs#reasonCopyright"
+								},
+								{
+									"label": "Something else",
+									"value": "com.atproto.moderation.defs#reasonOther"
+								}
+							]
+						},
+						{
+							"name": "reason",
+							"kind": "text",
+							"label": "Anything else",
+							"placeholder": "What should the moderators know?",
+							"max": 2000
+						}
+					],
+					"call": {
+						"method": "com.atproto.moderation.createReport",
+						"service": "did:web:grain.social#grain_appview",
+						"input": {
+							"reasonType": "com.atproto.moderation.defs#reasonOther",
+							"subject": {
+								"$type": "social.grain.chat.defs#messageRef",
 								"uri": {
 									"$": "uri"
 								},

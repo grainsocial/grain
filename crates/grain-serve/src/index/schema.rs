@@ -65,12 +65,15 @@
 //! - `label`: the labels grain gives out, as `com.atproto.label.defs#label`
 //!   has them; one on an account names it by its bare DID, not
 //!   `at://<did>`, as Bluesky's do;
-//! - `report`, what someone reported: its subject (an account's bare DID
-//!   or a record's AT-URI) and that subject's account (`subject_did`), the
-//!   label it asks for, the `reason_type` it was made with
-//!   (`com.atproto.moderation.defs#reasonType`, none for one made before
-//!   grain took them by it) and its `reason`, who made it, and whether it is
-//!   `open`, `resolved` or `dismissed`, by whom and when;
+//! - `report`, what someone reported: its subject (an account's bare DID,
+//!   a record's AT-URI, or a message's `at:space/` URI) and that subject's
+//!   account (`subject_did`), the label it asks for, the `reason_type` it
+//!   was made with (`com.atproto.moderation.defs#reasonType`, none for one
+//!   made before grain took them by it) and its `reason`, who made it, and
+//!   whether it is `open`, `resolved` or `dismissed`, by whom and when;
+//!   for a message, the `messages` around it as Grain held them then;
+//! - `chat_takedown`, what an admin took down in a conversation: a
+//!   message, an account's messages there, or the conversation;
 //! - `mute`, `preference`, `push_token`, `story_view`, `space_support`;
 //! - `notification_seen`, when each account last saw its notifications
 //!   (`updateSeen`'s `seenAt`, in UTC as [`grain::keys::iso`] writes it),
@@ -114,7 +117,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22,
+    V22, V23, V24,
 ];
 
 const V1: &str = "
@@ -723,4 +726,71 @@ CREATE INDEX group_view_rank ON group_view (rank_at);
 /// until the group is read again, or where its host names no such service.
 const V22: &str = "
 ALTER TABLE group_view ADD COLUMN host TEXT;
+";
+
+/// Conversations, each a space ([`crate::chat`]), as grain-serve last read
+/// them ([`super::chat`]), all re-derivable from the spaces but
+/// `chat_member.read_at`:
+///
+/// - `chat_convo`, a conversation: its space, its authority (who started
+///   it), when Grain first held it (`held_at`), which says which of two
+///   between the same accounts is the older; the authority's PDS it was
+///   last read at (`host`), and whether its authority's identity changed
+///   since (`anew`), to read it again; whether its member list was
+///   published when last read (`published`); and since when its
+///   authority's PDS has refused Grain (`refused_at`, none while it reads);
+/// - `chat_member`, each account in it, its authority among them, a row
+///   each: whether it may `read` and `write` there; when its newest
+///   message was sent, or it was first held while it has none
+///   (`last_at`), which lists them; and when the account last marked it
+///   read (`read_at`, `updateRead`), which nothing on the network says
+///   again. A conversation of more accounts is more rows;
+/// - `chat_message`, each message: its author and key, its text and embed
+///   as JSON, when it says it was made, when Grain first held it, and when
+///   it was sent (`sent_at`), the earlier of the two;
+/// - `chat_label`, what a `!takedown` label of its authority's in it hides:
+///   a message, an account, or the conversation itself;
+/// - `chat_repo`, the revision each member's repo in it was last read at,
+///   and its set hash there, to read its writes since from.
+const V23: &str = "
+CREATE TABLE chat_convo (
+  space TEXT PRIMARY KEY, authority TEXT NOT NULL, held_at TEXT NOT NULL, host TEXT,
+  anew INTEGER NOT NULL DEFAULT 0, published INTEGER NOT NULL DEFAULT 0, refused_at TEXT)
+  WITHOUT ROWID;
+CREATE INDEX chat_convo_authority ON chat_convo (authority);
+CREATE INDEX chat_convo_anew ON chat_convo (anew) WHERE anew = 1;
+CREATE TABLE chat_member (
+  did TEXT NOT NULL, space TEXT NOT NULL, read INTEGER NOT NULL, write INTEGER NOT NULL,
+  last_at TEXT NOT NULL, read_at TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (did, space)) WITHOUT ROWID;
+CREATE INDEX chat_member_last ON chat_member (did, last_at, space);
+CREATE INDEX chat_member_space ON chat_member (space, did);
+CREATE TABLE chat_message (
+  space TEXT NOT NULL, author TEXT NOT NULL, rkey TEXT NOT NULL, cid TEXT NOT NULL,
+  text TEXT NOT NULL, embed TEXT, created_at TEXT NOT NULL, held_at TEXT NOT NULL,
+  sent_at TEXT NOT NULL,
+  PRIMARY KEY (space, author, rkey)) WITHOUT ROWID;
+CREATE INDEX chat_message_sent ON chat_message (space, sent_at, author, rkey);
+CREATE INDEX chat_message_held ON chat_message (space, author, held_at);
+CREATE TABLE chat_label (
+  space TEXT NOT NULL, subject TEXT NOT NULL, PRIMARY KEY (space, subject)) WITHOUT ROWID;
+CREATE TABLE chat_repo (
+  space TEXT NOT NULL, repo TEXT NOT NULL, rev TEXT NOT NULL, hash BLOB,
+  PRIMARY KEY (space, repo)) WITHOUT ROWID;
+";
+
+/// Moderating conversations ([`crate::moderation`]), neither re-derivable:
+///
+/// - `chat_takedown`, what an admin took down in a conversation, apart
+///   from `chat_label`, which its space's own labels fill anew each read:
+///   a message by its `at:space/` URI, an account's messages there by its
+///   DID, or the conversation by its space; by whom and when;
+/// - `report.messages`, for a report of a message, it and those around it
+///   as Grain held them when it was reported, as JSON
+///   (`social.grain.admin.defs#reportedMessage`s), kept though they go.
+const V24: &str = "
+CREATE TABLE chat_takedown (
+  space TEXT NOT NULL, subject TEXT NOT NULL, taken_by TEXT NOT NULL, taken_at TEXT NOT NULL,
+  PRIMARY KEY (space, subject)) WITHOUT ROWID;
+ALTER TABLE report ADD COLUMN messages TEXT;
 ";

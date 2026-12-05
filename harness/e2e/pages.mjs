@@ -4,7 +4,8 @@
 import { test as base, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BLUESKY_PROFILES, logs, signedIn } from './setup.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { BLUESKY_PROFILES, logs, root, signedIn } from './setup.mjs';
 
 export const world = JSON.parse(process.env.E2E_WORLD);
 export const who = Object.fromEntries(world.accounts.map((a) => [a.handle.split('.')[0], a]));
@@ -36,12 +37,14 @@ const kept = (name) => join(signedIn, `${name}.json`);
 export const keep = (page, name) => page.context().storageState({ path: kept(name) });
 
 /// A browser of its own, its page ready to open: signed in to no one, or
-/// as `name` was signed in before (`keep`), sharing that session. It
-/// reaches the web, the image CDN, the PDS and the group host's page for
-/// starting a group, and nothing else: anything off the world is refused,
-/// so no flow reads or writes past it.
-export const browse = async (browser, name) => {
-	const context = await browser.newContext(name ? { storageState: kept(name) } : {});
+/// as `name` was signed in before (`keep`), sharing that session, with
+/// `options` (a phone's viewport, a dark scheme) besides. It reaches the
+/// web, the image CDN, the PDS and the group host's page for starting a
+/// group, and nothing else: anything off the world is refused, so no flow
+/// reads or writes past it.
+export const browse = async (browser, name, options = {}) => {
+	const state = name ? { storageState: kept(name) } : {};
+	const context = await browser.newContext({ ...state, ...options });
 	const local = new Set(
 		['127.0.0.1', 'localhost', world.base, world.cdn, world.groupHost].map((at) =>
 			at.includes('//') ? new URL(at).hostname : at
@@ -59,6 +62,11 @@ export const browse = async (browser, name) => {
 	return page;
 };
 
+/// A picture of `page` as it is, for a pull to show: `target/e2e/shots/<name>.png`,
+/// which the check keeps among its outputs whether the flows pass or not.
+export const shot = (page, name) =>
+	page.screenshot({ path: join(root, 'target/e2e/shots', `${name}.png`) });
+
 /// The records of `collection` in `name`'s public repo, read from their PDS.
 export const records = async (name, collection) => {
 	const asked = `${world.pds}/xrpc/com.atproto.repo.listRecords?repo=${who[name].did}&collection=${collection}&limit=100`;
@@ -70,6 +78,22 @@ export const record = async (name, collection, rkey) => {
 	const asked = `${world.pds}/xrpc/com.atproto.repo.getRecord?repo=${who[name].did}&collection=${collection}&rkey=${rkey}`;
 	const res = await fetch(asked);
 	return res.ok ? res.json() : null;
+};
+
+/// The reports grain-serve's index holds, the oldest first: each its
+/// subject, the account it is about, who made it, and for a message, the
+/// messages it kept. Read-only, as serve holds the index's write lock.
+export const reports = () => {
+	const db = new DatabaseSync(world.index, { readOnly: true });
+	try {
+		const sql = 'SELECT subject_uri, subject_did, reported_by, messages FROM report ORDER BY id';
+		return db
+			.prepare(sql)
+			.all()
+			.map((r) => ({ ...r, messages: r.messages ? JSON.parse(r.messages) : null }));
+	} finally {
+		db.close();
+	}
 };
 
 /// Until the page is still: its scripts loaded and the server's drawing

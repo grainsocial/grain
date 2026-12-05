@@ -25,14 +25,21 @@ pub const APP_CALLBACK: &str = "/oauth/callback";
 /// [`app_calls`]: the scope grain.social registers, word for word. A PDS
 /// that holds a request to it refuses one that asks past it, so with
 /// [`oauth::SCOPE`] it holds the create-only Bluesky post scope older apps
-/// still ask for.
+/// still ask for, and the two `social.grain.authFull` grants of
+/// conversations ([`crate::chat`]), as an app asks for them where its PDS
+/// serves spaces: writing messages into a conversation of any authority,
+/// and starting its own and naming who is in it.
 pub const REGISTERED: &str = concat!(
     "atproto blob:image/* repo:social.grain.gallery repo:social.grain.gallery.item ",
     "repo:social.grain.photo repo:social.grain.photo.exif repo:social.grain.actor.profile ",
     "repo:social.grain.graph.follow repo:social.grain.favorite repo:social.grain.comment ",
     "repo:social.grain.story repo:social.grain.graph.block ",
     "repo:app.bsky.feed.post?action=create&action=update ",
-    "repo:app.bsky.feed.post?action=create",
+    "repo:app.bsky.feed.post?action=create ",
+    "space:social.grain.chat.convo?authority=*&collection=social.grain.chat.message",
+    "&action=create&action=update&action=delete ",
+    "space:social.grain.chat.convo?collection=social.grain.chat.message",
+    "&action=create&action=update&action=delete&manage=create&manage=update&manage=delete",
 );
 
 /// The scheme a PDS sends an app back to a login under: the public URL's

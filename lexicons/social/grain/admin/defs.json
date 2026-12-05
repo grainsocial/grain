@@ -10,7 +10,7 @@
         "subject": {
           "type": "string",
           "format": "uri",
-          "description": "An account's bare DID, or a record's at:// URI."
+          "description": "An account's bare DID, a record's at:// URI, or a message's at:space/ URI (a report of a social.grain.chat.defs#messageRef)."
         },
         "subjectDid": { "type": "string", "format": "did" },
         "label": { "type": "string", "description": "The label the report asks for." },
@@ -24,6 +24,35 @@
         "reasonType": {
           "type": "string",
           "description": "The reasonType the report was made with (com.atproto.moderation.defs#reasonType); none for one made before grain took them by it."
+        },
+        "messages": {
+          "type": "array",
+          "description": "For a report of a message: that message and those around it in its conversation, the oldest first, as Grain held them when it was reported, kept though they are deleted since.",
+          "items": { "type": "ref", "ref": "#reportedMessage" }
+        }
+      }
+    },
+    "reportedMessage": {
+      "type": "object",
+      "description": "A message in a conversation, as Grain held it when a message there was reported.",
+      "required": ["uri", "cid", "author", "text", "sentAt", "reported"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "Its record, as an at:space/ URI."
+        },
+        "cid": { "type": "string", "format": "cid" },
+        "author": { "type": "string", "format": "did" },
+        "text": { "type": "string" },
+        "embed": {
+          "type": "union",
+          "refs": ["social.grain.chat.message#gallery"],
+          "description": "What it shared, as its record had it."
+        },
+        "sentAt": { "type": "string", "format": "datetime" },
+        "reported": {
+          "type": "boolean",
+          "description": "Whether it is the message reported."
         }
       }
     },

@@ -8,16 +8,17 @@
 //!
 //! The index keeps them as [`crate::index::preferences`] does: the pinned
 //! feeds, the photo metadata an upload keeps, the theme, the invites
-//! dismissed and the announcements dismissed are values of `preference` by
-//! key (`pinnedFeeds`, `includeExif`, `includeLocation`, `theme`,
-//! `dismissedInvites`, `dismissedNotices`); how
+//! dismissed, the announcements dismissed and who may start a
+//! conversation with the account are values of `preference` by key
+//! (`pinnedFeeds`, `includeExif`, `includeLocation`, `theme`,
+//! `dismissedInvites`, `dismissedNotices`, `allowIncoming`); how
 //! each kind of notification reaches the account is `notification_pref`,
 //! which listing notifications reads, one row for each kind set and none
 //! for a kind left at its default.
 
 use crate::App;
 use crate::index::preferences::{
-    DISMISSED_INVITES, DISMISSED_NOTICES, NotificationPref, Preferences,
+    ALLOW_INCOMING, DISMISSED_INVITES, DISMISSED_NOTICES, NotificationPref, Preferences,
 };
 use crate::xrpc::Failure;
 use axum::Json;
@@ -41,7 +42,11 @@ const KEYS: &[&str] = &[
     "theme",
     DISMISSED_INVITES,
     DISMISSED_NOTICES,
+    ALLOW_INCOMING,
 ];
+
+/// Whom a `chatPref` may take messages from.
+const INCOMING: &[&str] = &["all", "follows", "none"];
 
 /// The most announcements a `dismissedNoticesPref` holds, and the longest
 /// name of one, as its lexicon bounds them.
@@ -74,6 +79,11 @@ enum Pref {
     DismissedInvites { items: Vec<DismissedInvite> },
     #[serde(rename = "social.grain.actor.defs#dismissedNoticesPref")]
     DismissedNotices { items: Vec<DismissedNotice> },
+    #[serde(rename = "social.grain.actor.defs#chatPref", rename_all = "camelCase")]
+    Chat {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        allow_incoming: Option<String>,
+    },
 }
 
 /// A group whose invite was dismissed.
@@ -116,6 +126,7 @@ impl Pref {
             Pref::Notifications(_) => "notificationsPref",
             Pref::DismissedInvites { .. } => "dismissedInvitesPref",
             Pref::DismissedNotices { .. } => "dismissedNoticesPref",
+            Pref::Chat { .. } => "chatPref",
         }
     }
 
@@ -129,6 +140,7 @@ impl Pref {
             Pref::Notifications(_) => (&[], true),
             Pref::DismissedInvites { .. } => (&[DISMISSED_INVITES], false),
             Pref::DismissedNotices { .. } => (&[DISMISSED_NOTICES], false),
+            Pref::Chat { .. } => (&[ALLOW_INCOMING], false),
         }
     }
 }
@@ -197,6 +209,18 @@ fn kept(prefs: Vec<Pref>) -> Result<Preferences, Failure> {
                     });
                 }
             }
+            Pref::Chat { allow_incoming } => {
+                if let Some(odd) = allow_incoming
+                    .as_ref()
+                    .filter(|a| !INCOMING.contains(&a.as_str()))
+                {
+                    let why = format!("allowIncoming is all, follows or none, not {odd}");
+                    return Err(Failure::invalid(why));
+                }
+                if let Some(allow) = allow_incoming {
+                    to.values.push((ALLOW_INCOMING.into(), json(&allow)));
+                }
+            }
         }
     }
     Ok(to)
@@ -243,6 +267,11 @@ fn read(kept: Preferences) -> Vec<Pref> {
     let dismissed = value(DISMISSED_NOTICES).and_then(|v| serde_json::from_value(v).ok());
     if let Some(items) = dismissed {
         prefs.push(Pref::DismissedNotices { items });
+    }
+    if let Some(Value::String(allow)) = value(ALLOW_INCOMING) {
+        prefs.push(Pref::Chat {
+            allow_incoming: Some(allow),
+        });
     }
     prefs
 }
@@ -447,5 +476,26 @@ mod tests {
             notifications: Vec::new(),
         };
         assert!(read(stale).is_empty());
+    }
+
+    #[test]
+    fn who_may_start_a_conversation_is_kept_unless_unset() {
+        let all =
+            prefs(json!([{ "$type": "social.grain.actor.defs#chatPref", "allowIncoming": "all" }]));
+        let to = kept(all.clone()).unwrap();
+        assert_eq!(
+            to.values,
+            [("allowIncoming".to_string(), "\"all\"".to_string())]
+        );
+        assert_eq!(read(to), all);
+        let unset = prefs(json!([{ "$type": "social.grain.actor.defs#chatPref" }]));
+        assert!(
+            kept(unset).unwrap().values.is_empty(),
+            "follows, as none set is"
+        );
+        let odd = prefs(
+            json!([{ "$type": "social.grain.actor.defs#chatPref", "allowIncoming": "friends" }]),
+        );
+        assert_eq!(kept(odd).unwrap_err().error, "InvalidRequest");
     }
 }

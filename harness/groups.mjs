@@ -129,15 +129,18 @@ const unalias = () => {
 		} catch {}
 };
 
-/// A port free a moment ago.
+/// A port free a moment ago, below Linux's ephemeral range (32768 on), so
+/// that no part asking for any port (`listen(0)`: the PDS, PLC, Vite) is
+/// given it before the part it is meant for listens on it, as one was.
+const given = new Set();
 const free = () =>
 	new Promise((done, fail) => {
+		const port = 20000 + Math.floor(Math.random() * 12000);
+		if (given.has(port)) return free().then(done, fail);
+		given.add(port);
 		const server = createServer();
-		server.on('error', fail);
-		server.listen(0, '127.0.0.1', () => {
-			const { port } = server.address();
-			server.close(() => done(port));
-		});
+		server.on('error', (e) => (e.code === 'EADDRINUSE' ? free().then(done, fail) : fail(e)));
+		server.listen(port, '127.0.0.1', () => server.close(() => done(port)));
 	});
 
 const children = [];

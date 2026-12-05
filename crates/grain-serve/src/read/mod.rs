@@ -73,6 +73,18 @@ pub type Method = fn(&Reader, &Params) -> Result<Value, Failure>;
 
 /// Each query served, by its NSID.
 pub const METHODS: &[(&str, Method)] = &[
+    (
+        "social.grain.chat.listConvos",
+        crate::chat::read::list_convos,
+    ),
+    (
+        "social.grain.chat.getMessages",
+        crate::chat::read::get_messages,
+    ),
+    (
+        "social.grain.chat.getUnreadCount",
+        crate::chat::read::get_unread_count,
+    ),
     ("social.grain.group.getRules", group::get_rules),
     ("social.grain.group.getMembers", group::get_members),
     ("social.grain.group.listGroups", group::list_groups),
@@ -202,6 +214,10 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/admin/getReport.json"),
     include_str!("../../../../lexicons/social/grain/admin/getReviewSubject.json"),
     include_str!("../../../../lexicons/social/grain/admin/listReports.json"),
+    include_str!("../../../../lexicons/social/grain/chat/getConvoAvailability.json"),
+    include_str!("../../../../lexicons/social/grain/chat/getMessages.json"),
+    include_str!("../../../../lexicons/social/grain/chat/getUnreadCount.json"),
+    include_str!("../../../../lexicons/social/grain/chat/listConvos.json"),
     include_str!("../../../../lexicons/social/grain/comment/getThread.json"),
     include_str!("../../../../lexicons/social/grain/feed/describeFeeds.json"),
     include_str!("../../../../lexicons/social/grain/feed/getFeed.json"),
@@ -329,7 +345,7 @@ pub struct Params(pub Map<String, Value>);
 
 /// The cursor a page starts from when it is the first: past every key a
 /// row has, whichever way the rows run.
-const PAST_THE_END: &str = "\u{10FFFF}";
+pub(crate) const PAST_THE_END: &str = "\u{10FFFF}";
 
 impl Params {
     /// The string parameter `name`, if given.

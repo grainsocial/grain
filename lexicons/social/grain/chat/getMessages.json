@@ -1,0 +1,43 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.chat.getMessages",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "A conversation of the viewer's and its messages, the newest first, paging back to older ones. Requires auth, as a member of it.",
+      "parameters": {
+        "type": "params",
+        "required": ["convo"],
+        "properties": {
+          "convo": {
+            "type": "string",
+            "description": "The conversation's space, as an at:space/ URI."
+          },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
+          "cursor": { "type": "string" }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["convo", "messages"],
+          "properties": {
+            "convo": { "type": "ref", "ref": "social.grain.chat.defs#convoView" },
+            "messages": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.chat.defs#messageView" }
+            },
+            "cursor": { "type": "string" }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "ConvoNotFound",
+          "description": "Grain knows no conversation of the viewer's by that space."
+        }
+      ]
+    }
+  }
+}

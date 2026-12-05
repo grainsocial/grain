@@ -28,6 +28,7 @@ const BUILT_IN: &[&str] = &[
     include_str!("../../../lexicons/community/lexicon/location/hthree.json"),
     include_str!("../../../lexicons/org/atgrp/declaration.json"),
     include_str!("../../../lexicons/social/grain/actor/profile.json"),
+    include_str!("../../../lexicons/social/grain/chat/message.json"),
     include_str!("../../../lexicons/social/grain/comment/comment.json"),
     include_str!("../../../lexicons/social/grain/defs.json"),
     include_str!("../../../lexicons/social/grain/favorite/favorite.json"),

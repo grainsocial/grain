@@ -1,0 +1,20 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.chat.getUnreadCount",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "How many of the viewer's conversations, as listConvos shows them, hold a message they have not read. Requires auth.",
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["count"],
+          "properties": {
+            "count": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    }
+  }
+}

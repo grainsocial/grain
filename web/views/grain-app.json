@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.42.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.43.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"app": "Grain",
 	"description": "Grain's page for an account: their Grain profile and galleries, newest first; one's own adds where to go in Grain",
@@ -81,6 +81,17 @@
 						"$": "actor.did"
 					},
 					"limit": 50
+				},
+				"when": "me",
+				"unless": "mine"
+			},
+			{
+				"as": "chat",
+				"query": "social.grain.chat.getConvoAvailability",
+				"params": {
+					"member": {
+						"$": "actor.did"
+					}
 				},
 				"when": "me",
 				"unless": "mine"
@@ -325,6 +336,60 @@
 										},
 										"copy": "@"
 									}
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"others": "actor.did"
+									},
+									"children": [
+										{
+											"component": "Stack",
+											"props": {
+												"when": "me",
+												"where": {
+													"joins.profile.messageMe.showButtonTo": {
+														"$is": "everyone"
+													}
+												}
+											},
+											"children": [
+												{
+													"component": "Link",
+													"props": {
+														"label": "Message on Germ",
+														"href": {
+															"$": "joins.profile.messageMe.messageMeUrl"
+														},
+														"fragment": "actor.did"
+													}
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"when": "joins.profile.viewer.followedBy",
+												"where": {
+													"joins.profile.messageMe.showButtonTo": {
+														"$is": "usersIFollow"
+													}
+												}
+											},
+											"children": [
+												{
+													"component": "Link",
+													"props": {
+														"label": "Message on Germ",
+														"href": {
+															"$": "joins.profile.messageMe.messageMeUrl"
+														},
+														"fragment": "actor.did"
+													}
+												}
+											]
+										}
+									]
 								},
 								{
 									"component": "Stack",
@@ -1502,61 +1567,107 @@
 											},
 											"children": [
 												{
-													"component": "Stack",
-													"props": {
-														"unless": "joins.profile.group"
-													},
-													"children": [
-														{
-															"component": "Action",
-															"props": {
-																"label": "Follow",
-																"done": "Following",
-																"create": {
-																	"collection": "social.grain.graph.follow",
-																	"record": {
-																		"subject": {
-																			"$": "actor.did"
-																		},
-																		"createdAt": {
-																			"$now": true
-																		}
-																	}
-																},
-																"existing": {
-																	"$": "joins.profile.viewer.following"
-																},
-																"style": "button"
-															}
-														}
-													]
-												},
-												{
 													"component": "Use",
 													"props": {
 														"part": "#groupActions"
 													}
 												},
 												{
+													"component": "Row",
+													"props": {
+														"style": "actions",
+														"gap": "sm"
+													},
+													"children": [
+														{
+															"component": "Stack",
+															"props": {
+																"unless": "joins.profile.group"
+															},
+															"children": [
+																{
+																	"component": "Action",
+																	"props": {
+																		"label": "Follow",
+																		"done": "Following",
+																		"undo": "Unfollow",
+																		"create": {
+																			"collection": "social.grain.graph.follow",
+																			"record": {
+																				"subject": {
+																					"$": "actor.did"
+																				},
+																				"createdAt": {
+																					"$now": true
+																				}
+																			}
+																		},
+																		"existing": {
+																			"$": "joins.profile.viewer.following"
+																		},
+																		"style": "button"
+																	}
+																}
+															]
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"when": "joins.chat.canChat"
+															},
+															"children": [
+																{
+																	"component": "Use",
+																	"props": {
+																		"part": "#messageButton"
+																	}
+																}
+															]
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"when": "joins.chat.convo",
+																"unless": "joins.chat.canChat"
+															},
+															"children": [
+																{
+																	"component": "Use",
+																	"props": {
+																		"part": "#messageButton"
+																	}
+																}
+															]
+														}
+													]
+												}
+											]
+										},
+										{
+											"component": "Row",
+											"props": {
+												"style": "actions",
+												"gap": "sm"
+											},
+											"children": [
+												{
 													"component": "Stack",
 													"props": {
-														"when": "me",
-														"where": {
-															"joins.profile.messageMe.showButtonTo": {
-																"$is": "everyone"
-															}
-														}
+														"mine": "actor.did",
+														"when": "joins.profile.group"
 													},
 													"children": [
 														{
 															"component": "Link",
 															"props": {
-																"label": "Message on Germ",
+																"label": "Manage on group host",
+																"style": "secondary",
 																"href": {
-																	"$": "joins.profile.messageMe.messageMeUrl"
-																},
-																"fragment": "actor.did",
-																"style": "button"
+																	"$": [
+																		"joins.profile.group.viewer.manageUrl",
+																		"joins.profile.group.url"
+																	]
+																}
 															}
 														}
 													]
@@ -1564,146 +1675,140 @@
 												{
 													"component": "Stack",
 													"props": {
-														"when": "joins.profile.viewer.followedBy",
-														"where": {
-															"joins.profile.messageMe.showButtonTo": {
-																"$is": "usersIFollow"
-															}
-														}
+														"mine": "actor.did",
+														"when": "joins.profile.group"
 													},
 													"children": [
 														{
 															"component": "Link",
 															"props": {
-																"label": "Message on Germ",
+																"label": "Share group",
+																"style": "secondary",
 																"href": {
-																	"$": "joins.profile.messageMe.messageMeUrl"
+																	"$": "actor.handle"
 																},
-																"fragment": "actor.did",
-																"style": "button"
+																"share": "https://grain.social/profile/"
 															}
 														}
 													]
-												}
-											]
-										},
-										{
-											"component": "Stack",
-											"props": {
-												"mine": "actor.did",
-												"when": "joins.profile.group"
-											},
-											"children": [
+												},
 												{
-													"component": "Link",
+													"component": "Stack",
 													"props": {
-														"label": "Manage on group host",
-														"style": "button",
-														"href": {
-															"$": [
-																"joins.profile.group.viewer.manageUrl",
-																"joins.profile.group.url"
-															]
-														}
-													}
-												}
-											]
-										},
-										{
-											"component": "Stack",
-											"props": {
-												"mine": "actor.did",
-												"unless": "joins.profile.group"
-											},
-											"children": [
-												{
-													"component": "Compose",
-													"props": {
-														"label": "Edit profile",
-														"send": "Save",
-														"style": "button",
-														"fields": [
-															{
-																"name": "avatar",
-																"kind": "photos",
-																"label": "Avatar",
-																"min": 0,
-																"max": 1,
-																"maxBytes": 1000000,
-																"maxSide": 1000,
-																"round": true,
-																"value": {
-																	"$": "joins.profile.avatar"
-																}
-															},
-															{
-																"name": "name",
-																"kind": "line",
-																"label": "Display name",
-																"placeholder": "Your name",
-																"value": {
-																	"$": "joins.profile.displayName"
-																}
-															},
-															{
-																"name": "description",
-																"kind": "text",
-																"label": "Bio",
-																"placeholder": "Tell us about yourself",
-																"facets": true,
-																"suggest": {
-																	"method": "social.grain.actor.searchActorsTypeahead",
-																	"service": "did:web:grain.social#grain_appview",
-																	"param": "q",
-																	"params": {
-																		"limit": 8
+														"mine": "actor.did",
+														"unless": "joins.profile.group"
+													},
+													"children": [
+														{
+															"component": "Compose",
+															"props": {
+																"label": "Edit profile",
+																"send": "Save",
+																"style": "secondary",
+																"fields": [
+																	{
+																		"name": "avatar",
+																		"kind": "photos",
+																		"label": "Avatar",
+																		"min": 0,
+																		"max": 1,
+																		"maxBytes": 1000000,
+																		"maxSide": 1000,
+																		"round": true,
+																		"value": {
+																			"$": "joins.profile.avatar"
+																		}
 																	},
-																	"items": "actors",
-																	"did": "did",
-																	"handle": "handle",
-																	"name": "displayName",
-																	"avatar": "avatar"
-																},
-																"value": {
-																	"$": "joins.profile.description"
-																}
-															}
-														],
-														"writes": [
-															{
-																"collection": "social.grain.actor.profile",
-																"update": "self",
-																"record": {
-																	"displayName": {
-																		"$value": "name"
+																	{
+																		"name": "name",
+																		"kind": "line",
+																		"label": "Display name",
+																		"placeholder": "Your name",
+																		"value": {
+																			"$": "joins.profile.displayName"
+																		}
 																	},
-																	"description": {
-																		"$value": "description"
-																	},
-																	"avatar": {
-																		"$first": [
-																			{
-																				"$value": "avatar.0.blob"
+																	{
+																		"name": "description",
+																		"kind": "text",
+																		"label": "Bio",
+																		"placeholder": "Tell us about yourself",
+																		"facets": true,
+																		"suggest": {
+																			"method": "social.grain.actor.searchActorsTypeahead",
+																			"service": "did:web:grain.social#grain_appview",
+																			"param": "q",
+																			"params": {
+																				"limit": 8
 																			},
-																			{
-																				"$stored": "avatar"
-																			}
-																		]
-																	},
-																	"createdAt": {
-																		"$first": [
-																			{
-																				"$stored": "createdAt"
-																			},
-																			{
-																				"$now": true
-																			}
-																		]
+																			"items": "actors",
+																			"did": "did",
+																			"handle": "handle",
+																			"name": "displayName",
+																			"avatar": "avatar"
+																		},
+																		"value": {
+																			"$": "joins.profile.description"
+																		}
 																	}
-																}
+																],
+																"writes": [
+																	{
+																		"collection": "social.grain.actor.profile",
+																		"update": "self",
+																		"record": {
+																			"displayName": {
+																				"$value": "name"
+																			},
+																			"description": {
+																				"$value": "description"
+																			},
+																			"avatar": {
+																				"$first": [
+																					{
+																						"$value": "avatar.0.blob"
+																					},
+																					{
+																						"$stored": "avatar"
+																					}
+																				]
+																			},
+																			"createdAt": {
+																				"$first": [
+																					{
+																						"$stored": "createdAt"
+																					},
+																					{
+																						"$now": true
+																					}
+																				]
+																			}
+																		}
+																	}
+																]
 															}
-														]
-													}
+														}
+													]
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"mine": "actor.did",
+														"unless": "joins.profile.group"
+													},
+													"children": [
+														{
+															"component": "Link",
+															"props": {
+																"label": "Share profile",
+																"style": "secondary",
+																"href": {
+																	"$": "actor.handle"
+																},
+																"share": "https://grain.social/profile/"
+															}
+														}
+													]
 												}
 											]
 										}
@@ -2383,6 +2488,24 @@
 	},
 	"measure": "wide",
 	"parts": {
+		"messageButton": {
+			"description": "Message, opening one's conversation with the account, or a new one its first message starts: secondary, beside Follow in the profile's actions",
+			"layout": {
+				"component": "Link",
+				"props": {
+					"label": "Message",
+					"style": "secondary",
+					"open": {
+						"query": "social.grain.chat.getConvoAvailability",
+						"params": {
+							"member": {
+								"$": "actor.did"
+							}
+						}
+					}
+				}
+			}
+		},
 		"groupActions": {
 			"description": "A group's one button where a person's Follow is, the viewer's next step (Add a gallery, Requested, an invite's Accept and Dismiss, Join, Request to join); the rest is in the profile's ⋯",
 			"layout": {

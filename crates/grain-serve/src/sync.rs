@@ -31,7 +31,10 @@
 //! read again through the group's session ([`crate::groups::sync::pool_repo`]),
 //! whether or not they still write there: so a gallery a member who left
 //! deleted is gone from their profile at once, its host telling Grain of
-//! writers' changes alone.
+//! writers' changes alone. One of the caller's message in a conversation
+//! (`at:space/<authority>/social.grain.chat.convo/<key>/<caller>/…`) has
+//! the conversation read, learnt of if new, as grain-serve reads it
+//! ([`crate::chat::sync::refreshed`]).
 
 use crate::App;
 use crate::index::{Index, PutError, record_uri, records};
@@ -349,6 +352,7 @@ pub async fn refresh_records(
         let read = crate::groups::sync::pool_repo(&app, &group, &did).await;
         let _ = read.inspect_err(|e| tracing::info!(%did, %group, error = %format!("{e:#}"), "refreshRecords: a pool failed to be read"));
     }
+    crate::chat::sync::refreshed(&app, &did, &pooled).await;
     let records = match uris.is_empty() {
         true => Vec::new(),
         false => refresh(&app, index, &did, &uris, Method::Refresh).await?,

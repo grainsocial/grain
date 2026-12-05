@@ -14,6 +14,7 @@ export const GET = () =>
 			'Disallow: /settings',
 			'Disallow: /feeds$',
 			'Disallow: /notifications',
+			'Disallow: /messages',
 			'Disallow: /search',
 			'Disallow: /create',
 			'',

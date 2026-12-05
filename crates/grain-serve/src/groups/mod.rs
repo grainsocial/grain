@@ -57,8 +57,8 @@ pub mod standing;
 pub mod sync;
 
 use crate::App;
+use crate::spaces::sync::{Locks, Syncer};
 use atproto::oauth::client_jwk;
-use atproto::space::{SpaceCheckpoint, SpaceUpdate};
 use atproto_client::oauth::{Client, Credentials, StoreError};
 use axum::Router;
 use axum::routing::get;
@@ -68,8 +68,7 @@ use grain::crypto::P256Key;
 use grain::env::Ctx;
 use grain::oauth;
 use serde_json::{Value, json};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// The space type of a group's members-only pool.
 pub use grain::space::POOL;
@@ -113,24 +112,11 @@ pub fn from_jwk(jwk: &str) -> anyhow::Result<P256Key> {
     P256Key::from_bytes(&URL_SAFE_NO_PAD.decode(d)?)
 }
 
-/// Each group's reads ([`sync::Reads`]), by its DID, kept while a task
-/// holds them.
-#[derive(Default)]
-struct Locks(Mutex<HashMap<String, Arc<sync::Reads>>>);
-
-impl Locks {
-    fn of(&self, key: &str) -> Arc<sync::Reads> {
-        let mut held = self.0.lock().unwrap();
-        held.retain(|_, lock| Arc::strong_count(lock) > 1);
-        held.entry(key.to_string()).or_default().clone()
-    }
-}
-
 /// grain-serve's side of the groups it reads.
 pub struct Groups {
     /// Where group hosts reach grain-serve for groups, with no trailing
     /// slash: its group client's document and its notify endpoint
-    /// ([`notify`]).
+    /// ([`crate::spaces::sync`]).
     pub url: String,
     /// Where browsers reach it to connect a group, with no trailing slash:
     /// the start and the return ([`connect`]), and so a page's Connect
@@ -145,14 +131,12 @@ pub struct Groups {
     pub client: Client,
     /// The client's key, which its metadata publishes.
     key: P256Key,
-    /// What signs each notify registration's token ([`notify::token`]).
-    secret: Vec<u8>,
-    reading: Locks,
-    /// The credentials held, by space.
-    credentials: Arc<space::Credentials>,
-    /// Where grain-serve is in each space it has heard of: the last
-    /// revision it saw, so that a notice after one it missed is told.
-    checkpoints: Mutex<HashMap<String, SpaceCheckpoint>>,
+    /// Each group's reads ([`sync::Reads`]), by its DID.
+    reading: Locks<sync::Reads>,
+    /// grain-serve as a syncer of spaces, told of their changes at `url`:
+    /// the credentials it holds and where it is in each space, a group's
+    /// and a conversation's ([`crate::chat`]) alike.
+    pub spaces: Arc<Syncer>,
     /// The services the group hosts it reads answer their members at.
     hosts: host::Hosts,
 }
@@ -168,13 +152,11 @@ impl Groups {
         Groups {
             site: url.clone(),
             browser: url.clone(),
+            spaces: Arc::new(Syncer::new(&url, secret)),
             url,
             client: client.expect("a P-256 key signs a client's assertions"),
             key,
-            secret: crate::cdn::hmac_sha256(secret, &[b"grain-serve group notices"]).to_vec(),
             reading: Locks::default(),
-            credentials: Arc::default(),
-            checkpoints: Mutex::default(),
             hosts: host::Hosts::default(),
         }
     }
@@ -194,48 +176,25 @@ impl Groups {
     /// When the credential held for `space` lapses, in seconds since the
     /// epoch, if one is held.
     pub fn credential_expires(&self, space: &str) -> Option<u64> {
-        self.credentials.expires(space)
+        self.spaces.credential_expires(space)
     }
 
     /// Forgets the credentials held for `group`'s spaces.
     fn forget_credentials(&self, group: &str) {
-        self.credentials.forget_group(group);
-    }
-
-    /// Whether `update`, a notice of `space`'s, is one to read the group
-    /// whole for: it came after an update grain-serve missed (its
-    /// `prevSpaceRev` is not the revision last seen), or grain-serve's
-    /// registration lapsed. One in step moves the checkpoint on.
-    fn missed(&self, space: &str, update: &SpaceUpdate) -> bool {
-        let now = grain::keys::now_secs();
-        let mut held = self.checkpoints.lock().unwrap();
-        let checkpoint = held
-            .entry(space.to_string())
-            .or_insert_with(|| SpaceCheckpoint::new(None, now));
-        checkpoint.observe(update, now).is_some()
-    }
-
-    /// Notes that grain-serve read `space` as it stood at `space_rev`.
-    fn seen(&self, space: &str, space_rev: &str) {
-        let now = grain::keys::now_secs();
-        let mut held = self.checkpoints.lock().unwrap();
-        let checkpoint = held
-            .entry(space.to_string())
-            .or_insert_with(|| SpaceCheckpoint::new(None, now));
-        checkpoint.advance(space_rev, now);
+        self.spaces.credentials.forget_authority(group);
     }
 }
 
 /// `router` with the pictures of groups' spaces ([`image`]) and
 /// connecting a group ([`connect`]); and, where `app` reads groups,
-/// hearing of their spaces ([`notify`]).
+/// hearing of the spaces it reads ([`crate::spaces::sync::notifications`]).
 pub fn routes(router: Router<Arc<App>>, app: &Arc<App>) -> Router<Arc<App>> {
     let router = router
         .route(image::PATH, get(image::picture))
         .route(connect::METADATA, get(connect::client_metadata))
         .route(connect::PATH, get(connect::connect))
         .route(connect::CALLBACK, get(connect::callback));
-    match notify::notifications(app) {
+    match crate::spaces::sync::notifications(app) {
         Some(notifications) => router.merge(notifications.router()),
         None => router,
     }

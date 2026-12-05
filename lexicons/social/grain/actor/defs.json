@@ -190,7 +190,8 @@
           "#themePref",
           "#notificationsPref",
           "#dismissedInvitesPref",
-          "#dismissedNoticesPref"
+          "#dismissedNoticesPref",
+          "#chatPref"
         ]
       }
     },
@@ -258,6 +259,18 @@
         "push": { "type": "boolean" },
         "inApp": { "type": "boolean" },
         "from": { "type": "string", "knownValues": ["all", "follows"] }
+      }
+    },
+    "chatPref": {
+      "type": "object",
+      "description": "Who may start a conversation with the viewer on Grain. A conversation already under way stays, whatever this becomes, once the viewer has written in it. With none set, follows.",
+      "properties": {
+        "allowIncoming": {
+          "type": "string",
+          "knownValues": ["all", "follows", "none"],
+          "default": "follows",
+          "description": "all, anyone; follows, the accounts the viewer follows; none, no one."
+        }
       }
     },
     "dismissedInvitesPref": {

@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.chat.convo",
+  "defs": {
+    "main": {
+      "type": "space",
+      "title": "Grain conversations",
+      "key": "tid",
+      "description": "A conversation between two accounts on Grain: a memberspace (com.atproto.memberspace.policy) on the PDS of the account that started it, its authority, keyed by a TID. Its members are the other account, reading and writing, and Grain's appview, did:web:grain.social, reading only, so that Grain can show it and tell each member of the other's messages; the authority reads and writes as any authority does. The policy publishes its member list, so each member sees who reads it, and the authority can take any reader out. Each member's messages stay in their own repo in the space. Not end-to-end encrypted: the members' PDSes and every reader the member list names can read it.",
+      "collections": ["social.grain.chat.message"]
+    }
+  }
+}

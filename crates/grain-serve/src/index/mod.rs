@@ -14,6 +14,7 @@
 //! its lexicon first ([`grain::lexicon`]), and refused if it does not fit.
 
 pub mod backfill;
+pub mod chat;
 pub mod classify;
 pub mod edge;
 pub mod graph;

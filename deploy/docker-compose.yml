@@ -98,6 +98,8 @@ services:
       GRAIN_CACHE_DIR: /data/cache
       # The accounts, by DID, that moderate.
       GRAIN_ADMIN_DIDS: ${GRAIN_ADMIN_DIDS:-}
+      # Grain's moderation account, by DID, a writer in each conversation.
+      GRAIN_MODERATION_DID: ${GRAIN_MODERATION_DID:-}
       # What is logged, as RUST_LOG takes it: info, unless .env says.
       RUST_LOG: ${GRAIN_LOG:-info}
     env_file:

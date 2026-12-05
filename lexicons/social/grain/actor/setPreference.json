@@ -19,7 +19,8 @@
                 "social.grain.actor.defs#themePref",
                 "social.grain.actor.defs#notificationsPref",
                 "social.grain.actor.defs#dismissedInvitesPref",
-                "social.grain.actor.defs#dismissedNoticesPref"
+                "social.grain.actor.defs#dismissedNoticesPref",
+                "social.grain.actor.defs#chatPref"
               ]
             }
           }

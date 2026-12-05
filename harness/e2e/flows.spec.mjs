@@ -22,6 +22,8 @@ import {
 	profileName,
 	record,
 	records,
+	reports,
+	shot,
 	signedInAs,
 	test,
 	who,
@@ -217,18 +219,148 @@ test.describe('following', () => {
 		await go(bob, '/profile/alice.test');
 		await bob.getByRole('main').getByRole('button', { name: 'Follow', exact: true }).click();
 		const following = bob.getByRole('main').getByRole('button', { name: 'Following', exact: true });
-		await expect(following).toHaveAttribute('aria-pressed', 'true');
+		// Following is a menu's button now, as a photo app's: it opens Unfollow
+		// rather than unfollowing.
+		await expect(following).toHaveAttribute('aria-haspopup', 'true');
 		await eventually(
 			() => records('bob', 'social.grain.graph.follow'),
 			(follows) => expect(follows.map((r) => r.value.subject)).toContain(who.alice.did)
 		);
 		await anew(bob, (expect) => expect(following).toBeVisible());
+		await following.click();
+		const unfollow = bob.getByRole('main').getByRole('button', { name: 'Unfollow', exact: true });
+		await expect(unfollow).toBeVisible();
+		await bob.keyboard.press('Escape');
+		await expect(unfollow).toHaveCount(0);
+		await expect(following).toBeVisible();
 	});
 
 	test('notifications show alice that bob followed her', async () => {
 		await go(alice, '/notifications');
 		const from = (what) => alice.getByRole('main').getByRole('listitem').filter({ hasText: what });
 		await anew(alice, (expect) => expect(from('bob.test followed you')).toBeVisible());
+	});
+
+	// Messages: in this flow, as bob takes alice's messages once he follows her.
+	test('alice starts a conversation with bob from his profile', async () => {
+		await go(alice, '/profile/bob.test');
+		await alice.getByRole('main').getByText('Message', { exact: true }).click();
+		await alice.waitForURL((u) => u.pathname.startsWith('/messages/with/'));
+		await expect(alice.getByRole('main').getByText('No messages yet. Say hi.')).toBeVisible();
+		// The first send starts the space, names bob and grain-serve its
+		// members, writes the message and tells grain-serve: read anew, the
+		// screen is the conversation grain-serve holds.
+		await send(alice, HELLO);
+		await anew(alice, (expect) => expect(saidIn(alice, HELLO)).toBeVisible());
+	});
+
+	test('bob sees the badge and the message, and answers', async () => {
+		await go(bob, '/');
+		await anew(bob, (expect) => expect(messagesTab(bob, 1)).toBeVisible());
+		await messagesTab(bob, 1).click();
+		await bob.waitForURL((u) => u.pathname === '/messages');
+		const row = bob.getByRole('main').getByRole('listitem').filter({ hasText: HELLO });
+		await expect(row).toContainText('@alice.test');
+		// The row opens it through its own link, laid over the row.
+		await row.locator('a[data-row-open]').click();
+		await bob.waitForURL((u) => /^\/messages\/[^/]+\/[^/]+$/.test(u.pathname));
+		await expect(saidIn(bob, HELLO)).toBeVisible();
+		// Its address holds whoever started it by DID, so it opens afresh too.
+		await anew(bob, (expect) => expect(saidIn(bob, HELLO)).toBeVisible());
+		await send(bob, REPLY);
+		// Shown, the conversation is read: the badge, read from another tab (the
+		// shell shows none on the tab on show), clears.
+		await go(bob, '/');
+		await anew(bob, (expect) => expect(messagesTab(bob)).toBeVisible());
+	});
+
+	test("bob's answer reaches alice's open conversation without a reload", async () => {
+		await expect(saidIn(alice, REPLY)).toBeVisible({ timeout: 20_000 });
+	});
+
+	test('Mark read clears the unread count and the badge', async () => {
+		await send(alice, AGAIN);
+		await go(bob, '/');
+		await anew(bob, (expect) => expect(messagesTab(bob, 1)).toBeVisible());
+		await go(bob, '/messages');
+		const row = bob.getByRole('main').getByRole('listitem').filter({ hasText: AGAIN });
+		await expect(row).toBeVisible();
+		await row.getByRole('button', { name: 'Mark read', exact: true }).click();
+		await expect(row.getByRole('button', { name: 'Mark read', exact: true })).toHaveCount(0);
+		await go(bob, '/');
+		await expect(messagesTab(bob)).toBeVisible();
+	});
+
+	// A message's menu (docs/chat.md, "Moderation"): its ⋯ beside the bubble,
+	// shown on hover, Report on another's, Unsend on one's own.
+	test("bob reports alice's message, kept with the messages around it", async () => {
+		await go(bob, '/messages');
+		const row = bob.getByRole('main').getByRole('listitem').filter({ hasText: AGAIN });
+		await row.locator('a[data-row-open]').click();
+		await bob.waitForURL((u) => /^\/messages\/[^/]+\/[^/]+$/.test(u.pathname));
+		const rows = await menuOf(bob, AGAIN);
+		await shot(bob, 'message-menu-desktop-light');
+		await expect(rows.getByRole('button', { name: 'Copy text', exact: true })).toBeVisible();
+		await expect(rows.getByRole('button', { name: 'Unsend', exact: true })).toHaveCount(0);
+		await rows.getByRole('button', { name: 'Report', exact: true }).click();
+		const dialog = bob.getByRole('dialog', { name: 'Report this message' });
+		// Why is a row of chips, Spam chosen until another is.
+		await dialog.getByText('Harassment', { exact: true }).click();
+		await dialog.getByRole('textbox', { name: 'Anything else' }).fill('Keeps asking.');
+		await dialog.getByRole('button', { name: 'Report', exact: true }).click();
+		await expect(dialog).toBeHidden();
+		// grain-serve keeps the message reported with those around it, which
+		// a moderator reads though alice unsends any.
+		await eventually(reports, (kept) => {
+			const [report] = kept.filter((r) => r.messages);
+			expect(report.subject_uri).toMatch(/^at:space\//);
+			expect(report.subject_did).toBe(who.alice.did);
+			expect(report.reported_by).toBe(who.bob.did);
+			expect(report.messages.map((m) => [m.text, m.reported])).toEqual([
+				[HELLO, false],
+				[REPLY, false],
+				[AGAIN, true]
+			]);
+		});
+	});
+
+	test("a message's menu on a phone, dark", async ({ browser }) => {
+		const phone = await browse(browser, 'bob', {
+			viewport: { width: 390, height: 844 },
+			colorScheme: 'dark',
+			hasTouch: true,
+			isMobile: true
+		});
+		await go(phone, bob.url());
+		const message = phone
+			.getByRole('main')
+			.getByRole('listitem')
+			.filter({ hasText: AGAIN, visible: true })
+			.first();
+		await expect(message).toBeVisible();
+		// The ⋯ is out of sight on a phone, where a long press opens it; the
+		// keyboard reaches it all the same.
+		await message.getByRole('button', { name: 'More', exact: true }).focus();
+		await phone.keyboard.press('Enter');
+		const rows = phone.getByRole('group', { name: /^Sent at / });
+		await expect(rows.getByRole('button', { name: 'Report', exact: true })).toBeVisible();
+		await shot(phone, 'message-menu-phone-dark');
+		await phone.context().close();
+	});
+
+	test('alice unsends her message, and it is gone for bob', async () => {
+		await send(alice, OOPS);
+		await anew(bob, (expect) => expect(saidIn(bob, OOPS)).toBeVisible());
+		const rows = await menuOf(alice, OOPS);
+		await expect(rows.getByRole('button', { name: 'Report', exact: true })).toHaveCount(0);
+		await rows.getByRole('button', { name: 'Unsend', exact: true }).click();
+		const confirm = alice.getByRole('dialog', {
+			name: "Unsend this message? It's removed for both of you."
+		});
+		await confirm.getByRole('button', { name: 'Unsend', exact: true }).click();
+		await expect(saidIn(alice, OOPS)).toHaveCount(0);
+		await anew(bob, (expect) => expect(saidIn(bob, OOPS)).toHaveCount(0));
+		await expect(saidIn(bob, AGAIN)).toBeVisible();
 	});
 });
 
@@ -338,6 +470,45 @@ test('starting a group sends alice to the group host, vouched for', async ({ bro
 	await opened.close();
 	await alice.context().close();
 });
+
+// Messages (docs/chat.md), in the following flow above: a conversation is a
+// space on its starter's PDS, each message a record in its writer's repo
+// there, read by grain-serve as a member of it. bob follows alice there
+// first, so he takes her messages.
+const HELLO = 'Your low tide gallery: what a light.';
+const REPLY = 'Thanks! It was freezing out there.';
+const AGAIN = 'Same place next week?';
+const OOPS = 'Oops, that was meant for someone else.';
+/// The Messages tab in the sidebar, its badge read aloud with it.
+const messagesTab = (page, unread) =>
+	nav(page).getByRole('link', {
+		name: unread ? `Messages, ${unread} new` : 'Messages',
+		exact: true
+	});
+/// A message's bubble, on the screen shown: the shell keeps the screens it
+/// came from, hidden, beside it, and a conversation may say it twice there.
+const saidIn = (page, text) =>
+	page.getByRole('main').getByText(text, { exact: true }).filter({ visible: true }).first();
+const send = async (page, text) => {
+	const main = page.getByRole('main');
+	await main.getByRole('textbox', { name: 'Message' }).filter({ visible: true }).fill(text);
+	await main.getByRole('button', { name: 'Send', exact: true }).filter({ visible: true }).click();
+	await expect(saidIn(page, text)).toBeVisible();
+};
+/// The rows of the menu of the message saying `text`, opened from its ⋯
+/// as a person does: hovering it, then pressing More.
+const menuOf = async (page, text) => {
+	const message = page
+		.getByRole('main')
+		.getByRole('listitem')
+		.filter({ hasText: text, visible: true })
+		.first();
+	await message.hover();
+	await message.getByRole('button', { name: 'More', exact: true }).click();
+	const rows = page.getByRole('group', { name: /^Sent at / });
+	await expect(rows).toBeVisible();
+	return rows;
+};
 
 // Signing out revokes the session at HUD: the cookie the browser held,
 // were it kept, signs in no one. dave's alone, as it ends the session

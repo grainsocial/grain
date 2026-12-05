@@ -24,9 +24,10 @@
 //! whether it still holds, so a revoked one ends here within the minute.
 
 use super::session::{self, Ended};
-use super::space::{self, Reading};
+use super::space::Reading;
 use crate::App;
 use crate::index::groups::{Group, Member, PoolRecord, Request, Rule};
+use crate::spaces::sync::no_such_space;
 use anyhow::{Result, anyhow};
 use atproto::blob::BlobRef;
 use atproto::space::{SpaceLabel, SpaceRecordUri, SpaceRef, standing_labels};
@@ -142,7 +143,7 @@ pub async fn renew(app: &App, within: u64) {
             spaces.extend(index.group_pool(&did)?);
             for space in spaces {
                 match r.credential(&space, within).await {
-                    Err(e) if !Ended::of(&e) && space::no_such_space(&e) => {
+                    Err(e) if !Ended::of(&e) && no_such_space(&e) => {
                         tracing::info!(%space, error = %format!("{e:#}"), "a space gone")
                     }
                     other => drop(other?),
@@ -333,10 +334,10 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
         Err(e) if gone(&e) => return Ok(index.forget_group(did)?),
         Err(e) if app_refused(&e) => return Err(e),
         // A session that reads the group's meta no more has ended.
-        Err(e) if r.connected() && space::no_such_space(&e) => return Err(e.context(Ended)),
+        Err(e) if r.connected() && no_such_space(&e) => return Err(e.context(Ended)),
         // Its host lets nobody but its members read its meta space: its
         // face is theirs, and Grain, not one of them, keeps none of it.
-        Err(e) if space::no_such_space(&e) => {
+        Err(e) if no_such_space(&e) => {
             let private = Group {
                 did: did.to_string(),
                 handle: grain::identity::handle(&app.ctx, did).await,
@@ -370,7 +371,7 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
             }
             // No pool, or none the session may read: its galleries are
             // public. Refused as the app asking says nothing of that.
-            Err(e) if !Ended::of(&e) && !app_refused(&e) && space::no_such_space(&e) => {
+            Err(e) if !Ended::of(&e) && !app_refused(&e) && no_such_space(&e) => {
                 kept.galleries = "public".into();
             }
             Err(e) => return Err(e),

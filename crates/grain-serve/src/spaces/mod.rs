@@ -1,8 +1,11 @@
 //! Permissioned spaces as grain-serve answers for them: whether an
 //! account's PDS serves them ([`support`]), and so whether its account
-//! may post into a group's members-only pool ([`crate::groups`]).
+//! may post into a group's members-only pool ([`crate::groups`]) or
+//! message on Grain ([`crate::chat`]); and grain-serve as a syncer of the
+//! spaces it reads, groups' and conversations' alike ([`sync`]).
 
 pub mod support;
+pub mod sync;
 
 pub use support::{Support, support};
 

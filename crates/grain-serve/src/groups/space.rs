@@ -4,10 +4,11 @@
 //! authority, for a delegation token for a space ([`AsGroup`], the
 //! readers' [`Delegate`]), which buys a credential for it, bound to a key
 //! made for it, registering grain-serve's notify endpoint
-//! ([`super::notify`]) for as long as it lasts. A group not connected has
-//! a credential for a space anyone may read, with no token and no
-//! registration. Credentials are kept by space ([`Credentials`]), so
-//! that a group's can be forgotten together.
+//! ([`crate::spaces::sync`]) for as long as it lasts. A group not
+//! connected has a credential for a space anyone may read, with no token
+//! and no registration. Credentials are kept by space
+//! ([`crate::spaces::sync::Credentials`]), so that a group's can be
+//! forgotten together.
 //!
 //! Each read with a credential names the repo it is of, signed by the
 //! credential's key: the group's own repo is read at its host, a
@@ -16,98 +17,19 @@
 use super::{Groups, session};
 use crate::App;
 use crate::index::Index;
-use anyhow::{Context, Result, anyhow, bail};
+use crate::spaces::sync::{all, xrpc_at};
+use anyhow::{Context, Result, anyhow};
 use atproto::cid::Cid;
 use atproto::space::{SpaceRef, WriterUpdate};
 use atproto_client::sender::BoxFuture;
-use atproto_client::space::{self, Account, Credential, CredentialStore, Delegate, Notify, Reader};
+use atproto_client::space::{self, Account, Credential, Delegate, Reader};
 use atproto_client::xrpc::{self, Xrpc};
 use axum::body::Bytes;
 use grain::session::Session;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-
-/// The most pages of a listing read: one longer is refused whole
-/// ([`whole`]), as a part of it read as all of it would drop the rest.
-const MOST_PAGES: usize = 1000;
-
-/// The items of `listing`, a listing of `what`, read to its end, if it
-/// ends within [`MOST_PAGES`] pages; each entry it passed over, as it
-/// could not be read, logged.
-async fn all<T>(mut listing: space::Listing<T>, what: &str) -> Result<Vec<T>> {
-    let mut all = Vec::new();
-    for _ in 0..MOST_PAGES {
-        let Some((items, malformed)) = listing.next().await? else {
-            break;
-        };
-        all.extend(items);
-        for m in malformed {
-            let key = m.key.as_deref().unwrap_or("-");
-            tracing::warn!(index = m.index, key, why = %m.why, "{what}: an entry passed over");
-        }
-    }
-    whole(all, listing.cursor(), what)
-}
-
-/// `all`, the items of a listing of `what`, if they are all of it: if
-/// it has no page `more` left.
-fn whole<T>(all: Vec<T>, more: Option<&str>, what: &str) -> Result<Vec<T>> {
-    match more {
-        Some(_) => bail!("{what}: over {MOST_PAGES} pages"),
-        None => Ok(all),
-    }
-}
-
-/// The credentials grain-serve holds, one a space, and who reads with it:
-/// the group, or anyone, for a group not connected.
-#[derive(Default)]
-pub struct Credentials(Mutex<HashMap<String, (String, Credential)>>);
-
-impl Credentials {
-    /// When the credential held for `space` lapses, in seconds since the
-    /// epoch, if one is held.
-    pub fn expires(&self, space: &str) -> Option<u64> {
-        let held = self.0.lock().unwrap();
-        held.get(space).map(|(_, c)| c.expires())
-    }
-
-    /// Forgets the credential held for `space`.
-    pub fn forget_space(&self, space: &str) {
-        self.0.lock().unwrap().remove(space);
-    }
-
-    /// Forgets the credentials held for `group`'s spaces.
-    pub fn forget_group(&self, group: &str) {
-        let mut held = self.0.lock().unwrap();
-        held.retain(|_, (_, c)| c.space().authority != group);
-    }
-}
-
-impl CredentialStore for Credentials {
-    fn get(&self, space: &SpaceRef, reader: &str) -> Option<Credential> {
-        let held = self.0.lock().unwrap();
-        let theirs = held.get(&space.to_string()).filter(|(r, _)| r == reader);
-        theirs.map(|(_, c)| c.clone())
-    }
-
-    fn put(&self, space: &SpaceRef, reader: &str, credential: &Credential) {
-        let held = (reader.to_string(), credential.clone());
-        self.0.lock().unwrap().insert(space.to_string(), held);
-    }
-
-    fn forget(&self, space: &SpaceRef, _: &str) {
-        self.forget_space(&space.to_string());
-    }
-}
-
-/// Whether `e` is a host saying there is no such space for the caller, or
-/// that the session may not read it.
-pub fn no_such_space(e: &anyhow::Error) -> bool {
-    grain::telemetry::refusal(e).is_some_and(|x| space::denied(x) || x.error == "ScopeMissing")
-}
+use std::sync::Arc;
 
 /// The session as a group, as its spaces' readers ask for delegation
 /// tokens with it: the one Grain keeps, refreshed as it lapses or is
@@ -264,14 +186,12 @@ impl<'a> Reading<'a> {
     fn reader(&self, space: &str) -> Result<Reader> {
         let named = SpaceRef::parse(space).map_err(|e| anyhow!("{space}: {}", e.message()))?;
         let host = xrpc_at(self.app, &self.host);
-        let reader = Reader::new(named, host).credentials(self.groups.credentials.clone());
+        let spaces = &self.groups.spaces;
+        let reader = Reader::new(named, host).credentials(spaces.credentials.clone());
         Ok(match &self.as_group {
             Some(as_group) => reader
                 .delegated(&self.group, as_group.clone())
-                .notifying(Notify {
-                    endpoint: self.groups.url.clone(),
-                    token: super::notify::token(self.groups, space),
-                }),
+                .notifying(spaces.notify(space)),
             None => reader,
         })
     }
@@ -342,7 +262,7 @@ impl<'a> Reading<'a> {
         let listed = all(reader.writers(None), "the writers").await;
         let listed = listed.with_context(|| format!("the writers of {space}"))?;
         if let Some(newest) = listed.iter().map(WriterUpdate::space_rev).max() {
-            self.groups.seen(space, newest);
+            self.groups.spaces.seen(space, newest);
         }
         let mut out: Vec<String> = Vec::new();
         for update in listed {
@@ -364,22 +284,5 @@ impl<'a> Reading<'a> {
         let blob = self.reader(space)?.blob(&at, repo, &cid).await?;
         let mime = blob.mime_type.unwrap_or("application/octet-stream".into());
         Ok((mime, blob.bytes))
-    }
-}
-
-/// An XRPC client of the host at `at`, as `app` asks hosts.
-fn xrpc_at(app: &App, at: &str) -> Xrpc {
-    grain::telemetry::xrpc(app.ctx.guarded.clone(), at)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_listing_is_taken_only_whole() {
-        assert_eq!(whole(vec![1, 2], None, "these").unwrap(), [1, 2]);
-        let refused = whole(vec![1], Some("2"), "these").unwrap_err();
-        assert_eq!(refused.to_string(), "these: over 1000 pages");
     }
 }

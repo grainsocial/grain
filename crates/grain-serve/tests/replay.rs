@@ -37,6 +37,7 @@ use crate::{net, site};
 
 use base64::Engine;
 use grain::session;
+use grain_serve::index::chat;
 use grain_serve::index::groups::{Group, Member};
 use serde_json::{Map, Value, json};
 use site::{Site, Writer};
@@ -52,6 +53,10 @@ const GROUP: &str = "did:plc:group";
 const BLOB: &str = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
 /// Ocean Beach, a resolution 10 cell.
 const VENUE: &str = "8a2830959c2ffff";
+/// The keys of the world's conversations' spaces: TIDs older than
+/// `RECENT`, so that they are written as they are.
+const ALICE_CONVO: &str = "3jzfcijpj2z2a";
+const CAROL_CONVO: &str = "3jzfcijpj2z2b";
 
 /// How far back a time or TID is the run's, `{recent}` or `{tid}`, in
 /// seconds: past any the world makes.
@@ -328,6 +333,60 @@ impl Askers {
             .unwrap();
         index.track(GROUP).unwrap();
         index.set_handle(GROUP, "riders.groups.test").unwrap();
+        self.chats();
+    }
+
+    /// Two conversations, as grain-serve keeps them once it has read their
+    /// spaces: one Alice started with the viewer, the viewer having read
+    /// neither of her messages (nor answered, which marks it read up to
+    /// the answer); and one the viewer started with Carol, who takes no
+    /// messages from it (she does not follow it) and has not answered.
+    fn chats(&self) {
+        let index = &self.site.index;
+        let me = self.viewer.did.as_str();
+        let member = |did: &str| chat::Member {
+            did: did.into(),
+            read: true,
+            write: true,
+        };
+        let message = |rkey: &str, secs: u64, text: &str| chat::Message {
+            rkey: rkey.into(),
+            cid: atproto::Cid::of_cbor(rkey.as_bytes()).to_string(),
+            text: text.into(),
+            embed: None,
+            created_at: ago(secs),
+        };
+        for (key, authority, other, messages) in [
+            (
+                ALICE_CONVO,
+                ALICE,
+                me,
+                vec![
+                    (ALICE, message("m1", 600, "the fog lifted")),
+                    (ALICE, message("m3", 400, "next week again?")),
+                ],
+            ),
+            (
+                CAROL_CONVO,
+                me,
+                CAROL,
+                vec![(me, message("m4", 300, "love the garden"))],
+            ),
+        ] {
+            let space = format!("at:space/{authority}/social.grain.chat.convo/{key}");
+            let members = [member(authority), member(other)];
+            let host = net::net().pds.clone();
+            index
+                .keep_convo(&space, authority, &host, true, &members)
+                .unwrap();
+            for author in [authority, other] {
+                let theirs = messages.iter().filter(|(a, _)| *a == author);
+                let theirs = theirs.map(|(_, m)| m.clone()).collect();
+                index
+                    .keep_chat_repo(&space, author, None, chat::Messages::Whole(theirs))
+                    .unwrap();
+            }
+        }
     }
 
     /// What the viewer wrote before the calls, as a client writes: at its

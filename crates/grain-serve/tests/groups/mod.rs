@@ -431,7 +431,7 @@ impl World {
     /// it registered for: its answer's status.
     async fn notice(&self, space: &str, update: Value) -> u16 {
         let groups = self.app.groups.as_deref().unwrap();
-        let token = grain_serve::groups::notify::token(groups, space);
+        let token = groups.spaces.token(space);
         let body = json!({"space": space, "token": token, "update": update});
         let path = "/xrpc/com.atproto.space.notifySpaceUpdate";
         self.served.post(path, &body).await.0

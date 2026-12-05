@@ -209,6 +209,9 @@ pub fn apply_with(
             if let Some(handle) = handle.filter(|_| index.tracks(&did)) {
                 index.set_handle(&did, &handle)?;
             }
+            // Its PDS may be another: the conversations it started are
+            // read anew there ([`crate::chat::sync`]).
+            index.chat_authority_moved(&did)?;
         }
         What::Account {
             did,

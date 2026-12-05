@@ -9,16 +9,30 @@
 //! service record says. An account's labels name it by its bare DID, never
 //! `at://<did>`, as Bluesky's do.
 //!
+//! A report may name a message in a conversation
+//! (`social.grain.chat.defs#messageRef`, its `at:space/` URI and CID), as
+//! Bluesky's DMs name one: taken only from an account that may read the
+//! conversation as Grain shows it, and kept with the message and those
+//! sent around it ([`AROUND`]) as Grain holds them then, so that its
+//! author unsending it erases nothing a moderator needs, and they see it
+//! in context. Grain's labeler never labels what a space holds, as a
+//! label anyone may query would say it exists: what is done about one is
+//! Grain's own (`chat_takedown`).
+//!
 //! The admins, the accounts `GRAIN_ADMIN_DIDS` names, each calling with a
 //! service token for the method from their own PDS, and only so:
 //!
 //! - list reports and close them (`social.grain.admin.listReports`,
-//!   `resolveReport`), resolving one giving out the label it asked for;
+//!   `resolveReport`), resolving one giving out the label it asked for,
+//!   or, for a message, taking it down;
 //! - take an account or a record down and put it back
 //!   (`com.atproto.admin.updateSubjectStatus`, `getSubjectStatus`): an
 //!   account by `takedown`, which every read leaves out, and a `!takedown`
 //!   label on it; a record by the `!takedown` label alone, which reads
-//!   leave out as they leave out every label that hides;
+//!   leave out as they leave out every label that hides; in a
+//!   conversation, a message (`#messageRef`), an account's messages there
+//!   or the conversation itself (`social.grain.chat.defs#convoRef`), by
+//!   `chat_takedown` alone, which its reads leave out;
 //! - give out labels and negate them (`social.grain.admin.applyLabel`,
 //!   `negateLabel`), of the ones grain defines
 //!   (`social.grain.admin.listLabelDefinitions`) or atproto's own;
@@ -31,10 +45,13 @@
 //!   (`resyncRepos`): the backfill reads what the index queues.
 
 use crate::App;
+use crate::chat;
+use crate::index::chat::{Held, MESSAGE, message_uri};
 use crate::index::moderation::{Filter, NewReport, Report, TAKEDOWN};
 use crate::index::{Index, Label, record_uri};
 use crate::read::Params;
 use crate::xrpc::Failure;
+use atproto::space::{SpaceRecordUri, SpaceRef};
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, Uri};
@@ -57,6 +74,12 @@ const REPOS_AT_ONCE: usize = 100;
 
 const REPO_REF: &str = "com.atproto.admin.defs#repoRef";
 const STRONG_REF: &str = "com.atproto.repo.strongRef";
+const MESSAGE_REF: &str = "social.grain.chat.defs#messageRef";
+const CONVO_REF: &str = "social.grain.chat.defs#convoRef";
+
+/// How many of the messages sent before a reported one, and after it, its
+/// report keeps, as `chat.bsky.moderation.getMessageContext` shows them.
+pub const AROUND: usize = 5;
 
 /// How many of each collection's records `getReviewSubject` samples.
 const SAMPLED: usize = 6;
@@ -147,6 +170,104 @@ fn subject(subject: &Value) -> Result<(String, String), Failure> {
     }
 }
 
+/// The message `uri` names, if it names one in a conversation.
+fn named_message(uri: &str) -> Option<SpaceRecordUri> {
+    let at = SpaceRecordUri::parse(uri).ok();
+    at.filter(|a| a.space.kind == chat::KIND && a.collection == MESSAGE)
+}
+
+/// The message `uri` names, if it names one in a conversation: as
+/// `(its conversation's space, its URI)`.
+fn chat_message(uri: &str) -> Option<(String, String)> {
+    let at = named_message(uri)?;
+    let space = at.space.to_string();
+    let uri = message_uri(&space, &at.author, &at.rkey);
+    Some((space, uri))
+}
+
+/// What in a conversation an admin's `subject` names, as `chat_takedown`
+/// keeps it: a message (`#messageRef`) by its URI, an account's messages
+/// there (`#convoRef` naming an `author`) by its DID, or the conversation
+/// (`#convoRef`) by its space; as `(its space, what)`. None for a subject
+/// of another kind.
+fn chat_subject(subject: &Value) -> Result<Option<(String, String)>, Failure> {
+    match subject["$type"].as_str() {
+        Some(MESSAGE_REF) => {
+            let named = chat_message(subject["uri"].as_str().unwrap_or_default());
+            let why = "a messageRef names a message's at:space/ URI";
+            named.map(Some).ok_or_else(|| Failure::invalid(why))
+        }
+        Some(CONVO_REF) => {
+            let convo = subject["convo"].as_str().unwrap_or_default();
+            let space = SpaceRef::parse(convo).ok().filter(|s| s.kind == chat::KIND);
+            let why = "a convoRef names a conversation's at:space/ URI";
+            let space = space.ok_or_else(|| Failure::invalid(why))?.to_string();
+            match subject.get("author") {
+                None => Ok(Some((space.clone(), space))),
+                Some(author) => match author.as_str().filter(|d| atproto::syntax::is_did(d)) {
+                    Some(did) => Ok(Some((space, did.to_string()))),
+                    None => Err(Failure::invalid("a convoRef's author is a did")),
+                },
+            }
+        }
+        _ => Ok(None),
+    }
+}
+
+/// What `by`'s report of the message `subject` (`#messageRef`) is about:
+/// `(its URI, its author, it and those around it as a JSON array)`.
+/// Refused unless `by` may read its conversation as Grain shows it, and
+/// Grain holds the message, shown or not.
+fn reported_message(
+    app: &App,
+    index: &Index,
+    by: &str,
+    subject: &Value,
+) -> Result<(String, String, String), Failure> {
+    let cid = subject["cid"].as_str();
+    let cid = cid.filter(|c| atproto::lexicon::is_cid_string(c));
+    let at = named_message(subject["uri"].as_str().unwrap_or_default());
+    let why = "a messageRef names a message's at:space/ URI and a valid cid";
+    let at = at
+        .filter(|_| cid.is_some())
+        .ok_or_else(|| Failure::invalid(why))?;
+    let space = at.space.to_string();
+    let seen = index.read(|db| chat::read::convo_view(&chat::reader(app, db, by), by, &space));
+    if seen?.is_none() {
+        return Err(chat::read::convo_not_found());
+    }
+    let around = index.chat_around(&space, &at.author, &at.rkey, AROUND)?;
+    let around = around.ok_or_else(|| {
+        let why = "Grain holds no such message";
+        Failure::new(StatusCode::BAD_REQUEST, "MessageNotFound", why)
+    })?;
+    let uri = message_uri(&space, &at.author, &at.rkey);
+    let views: Vec<Value> = around
+        .iter()
+        .map(|m| reported_view(&space, m, &uri))
+        .collect();
+    Ok((uri, at.author, Value::from(views).to_string()))
+}
+
+/// `m`, a message of `space`'s, as `social.grain.admin.defs#reportedMessage`:
+/// the one reported where its URI is `reported`.
+fn reported_view(space: &str, m: &Held, reported: &str) -> Value {
+    let uri = message_uri(space, &m.author, &m.rkey);
+    let mut view = json!({
+        "uri": uri,
+        "cid": m.cid,
+        "author": m.author,
+        "text": m.text,
+        "sentAt": m.sent_at,
+        "reported": uri == reported,
+    });
+    let embed = m.embed.as_deref().map(serde_json::from_str::<Value>);
+    if let Some(Ok(embed)) = embed {
+        view["embed"] = embed;
+    }
+    view
+}
+
 /// `report` as `social.grain.admin.defs#reportView`.
 pub fn report_view(report: &Report) -> Value {
     let mut view = json!({
@@ -169,6 +290,13 @@ pub fn report_view(report: &Report) -> Value {
         if let Some(value) = value {
             view[name] = value.as_str().into();
         }
+    }
+    let messages = report
+        .messages
+        .as_deref()
+        .map(serde_json::from_str::<Value>);
+    if let Some(Ok(messages)) = messages {
+        view["messages"] = messages;
     }
     view
 }
@@ -200,7 +328,16 @@ pub async fn create_report(
     let index = index(&app)?;
     let by = crate::viewer::writer(&app, &headers, CREATE_REPORT).await?;
     let input: ReportInput = parse(&body)?;
-    let (subject_key, subject_did) = subject(&input.subject)?;
+    let (subject_key, subject_did, messages) = match input.subject["$type"].as_str() {
+        Some(MESSAGE_REF) => {
+            let (uri, author, messages) = reported_message(&app, index, &by, &input.subject)?;
+            (uri, author, Some(messages))
+        }
+        _ => {
+            let (key, did) = subject(&input.subject)?;
+            (key, did, None)
+        }
+    };
     let label = labels::label_for(&input.reason_type).ok_or_else(|| {
         let why = format!("{} is not a reasonType grain takes", input.reason_type);
         Failure::invalid(why)
@@ -211,7 +348,7 @@ pub async fn create_report(
         return Err(Failure::invalid(why));
     }
     let created_at = grain::keys::now_iso();
-    let filed = index.file_report(&NewReport {
+    let new = NewReport {
         subject: &subject_key,
         subject_did: &subject_did,
         label,
@@ -219,7 +356,11 @@ pub async fn create_report(
         reason,
         reported_by: &by,
         created_at: &created_at,
-    })?;
+    };
+    let filed = match &messages {
+        Some(messages) => index.file_message_report(&new, messages)?,
+        None => index.file_report(&new)?,
+    };
     let mut out = json!({
         "id": filed.id,
         "reasonType": input.reason_type,
@@ -281,18 +422,26 @@ struct StatusAttr {
 
 /// `com.atproto.admin.updateSubjectStatus`: an account or a record taken
 /// down, its images purged from the CDN as well ([`Index::uncache`]), or
-/// put back. A blob, or an account's deactivation, is not grain's to
-/// change.
+/// put back; or in a conversation ([`chat_subject`]), what it names, by
+/// Grain's word alone. A blob, or an account's deactivation, is not
+/// grain's to change.
 pub async fn update_subject_status(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<Value>, Failure> {
     let index = index(&app)?;
-    let (_, src) = admin(&app, &headers, UPDATE_STATUS).await?;
+    let (by, src) = admin(&app, &headers, UPDATE_STATUS).await?;
     let input: StatusInput = parse(&body)?;
-    let (key, did) = subject(&input.subject)?;
     let mut out = json!({ "subject": input.subject });
+    if let Some((space, named)) = chat_subject(&input.subject)? {
+        if let Some(takedown) = input.takedown {
+            index.take_down_in_convo(&space, &named, &by, takedown.applied)?;
+            out["takedown"] = json!({ "applied": takedown.applied });
+        }
+        return Ok(Json(out));
+    }
+    let (key, did) = subject(&input.subject)?;
     if let Some(takedown) = input.takedown {
         let now = grain::keys::now_iso();
         match key == did {
@@ -411,7 +560,8 @@ struct Resolution {
 }
 
 /// `social.grain.admin.resolveReport`: an open report closed, resolving it
-/// giving out the label it asked for on its subject, dismissing it not.
+/// giving out the label it asked for on its subject, or, for a message,
+/// taking it down by Grain's word alone; dismissing it not.
 pub async fn resolve_report(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -426,7 +576,9 @@ pub async fn resolve_report(
         _ => return Err(Failure::invalid("action is resolve or dismiss")),
     };
     let now = grain::keys::now_iso();
-    let label = index.report(input.id)?.map(|r| Label {
+    let report = index.report(input.id)?;
+    let message = report.as_ref().and_then(|r| chat_message(&r.subject));
+    let label = report.filter(|_| message.is_none()).map(|r| Label {
         src: src.into(),
         uri: r.subject,
         val: r.label,
@@ -436,7 +588,12 @@ pub async fn resolve_report(
     });
     let label = label.filter(|_| status == "resolved");
     match index.close_report(input.id, status, &by, &now, label.as_ref())? {
-        Some(_) => Ok(Json(json!({}))),
+        Some(_) => {
+            if let Some((space, uri)) = message.filter(|_| status == "resolved") {
+                index.take_down_in_convo(&space, &uri, &by, true)?;
+            }
+            Ok(Json(json!({})))
+        }
         None => Err(Failure::new(
             StatusCode::BAD_REQUEST,
             "ReportNotFound",

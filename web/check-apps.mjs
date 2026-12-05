@@ -8,7 +8,8 @@
 // (`permissions`) is one of grain's lexicons and grants the collections
 // under its namespace the views write (with the parts they share,
 // parts/), in the repository and in spaces of a type under it (HUD asks
-// for those through the set alone), and the methods under it they, push
+// for those through the set alone), managing the account's own spaces of
+// a type a conversation (Messages) starts, and the methods under it they, push
 // and refresh call at its service (a set grants nothing outside its
 // namespace); and that each font file its look names
 // (`look.fonts.faces`) is under static/fonts/, named by the start of its
@@ -32,6 +33,7 @@ const read = (f) => {
 const methods = new Map();
 const writes = new Map(); // collection -> view file
 const spaceWrites = new Map(); // "space type collection" -> view file
+const spaceStarts = new Map(); // "space type collection" -> view file
 const calls = new Map(); // "method service" -> where
 // `service` is the view's own, which a query join naming none calls, as
 // the account, so the permission set must grant it as any call.
@@ -44,6 +46,11 @@ const gather = (o, f, service) => {
 		else writes.set(w.collection, f);
 	};
 	wrote(o.create);
+	// A Messages' send writing into a space, and starting one where it
+	// names the members.
+	wrote(o.send);
+	if (typeof o.send?.space?.type === 'string' && Array.isArray(o.send.members))
+		spaceStarts.set(`${o.send.space.type} ${o.send.collection}`, f);
 	if (Array.isArray(o.writes)) o.writes.forEach(wrote);
 	if (typeof o.method === 'string' && typeof o.service === 'string')
 		calls.set(`${o.method} ${o.service}`, f);
@@ -158,6 +165,24 @@ for (const [i, { include, service } = {}] of (Array.isArray(app?.permissions)
 		)
 			fail.push(
 				`${f}: writes ${collection} in ${type}, which ${include} grants no space permission (create, update, delete, any authority) for`
+			);
+	}
+	// Starting one (a Messages' first send): the account's own spaces of the
+	// type (no authority), writing the collection and managing them.
+	const starting = perms.filter(
+		(p) =>
+			p.resource === 'space' &&
+			p.authority === undefined &&
+			writing.every((a) => p.action?.includes(a) && p.manage?.includes(a))
+	);
+	for (const [key, f] of spaceStarts) {
+		const [type, collection] = key.split(' ');
+		if (
+			needed(type) &&
+			!starting.some((p) => p.spaceType === type && p.collection?.includes(collection))
+		)
+			fail.push(
+				`${f}: starts ${type} spaces, which ${include} grants no space permission (create, update, delete, managed, its own) for writing ${collection} in`
 			);
 	}
 	if (typeof service !== 'string') continue;

@@ -1,0 +1,124 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.43.0/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.chat.getMessages",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "A Grain conversation's messages, the newest at the foot, to read and answer; signed in only, as one of its members (params: { convo: its space, an at:space/ URI from social.grain.chat.listConvos })",
+	"signIn": "Sign in to see your messages",
+	"origins": ["https://cdn.grain.social"],
+	"query": {
+		"items": "messages",
+		"cursor": "cursor",
+		"summary": { "noun": ["message", "messages"] },
+		"layout": {
+			"component": "Stack",
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"others": "response.convo.members.0.did",
+						"title": [
+							{ "$": ["response.convo.members.0.displayName", "response.convo.members.0.handle"] }
+						]
+					},
+					"children": [
+						{
+							"component": "Link",
+							"props": {
+								"label": {
+									"$join": ["@", { "$": "response.convo.members.0.handle" }, "'s profile"]
+								},
+								"icon": "people",
+								"href": { "$": "response.convo.members.0.did" }
+							}
+						}
+					]
+				},
+				{
+					"component": "Bar",
+					"props": {
+						"mine": "response.convo.members.0.did",
+						"title": [
+							{ "$": ["response.convo.members.1.displayName", "response.convo.members.1.handle"] }
+						]
+					},
+					"children": [
+						{
+							"component": "Link",
+							"props": {
+								"label": {
+									"$join": ["@", { "$": "response.convo.members.1.handle" }, "'s profile"]
+								},
+								"icon": "people",
+								"href": { "$": "response.convo.members.1.did" }
+							}
+						}
+					]
+				},
+				{
+					"component": "Messages",
+					"props": {
+						"items": { "$": "items" },
+						"from": "author",
+						"sent": "sentAt",
+						"people": { "$root": "response.convo.members" },
+						"order": "newest-first",
+						"empty": "No messages yet",
+						"send": {
+							"collection": "social.grain.chat.message",
+							"record": { "text": { "$text": true }, "createdAt": { "$now": true } },
+							"space": {
+								"type": "social.grain.chat.convo",
+								"at": { "$root": "response.convo.convo" }
+							}
+						},
+						"shown": {
+							"method": "social.grain.chat.updateRead",
+							"service": "did:web:grain.social#grain_appview",
+							"input": { "convo": { "$root": "response.convo.convo" } }
+						}
+					},
+					"children": [
+						{ "component": "Use", "props": { "part": "grain.social#chatMessage" } },
+						{
+							"component": "Menu",
+							"props": { "label": "More" },
+							"children": [
+								{
+									"component": "Stack",
+									"props": { "mine": "author" },
+									"children": [
+										{
+											"component": "Action",
+											"props": {
+												"label": "Unsend",
+												"tone": "danger",
+												"confirm": "Unsend this message? It's removed for both of you.",
+												"answer": "Unsend",
+												"reload": true,
+												"delete": { "uri": { "$": "uri" } }
+											}
+										}
+									]
+								},
+								{
+									"component": "Link",
+									"props": { "label": "Copy text", "href": { "$": "text" }, "copy": "" }
+								},
+								{
+									"component": "Stack",
+									"props": { "others": "author" },
+									"children": [
+										{ "component": "Use", "props": { "part": "grain.social#messageReport" } }
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"head": { "title": "Messages on Grain", "noindex": true }
+	}
+}

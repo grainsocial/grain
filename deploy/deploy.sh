@@ -43,6 +43,8 @@
 # set);
 # GRAIN_APNS_KEY_ID, GRAIN_APNS_TEAM_ID, GRAIN_APNS_TOPIC and
 # GRAIN_FCM_PROJECT_ID; GRAIN_ADMIN_DIDS, the accounts that moderate;
+# GRAIN_MODERATION_DID, Grain's moderation account, a writer in each
+# conversation (docs/chat.md, "Moderation");
 # GRAIN_LOG, what serve logs, as RUST_LOG takes it (info).
 #
 # The secrets are not sent from here: /etc/grain-serve/serve.env on the
@@ -156,7 +158,7 @@ $SSH "
   for name in GRAIN_CDN GRAIN_GROUPS_URL GRAIN_CONNECT_URL \
     GRAIN_GROUP_PICTURES GRAIN_SITE_URL GRAIN_GROUP_HOST_URL GRAIN_GROUP_HOST_DID \
     GRAIN_FOUNDER_AGE_DAYS GRAIN_APNS_KEY_ID GRAIN_APNS_TEAM_ID GRAIN_APNS_TOPIC \
-    GRAIN_FCM_PROJECT_ID GRAIN_ADMIN_DIDS GRAIN_LOG; do
+    GRAIN_FCM_PROJECT_ID GRAIN_ADMIN_DIDS GRAIN_MODERATION_DID GRAIN_LOG; do
     [ -z "${!name:-}" ] || echo "$name=${!name}"
   done
 } | $SSH 'cat > /etc/grain-serve/.env'

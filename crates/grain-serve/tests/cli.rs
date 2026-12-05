@@ -212,6 +212,53 @@ async fn an_account_reports_and_an_admin_moderates() {
         "taken down\n"
     );
 
+    // A report of a message, as grain-serve keeps one, read with the
+    // messages around it; and a message taken down by its space address,
+    // and put back.
+    let space = "at:space/did:plc:alice/social.grain.chat.convo/3l2fhtq5xwk2a";
+    let message = format!("{space}/{BOB}/social.grain.chat.message/3l2fhtq5xwk2b");
+    let kept = json!([{"uri": message, "author": BOB, "text": "go\naway", "reported": true,
+        "cid": "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm",
+        "sentAt": "2026-12-04T00:00:00.000Z"}]);
+    let new = grain_serve::index::moderation::NewReport {
+        subject: &message,
+        subject_did: BOB,
+        label: "rude",
+        reason_type: Some("com.atproto.moderation.defs#reasonRude"),
+        reason: None,
+        reported_by: "did:plc:alice",
+        created_at: "2026-12-04T00:00:01.000Z",
+    };
+    let filed = w.index.file_message_report(&new, &kept.to_string());
+    let id = filed.unwrap().id.to_string();
+    assert_eq!(
+        ok(&theirs, &["admin", "report", &id]).await,
+        format!(
+            "{id}\topen\trude\t{message}\tdid:plc:alice\t\n>\t2026-12-04T00:00:00.000Z\t{BOB}\tgo away\n"
+        )
+    );
+    let held = |subject: &str| {
+        let sql = "SELECT count(*) FROM chat_takedown WHERE space = ?1 AND subject = ?2";
+        w.index
+            .read(|db| db.query_row(sql, [space, subject], |r| r.get::<_, i64>(0)))
+            .unwrap()
+    };
+    assert_eq!(
+        ok(&theirs, &["admin", "takedown", &message]).await,
+        "taken down\n"
+    );
+    assert_eq!(held(&message), 1);
+    assert_eq!(
+        ok(&theirs, &["admin", "takedown", &message, "--undo"]).await,
+        "restored\n"
+    );
+    assert_eq!(held(&message), 0);
+    assert_eq!(
+        ok(&theirs, &["admin", "takedown", space]).await,
+        "taken down\n"
+    );
+    assert_eq!(held(space), 1);
+
     // Labels, given and negated.
     assert_eq!(
         ok(&theirs, &["admin", "label", BOB, "gore"]).await,

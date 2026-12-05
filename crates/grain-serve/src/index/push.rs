@@ -32,11 +32,19 @@ impl Index {
     }
 
     /// Says that a live path put the record at `uri`, which the index did
-    /// not hold, for it to be pushed, and scored by the classifiers
-    /// ([`Index::to_classify`]). Where the sender is behind by
-    /// [`crate::push::send::QUEUED`] records, it is not pushed.
+    /// not hold, for it to be pushed ([`Index::to_push`]), and scored by
+    /// the classifiers ([`Index::to_classify`]).
     pub fn arrived(&self, uri: &str) {
         self.to_classify(uri);
+        self.to_push(uri);
+    }
+
+    /// Says that the record at `uri`, which the index did not hold, is to
+    /// be pushed: a record as [`Index::arrived`] says, or a message in a
+    /// conversation ([`super::chat`]), which no classifier reads. Where
+    /// the sender is behind by [`crate::push::send::QUEUED`] records, it is
+    /// not pushed.
+    pub fn to_push(&self, uri: &str) {
         let Some(to) = self.arrivals.get() else {
             return;
         };

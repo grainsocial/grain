@@ -24,6 +24,8 @@ fn the_reads_read_by_index() {
     queries.extend(move_plan::queries());
     queries.extend(wrapped::queries());
     queries.extend(photographer::queries());
+    queries.extend(crate::chat::read::queries());
+    queries.extend(crate::index::chat::queries());
     index.read(|db| {
         sized(db);
         for sql in &queries {

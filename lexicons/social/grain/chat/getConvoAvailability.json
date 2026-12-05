@@ -1,0 +1,46 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.chat.getConvoAvailability",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Whether the viewer can message an account, and their conversation if they have one. Where they can and have none, the viewer's client starts it: it creates the space at the viewer's PDS (com.atproto.space.createSpace, a memberspace publishing its policy and members), names the account, Grain's appview (reading) and Grain's moderation account (writing, as moderation names it) its members (com.atproto.memberspace.putMembers), writes the first message, and calls social.grain.sync.refreshRecords with its at:space/ URI. Requires auth.",
+      "parameters": {
+        "type": "params",
+        "required": ["member"],
+        "properties": {
+          "member": {
+            "type": "string",
+            "format": "did",
+            "description": "The account to message."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["canChat"],
+          "properties": {
+            "canChat": { "type": "boolean" },
+            "reason": {
+              "type": "string",
+              "description": "Why not, where canChat is false: self, the viewer; blocked, either blocks the other; notAccepted, the account takes no messages from the viewer (its chatPref); noSpaces, the viewer's PDS or the account's serves no permissioned spaces (social.grain.server.getSpaceSupport).",
+              "knownValues": ["self", "blocked", "notAccepted", "noSpaces"]
+            },
+            "convo": {
+              "type": "ref",
+              "ref": "social.grain.chat.defs#convoView",
+              "description": "Their conversation, where they have one: the oldest, should each have started one. Present though canChat is false, for its messages so far."
+            },
+            "moderation": {
+              "type": "string",
+              "format": "did",
+              "description": "Grain's moderation account, which a conversation's starter names a member writing and not reading, so Grain's moderators can label what in it breaks Grain's rules (com.atproto.label.record, in its own repo there). Not a person, and never among a convoView's members."
+            }
+          }
+        }
+      }
+    }
+  }
+}

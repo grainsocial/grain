@@ -1,0 +1,177 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.43.0/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.chat.listConvos",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "Your Grain conversations, the one with the newest message first, each the other account, its last message and how many you have not read, opening it; signed in only (params: { limit?: 1 to 100 })",
+	"launch": [{ "title": "Messages" }],
+	"signIn": "Sign in to see your messages",
+	"origins": ["https://cdn.grain.social"],
+	"query": {
+		"items": "convos",
+		"cursor": "cursor",
+		"summary": { "noun": ["conversation", "conversations"] },
+		"layout": {
+			"component": "Stack",
+			"props": { "gap": "md" },
+			"children": [
+				{ "component": "Bar", "props": { "title": ["Messages"] } },
+				{
+					"component": "RichText",
+					"props": {
+						"value": "Messages on Grain aren't end-to-end encrypted. For encrypted messages, use [Germ](https://www.germnetwork.com/).",
+						"format": "markdown",
+						"style": "muted"
+					}
+				},
+				{
+					"component": "List",
+					"props": {
+						"items": { "$": "items" },
+						"style": "rows",
+						"empty": "No conversations yet",
+						"open": {
+							"query": "social.grain.chat.getMessages",
+							"params": { "convo": { "$": "convo" } }
+						}
+					},
+					"children": [
+						{
+							"component": "Row",
+							"props": { "gap": "sm", "align": "start" },
+							"children": [
+								{
+									"component": "List",
+									"props": {
+										"items": { "$": "members" },
+										"others": "did",
+										"limit": 1,
+										"style": "inline",
+										"open": false
+									},
+									"children": [
+										{
+											"component": "Image",
+											"props": {
+												"src": { "$": ["avatarThumb", "avatar"] },
+												"alt": { "$": "handle" },
+												"size": "face"
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": { "gap": "xs" },
+									"children": [
+										{
+											"component": "Row",
+											"props": { "gap": "xs", "align": "center", "wrap": "cut" },
+											"children": [
+												{
+													"component": "List",
+													"props": {
+														"items": { "$": "members" },
+														"others": "did",
+														"limit": 1,
+														"style": "inline",
+														"open": false
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": { "$": ["displayName", "handle"] },
+																"style": "strong"
+															}
+														}
+													]
+												},
+												{ "component": "Time", "props": { "value": { "$": "lastMessage.sentAt" } } }
+											]
+										},
+										{
+											"component": "List",
+											"props": {
+												"items": { "$": "members" },
+												"others": "did",
+												"limit": 1,
+												"style": "inline",
+												"open": false
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": { "value": { "$": "handle" }, "style": "muted", "prefix": "@" }
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": { "mine": "lastMessage.author" },
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": { "$": "lastMessage.text" },
+														"prefix": "You: ",
+														"clamp": 2
+													}
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": { "others": "lastMessage.author" },
+											"children": [
+												{
+													"component": "Text",
+													"props": { "value": { "$": "lastMessage.text" }, "clamp": 2 }
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": { "when": "unreadCount" },
+											"children": [
+												{
+													"component": "Row",
+													"props": { "gap": "md", "align": "center" },
+													"children": [
+														{
+															"component": "Stat",
+															"props": {
+																"value": { "$": "unreadCount" },
+																"icon": "comment",
+																"label": "unread messages"
+															}
+														},
+														{
+															"component": "Action",
+															"props": {
+																"label": "Mark read",
+																"done": "Read",
+																"reload": true,
+																"call": {
+																	"method": "social.grain.chat.updateRead",
+																	"service": "did:web:grain.social#grain_appview",
+																	"input": { "convo": { "$": "convo" } }
+																}
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"head": { "title": "Messages on Grain", "noindex": true }
+	}
+}

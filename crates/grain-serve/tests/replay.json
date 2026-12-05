@@ -7142,6 +7142,328 @@
   },
   {
     "answer": {
+      "count": 1
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.chat.getUnreadCount",
+    "from": "next: the Messages tab's badge (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "convos": [
+        {
+          "convo": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b",
+          "lastMessage": {
+            "author": "{viewer}",
+            "cid": "{cid}",
+            "sentAt": "{recent}",
+            "text": "love the garden",
+            "uri": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b/{viewer}/social.grain.chat.message/m4"
+          },
+          "members": [
+            {
+              "cid": "{cid}",
+              "did": "{viewer}",
+              "displayName": "Viewer",
+              "handle": "{viewer.handle}"
+            },
+            {
+              "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "cid": "bafyreiehcchgd7fyu4sn3jwzh4suh4z4qkczojakdab5wrey7gatk2i7pq",
+              "did": "did:plc:carol",
+              "displayName": "Carol",
+              "handle": "carol.test"
+            }
+          ],
+          "unreadCount": 0
+        },
+        {
+          "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a",
+          "lastMessage": {
+            "author": "did:plc:alice",
+            "cid": "bafyreiavhajk4x7kbnz2aen7fc6xz2utmrcdpq76gjqlpmwx4hrpt5dl3y",
+            "sentAt": "{recent}",
+            "text": "next week again?",
+            "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m3"
+          },
+          "members": [
+            {
+              "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+              "did": "did:plc:alice",
+              "displayName": "Alice",
+              "handle": "alice.test"
+            },
+            {
+              "cid": "{cid}",
+              "did": "{viewer}",
+              "displayName": "Viewer",
+              "handle": "{viewer.handle}"
+            }
+          ],
+          "unreadCount": 2
+        }
+      ]
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.chat.listConvos",
+    "from": "next: the Messages tab, /messages (views/grain-chats.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "convo": {
+        "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a",
+        "lastMessage": {
+          "author": "did:plc:alice",
+          "cid": "bafyreiavhajk4x7kbnz2aen7fc6xz2utmrcdpq76gjqlpmwx4hrpt5dl3y",
+          "sentAt": "{recent}",
+          "text": "next week again?",
+          "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m3"
+        },
+        "members": [
+          {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+            "did": "did:plc:alice",
+            "displayName": "Alice",
+            "handle": "alice.test"
+          },
+          {
+            "cid": "{cid}",
+            "did": "{viewer}",
+            "displayName": "Viewer",
+            "handle": "{viewer.handle}"
+          }
+        ],
+        "unreadCount": 2
+      },
+      "messages": [
+        {
+          "author": "did:plc:alice",
+          "cid": "bafyreiavhajk4x7kbnz2aen7fc6xz2utmrcdpq76gjqlpmwx4hrpt5dl3y",
+          "sentAt": "{recent}",
+          "text": "next week again?",
+          "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m3"
+        },
+        {
+          "author": "did:plc:alice",
+          "cid": "bafyreigkbxzmswvbita5b7zp6pepsz75yhpj54geciftojsbm4a3kgowde",
+          "sentAt": "{recent}",
+          "text": "the fog lifted",
+          "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m1"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.chat.getMessages?convo=at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a",
+    "from": "next: a conversation, opened from Messages, /messages/{authority}/{key} (views/grain-chat.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "createdAt": "{recent}",
+      "id": 2,
+      "reason": "not ok",
+      "reasonType": "com.atproto.moderation.defs#reasonRude",
+      "reportedBy": "{viewer}",
+      "subject": {
+        "$type": "social.grain.chat.defs#messageRef",
+        "cid": "bafyreiavhajk4x7kbnz2aen7fc6xz2utmrcdpq76gjqlpmwx4hrpt5dl3y",
+        "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m3"
+      }
+    },
+    "as": "app",
+    "call": "POST /xrpc/com.atproto.moderation.createReport",
+    "from": "next: Report in a message's menu, on another's message (views/grain-chat.json)",
+    "input": {
+      "reason": "not ok",
+      "reasonType": "com.atproto.moderation.defs#reasonRude",
+      "subject": {
+        "$type": "social.grain.chat.defs#messageRef",
+        "cid": "bafyreiavhajk4x7kbnz2aen7fc6xz2utmrcdpq76gjqlpmwx4hrpt5dl3y",
+        "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m3"
+      }
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "convo": {
+        "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a",
+        "lastMessage": {
+          "author": "did:plc:alice",
+          "cid": "bafyreiavhajk4x7kbnz2aen7fc6xz2utmrcdpq76gjqlpmwx4hrpt5dl3y",
+          "sentAt": "{recent}",
+          "text": "next week again?",
+          "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m3"
+        },
+        "members": [
+          {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+            "did": "did:plc:alice",
+            "displayName": "Alice",
+            "handle": "alice.test"
+          },
+          {
+            "cid": "{cid}",
+            "did": "{viewer}",
+            "displayName": "Viewer",
+            "handle": "{viewer.handle}"
+          }
+        ],
+        "unreadCount": 0
+      }
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.chat.updateRead",
+    "from": "next: Mark read on a conversation in Messages (views/grain-chats.json)",
+    "input": {
+      "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "count": 0
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.chat.getUnreadCount",
+    "from": "next: the Messages tab's badge, once read (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "canChat": false,
+      "convo": {
+        "convo": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b",
+        "lastMessage": {
+          "author": "{viewer}",
+          "cid": "{cid}",
+          "sentAt": "{recent}",
+          "text": "love the garden",
+          "uri": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b/{viewer}/social.grain.chat.message/m4"
+        },
+        "members": [
+          {
+            "cid": "{cid}",
+            "did": "{viewer}",
+            "displayName": "Viewer",
+            "handle": "{viewer.handle}"
+          },
+          {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreiehcchgd7fyu4sn3jwzh4suh4z4qkczojakdab5wrey7gatk2i7pq",
+            "did": "did:plc:carol",
+            "displayName": "Carol",
+            "handle": "carol.test"
+          }
+        ],
+        "unreadCount": 0
+      },
+      "reason": "notAccepted"
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.chat.getConvoAvailability?member=did:plc:carol",
+    "from": "next: someone's profile, whether to draw Message (views/grain-app.json), and one's conversation with them, /messages/with/{actor} (views/grain-chat-with.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "convo": {
+        "convo": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b",
+        "lastMessage": {
+          "author": "{viewer}",
+          "cid": "{cid}",
+          "sentAt": "{recent}",
+          "text": "love the garden",
+          "uri": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b/{viewer}/social.grain.chat.message/m4"
+        },
+        "members": [
+          {
+            "cid": "{cid}",
+            "did": "{viewer}",
+            "displayName": "Viewer",
+            "handle": "{viewer.handle}"
+          },
+          {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreiehcchgd7fyu4sn3jwzh4suh4z4qkczojakdab5wrey7gatk2i7pq",
+            "did": "did:plc:carol",
+            "displayName": "Carol",
+            "handle": "carol.test"
+          }
+        ],
+        "unreadCount": 0
+      },
+      "messages": [
+        {
+          "author": "{viewer}",
+          "cid": "{cid}",
+          "sentAt": "{recent}",
+          "text": "love the garden",
+          "uri": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b/{viewer}/social.grain.chat.message/m4"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.chat.getMessages?convo={last.convo.convo}&limit=50",
+    "from": "next: one's conversation with someone, its messages (views/grain-chat-with.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "preferences": [
+        {
+          "$type": "social.grain.actor.defs#pinnedFeedsPref",
+          "items": [
+            {
+              "id": "recent",
+              "label": "Recent",
+              "path": "/feeds/recent",
+              "type": "feed"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#themePref",
+          "theme": "light"
+        },
+        {
+          "$type": "social.grain.actor.defs#dismissedInvitesPref",
+          "items": [
+            {
+              "group": "did:plc:group"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#chatPref",
+          "allowIncoming": "all"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.actor.setPreference",
+    "from": "next: Who can message you, in Privacy (views/grain-settings.json)",
+    "input": {
+      "preference": {
+        "$type": "social.grain.actor.defs#chatPref",
+        "allowIncoming": "all"
+      }
+    },
+    "status": 200
+  },
+  {
+    "answer": {
       "writes": [
         {
           "collection": "social.grain.photo.exif",

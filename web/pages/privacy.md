@@ -10,7 +10,7 @@ Grain is built on the [AT Protocol](https://atproto.com/). What you post lives i
 
 ## Public Data
 
-Most of what you post on Grain is public: your profile, galleries, photos, stories, favorites, comments, follows and blocks. Anyone can read these records, on Grain and in any other app on the network, and other services may keep copies. When you delete a record, it goes from your PDS and from Grain's index. We can't delete copies that others made.
+Most of what you post on Grain is public: your profile, galleries, photos, stories, favorites, comments, follows and blocks. Anyone can read these records, on Grain and in any other app on the network, and other services may keep copies. When you delete a record, it goes from your PDS and from Grain's index. We can't delete copies that others made. Messages aren't public (see Messages below).
 
 Stories leave the stories row after 24 hours. They stay public at their link, and in your story archive, until you delete them.
 
@@ -28,14 +28,35 @@ Groups started on Grain live on our group host, `groups.grain.social`. It keeps 
 
 Before you start a group, Grain checks that your account is at least a week old. The check reads your account's history in the public PLC directory. Grain also checks that we haven't labelled your account as spam.
 
+## Messages
+
+Grain lets you message another account, one to one. A conversation is a permissioned space on the PDS of the person who started it. Each person's messages stay in their own repository in that space, on their own PDS. A message holds its text, and can share a public gallery.
+
+Messages aren't public, but they aren't end-to-end encrypted. They can be read by both people in the conversation, by each person's PDS, by Grain, which every conversation started on Grain names as a reader, and by any other app that either person lets read it. Every conversation started on Grain also names Grain's moderation account as a member that can write in it but not read it, so that Grain's moderators can mark, in the conversation itself, a message that breaks our rules. For end-to-end encrypted messages, use [Germ](https://www.germnetwork.com/): where an account's profile says it takes messages on Germ, Grain shows a Message on Germ button. Germ is a separate service with its own policy, and Grain doesn't see messages sent there.
+
+**What Grain keeps.** To show your conversations and tell you of new ones, Grain keeps a copy of each conversation it can read: who is in it, each message's text and the gallery it shares, and when it was sent. Grain reads each conversation as messages arrive, and again every hour. It also keeps when you last read each conversation, to count what's unread. Only you see that: the other person isn't shown when you read their messages.
+
+**Who can message you.** In Settings > Messages, Who can message you is Everyone, People I follow, or No one, and People I follow until you choose. A conversation someone else starts doesn't show, or notify you, unless you take messages from them or have written in it. If either of you blocks the other, the conversation is hidden from both of you; its messages are kept, not shown. These are Grain's rules: another app that either of you uses shows what it chooses.
+
+**Notifications.** A new message is pushed to the other person's devices through Apple Push Notification service or Google's Firebase Cloud Messaging, with the sender's display name and up to the first 100 characters of the message. There isn't yet a setting for notifications of messages alone; you can turn off Grain's notifications on your device.
+
+**How long Grain keeps them.** Grain keeps its copy of a message until it is deleted from its author's repository, or the conversation itself is deleted. If the person who started a conversation takes Grain out of it, or Grain can no longer read it, Grain stops showing it at once and deletes its copy after 72 hours. The messages of an account that is deactivated or taken down are hidden, and kept until they are deleted.
+
+**Unsending.** You can unsend a message you sent: open its menu and choose Unsend. It is deleted from your repository in the conversation and from Grain's copy, so it's gone for both of you. Another app that already read it may keep its own copy.
+
+**Reporting.** You can report a message someone sent you: open its menu and choose Report. Grain's moderators see the message you reported together with up to five messages sent before it and five after it, from both of you, as Grain held them when you reported it. Grain keeps these with your report even if a message is unsent later. A message, a person's messages in a conversation, or a whole conversation that breaks our rules can be hidden on Grain. Grain keeps that decision itself and never publishes it as a label.
+
+Grain doesn't yet let you delete a conversation, and deleting your account doesn't delete your messages: they stay in your repository in each conversation, and in Grain's copy, until they are deleted there.
+
 ## What Grain Keeps Besides Public Records
 
 - **Settings:** your pinned feeds, theme, defaults for new uploads, notification settings, and the announcements and invites you dismissed.
 - **Mutes:** the accounts and groups you muted.
 - **Story views:** which stories you watched, kept for a week.
 - **Notifications:** when you last read them.
+- **Messages:** a copy of each conversation Grain can read, and when you last read each (see Messages).
 - **Push:** the device token and platform for each device you turn notifications on for (see Notifications below).
-- **Reports:** what you reported, the reason you chose, what you wrote, and your account.
+- **Reports:** what you reported, the reason you chose, what you wrote, and your account; for a message, it and the messages around it (see Messages).
 - **Moderation:** the labels and takedowns we give out, and the scores described under Moderation below.
 
 Grain also keeps the Bluesky posts and Bluesky follows of accounts that use Grain. These are public records. We use them to find a gallery's cross-post on Bluesky and to suggest people to follow.
@@ -121,6 +142,7 @@ Deleting your Grain account doesn't delete:
 
 - your atproto account, or other apps' data in it, including posts you cross-posted to Bluesky;
 - members-only galleries in groups (delete them first with Delete my galleries here on each group's page), or your memberships and requests at the group host;
+- your messages, in each conversation and in Grain's copy (see Messages);
 - reports, labels, takedowns and moderation scores;
 - backups, for up to 14 days;
 - copies that other services made.

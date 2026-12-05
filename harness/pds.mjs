@@ -97,7 +97,11 @@ const net = await TestNetworkNoAppView.create({
 
 // Each service `--services` names, as its DID's document, made here: the
 // PDS reads it in place of the one its DID resolves to, as it proxies a
-// call naming it (`atproto-proxy`).
+// call naming it (`atproto-proxy`). Its keys are those the service's own
+// document names, at its origin's /.well-known/did.json (grain-serve's
+// `#atproto` key), read once the service answers: so a delegation token
+// grain-serve signs as did:web:grain.social, to read a conversation's
+// space, is checked here as a PDS checks it against the real document.
 const documents = new Map();
 for (const pair of list('--services')) {
 	const [service, origin] = pair.split('=');
@@ -111,10 +115,37 @@ for (const pair of list('--services')) {
 	doc.service.push({ id: `#${id}`, type: 'AtprotoService', serviceEndpoint: origin });
 	documents.set(did, doc);
 }
+const keyed = async (doc) => {
+	if (doc.verificationMethod) return doc;
+	const origin = doc.service[0].serviceEndpoint;
+	const own = await fetch(`${origin}/.well-known/did.json`)
+		.then((r) => (r.ok ? r.json() : undefined))
+		.catch(() => undefined);
+	if (own?.id === doc.id && Array.isArray(own.verificationMethod)) {
+		doc['@context'] = own['@context'] ?? doc['@context'];
+		doc.verificationMethod = own.verificationMethod;
+	}
+	return doc;
+};
 if (documents.size > 0) {
 	const dids = net.pds.ctx.idResolver.did;
 	const found = dids.resolve.bind(dids);
-	dids.resolve = async (did, forceRefresh) => documents.get(did) ?? found(did, forceRefresh);
+	dids.resolve = async (did, forceRefresh) => {
+		const doc = documents.get(did);
+		return doc ? keyed(doc) : found(did, forceRefresh);
+	};
+	// The services here are at loopback addresses, which the PDS's safe
+	// fetch refuses whatever the port (an IP host). A call to one goes out
+	// with the plain fetch, so the PDS reaches a conversation's notify
+	// endpoint (grain-serve's --groups-url, http://127.0.0.1:<port>), to
+	// confirm its registration (authorizeSpaceSync) and tell it of writes.
+	// Only in a world `--services` makes; the tests' PDS keeps the refusal.
+	const safe = net.pds.ctx.safeFetch;
+	net.pds.ctx.safeFetch = (input, init) => {
+		const url = new URL(input instanceof Request ? input.url : String(input));
+		const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+		return local ? globalThis.fetch(input, init) : safe(input, init);
+	};
 }
 // `--resolve-handles`: a handle not the PDS's own resolved by the PDS
 // itself, as a PDS with no AppView does, in place of asking the dev-env's

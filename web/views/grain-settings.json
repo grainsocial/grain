@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.42.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.43.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.actor.getPreferences",
 	"app": "Grain",
@@ -1881,6 +1881,79 @@
 									}
 								}
 							}
+						},
+						{
+							"component": "Text",
+							"props": {
+								"value": "Messages",
+								"style": "heading"
+							}
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"gap": "xs"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": "Who can message you",
+										"style": "strong"
+									}
+								},
+								{
+									"component": "Text",
+									"props": {
+										"value": "Who can start a conversation with you. One you have written in stays, whatever you choose.",
+										"style": "muted"
+									}
+								},
+								{
+									"component": "RichText",
+									"props": {
+										"value": "Messages on Grain aren't end-to-end encrypted. For encrypted messages, use [Germ](https://www.germnetwork.com/).",
+										"format": "markdown",
+										"style": "muted"
+									}
+								},
+								{
+									"component": "Choice",
+									"props": {
+										"label": "From",
+										"options": [
+											{
+												"label": "Everyone",
+												"value": "all"
+											},
+											{
+												"label": "People I follow",
+												"value": "follows"
+											},
+											{
+												"label": "No one",
+												"value": "none"
+											}
+										],
+										"on": {
+											"$": "response.preferences.@chatPref.allowIncoming"
+										},
+										"default": "follows",
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$type": "social.grain.actor.defs#chatPref",
+													"allowIncoming": {
+														"$on": true
+													}
+												}
+											}
+										}
+									}
+								}
+							]
 						}
 					]
 				},

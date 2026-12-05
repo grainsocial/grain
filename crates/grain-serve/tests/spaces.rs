@@ -1,10 +1,13 @@
 //! Permissioned spaces through grain-serve, against the reference PDS:
 //! whether an account's PDS is found to serve them, which decides who may
-//! post into a group's members-only pool; and groups, read from their
-//! group host ([`groups`]).
+//! post into a group's members-only pool; groups, read from their group
+//! host ([`groups`]); and one-to-one conversations, read as a member
+//! under grain-serve's own DID ([`chat`]).
 
 use crate::{net, site};
 
+#[path = "chat/mod.rs"]
+mod chat;
 #[path = "groups/mod.rs"]
 mod groups;
 

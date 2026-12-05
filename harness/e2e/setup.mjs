@@ -114,15 +114,18 @@ export const BLUESKY_PROFILES = {
 	}
 };
 
-/// A port free a moment ago.
+/// A port free a moment ago, below Linux's ephemeral range (32768 on), so
+/// that no part asking for any port (`listen(0)`: the PDS, PLC) is given
+/// it before the part it is meant for listens on it, as one was.
+const given = new Set();
 const free = () =>
 	new Promise((done, fail) => {
+		const port = 20000 + Math.floor(Math.random() * 12000);
+		if (given.has(port)) return free().then(done, fail);
+		given.add(port);
 		const server = createServer();
-		server.on('error', fail);
-		server.listen(0, '127.0.0.1', () => {
-			const { port } = server.address();
-			server.close(() => done(port));
-		});
+		server.on('error', (e) => (e.code === 'EADDRINUSE' ? free().then(done, fail) : fail(e)));
+		server.listen(port, '127.0.0.1', () => server.close(() => done(port)));
 	});
 
 /// `command` with `args`, its output kept under `name` in the logs; its
@@ -341,7 +344,9 @@ export default async function setup() {
 			process.execPath,
 			[
 				'harness/pds.mjs',
-				...['--accounts', 'alice,bob,carol,dave,erin'],
+				// moderation: Grain's moderation account, which each
+				// conversation's first send names a writer (docs/chat.md).
+				...['--accounts', 'alice,bob,carol,dave,erin,moderation'],
 				...['--services', services],
 				...['--lexicons', join(root, 'web/lexicons')]
 			],
@@ -385,6 +390,13 @@ export default async function setup() {
 				['--backfill', net.pds],
 				['--backfill-mirror', ''],
 				['--cdn', `${front.cdn}/`],
+				// Conversations (docs/chat.md): the PDS tells grain-serve of a
+				// conversation's writes at its notify endpoint, the groups' own
+				// address, here its port (which the PDS reaches, as pds.mjs lets
+				// a world's services be); browsers are still sent to
+				// grain.social's, as before.
+				['--groups-url', `http://127.0.0.1:${serve}`],
+				['--connect-url', 'https://grain.social'],
 				// Start a group: vouching to the group host above as grain's
 				// (did:web:groups.grain.social), at its https front, for
 				// accounts of any age, as every account here is minutes old.
@@ -403,6 +415,7 @@ export default async function setup() {
 					GRAIN_CA_CERTS: front.ca,
 					GRAIN_CDN_KEY: randomBytes(32).toString('hex'),
 					GRAIN_CDN_SALT: randomBytes(16).toString('hex'),
+					GRAIN_MODERATION_DID: net.accounts.find((a) => a.handle.startsWith('moderation.')).did,
 					RUST_LOG: 'info'
 				}
 			}
@@ -458,7 +471,9 @@ export default async function setup() {
 			pds: net.pds,
 			plc: net.plc,
 			accounts: net.accounts,
-			groupHost: front.groups
+			groupHost: front.groups,
+			// grain-serve's index, which flows read reports from.
+			index: join(dir, 'index.db')
 		});
 	} catch (e) {
 		stop();

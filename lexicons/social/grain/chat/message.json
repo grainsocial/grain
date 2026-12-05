@@ -1,0 +1,43 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.chat.message",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "description": "A message in a conversation, in its author's own repo in the conversation's space (social.grain.chat.convo).",
+      "record": {
+        "type": "object",
+        "required": ["text", "createdAt"],
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 10000,
+            "maxGraphemes": 1000,
+            "description": "What the message says, as plain text. Empty where it only shares something (embed)."
+          },
+          "embed": {
+            "type": "union",
+            "refs": ["#gallery"],
+            "description": "Something on Grain the message shares."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "gallery": {
+      "type": "object",
+      "description": "A public gallery shared in a message.",
+      "required": ["gallery"],
+      "properties": {
+        "gallery": {
+          "type": "ref",
+          "ref": "com.atproto.repo.strongRef"
+        }
+      }
+    }
+  }
+}

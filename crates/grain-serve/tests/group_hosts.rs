@@ -586,7 +586,7 @@ async fn a_group_that_cannot_be_read_is_passed_over() {
     let groups = w.app.groups.as_deref().unwrap();
     let meta = grain::space::meta(lost);
     for (space, status) in [("nonsense", 400), (meta.as_str(), 200)] {
-        let token = grain_serve::groups::notify::token(groups, space);
+        let token = groups.spaces.token(space);
         let update = json!({"$type": "com.atproto.space.notifySpaceUpdate#registrationExpired", "spaceRev": grain::keys::tid()});
         let body = json!({"space": space, "token": token, "update": update});
         let path = "/xrpc/com.atproto.space.notifySpaceUpdate";

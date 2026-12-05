@@ -33,6 +33,9 @@ pub struct Report {
     pub resolved_by: Option<String>,
     pub resolved_at: Option<String>,
     pub created_at: String,
+    /// For a report of a message: it and those around it, as Grain held
+    /// them when it was reported, as a JSON array.
+    pub messages: Option<String>,
 }
 
 impl Report {
@@ -68,7 +71,8 @@ pub struct Filter<'a> {
 fn reports_where(rest: &str) -> String {
     format!(
         "SELECT r.id, r.subject_uri, r.subject_did, r.label, r.reason_type, r.reason,
-           r.reported_by, h.handle, r.status, r.resolved_by, r.resolved_at, r.created_at
+           r.reported_by, h.handle, r.status, r.resolved_by, r.resolved_at, r.created_at,
+           r.messages
          FROM report r LEFT JOIN repo h ON h.did = r.reported_by {rest}"
     )
 }
@@ -107,6 +111,7 @@ fn report(r: &rusqlite::Row) -> rusqlite::Result<Report> {
         resolved_by: r.get(9)?,
         resolved_at: r.get(10)?,
         created_at: r.get(11)?,
+        messages: r.get(12)?,
     })
 }
 
@@ -134,7 +139,7 @@ pub(super) fn give(db: &Connection, label: &Label) -> rusqlite::Result<i64> {
 impl Index {
     /// Keeps `new`, open; the report as kept.
     pub fn file_report(&self, new: &NewReport) -> rusqlite::Result<Report> {
-        let filed = self.file(new, false)?;
+        let filed = self.file(new, false, None)?;
         Ok(filed.expect("a report is filed when none is asked to be open"))
     }
 
@@ -142,16 +147,29 @@ impl Index {
     /// label is open: a second would only split the review. The report
     /// kept, if one was.
     pub fn file_report_once(&self, new: &NewReport) -> rusqlite::Result<Option<Report>> {
-        self.file(new, true)
+        self.file(new, true, None)
     }
 
-    fn file(&self, new: &NewReport, once: bool) -> rusqlite::Result<Option<Report>> {
+    /// Keeps `new`, a report of a message, open, with `messages`, it and
+    /// those around it as Grain holds them now, as a JSON array; the report
+    /// as kept.
+    pub fn file_message_report(&self, new: &NewReport, messages: &str) -> rusqlite::Result<Report> {
+        let filed = self.file(new, false, Some(messages))?;
+        Ok(filed.expect("a report is filed when none is asked to be open"))
+    }
+
+    fn file(
+        &self,
+        new: &NewReport,
+        once: bool,
+        messages: Option<&str>,
+    ) -> rusqlite::Result<Option<Report>> {
         let db = self.db.lock().unwrap();
         let id: Option<i64> = db
             .query_row(
                 "INSERT INTO report (subject_uri, subject_did, label, reason_type, reason,
-                   reported_by, created_at)
-                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE NOT ?8 OR NOT EXISTS (
+                   reported_by, created_at, messages)
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9 WHERE NOT ?8 OR NOT EXISTS (
                    SELECT 1 FROM report WHERE subject_uri = ?1 AND label = ?3
                      AND status = 'open')
                  RETURNING id",
@@ -163,7 +181,8 @@ impl Index {
                     new.reason,
                     new.reported_by,
                     new.created_at,
-                    once
+                    once,
+                    messages
                 ],
                 |r| r.get(0),
             )

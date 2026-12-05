@@ -1,0 +1,40 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.chat.updateRead",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Mark a conversation of the viewer's read, up to its newest message. Kept by Grain for the viewer alone, not as a record. Requires auth, as a member of it.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["convo"],
+          "properties": {
+            "convo": {
+              "type": "string",
+              "maxLength": 2048,
+              "description": "The conversation's space, as an at:space/ URI."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["convo"],
+          "properties": {
+            "convo": { "type": "ref", "ref": "social.grain.chat.defs#convoView" }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "ConvoNotFound",
+          "description": "Grain knows no conversation of the viewer's by that space."
+        }
+      ]
+    }
+  }
+}

@@ -31,10 +31,15 @@ as an admin, an account grain's appview names in GRAIN_ADMIN_DIDS:
                 [--limit <n>] [--cursor <cursor>]
                                        reports, newest first, open ones unless
                                         --status says otherwise
-  admin resolve <id>                   close a report, giving out its label
+  admin report <id>                    a report, and for a message, it and the
+                                        messages around it, the one reported
+                                        marked >
+  admin resolve <id>                   close a report, giving out its label (a
+                                        message: taking it down)
   admin dismiss <id>                   close a report, giving out nothing
-  admin takedown <subject> [--undo]    take an account or a record down, or put
-                                        it back
+  admin takedown <subject> [--undo]    take an account, a record, or a message or
+                                        conversation (its at:space/ address)
+                                        down, or put it back
   admin status <subject>               whether it is taken down
   admin label <subject> <label> [--negate]
                                        give out a label, or negate it
@@ -171,7 +176,7 @@ pub async fn run(
 
 async fn admin(ctx: &Ctx, args: &mut Args<'_>, out: &mut dyn Write) -> Result<()> {
     let what = args.next(
-        "reports, resolve, dismiss, takedown, status, label, account, labels, add-repos or resync",
+        "reports, resolve, dismiss, report, takedown, status, label, account, labels, add-repos or resync",
     )?;
     let appview = Appview::new(ctx).await?;
     match what {
@@ -196,6 +201,18 @@ async fn admin(ctx: &Ctx, args: &mut Args<'_>, out: &mut dyn Write) -> Result<()
             match found["cursor"].as_str() {
                 Some(next) => writeln!(out, "{total} in all; more with --cursor {next}")?,
                 None => writeln!(out, "{total} in all")?,
+            }
+        }
+        "report" => {
+            let id = args
+                .next("<id>")?
+                .parse()
+                .context("a report's id is a number")?;
+            args.done()?;
+            let report = appview.report_by_id(id).await?;
+            writeln!(out, "{}", report_line(&report))?;
+            for m in report["messages"].as_array().into_iter().flatten() {
+                writeln!(out, "{}", message_line(m))?;
             }
         }
         verb @ ("resolve" | "dismiss") => {
@@ -297,6 +314,18 @@ fn report_line(r: &Value) -> String {
     )
 }
 
+/// A message a report keeps on a line: `>` for the one reported, when it
+/// was sent, its author and its text, tab-separated.
+fn message_line(m: &Value) -> String {
+    let mark = if m["reported"] == true { ">" } else { " " };
+    let said = text(&m["text"]).replace(['\n', '\t'], " ");
+    format!(
+        "{mark}\t{}\t{}\t{said}",
+        text(&m["sentAt"]),
+        text(&m["author"])
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,6 +339,18 @@ mod tests {
         assert_eq!(report_line(&r), "4\topen\tspam\tdid:plc:b\ta.test\tads");
         let bare = json!({"id": 5, "reportedBy": "did:plc:a"});
         assert_eq!(report_line(&bare), "5\t\t\t\tdid:plc:a\t");
+    }
+
+    #[test]
+    fn a_reported_message_is_a_line_marked() {
+        let m = json!({"reported": true, "sentAt": "2026-12-04T00:00:00Z",
+            "author": "did:plc:b", "text": "go\naway"});
+        assert_eq!(
+            message_line(&m),
+            ">\t2026-12-04T00:00:00Z\tdid:plc:b\tgo away"
+        );
+        let around = json!({"reported": false, "author": "did:plc:a", "text": "hi"});
+        assert_eq!(message_line(&around), " \t\tdid:plc:a\thi");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.42.0/schemas/json/app.json",
-	"hud": ">=0.42.1-main.20261205002001.d349ea0bdab2",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.43.0/schemas/json/app.json",
+	"hud": ">=0.43.1-main.20261205040632.43e694be47a9",
 	"domain": "grain.social",
 	"name": "Grain",
 	"head": {
@@ -213,6 +213,27 @@
 			}
 		},
 		{
+			"label": "Messages",
+			"icon": "send",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.chat.listConvos"
+				}
+			},
+			"badge": {
+				"call": {
+					"name": "query",
+					"args": {
+						"method": "social.grain.chat.getUnreadCount",
+						"params": {},
+						"service": "did:web:grain.social#grain_appview"
+					}
+				},
+				"count": "count"
+			}
+		},
+		{
 			"label": "Profile",
 			"icon": "people",
 			"call": {
@@ -344,6 +365,35 @@
 			"call": {
 				"name": "query",
 				"args": { "method": "social.grain.notification.listNotifications" }
+			}
+		},
+		{
+			"path": "/messages",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.chat.listConvos" }
+			}
+		},
+		{
+			"path": "/messages/with/{actor}",
+			"tab": "Messages",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.chat.getConvoAvailability",
+					"params": { "member": "{actor:did}" }
+				}
+			}
+		},
+		{
+			"path": "/messages/{authority}/{key}",
+			"tab": "Messages",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.chat.getMessages",
+					"params": { "convo": "at:space/{authority:did}/social.grain.chat.convo/{key}" }
+				}
 			}
 		},
 		{

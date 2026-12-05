@@ -7,6 +7,7 @@
 //! ([`push`]), the stories it watched ([`story`]), muting ([`graph`]),
 //! moderation ([`moderation`]), permissioned spaces ([`spaces`]), groups
 //! ([`groups`]) and vouching for people to start them ([`admission`]),
+//! one-to-one conversations ([`chat`]),
 //! what goes with a gallery ([`gallery`]), accounts
 //! that go ([`accounts`]), draws the cards links unfurl into ([`og`]),
 //! and serves the apps' OAuth client document ([`apps`]); what it does
@@ -20,6 +21,7 @@ pub mod admission;
 pub mod apps;
 pub mod backfill;
 pub mod cdn;
+pub mod chat;
 pub mod classify;
 pub mod did;
 pub mod edge;
@@ -89,7 +91,7 @@ pub const FLAGS: &[&str] = &[
 
 /// What `grain-serve` says of its flags when given one it does not take.
 pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>]
-environment: GRAIN_ADMIN_DIDS, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
+environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
 /// secrets, key files and who its admins are, its environment.
@@ -144,6 +146,12 @@ pub struct Settings {
     /// `GRAIN_ADMIN_DIDS`, from the environment: the DIDs of the accounts
     /// that moderate, separated by commas or spaces ([`moderation`]).
     pub admins: Vec<String>,
+    /// `GRAIN_MODERATION_DID`, from the environment: Grain's moderation
+    /// account, which each conversation's starter names a writer in it,
+    /// for Grain's moderators to label what breaks Grain's rules there
+    /// ([`chat`]). None names none: conversations start with no
+    /// moderation account in them, as [`Settings::warn`] says.
+    pub moderation: Option<String>,
     /// `GRAIN_APNS_KEY_FILE` and `GRAIN_FCM_KEY_FILE` from the
     /// environment, and `--apns-*` and `--fcm-*`
     /// ([`push::Config::given`]): the services notifications are pushed
@@ -230,6 +238,7 @@ impl Settings {
                 .filter(|did| !did.is_empty())
                 .map(str::to_string)
                 .collect(),
+            moderation: get("GRAIN_MODERATION_DID"),
             push: push::Config::given(given),
             clef: classify::clef::Config::given(given),
             check_index: get("--check-index").map(PathBuf::from),
@@ -241,6 +250,20 @@ impl Settings {
                 None => None,
             },
         })
+    }
+
+    /// Says, once as the server starts, what these settings leave out that
+    /// is missed later: with no `GRAIN_MODERATION_DID`, conversations
+    /// start with no moderation account in them, and nothing admits one
+    /// afterwards. Whether it said anything.
+    pub fn warn(&self) -> bool {
+        if self.moderation.is_some() {
+            return false;
+        }
+        tracing::warn!(
+            "GRAIN_MODERATION_DID is not set: conversations start with no moderation account in them"
+        );
+        true
     }
 
     /// The backfill these settings ask for, of `app`'s index, for the
@@ -394,6 +417,7 @@ impl Settings {
                 .as_ref()
                 .map(|u| u.trim_end_matches('/').into()),
             admins: self.admins.clone(),
+            moderation: self.moderation.clone(),
             cards: og::Cards::default(),
             rankings: Default::default(),
             admission: admission::Admission {
@@ -426,6 +450,9 @@ pub struct App {
     pub public_url: Option<String>,
     /// The accounts that moderate, by DID ([`moderation`]).
     pub admins: Vec<String>,
+    /// Grain's moderation account, by DID, if it has one: a writer in each
+    /// conversation, never shown as a person in it ([`chat`]).
+    pub moderation: Option<String>,
     /// The OpenGraph cards drawn lately.
     pub cards: og::Cards,
     /// The For You rankings made lately ([`read::foryou::Rankings`]).
@@ -447,6 +474,7 @@ impl App {
             bsky_appview: None,
             public_url: None,
             admins: Vec::new(),
+            moderation: None,
             cards: og::Cards::default(),
             rankings: Default::default(),
             admission: admission::Admission::default(),
@@ -480,6 +508,7 @@ pub fn check_index(path: &std::path::Path) -> anyhow::Result<String> {
 /// The routes the server answers; anything else is not found.
 pub fn router(app: Arc<App>) -> Router {
     let routes = spaces::routes(moderation::routes(og::routes(read::routes(Router::new()))));
+    let routes = chat::routes(routes);
     groups::routes(routes, &app)
         .route("/healthz", get(status::healthz))
         .route("/_status", get(status::status))
@@ -646,6 +675,7 @@ mod tests {
             ]),
             |name| match name {
                 "GRAIN_ADMIN_DIDS" => Some("did:plc:alice, did:web:bob.test".into()),
+                "GRAIN_MODERATION_DID" => Some("did:plc:moderation".into()),
                 "GRAIN_CDN_KEY" => Some("00".into()),
                 "BUNNY_API_KEY" => Some("sekrit".into()),
                 // A setting is a flag: its variable is never read.
@@ -656,6 +686,9 @@ mod tests {
         .unwrap();
         assert_eq!(set.listen.as_deref(), Some("0.0.0.0:2600"));
         assert_eq!(set.admins, ["did:plc:alice", "did:web:bob.test"]);
+        assert_eq!(set.moderation.as_deref(), Some("did:plc:moderation"));
+        assert!(!set.warn(), "nothing to say");
+        assert!(Settings::default().warn(), "no moderation account");
         assert_eq!(
             set.bsky_appview.as_deref(),
             Some("https://public.api.bsky.app")

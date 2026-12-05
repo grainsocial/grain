@@ -42,6 +42,7 @@ fn main() -> anyhow::Result<()> {
 
 async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     let app = settings.app(Ctx::new(Env::from_process()))?;
+    settings.warn();
     if let Some(backfill) = settings.backfill(&app)? {
         tokio::spawn(backfill.run());
     }
@@ -69,5 +70,6 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     ));
     let app = Arc::new(app);
     grain_serve::groups::sync::start(app.clone());
+    grain_serve::chat::sync::start(app.clone());
     grain_serve::serve(listener, app).await
 }

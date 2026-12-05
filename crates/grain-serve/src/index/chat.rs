@@ -1,0 +1,661 @@
+//! Conversations as grain-serve last read them ([`crate::chat::sync`]),
+//! the tables of V23 ([`super::schema`]): each conversation, the accounts
+//! in it a row each, as its published member list names them, each
+//! account's messages, the `!takedown` labels standing in it, and where
+//! each repo in it was last read. A conversation is kept repo by repo as
+//! each is read, hidden while its authority's PDS refuses Grain, and
+//! forgotten whole. What an account read of one (`updateRead`) is kept
+//! beside its row, and what an admin took down in one (`chat_takedown`,
+//! V24) apart from them: nothing on the network says either again.
+
+use super::{Index, PutError, refused};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::Value;
+
+/// The collection of a message in a conversation.
+pub const MESSAGE: &str = "social.grain.chat.message";
+
+/// An account in a conversation, and what it may there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Member {
+    pub did: String,
+    pub read: bool,
+    pub write: bool,
+}
+
+/// A conversation, as the index keeps it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Convo {
+    pub space: String,
+    /// Who started it, the space's authority.
+    pub authority: String,
+    /// When Grain first held it.
+    pub held_at: String,
+    /// The authority's PDS it was last read at.
+    pub host: Option<String>,
+    /// Whether its member list was published when last read.
+    pub published: bool,
+    /// Since when its authority's PDS has refused Grain, if it does.
+    pub refused_at: Option<String>,
+    /// The accounts in it, its authority among them, by DID.
+    pub members: Vec<Member>,
+}
+
+/// A message, as its author's repo in a conversation holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Message {
+    pub rkey: String,
+    pub cid: String,
+    pub text: String,
+    /// Its `embed`, as JSON.
+    pub embed: Option<String>,
+    pub created_at: String,
+}
+
+/// What a read of a repo found of its messages.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Messages {
+    /// All of them, in place of all kept.
+    Whole(Vec<Message>),
+    /// Those changed since the read before, by key: each as it is now, or
+    /// none for one deleted.
+    Changed(Vec<(String, Option<Message>)>),
+}
+
+/// Where a repo in a conversation was read to: its revision, and its set
+/// hash there, where the read vouched for one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RepoAt {
+    pub rev: String,
+    pub hash: Option<Vec<u8>>,
+}
+
+/// The URI of `author`'s message `rkey` in `space`.
+pub fn message_uri(space: &str, author: &str, rkey: &str) -> String {
+    format!("{space}/{author}/{MESSAGE}/{rkey}")
+}
+
+/// When a conversation was last active: its newest message's sending,
+/// else when it was first held.
+const LAST_SQL: &str = "UPDATE chat_member SET last_at = coalesce(
+    (SELECT sent_at FROM chat_message WHERE space = ?1 ORDER BY sent_at DESC LIMIT 1),
+    (SELECT held_at FROM chat_convo WHERE space = ?1))
+  WHERE space = ?1";
+
+/// A message kept: one held already keeps when it was first held, and is
+/// sent at the earlier of that and when it says it was made.
+const PUT_SQL: &str = "INSERT INTO chat_message
+    (space, author, rkey, cid, text, embed, created_at, held_at, sent_at)
+  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
+    min(coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', ?7), ?8), ?8))
+  ON CONFLICT (space, author, rkey) DO UPDATE SET cid = excluded.cid, text = excluded.text,
+    embed = excluded.embed, created_at = excluded.created_at,
+    sent_at = min(coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', excluded.created_at),
+      chat_message.held_at), chat_message.held_at)";
+
+const CONVO_SQL: &str =
+    "SELECT authority, held_at, host, published, refused_at FROM chat_convo WHERE space = ?1";
+const HELD_SQL: &str =
+    "SELECT cid FROM chat_message WHERE space = ?1 AND author = ?2 AND rkey = ?3";
+const KEYS_SQL: &str = "SELECT rkey FROM chat_message WHERE space = ?1 AND author = ?2";
+const DROP_SQL: &str = "DELETE FROM chat_message WHERE space = ?1 AND author = ?2 AND rkey = ?3";
+const MEMBERS_SQL: &str = "SELECT did, read, write FROM chat_member WHERE space = ?1 ORDER BY did";
+const MEMBER_SQL: &str = "INSERT INTO chat_member (did, space, read, write, last_at)
+  VALUES (?1, ?2, ?3, ?4, '')
+  ON CONFLICT (did, space) DO UPDATE SET read = excluded.read, write = excluded.write";
+const LEAVE_SQL: &str = "DELETE FROM chat_member WHERE did = ?1 AND space = ?2";
+const REPO_SQL: &str = "SELECT rev, hash FROM chat_repo WHERE space = ?1 AND repo = ?2";
+const READ_SQL: &str = "UPDATE chat_member SET read_at = ?3 WHERE did = ?1 AND space = ?2";
+/// `?1`'s read of `?2` advanced to at least `?3`, as writing there does.
+const WROTE_SQL: &str =
+    "UPDATE chat_member SET read_at = max(read_at, ?3) WHERE did = ?1 AND space = ?2";
+const ANEW_SQL: &str = "SELECT space FROM chat_convo INDEXED BY chat_convo_anew WHERE anew = 1";
+const MOVED_SQL: &str = "UPDATE chat_convo SET anew = 1 WHERE authority = ?1";
+/// What an admin took down in a conversation, or put back.
+const TAKE_DOWN_SQL: &str =
+    "INSERT OR IGNORE INTO chat_takedown (space, subject, taken_by, taken_at)
+  VALUES (?1, ?2, ?3, ?4)";
+const PUT_BACK_SQL: &str = "DELETE FROM chat_takedown WHERE space = ?1 AND subject = ?2";
+/// A message held, and those sent just before and after it, as a report
+/// keeps them.
+const AT_SQL: &str = "SELECT author, rkey, cid, text, embed, sent_at FROM chat_message
+  WHERE space = ?1 AND author = ?2 AND rkey = ?3";
+const BEFORE_SQL: &str = "SELECT author, rkey, cid, text, embed, sent_at FROM chat_message
+  WHERE space = ?1 AND (sent_at, author, rkey) < (?2, ?3, ?4)
+  ORDER BY sent_at DESC, author DESC, rkey DESC LIMIT ?5";
+const AFTER_SQL: &str = "SELECT author, rkey, cid, text, embed, sent_at FROM chat_message
+  WHERE space = ?1 AND (sent_at, author, rkey) > (?2, ?3, ?4)
+  ORDER BY sent_at, author, rkey LIMIT ?5";
+
+/// A message as the index holds it, its author's and when it was sent
+/// among them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Held {
+    pub author: String,
+    pub rkey: String,
+    pub cid: String,
+    pub text: String,
+    /// Its `embed`, as JSON.
+    pub embed: Option<String>,
+    pub sent_at: String,
+}
+
+fn held(r: &rusqlite::Row) -> rusqlite::Result<Held> {
+    Ok(Held {
+        author: r.get(0)?,
+        rkey: r.get(1)?,
+        cid: r.get(2)?,
+        text: r.get(3)?,
+        embed: r.get(4)?,
+        sent_at: r.get(5)?,
+    })
+}
+
+impl Index {
+    /// The message `value` says, `rkey` of `cid`: refused unless it is a
+    /// `social.grain.chat.message` that fits its lexicon.
+    pub fn chat_message(&self, rkey: &str, cid: &str, value: &Value) -> Result<Message, PutError> {
+        if value.get("$type").is_some_and(|t| t != MESSAGE) {
+            return Err(refused("$type", format!("must be {MESSAGE}")));
+        }
+        let checked = self.lexicons.validate_record(MESSAGE, value);
+        checked.map_err(PutError::Refused)?;
+        Ok(Message {
+            rkey: rkey.to_string(),
+            cid: cid.to_string(),
+            text: value["text"].as_str().unwrap_or_default().to_string(),
+            embed: value.get("embed").map(Value::to_string),
+            created_at: value["createdAt"].as_str().unwrap_or_default().to_string(),
+        })
+    }
+
+    /// Keeps the conversation `space`, started by `authority`, as read now
+    /// at `host`, its authority's PDS: no longer refused; one new to the
+    /// index held from now; read anew, every repo from its start, where
+    /// its host moved. Where its member list is `published`, its accounts
+    /// are `members` (its authority among them), one no longer named taken
+    /// out; where not, those last read stay, and it shows to no one. Each
+    /// account is tracked, for its host's word on it ([`Index::track`]).
+    /// Whether the index did not hold it.
+    pub fn keep_convo(
+        &self,
+        space: &str,
+        authority: &str,
+        host: &str,
+        published: bool,
+        members: &[Member],
+    ) -> rusqlite::Result<bool> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let now = grain::keys::now_iso();
+        let new = tx.execute(
+            "INSERT OR IGNORE INTO chat_convo (space, authority, held_at) VALUES (?1, ?2, ?3)",
+            params![space, authority, now],
+        )? == 1;
+        let moved = "SELECT host IS NOT NULL AND host <> ?2 FROM chat_convo WHERE space = ?1";
+        if tx.query_row(moved, [space, host], |r| r.get::<_, bool>(0))? {
+            tx.execute("DELETE FROM chat_repo WHERE space = ?1", [space])?;
+        }
+        tx.execute(
+            "UPDATE chat_convo SET host = ?2, anew = 0, published = ?3, refused_at = NULL WHERE space = ?1",
+            params![space, host, published],
+        )?;
+        if published {
+            for gone in dids(&tx, space)?
+                .iter()
+                .filter(|d| !members.iter().any(|m| m.did == **d))
+            {
+                tx.execute(LEAVE_SQL, [gone, space])?;
+            }
+            for m in members {
+                tx.execute(MEMBER_SQL, params![m.did, space, m.read, m.write])?;
+            }
+        }
+        tx.execute(LAST_SQL, [space])?;
+        tx.commit()?;
+        drop(db);
+        for m in members {
+            self.track(&m.did)?;
+        }
+        Ok(new)
+    }
+
+    /// The conversation `space`, if the index holds it.
+    pub fn chat_convo(&self, space: &str) -> rusqlite::Result<Option<Convo>> {
+        let db = self.db.lock().unwrap();
+        let found = db.query_row(CONVO_SQL, [space], |r| {
+            Ok(Convo {
+                space: space.to_string(),
+                authority: r.get(0)?,
+                held_at: r.get(1)?,
+                host: r.get(2)?,
+                published: r.get(3)?,
+                refused_at: r.get(4)?,
+                members: Vec::new(),
+            })
+        });
+        let Some(mut convo) = found.optional()? else {
+            return Ok(None);
+        };
+        let mut stmt = db.prepare_cached(MEMBERS_SQL)?;
+        let members = stmt.query_map([space], |r| {
+            Ok(Member {
+                did: r.get(0)?,
+                read: r.get(1)?,
+                write: r.get(2)?,
+            })
+        })?;
+        convo.members = members.collect::<rusqlite::Result<_>>()?;
+        Ok(Some(convo))
+    }
+
+    /// Every conversation the index holds, by its space.
+    pub fn chat_spaces(&self) -> rusqlite::Result<Vec<String>> {
+        let sql = "SELECT space FROM chat_convo -- scans: chat_convo, as the hourly read of every conversation lists them";
+        self.spaces(sql, [])
+    }
+
+    /// The conversations to read anew, their authority having moved since
+    /// they were read ([`Index::chat_authority_moved`]).
+    pub fn chat_spaces_anew(&self) -> rusqlite::Result<Vec<String>> {
+        self.spaces(ANEW_SQL, [])
+    }
+
+    fn spaces(&self, sql: &str, p: impl rusqlite::Params) -> rusqlite::Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare_cached(sql)?;
+        let spaces = stmt.query_map(p, |r| r.get(0))?;
+        spaces.collect()
+    }
+
+    /// Says that `did`'s identity changed, as a Jetstream `#identity` event
+    /// does: each conversation it started is read anew, as its PDS may be
+    /// another ([`crate::chat::sync`]). How many.
+    pub fn chat_authority_moved(&self, did: &str) -> rusqlite::Result<usize> {
+        self.db.lock().unwrap().execute(MOVED_SQL, [did])
+    }
+
+    /// Says that the authority's PDS refused Grain the conversation
+    /// `space`: it shows and pushes no more, from the first refusal on.
+    /// Since when it has been refused; none if the index does not hold it.
+    pub fn refuse_convo(&self, space: &str) -> rusqlite::Result<Option<String>> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "UPDATE chat_convo SET refused_at = coalesce(refused_at, ?2) WHERE space = ?1",
+            [space, &grain::keys::now_iso()],
+        )?;
+        let sql = "SELECT refused_at FROM chat_convo WHERE space = ?1";
+        db.query_row(sql, [space], |r| r.get(0)).optional()
+    }
+
+    /// Forgets the conversation `space` and everything kept of it.
+    pub fn forget_convo(&self, space: &str) -> rusqlite::Result<bool> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        for gone in dids(&tx, space)? {
+            tx.execute(LEAVE_SQL, [&gone, space])?;
+        }
+        tx.execute("DELETE FROM chat_message WHERE space = ?1", [space])?;
+        tx.execute("DELETE FROM chat_repo WHERE space = ?1", [space])?;
+        tx.execute("DELETE FROM chat_label WHERE space = ?1", [space])?;
+        let held = tx.execute("DELETE FROM chat_convo WHERE space = ?1", [space])? == 1;
+        tx.commit()?;
+        Ok(held)
+    }
+
+    /// Keeps `subjects` as what the `!takedown` labels of `space`'s
+    /// authority there hide, in place of those kept.
+    pub fn keep_chat_labels(&self, space: &str, subjects: &[String]) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM chat_label WHERE space = ?1", [space])?;
+        for subject in subjects {
+            tx.execute(
+                "INSERT OR IGNORE INTO chat_label (space, subject) VALUES (?1, ?2)",
+                [space, subject],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// Takes `subject` in the conversation `space` down, by the admin
+    /// `by`'s word, or puts it back (`applied` false): a message by its
+    /// URI, an account's messages there by its DID, or the conversation
+    /// by its space. Whether that changed what was kept.
+    pub fn take_down_in_convo(
+        &self,
+        space: &str,
+        subject: &str,
+        by: &str,
+        applied: bool,
+    ) -> rusqlite::Result<bool> {
+        let db = self.db.lock().unwrap();
+        let changed = match applied {
+            true => db.execute(
+                TAKE_DOWN_SQL,
+                params![space, subject, by, grain::keys::now_iso()],
+            )?,
+            false => db.execute(PUT_BACK_SQL, [space, subject])?,
+        };
+        Ok(changed == 1)
+    }
+
+    /// `author`'s message `rkey` in `space`, if the index holds it, with
+    /// as many as `around` of the messages sent before it and after it
+    /// there, shown or not: the oldest first.
+    pub fn chat_around(
+        &self,
+        space: &str,
+        author: &str,
+        rkey: &str,
+        around: usize,
+    ) -> rusqlite::Result<Option<Vec<Held>>> {
+        let db = self.db.lock().unwrap();
+        let found = db
+            .query_row(AT_SQL, [space, author, rkey], held)
+            .optional()?;
+        let Some(at) = found else {
+            return Ok(None);
+        };
+        let near = |sql: &str| -> rusqlite::Result<Vec<Held>> {
+            let mut stmt = db.prepare_cached(sql)?;
+            let at = params![space, at.sent_at, author, rkey, around as i64];
+            let rows = stmt.query_map(at, held)?;
+            rows.collect()
+        };
+        let mut all = near(BEFORE_SQL)?;
+        all.reverse();
+        all.push(at.clone());
+        all.extend(near(AFTER_SQL)?);
+        Ok(Some(all))
+    }
+
+    /// Where `repo`'s repo in `space` was last read to, if it was.
+    pub fn chat_repo(&self, space: &str, repo: &str) -> rusqlite::Result<Option<RepoAt>> {
+        let db = self.db.lock().unwrap();
+        let found = db.query_row(REPO_SQL, [space, repo], |r| {
+            Ok(RepoAt {
+                rev: r.get(0)?,
+                hash: r.get(1)?,
+            })
+        });
+        found.optional()
+    }
+
+    /// Keeps what a read of `author`'s repo in `space` found of their
+    /// `messages`, read to `at` (none to read it whole next time), at
+    /// once: a message new to the index marks the conversation read by
+    /// its author up to it, as writing in it answers what came before. The
+    /// URIs of the messages new to the index, each told to push
+    /// ([`Index::to_push`]).
+    pub fn keep_chat_repo(
+        &self,
+        space: &str,
+        author: &str,
+        at: Option<&RepoAt>,
+        messages: Messages,
+    ) -> rusqlite::Result<Vec<String>> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let now = grain::keys::now_iso();
+        let changed = match messages {
+            Messages::Changed(changed) => changed,
+            Messages::Whole(all) => {
+                let keys: Vec<String> = {
+                    let mut stmt = tx.prepare_cached(KEYS_SQL)?;
+                    let keys = stmt.query_map([space, author], |r| r.get(0))?;
+                    keys.collect::<rusqlite::Result<_>>()?
+                };
+                let gone = keys
+                    .into_iter()
+                    .filter(|k| !all.iter().any(|m| m.rkey == *k));
+                let gone: Vec<(String, Option<Message>)> = gone.map(|k| (k, None)).collect();
+                let kept = all.into_iter().map(|m| (m.rkey.clone(), Some(m)));
+                gone.into_iter().chain(kept).collect()
+            }
+        };
+        let mut created = Vec::new();
+        for (rkey, message) in changed {
+            let held: Option<String> = tx
+                .query_row(HELD_SQL, [space, author, &rkey], |r| r.get(0))
+                .optional()?;
+            match message {
+                None => drop(tx.execute(DROP_SQL, [space, author, &rkey])?),
+                Some(m) if held.as_deref() == Some(m.cid.as_str()) => {}
+                Some(m) => {
+                    tx.execute(
+                        PUT_SQL,
+                        params![
+                            space,
+                            author,
+                            m.rkey,
+                            m.cid,
+                            m.text,
+                            m.embed,
+                            m.created_at,
+                            now
+                        ],
+                    )?;
+                    if held.is_none() {
+                        created.push(message_uri(space, author, &rkey));
+                    }
+                }
+            }
+        }
+        match at {
+            Some(at) => tx.execute(
+                "INSERT INTO chat_repo (space, repo, rev, hash) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (space, repo) DO UPDATE SET rev = excluded.rev, hash = excluded.hash",
+                params![space, author, at.rev, at.hash],
+            )?,
+            None => tx.execute(
+                "DELETE FROM chat_repo WHERE space = ?1 AND repo = ?2",
+                [space, author],
+            )?,
+        };
+        if !created.is_empty() {
+            tx.execute(WROTE_SQL, params![author, space, now])?;
+        }
+        tx.execute(LAST_SQL, [space])?;
+        tx.commit()?;
+        drop(db);
+        created.iter().for_each(|uri| self.to_push(uri));
+        Ok(created)
+    }
+
+    /// Marks `space` read by `did`, one of its accounts, up to now:
+    /// whether it is one of them.
+    pub fn mark_read(&self, did: &str, space: &str) -> rusqlite::Result<bool> {
+        let db = self.db.lock().unwrap();
+        Ok(db.execute(READ_SQL, params![did, space, grain::keys::now_iso()])? == 1)
+    }
+}
+
+/// The accounts in `space`, by DID.
+fn dids(db: &Connection, space: &str) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = db.prepare_cached("SELECT did FROM chat_member WHERE space = ?1")?;
+    let dids = stmt.query_map([space], |r| r.get(0))?;
+    dids.collect()
+}
+
+/// The statements the index runs of conversations, for the plans' test.
+#[cfg(test)]
+pub fn queries() -> Vec<String> {
+    [
+        LAST_SQL,
+        PUT_SQL,
+        CONVO_SQL,
+        HELD_SQL,
+        KEYS_SQL,
+        DROP_SQL,
+        MEMBERS_SQL,
+        MEMBER_SQL,
+        LEAVE_SQL,
+        REPO_SQL,
+        READ_SQL,
+        WROTE_SQL,
+        ANEW_SQL,
+        MOVED_SQL,
+        TAKE_DOWN_SQL,
+        PUT_BACK_SQL,
+        AT_SQL,
+        BEFORE_SQL,
+        AFTER_SQL,
+        "SELECT did FROM chat_member WHERE space = ?1",
+        "SELECT host IS NOT NULL AND host <> ?2 FROM chat_convo WHERE space = ?1",
+        "UPDATE chat_convo SET refused_at = coalesce(refused_at, ?2) WHERE space = ?1",
+        "DELETE FROM chat_message WHERE space = ?1",
+        "DELETE FROM chat_repo WHERE space = ?1",
+        "DELETE FROM chat_label WHERE space = ?1",
+    ]
+    .map(str::to_string)
+    .to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const SPACE: &str = "at:space/did:plc:a/social.grain.chat.convo/3l2fhtq5xwk2a";
+
+    fn message(index: &Index, rkey: &str, text: &str, at: &str) -> Message {
+        let value = json!({"$type": MESSAGE, "text": text, "createdAt": at});
+        index
+            .chat_message(rkey, &format!("cid-{text}"), &value)
+            .unwrap()
+    }
+
+    fn member(did: &str) -> Member {
+        Member {
+            did: did.into(),
+            read: true,
+            write: true,
+        }
+    }
+
+    fn sent(index: &Index) -> Vec<(String, String)> {
+        index.read(|db| {
+            let sql =
+                "SELECT rkey, sent_at FROM chat_message WHERE space = ?1 ORDER BY sent_at, rkey";
+            let mut stmt = db.prepare(sql).unwrap();
+            let rows = stmt
+                .query_map([SPACE], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            rows.map(Result::unwrap).collect()
+        })
+    }
+
+    #[test]
+    fn a_conversation_is_kept_member_by_member_and_forgotten_whole() {
+        let index = Index::memory().unwrap();
+        let (a, b, c) = ("did:plc:a", "did:plc:b", "did:plc:c");
+        let host = "https://pds.test";
+        assert!(
+            index
+                .keep_convo(SPACE, a, host, true, &[member(a), member(b)])
+                .unwrap()
+        );
+        assert!(
+            !index
+                .keep_convo(SPACE, a, host, true, &[member(a), member(b)])
+                .unwrap()
+        );
+        assert!(index.tracks(b), "its accounts are tracked");
+        let convo = index.chat_convo(SPACE).unwrap().unwrap();
+        assert_eq!(convo.members, [member(a), member(b)]);
+        assert!(convo.published && convo.refused_at.is_none());
+        assert_eq!(convo.host.as_deref(), Some(host));
+        assert_eq!(index.chat_spaces().unwrap(), [SPACE]);
+        // A third account is a row more; one gone, a row less; a list not
+        // published leaves those last read.
+        index
+            .keep_convo(SPACE, a, host, true, &[member(a), member(c)])
+            .unwrap();
+        let members = index.chat_convo(SPACE).unwrap().unwrap().members;
+        assert_eq!(members, [member(a), member(c)]);
+        index.keep_convo(SPACE, a, host, false, &[]).unwrap();
+        let convo = index.chat_convo(SPACE).unwrap().unwrap();
+        assert!(!convo.published);
+        assert_eq!(convo.members, [member(a), member(c)]);
+        // A message is sent no later than it was first held; one that
+        // says no time it reads as is sent when held.
+        let early = message(&index, "1", "hi", "2026-01-01T00:00:00Z");
+        let ahead = message(&index, "2", "later", "2999-01-01T00:00:00Z");
+        let odd = message(&index, "3", "odd", "2026-01-01T00:00:00+01:00");
+        let at = RepoAt {
+            rev: "3l2fhtq5xwk2b".into(),
+            hash: Some(vec![1, 2]),
+        };
+        let whole = Messages::Whole(vec![early, ahead.clone(), odd]);
+        let made = index.keep_chat_repo(SPACE, a, Some(&at), whole).unwrap();
+        assert_eq!(made.len(), 3);
+        assert_eq!(made[0], format!("{SPACE}/{a}/{MESSAGE}/1"));
+        let order = sent(&index);
+        assert_eq!(order[0], ("3".into(), "2025-12-31T23:00:00.000Z".into()));
+        assert_eq!(order[1].0, "1");
+        assert!(order[2].1.as_str() < "2999", "{order:?}");
+        assert_eq!(index.chat_repo(SPACE, a).unwrap(), Some(at.clone()));
+        // Read again: the same are new to no one, a change is kept, and
+        // one gone from a whole read goes.
+        let edited = message(&index, "2", "edited", "2999-01-01T00:00:00Z");
+        let changed = Messages::Changed(vec![("2".into(), Some(edited)), ("1".into(), None)]);
+        assert!(
+            index
+                .keep_chat_repo(SPACE, a, Some(&at), changed)
+                .unwrap()
+                .is_empty()
+        );
+        let rows: Vec<String> = sent(&index).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(rows, ["3", "2"]);
+        let whole = Messages::Whole(vec![ahead]);
+        assert!(
+            index
+                .keep_chat_repo(SPACE, a, None, whole)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(sent(&index).len(), 1);
+        assert_eq!(index.chat_repo(SPACE, a).unwrap(), None);
+        // Its authority moved: read anew, every repo from its start.
+        index
+            .keep_chat_repo(SPACE, a, Some(&at), Messages::Changed(vec![]))
+            .unwrap();
+        assert_eq!(index.chat_authority_moved(a).unwrap(), 1);
+        assert_eq!(index.chat_spaces_anew().unwrap(), [SPACE]);
+        index
+            .keep_convo(SPACE, a, "https://elsewhere.test", true, &[member(a)])
+            .unwrap();
+        assert_eq!(index.chat_repo(SPACE, a).unwrap(), None);
+        assert!(index.chat_spaces_anew().unwrap().is_empty());
+        // Refused, since the first refusal.
+        let since = index.refuse_convo(SPACE).unwrap().unwrap();
+        assert_eq!(index.refuse_convo(SPACE).unwrap(), Some(since));
+        assert_eq!(
+            index.refuse_convo("at:space/did:plc:z/x.y.z/1").unwrap(),
+            None
+        );
+        index
+            .keep_chat_labels(SPACE, &[b.to_string(), b.to_string()])
+            .unwrap();
+        assert!(index.mark_read(a, SPACE).unwrap());
+        assert!(!index.mark_read(b, SPACE).unwrap(), "no longer in it");
+        assert!(index.forget_convo(SPACE).unwrap());
+        assert!(!index.forget_convo(SPACE).unwrap());
+        assert_eq!(index.chat_convo(SPACE).unwrap(), None);
+        assert!(sent(&index).is_empty());
+    }
+
+    #[test]
+    fn a_message_that_does_not_fit_is_refused() {
+        let index = Index::memory().unwrap();
+        let other = json!({"$type": "social.grain.comment", "text": "x", "createdAt": "2026-01-01T00:00:00Z"});
+        assert!(index.chat_message("1", "c", &other).is_err());
+        let long = json!({"text": "x".repeat(10_001), "createdAt": "2026-01-01T00:00:00Z"});
+        assert!(index.chat_message("1", "c", &long).is_err());
+        let embed = json!({"$type": "social.grain.chat.message#gallery", "gallery": {"uri": "at://did:plc:a/social.grain.gallery/1", "cid": "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm"}});
+        let shared = json!({"text": "", "embed": embed, "createdAt": "2026-01-01T00:00:00Z"});
+        let kept = index.chat_message("1", "c", &shared).unwrap();
+        assert_eq!(kept.embed.as_deref(), Some(embed.to_string().as_str()));
+    }
+}

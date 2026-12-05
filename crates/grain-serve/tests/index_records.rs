@@ -57,6 +57,7 @@ async fn caller_with(extra: &[(&str, &str)]) -> Caller {
         bsky_appview: None,
         public_url: None,
         admins: Vec::new(),
+        moderation: None,
         cards: Default::default(),
         rankings: Default::default(),
         groups: None,

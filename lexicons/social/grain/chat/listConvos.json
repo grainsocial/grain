@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.chat.listConvos",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "The viewer's conversations, the one with the newest message first. One another account started shows only once the viewer has written in it, or where the viewer takes messages from that account (chatPref); one with an account either blocks is left out. Requires auth.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
+          "cursor": { "type": "string" }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["convos"],
+          "properties": {
+            "convos": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.chat.defs#convoView" }
+            },
+            "cursor": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
