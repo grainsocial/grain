@@ -1,10 +1,10 @@
 {
 	"ios": {
-		"minimumBuild": 72,
+		"minimumBuild": 131,
 		"storeUrl": "https://apps.apple.com/app/id6747730230"
 	},
 	"android": {
-		"minimumVersionCode": 15,
+		"minimumVersionCode": 19,
 		"storeUrl": "https://play.google.com/store/apps/details?id=social.grain"
 	}
 }
