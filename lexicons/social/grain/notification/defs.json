@@ -51,6 +51,43 @@
         "commentText": { "type": "string" },
         "replyToText": { "type": "string" }
       }
+    },
+    "logNotification": {
+      "type": "object",
+      "description": "A notification for the viewer was made: an entry of social.grain.getLog, a hint to read the notifications and their count again, never their content.",
+      "required": ["uri", "reason", "rev"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "What notified the viewer, as listNotifications names it: a record's AT URI, or a group's notice."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why, as listNotifications says it.",
+          "knownValues": [
+            "gallery-favorite",
+            "gallery-comment",
+            "gallery-comment-mention",
+            "gallery-mention",
+            "comment-favorite",
+            "story-favorite",
+            "story-comment",
+            "reply",
+            "follow",
+            "group-admitted",
+            "group-removed"
+          ]
+        },
+        "rev": { "type": "string", "description": "This entry's place in the log." }
+      }
+    },
+    "logNotificationsSeen": {
+      "type": "object",
+      "description": "The viewer marked their notifications seen (updateSeen), on any of their clients: an entry of social.grain.getLog, for the others to count them again.",
+      "required": ["rev"],
+      "properties": {
+        "rev": { "type": "string", "description": "This entry's place in the log." }
+      }
     }
   }
 }

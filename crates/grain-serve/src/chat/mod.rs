@@ -26,7 +26,8 @@
 //!   out of their count, or no longer.
 //!
 //! `listConvos`, `getMessages` and `getUnreadCount` read the index alone,
-//! among [`crate::read::METHODS`].
+//! among [`crate::read::METHODS`]; what changed in each, the account's
+//! log ([`crate::read::log`]).
 
 pub mod read;
 pub mod space;

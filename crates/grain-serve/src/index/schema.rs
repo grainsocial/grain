@@ -108,6 +108,11 @@
 //! not pushed twice ([`crate::push::send`]). A row is kept for a day,
 //! past which a record is too old to push anyway.
 //!
+//! `account_log` is what is addressed to each account that changed, its
+//! conversations and its notifications, kept a week for its clients to
+//! know what to read again ([`super::log`]): a client older than that
+//! reads everything.
+//!
 //! # Indexes
 //!
 //! Each serves a query grain runs: the feeds (recent, following, actor,
@@ -119,7 +124,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25, V26,
+    V22, V23, V24, V25, V26, V27,
 ];
 
 const V1: &str = "
@@ -817,4 +822,21 @@ CREATE TABLE chat_left (
 CREATE TABLE chat_muted (
   did TEXT NOT NULL, space TEXT NOT NULL, muted_at TEXT NOT NULL,
   PRIMARY KEY (did, space)) WITHOUT ROWID;
+";
+
+/// Each account's log ([`super::log`], `social.grain.getLog`): what is
+/// addressed to it that changed, its conversations and its notifications,
+/// a row each, for its clients to know what to read again. `rev` is its
+/// place in the log, never used twice, as pruning keeps the newest row;
+/// `kind` its `$type` ([`super::log::Kind`]); `subject` a conversation's
+/// space or the record that notified; `author` and `deleted` a message's;
+/// `reason` a notification's; `at` when it was written, a row kept
+/// [`super::log::KEPT`]. Nothing needs it longer: a client told of a gap
+/// reads everything again.
+const V27: &str = "
+CREATE TABLE account_log (
+  rev INTEGER PRIMARY KEY, did TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT,
+  author TEXT, reason TEXT, deleted INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL);
+CREATE INDEX account_log_did ON account_log (did, rev);
+CREATE INDEX account_log_at ON account_log (at);
 ";

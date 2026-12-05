@@ -119,6 +119,28 @@ pub fn unblocked_all(viewer: &str, space: &str) -> String {
     )
 }
 
+/// The accounts in the conversation `?1` it shows to, by the rules every
+/// read of it keeps: those the account log tells of a change in it
+/// ([`crate::index::log`]).
+pub fn showing_sql() -> String {
+    format!(
+        "SELECT m.did FROM chat_member m JOIN chat_convo c ON c.space = m.space
+         WHERE m.space = ?1 AND m.read = 1 AND {} AND {} AND {}",
+        open("c"),
+        visible("m.did"),
+        unblocked_all("m.did", "m.space")
+    )
+}
+
+/// Whether the message `?1`/`?2`/`?3` counts: no row where the index does
+/// not hold it.
+pub fn counts_sql() -> String {
+    format!(
+        "SELECT {} FROM chat_message x WHERE x.space = ?1 AND x.author = ?2 AND x.rkey = ?3",
+        counted("x")
+    )
+}
+
 /// SQL that holds where `viewer` did not leave the conversation `space`,
 /// or a message that counts came since, Grain holding it after.
 pub fn present(viewer: &str, space: &str) -> String {

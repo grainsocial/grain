@@ -18,6 +18,7 @@ const AUD: &str = "did:web:grain.test";
 const UPDATE_SEEN: &str = "/xrpc/social.grain.notification.updateSeen";
 const LIST: &str = "/xrpc/social.grain.notification.listNotifications";
 const UNREAD: &str = "/xrpc/social.grain.notification.getUnreadCount";
+const LOG: &str = "/xrpc/social.grain.getLog";
 const BLOB: &str = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
 const BOB: &str = "did:plc:bob";
 const CAROL: &str = "did:plc:carol";
@@ -398,6 +399,48 @@ async fn every_way_of_notifying_the_viewer_is_listed_the_latest_first() {
     assert_eq!(erin["handle"], "erin.test");
     assert!(erin.get("displayName").is_none());
     assert!(items.iter().all(|n| n["author"]["did"] != me));
+}
+
+#[tokio::test]
+async fn each_notification_and_seeing_them_is_in_the_viewers_log() {
+    let w = world().await;
+    let (status, now) = w.get_as(LOG).await;
+    assert_eq!(status, 200, "{now}");
+    let cursor = now["cursor"].as_str().unwrap().to_string();
+    w.fixture();
+    let path = format!("{LOG}?cursor={cursor}");
+    let (status, body) = w.get_as(&path).await;
+    assert_eq!(status, 200, "{body}");
+    // One a notification, as the list has them, and no more.
+    let logs = body["logs"].as_array().unwrap();
+    let kind = "social.grain.notification.defs#logNotification";
+    assert!(logs.iter().all(|e| e["$type"] == kind), "{body}");
+    let mut logged: Vec<(String, String)> = logs
+        .iter()
+        .map(|e| {
+            let by = e["uri"].as_str().unwrap().split('/').nth(2).unwrap();
+            (e["reason"].as_str().unwrap().to_string(), by.to_string())
+        })
+        .collect();
+    let mut listed = pairs(&ALL);
+    logged.sort();
+    listed.sort();
+    assert_eq!(logged, listed);
+    // Seen on one client, the others are told.
+    let after = body["cursor"].as_str().unwrap().to_string();
+    assert_eq!(
+        w.post_as(UPDATE_SEEN, &json!({"seenAt": day(30)})).await.0,
+        200
+    );
+    let (_, body) = w.get_as(&format!("{LOG}?cursor={after}")).await;
+    let seen = json!([{"$type": "social.grain.notification.defs#logNotificationsSeen"}]);
+    let logs: Vec<Value> = body["logs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| json!({"$type": e["$type"]}))
+        .collect();
+    assert_eq!(Value::from(logs), seen);
 }
 
 #[tokio::test]

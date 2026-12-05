@@ -693,6 +693,15 @@ async fn a_takedown_and_a_new_member_are_told_as_notices() {
             (DAVE.into(), "group-admitted".into(), None),
         ]
     );
+    // Each is in its recipient's log, and no one else's.
+    let logged = |did: &str| -> Vec<String> {
+        let log = w.index.log(did, Some(0), 100).unwrap();
+        log.entries.into_iter().filter_map(|e| e.reason).collect()
+    };
+    assert_eq!(logged(ALICE), ["group-removed"]);
+    assert_eq!(logged(BOB), ["group-removed"]);
+    assert_eq!(logged(DAVE), ["group-admitted"]);
+    assert!(logged(CAROL).is_empty() && logged(ERIN).is_empty());
 }
 
 #[tokio::test]

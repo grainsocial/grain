@@ -89,6 +89,7 @@
             "social.grain.gallery.getLocations",
             "social.grain.gallery.getMovePlan",
             "social.grain.gallery.searchGalleries",
+            "social.grain.getLog",
             "social.grain.graph.getBlocks",
             "social.grain.graph.getFollowers",
             "social.grain.graph.getFollowing",

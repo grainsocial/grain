@@ -20,6 +20,7 @@ pub mod edge;
 pub mod graph;
 pub mod groups;
 pub mod keys;
+pub mod log;
 pub mod moderation;
 #[cfg(test)]
 pub mod plan;
@@ -369,6 +370,15 @@ impl Index {
             tx.commit()?;
             return Ok(Applied::Unchanged);
         }
+        // A block hides the conversations its accounts share, and its
+        // undoing shows them: their logs say so.
+        let blocking = match table {
+            "block" => {
+                let subject = record["subject"].as_str().unwrap_or_default();
+                Some(chat::before_block(&tx, did, subject)?)
+            }
+            _ => None,
+        };
         // An image the record no longer has, as an avatar replaced, the
         // CDN forgets.
         let had = match was {
@@ -410,6 +420,13 @@ impl Index {
             true => Vec::new(),
             false => edge::record_images(&tx, uri)?,
         };
+        if let Some(blocking) = blocking {
+            blocking.log(&tx, log::Kind::Hidden, false)?;
+        }
+        // A record new to the index that notifies someone is in their log.
+        if was.is_none() && crate::push::send::NOTIFYING.contains(&table) {
+            log::notified(&tx, uri)?;
+        }
         tx.commit()?;
         self.to_purge(had.into_iter().filter(|i| !has.contains(i)).collect());
         Ok(match was {
@@ -447,9 +464,16 @@ impl Index {
             "group_submission" => groups::submission_group(&tx, uri)?,
             _ => None,
         };
+        let unblocking = match table {
+            "block" => chat::before_unblock(&tx, uri)?,
+            _ => None,
+        };
         let deleted = tx.execute(&format!("DELETE FROM {table} WHERE uri = ?1"), [uri])?;
         if let Some(group) = named {
             groups::rerank(&tx, &group)?;
+        }
+        if let Some(unblocking) = unblocking {
+            unblocking.log(&tx, log::Kind::Hidden, false)?;
         }
         tx.commit()?;
         self.to_purge(images);
@@ -522,16 +546,27 @@ impl Index {
 
     /// Keeps what `did`'s host says of it, none when it is active. One
     /// that comes back is backfilled again, as it may have changed while
-    /// it was gone.
+    /// it was gone. A change hides or shows its conversations, or its
+    /// messages there, which their logs say.
     pub fn set_host_status(&self, did: &str, status: Option<&str>) -> rusqlite::Result<()> {
-        let db = self.db.lock().unwrap();
-        db.execute(
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let sql = "SELECT host_status FROM repo WHERE did = ?1";
+        let was: Option<String> = tx.query_row(sql, [did], |r| r.get(0)).optional()?.flatten();
+        let before = match was.as_deref() != status {
+            true => Some(chat::before_account(&tx, did)?),
+            false => None,
+        };
+        tx.execute(
             "UPDATE repo SET host_status = ?2,
                state = CASE WHEN ?2 IS NULL AND host_status IS NOT NULL THEN 'pending' ELSE state END
              WHERE did = ?1",
             params![did, status],
         )?;
-        Ok(())
+        if let Some(before) = before {
+            before.log(&tx, log::Kind::Hidden, true)?;
+        }
+        tx.commit()
     }
 
     /// Deletes every record `did` wrote, and what grain keeps for it
@@ -591,17 +626,21 @@ impl Index {
     /// it, so that it compares as text with the times records are kept
     /// at. A later call replaces it, earlier or not, as Bluesky's
     /// `updateSeen` does. `seen_at` is a datetime as atproto has one, which
-    /// holds a year UTC writes in four digits.
+    /// holds a year UTC writes in four digits. Logged to `did`, for its
+    /// other clients to clear their badges.
     pub fn set_seen(&self, did: &str, seen_at: &str) -> rusqlite::Result<()> {
-        let db = self.db.lock().unwrap();
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
         let sql = "SELECT strftime('%Y-%m-%dT%H:%M:%fZ', ?1)";
-        let utc: String = db.query_row(sql, [seen_at], |r| r.get(0))?;
-        db.execute(
+        let utc: String = tx.query_row(sql, [seen_at], |r| r.get(0))?;
+        tx.execute(
             "INSERT INTO notification_seen VALUES (?1, ?2)
              ON CONFLICT (did) DO UPDATE SET seen_at = excluded.seen_at",
             [did, &utc],
         )?;
-        Ok(())
+        let seen = log::Kind::NotificationsSeen;
+        log::put(&tx, did, seen, None, None, None, false)?;
+        tx.commit()
     }
 
     /// The last sequence number read from the stream `source`.

@@ -266,6 +266,11 @@ Both tables are among what the appview cannot rebuild (AGENTS.md).
   alone, not as records. A message Grain holds new marks the conversation
   read by its author up to it, as writing answers what came before.
   `leaveConvo`, `muteConvo` and `unmuteConvo`, above.
+- What changed in the viewer's conversations, in their account's log,
+  `social.grain.getLog` (docs/log.md): a message sent or unsent, a
+  conversation read, left or muted, its members, and what hides or shows
+  it, to each account it showed to before the change or shows to after it
+  (left or muted, to the account alone).
 - The space reader groups have (atproto-client's, which checks each
   answer's MAC under the writer's `#atproto_kem` key and the copy's LtHash
   against its commit), taken apart from them: a credential per

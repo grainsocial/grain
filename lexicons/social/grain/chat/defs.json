@@ -119,6 +119,71 @@
           "description": "An account in it, whose messages there alone are meant; the whole conversation where absent."
         }
       }
+    },
+    "logMessage": {
+      "type": "object",
+      "description": "A message sent, or unsent, in one of the viewer's conversations: an entry of social.grain.getLog, a hint to read the conversation, the list and the count again, never its content.",
+      "required": ["convo", "rev"],
+      "properties": {
+        "convo": { "type": "string", "description": "The conversation's space, as an at:space/ URI." },
+        "rev": { "type": "string", "description": "This entry's place in the log." },
+        "author": { "type": "string", "format": "did", "description": "The message's author." },
+        "deleted": { "type": "boolean", "description": "True where the message was unsent." }
+      }
+    },
+    "logRead": {
+      "type": "object",
+      "description": "The viewer marked a conversation read, on any of their clients: an entry of social.grain.getLog.",
+      "required": ["convo", "rev"],
+      "properties": {
+        "convo": { "type": "string", "description": "The conversation's space, as an at:space/ URI." },
+        "rev": { "type": "string", "description": "This entry's place in the log." }
+      }
+    },
+    "logMembers": {
+      "type": "object",
+      "description": "Who is in one of the viewer's conversations changed, or it began: an entry of social.grain.getLog.",
+      "required": ["convo", "rev"],
+      "properties": {
+        "convo": { "type": "string", "description": "The conversation's space, as an at:space/ URI." },
+        "rev": { "type": "string", "description": "This entry's place in the log." }
+      }
+    },
+    "logHidden": {
+      "type": "object",
+      "description": "One of the viewer's conversations, or a message in it, was hidden or shown again (a takedown, a block, an account gone): an entry of social.grain.getLog.",
+      "required": ["convo", "rev"],
+      "properties": {
+        "convo": { "type": "string", "description": "The conversation's space, as an at:space/ URI." },
+        "rev": { "type": "string", "description": "This entry's place in the log." }
+      }
+    },
+    "logLeaveConvo": {
+      "type": "object",
+      "description": "The viewer left a conversation (leaveConvo), on any of their clients: an entry of social.grain.getLog.",
+      "required": ["convo", "rev"],
+      "properties": {
+        "convo": { "type": "string", "description": "The conversation's space, as an at:space/ URI." },
+        "rev": { "type": "string", "description": "This entry's place in the log." }
+      }
+    },
+    "logMuteConvo": {
+      "type": "object",
+      "description": "The viewer muted a conversation (muteConvo), on any of their clients: an entry of social.grain.getLog.",
+      "required": ["convo", "rev"],
+      "properties": {
+        "convo": { "type": "string", "description": "The conversation's space, as an at:space/ URI." },
+        "rev": { "type": "string", "description": "This entry's place in the log." }
+      }
+    },
+    "logUnmuteConvo": {
+      "type": "object",
+      "description": "The viewer unmuted a conversation (unmuteConvo), on any of their clients: an entry of social.grain.getLog.",
+      "required": ["convo", "rev"],
+      "properties": {
+        "convo": { "type": "string", "description": "The conversation's space, as an at:space/ URI." },
+        "rev": { "type": "string", "description": "This entry's place in the log." }
+      }
     }
   }
 }

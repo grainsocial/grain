@@ -7151,6 +7151,26 @@
   },
   {
     "answer": {
+      "cursor": "19",
+      "logs": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.getLog",
+    "from": "next: the app file's events, as a signed-in page or app starts (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "cursor": "19",
+      "logs": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.getLog?cursor={last.cursor}",
+    "from": "next: the app file's events, each poll from the cursor last answered (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "convos": [
         {
           "convo": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b",

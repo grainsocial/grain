@@ -52,6 +52,7 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     settings.follow(&app)?;
     if let Some(index) = &app.index {
         grain_serve::read::photographer::start(index.clone());
+        grain_serve::index::log::start(index.clone());
     }
     let addr = settings.listen.as_deref().unwrap_or(grain_serve::LISTEN);
     let listener = tokio::net::TcpListener::bind(addr)

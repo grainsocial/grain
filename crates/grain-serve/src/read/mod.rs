@@ -21,6 +21,7 @@ pub mod gallery;
 pub mod graph;
 pub mod group;
 pub mod location;
+pub mod log;
 pub mod moderation;
 pub mod move_plan;
 pub mod notification;
@@ -85,6 +86,7 @@ pub const METHODS: &[(&str, Method)] = &[
         "social.grain.chat.getUnreadCount",
         crate::chat::read::get_unread_count,
     ),
+    ("social.grain.getLog", log::get_log),
     ("social.grain.group.getRules", group::get_rules),
     ("social.grain.group.getMembers", group::get_members),
     ("social.grain.group.listGroups", group::list_groups),
@@ -214,6 +216,7 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/admin/getReport.json"),
     include_str!("../../../../lexicons/social/grain/admin/getReviewSubject.json"),
     include_str!("../../../../lexicons/social/grain/admin/listReports.json"),
+    include_str!("../../../../lexicons/social/grain/getLog.json"),
     include_str!("../../../../lexicons/social/grain/chat/getConvoAvailability.json"),
     include_str!("../../../../lexicons/social/grain/chat/getMessages.json"),
     include_str!("../../../../lexicons/social/grain/chat/getUnreadCount.json"),

@@ -24,6 +24,7 @@ const MESSAGES: &str = "/xrpc/social.grain.chat.getMessages";
 const AVAILABILITY: &str = "/xrpc/social.grain.chat.getConvoAvailability";
 const UNREAD: &str = "/xrpc/social.grain.chat.getUnreadCount";
 const UPDATE_READ: &str = "/xrpc/social.grain.chat.updateRead";
+const LOG: &str = "/xrpc/social.grain.getLog";
 const SET_PREFERENCE: &str = "/xrpc/social.grain.actor.setPreference";
 const GET_PREFERENCES: &str = "/xrpc/social.grain.actor.getPreferences";
 const REFRESH: &str = "/xrpc/social.grain.sync.refreshRecords";
@@ -270,6 +271,21 @@ impl World {
     async fn available(&self, who: &Person, member: &Person) -> Value {
         self.ok(who, &format!("{AVAILABILITY}?member={}", q(&member.did)))
             .await
+    }
+
+    /// What `who`'s chat log holds past `cursor`, `cursor` moved on: each
+    /// entry, its place in the log left out.
+    async fn told(&self, who: &Person, cursor: &mut String) -> Vec<Value> {
+        let out = self.ok(who, &format!("{LOG}?cursor={}", q(cursor))).await;
+        assert!(out.get("gap").is_none(), "{out}");
+        *cursor = out["cursor"].as_str().unwrap().to_string();
+        let logs = out["logs"].as_array().unwrap().iter().cloned();
+        logs.map(|mut e| {
+            assert!(e["rev"].as_str().unwrap().parse::<i64>().is_ok(), "{e}");
+            e.as_object_mut().unwrap().remove("rev");
+            e
+        })
+        .collect()
     }
 
     /// A record of `collection` by `who` about `subject`, put in the index
@@ -979,6 +995,71 @@ async fn grains_moderation_writes_in_each_conversation_and_reports_keep_what_was
     }
 }
 
+#[tokio::test]
+async fn the_log_tells_each_account_what_to_read_again() {
+    let w = world().await;
+    let (alice, bob) = (w.person().await, w.person().await);
+    w.takes(&bob, "all").await;
+    // With no cursor, no entries, and where the log is now.
+    let now = w.ok(&bob, LOG).await;
+    assert_eq!(now["logs"], json!([]));
+    assert!(now.get("gap").is_none());
+    let start = now["cursor"].as_str().unwrap().to_string();
+    let (mut at_alice, mut at_bob) = (start.clone(), start.clone());
+
+    // The conversation begun and its first message: both are told.
+    let space = w.start(&alice, &bob).await;
+    let hi = w.say(&alice, &space, "hi").await;
+    let entry =
+        |kind: &str| json!({"$type": format!("social.grain.chat.defs#{kind}"), "convo": space});
+    let mut message = entry("logMessage");
+    message["author"] = alice.did.clone().into();
+    let begun = [entry("logMembers"), message.clone()];
+    assert_eq!(w.told(&bob, &mut at_bob).await, begun);
+    assert_eq!(w.told(&alice, &mut at_alice).await, begun);
+    // Nothing more, the cursor where it was.
+    let still = at_bob.clone();
+    assert!(w.told(&bob, &mut at_bob).await.is_empty());
+    assert_eq!(at_bob, still);
+
+    // bob reads it, which he alone is told.
+    let (status, out) = w.post(&bob, UPDATE_READ, json!({"convo": space})).await;
+    assert_eq!(status, 200, "{out}");
+    assert_eq!(w.told(&bob, &mut at_bob).await, [entry("logRead")]);
+    assert!(w.told(&alice, &mut at_alice).await.is_empty());
+    // alice unsends hers, which both are told.
+    let rkey = hi.rsplit('/').next().unwrap();
+    let gone = json!({"space": space, "repo": alice.did, "collection": MESSAGE, "rkey": rkey});
+    w.at_pds(&alice, "com.atproto.space.deleteRecord", gone)
+        .await;
+    w.post(&alice, REFRESH, json!({"uris": [hi]})).await;
+    eventually("hers unsent", async || {
+        w.texts(&bob, &space).await.is_empty()
+    })
+    .await;
+    let mut unsent = message.clone();
+    unsent["deleted"] = true.into();
+    assert_eq!(w.told(&bob, &mut at_bob).await, [unsent.clone()]);
+    assert_eq!(w.told(&alice, &mut at_alice).await, [unsent]);
+
+    // A page at a time.
+    let path = format!("{LOG}?cursor={}&limit=1", q(&start));
+    let page = w.ok(&bob, &path).await;
+    assert_eq!(page["logs"].as_array().unwrap().len(), 1);
+    assert_eq!(page["cursor"], page["logs"][0]["rev"]);
+    // A cursor past the log is told of a gap, and where the log is.
+    let past = w.ok(&bob, &format!("{LOG}?cursor=999999999")).await;
+    assert_eq!(past["gap"], true);
+    assert_eq!(past["cursor"].as_str(), Some(at_bob.as_str()));
+    let (status, wrong) = w.get(&bob, &format!("{LOG}?cursor=yesterday")).await;
+    assert_eq!(
+        (status, wrong["error"].as_str()),
+        (400, Some("InvalidRequest"))
+    );
+    let (status, _) = w.served.get(LOG).await;
+    assert_eq!(status, 401);
+}
+
 const LEAVE: &str = "/xrpc/social.grain.chat.leaveConvo";
 const MUTE: &str = "/xrpc/social.grain.chat.muteConvo";
 const UNMUTE: &str = "/xrpc/social.grain.chat.unmuteConvo";
@@ -993,6 +1074,11 @@ async fn muting_and_leaving_are_each_accounts_own() {
     w.say(&alice, &space, "hi bob").await;
     w.say(&bob, &space, "hello alice").await;
     assert_eq!(w.ok(&alice, UNREAD).await, json!({"count": 1}));
+    let start = w.ok(&alice, LOG).await["cursor"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (mut at_alice, mut at_bob) = (start.clone(), start);
 
     // Muted, it stays in alice's list, drawn so, with what she has not
     // read, but is out of her count, and bob's messages push her nothing.
@@ -1113,6 +1199,23 @@ async fn muting_and_leaving_are_each_accounts_own() {
     assert!(w.listed(&carol).await.is_empty());
     assert!(!w.index.leave_convo(&carol.did, &space).unwrap());
     assert!(!w.index.mute_convo(&alice.did, &space, false).unwrap());
+    // Each of alice's choices that changed anything is in her log, for her
+    // other clients, and in no one else's.
+    let chosen = async |who: &Person, at: &mut String| -> Vec<String> {
+        let entries = w.told(who, at).await.into_iter();
+        let types = entries.map(|e| e["$type"].as_str().unwrap().to_string());
+        types.filter(|t| t.ends_with("Convo")).collect()
+    };
+    let kind = |name: &str| format!("social.grain.chat.defs#{name}");
+    let alices = [
+        "logMuteConvo",
+        "logUnmuteConvo",
+        "logLeaveConvo",
+        "logLeaveConvo",
+    ];
+    let alices: Vec<String> = alices.into_iter().map(kind).collect();
+    assert_eq!(chosen(&alice, &mut at_alice).await, alices);
+    assert!(chosen(&bob, &mut at_bob).await.is_empty());
 
     // Forgotten, the conversation takes what each chose with it.
     w.post(&alice, MUTE, json!({"convo": space})).await;

@@ -1,0 +1,54 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.getLog",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "What is addressed to the viewer that changed since a cursor, the oldest first: one source a client polls (or, later, streams) to know which conversations, notifications, lists and counts to read again. Each entry is a hint, never content: what it names is read again through the methods that read it, which keep their own rules. What goes to everyone, as a gallery in a feed, is never in it. Without a cursor, no entries and the cursor of now. Requires auth.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "description": "The cursor a previous answer gave."
+          },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 100 }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["logs", "cursor"],
+          "properties": {
+            "logs": {
+              "type": "array",
+              "items": {
+                "type": "union",
+                "refs": [
+                  "social.grain.chat.defs#logMessage",
+                  "social.grain.chat.defs#logRead",
+                  "social.grain.chat.defs#logMembers",
+                  "social.grain.chat.defs#logHidden",
+                  "social.grain.chat.defs#logLeaveConvo",
+                  "social.grain.chat.defs#logMuteConvo",
+                  "social.grain.chat.defs#logUnmuteConvo",
+                  "social.grain.notification.defs#logNotification",
+                  "social.grain.notification.defs#logNotificationsSeen"
+                ]
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "description": "Where the next call starts: past the last entry answered, or the log's newest place where none are left, whether any were the viewer's or not."
+            },
+            "gap": {
+              "type": "boolean",
+              "description": "True where the cursor given was older than Grain keeps, or newer than its log: entries were missed, and everything read of the viewer's conversations and notifications is to be read again."
+            }
+          }
+        }
+      }
+    }
+  }
+}

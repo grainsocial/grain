@@ -346,7 +346,8 @@ impl Index {
 
     /// Takes the account `did` down, or puts it back (`applied` false), by
     /// an admin's word, and says so as `src`'s `!takedown` label on it, or
-    /// that label's negation, at `cts`: as one step.
+    /// that label's negation, at `cts`: as one step. Where that changed
+    /// whether it is taken down, its conversations' logs say so.
     pub fn set_takedown(
         &self,
         src: &str,
@@ -356,10 +357,14 @@ impl Index {
     ) -> rusqlite::Result<()> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
-        match applied {
+        let before = super::chat::before_account(&tx, did)?;
+        let changed = match applied {
             true => tx.execute("INSERT OR IGNORE INTO takedown VALUES (?1, ?2)", [did, cts])?,
             false => tx.execute("DELETE FROM takedown WHERE did = ?1", [did])?,
-        };
+        } == 1;
+        if changed {
+            before.log(&tx, super::log::Kind::Hidden, true)?;
+        }
         let label = Label {
             src: src.into(),
             uri: did.into(),

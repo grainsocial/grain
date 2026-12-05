@@ -475,6 +475,7 @@ fn notices(tx: &Transaction, group: &Group, now: &str) -> rusqlite::Result<()> {
             let uri = grain::space::record(&space, g, "org.atgrp.membership", &m.did);
             let on: Option<&str> = None;
             tx.execute(notice, params![m.did, uri, g, "group-admitted", on, now])?;
+            super::log::notified(tx, &uri)?;
         }
     }
     for (uri, val) in &group.labels {
@@ -499,6 +500,7 @@ fn notices(tx: &Transaction, group: &Group, now: &str) -> rusqlite::Result<()> {
         let uri = format!("at://{g}/com.atproto.label.record/{}", grain::keys::tid());
         let params = params![author, uri, g, "group-removed", gallery, now];
         tx.execute(notice, params)?;
+        super::log::notified(tx, &uri)?;
     }
     Ok(())
 }
