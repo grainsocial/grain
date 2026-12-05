@@ -1929,14 +1929,6 @@
 									}
 								},
 								{
-									"component": "RichText",
-									"props": {
-										"value": "Messages on Grain aren't end-to-end encrypted. For encrypted messages, use [Germ](https://www.germnetwork.com/).",
-										"format": "markdown",
-										"style": "muted"
-									}
-								},
-								{
 									"component": "Choice",
 									"props": {
 										"label": "From",
