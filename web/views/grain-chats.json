@@ -16,7 +16,26 @@
 			"component": "Stack",
 			"props": { "gap": "md" },
 			"children": [
-				{ "component": "Bar", "props": { "title": ["Messages"] } },
+				{
+					"component": "Bar",
+					"props": { "title": ["Messages"] },
+					"children": [
+						{
+							"component": "Stack",
+							"props": { "when": "me" },
+							"children": [
+								{
+									"component": "Link",
+									"props": {
+										"label": "Messages settings",
+										"icon": "settings",
+										"open": { "query": "social.grain.actor.getPreferences", "at": "messages" }
+									}
+								}
+							]
+						}
+					]
+				},
 				{
 					"component": "RichText",
 					"props": {

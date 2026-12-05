@@ -447,6 +447,13 @@
 			}
 		},
 		{
+			"path": "/settings/messages",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.actor.getPreferences", "at": "messages" }
+			}
+		},
+		{
 			"path": "/settings/moderation",
 			"call": {
 				"name": "query",

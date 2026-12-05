@@ -362,6 +362,49 @@ test.describe('following', () => {
 		await anew(bob, (expect) => expect(saidIn(bob, OOPS)).toHaveCount(0));
 		await expect(saidIn(bob, AGAIN)).toBeVisible();
 	});
+
+	// Messages' settings: the inbox's gear opens them, as Bluesky's chat
+	// list opens Chat settings. bob takes messages from everyone there, read
+	// back from grain-serve once the screen is read anew.
+	test("the inbox's gear opens Messages settings, and bob takes messages from everyone", async () => {
+		await go(bob, '/messages');
+		const gear = messagesSettings(bob);
+		await expect(gear).toBeVisible();
+		await shot(bob, 'chat-settings-inbox-desktop-light');
+		await gear.click();
+		await bob.waitForURL((u) => u.pathname === '/settings/messages');
+		const from = whoCanMessage(bob);
+		await expect(from.getByRole('radio', { name: 'People I follow' })).toBeChecked();
+		// The segment's radio is laid over its word, and takes the tap; the
+		// write lands before the screen is read anew, which would cut it off.
+		const set = bob.waitForResponse((r) =>
+			r.request().postData()?.includes('social.grain.actor.setPreference')
+		);
+		await from.getByRole('radio', { name: 'Everyone' }).check();
+		expect((await set).ok()).toBe(true);
+		await anew(bob, (expect) =>
+			expect(whoCanMessage(bob).getByRole('radio', { name: 'Everyone' })).toBeChecked()
+		);
+		await shot(bob, 'chat-settings-desktop-light');
+	});
+
+	test("the inbox's gear and Messages settings on a phone, dark", async ({ browser }) => {
+		const phone = await browse(browser, 'bob', {
+			viewport: { width: 390, height: 844 },
+			colorScheme: 'dark',
+			hasTouch: true,
+			isMobile: true
+		});
+		await go(phone, '/messages');
+		const gear = messagesSettings(phone);
+		await expect(gear).toBeVisible();
+		await shot(phone, 'chat-settings-inbox-phone-dark');
+		await gear.click();
+		await phone.waitForURL((u) => u.pathname === '/settings/messages');
+		await expect(whoCanMessage(phone).getByRole('radio', { name: 'Everyone' })).toBeChecked();
+		await shot(phone, 'chat-settings-phone-dark');
+		await phone.context().close();
+	});
 });
 
 test('editing a profile', async ({ browser }) => {
@@ -495,6 +538,15 @@ const send = async (page, text) => {
 	await main.getByRole('button', { name: 'Send', exact: true }).filter({ visible: true }).click();
 	await expect(saidIn(page, text)).toBeVisible();
 };
+/// The inbox's gear, in the screen's bar, opening Messages settings.
+const messagesSettings = (page) =>
+	page
+		.getByRole('link', { name: 'Messages settings', exact: true })
+		.filter({ visible: true })
+		.first();
+/// Messages settings' Who can message you, its options radios.
+const whoCanMessage = (page) =>
+	page.getByRole('main').getByRole('radiogroup', { name: 'From' }).filter({ visible: true });
 /// The rows of the menu of the message saying `text`, opened from its ⋯
 /// as a person does: hovering it, then pressing More.
 const menuOf = async (page, text) => {

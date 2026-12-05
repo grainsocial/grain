@@ -4,7 +4,7 @@
 	"method": "social.grain.actor.getPreferences",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Your Grain settings: your accounts, a row for each page, policies, Sign out; at appearance, account, notifications, moderation, feeds or privacy, that page alone (no params; signed in)",
+	"description": "Your Grain settings: your accounts, a row for each page, policies, Sign out; at appearance, account, notifications, messages, moderation, feeds or privacy, that page alone (no params; signed in)",
 	"origins": ["https://cdn.grain.social"],
 	"parts": {
 		"pinnedFeed": {
@@ -671,6 +671,13 @@
 										"open": {
 											"query": "social.grain.actor.getPreferences",
 											"at": "notifications"
+										}
+									},
+									{
+										"label": "Messages",
+										"open": {
+											"query": "social.grain.actor.getPreferences",
+											"at": "messages"
 										}
 									},
 									{
@@ -1881,12 +1888,24 @@
 									}
 								}
 							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"where": {
+							"at": {
+								"$is": "messages"
+							}
 						},
+						"gap": "md"
+					},
+					"children": [
 						{
-							"component": "Text",
+							"component": "Bar",
 							"props": {
-								"value": "Messages",
-								"style": "heading"
+								"title": ["Messages"]
 							}
 						},
 						{
