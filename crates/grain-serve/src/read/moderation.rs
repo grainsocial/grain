@@ -34,12 +34,15 @@ pub fn unmuted(did: &str, viewer: &str) -> String {
     format!("NOT EXISTS (SELECT 1 FROM mute WHERE did = {viewer} AND subject = {did})")
 }
 
-/// SQL that holds where the gallery `uri` is in the public pool of no
-/// group `viewer` muted.
-pub fn unmuted_groups(uri: &str, viewer: &str) -> String {
+/// SQL that holds where the gallery `g` is in the public pool of no group
+/// `viewer` muted: by a submission of its author's, a member of the group,
+/// that the group did not take down ([`super::group::pooled`]), as one
+/// naming another's gallery puts it in no group.
+pub fn unmuted_groups(g: &str, viewer: &str) -> String {
     format!(
         "NOT EXISTS (SELECT 1 FROM group_submission ms JOIN mute mm ON mm.subject = ms.group_did
-           WHERE ms.gallery = {uri} AND mm.did = {viewer})"
+           WHERE ms.gallery = {g}.uri AND ms.did = {g}.did AND mm.did = {viewer} AND {})",
+        super::group::pooled("ms")
     )
 }
 

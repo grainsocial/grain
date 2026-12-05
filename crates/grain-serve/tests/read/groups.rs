@@ -1244,6 +1244,63 @@ async fn a_secret_group_never_posts_public_galleries() {
 }
 
 #[tokio::test]
+async fn a_submission_counts_only_from_a_member_of_their_own_gallery() {
+    let w = world().await;
+    // A public group: the viewer its admin, Alice a member; Erin and
+    // Frank not.
+    let roles = json!({
+        "member": {"name": "member", "default": true, "actions": []},
+        "admin": {"name": "admin", "default": false, "actions": ["group.configure"]},
+    });
+    let group = Group {
+        did: OTHER.into(),
+        handle: Some("shade.groups.test".into()),
+        display_name: Some("Shade".into()),
+        galleries: "public".into(),
+        member_count: Some(2),
+        roles,
+        members: vec![
+            member(&w.did, &["member", "admin"], None),
+            member(ALICE, &["member"], None),
+        ],
+        ..Group::default()
+    };
+    keep(&w, &group);
+    let submit = |did: &str, rkey: &str, gallery: &str| {
+        let submission = json!({"group": OTHER, "gallery": gallery, "createdAt": NOW});
+        w.put(did, "social.grain.group.submission", rkey, submission);
+    };
+    let alices = w.gallery(ALICE, "a1", "Mine");
+    submit(ALICE, "s1", &alices);
+    // Alice names Erin's gallery, and Frank, no member, his own.
+    let erins = w.gallery(ERIN, "e1", "Hers");
+    submit(ALICE, "s2", &erins);
+    let franks = w.gallery(FRANK, "f1", "His");
+    submit(FRANK, "s3", &franks);
+
+    // Only Alice's own is in the group, on its page and its authors'.
+    let in_group = async |actor: &str| {
+        let body = w.feed("actor", &format!("actor={actor}")).await;
+        body["items"][0].get("inGroup").map(|g| g["did"].clone())
+    };
+    assert_eq!(in_group(ALICE).await, Some(json!(OTHER)));
+    assert_eq!(in_group(ERIN).await, None);
+    assert_eq!(in_group(FRANK).await, None);
+    let body = w.feed("actor", &format!("actor={OTHER}")).await;
+    assert_eq!(uris(&body, "items"), [alices.as_str()]);
+
+    // Muting the group leaves out of the viewer's feeds only what is in it.
+    let mute = json!({"group": OTHER});
+    let (status, body) = w.call_as("social.grain.group.muteGroup", mute).await;
+    assert_eq!(status, 200, "{body}");
+    let mut recent = uris(&w.feed_as("recent", "").await, "items");
+    recent.sort();
+    let mut shown = vec![erins, franks];
+    shown.sort();
+    assert_eq!(recent, shown);
+}
+
+#[tokio::test]
 async fn a_galleries_author_is_planned_its_move_into_a_members_only_pool() {
     const MOVE: &str = "social.grain.gallery.getMovePlan";
     let w = world().await;

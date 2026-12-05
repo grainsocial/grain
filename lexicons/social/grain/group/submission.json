@@ -5,7 +5,7 @@
     "main": {
       "type": "record",
       "key": "tid",
-      "description": "A member offering one of their own galleries to a group's pool. Lives in the member's repo; the group answers with a social.grain.group.item.",
+      "description": "A member sharing one of their own public galleries to a group. Lives in the member's repo beside the gallery. Anyone can write one naming any gallery and group, so it counts only where its author wrote the gallery too and is a member of the group, as the group's members space says.",
       "record": {
         "type": "object",
         "required": ["group", "gallery", "createdAt"],

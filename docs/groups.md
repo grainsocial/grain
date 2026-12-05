@@ -135,7 +135,12 @@ else who sees it only while it is public. A members-only group's page
 shows anyone else no galleries and no count, its public ones staying on
 their authors' pages and in the public feeds, as public records; only
 new galleries go the way set, as Post to sends them (`viewer.post`: into
-the pool, or public beside a submission).
+the pool, or public beside a submission). Anyone can write a submission
+naming any group and any gallery, so the reads count one only where its
+author is a member of the group and wrote the gallery too (`pooled` and
+the gallery's DID): one naming another's gallery puts it in no group,
+on its page (`inGroup`), the group's, or in the feeds of those who muted
+the group.
 
 A secret group, one whose face is its members' alone (below), never
 posts public galleries, whichever mode was set: its galleries are

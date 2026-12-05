@@ -149,12 +149,14 @@ fn list_sql() -> String {
 }
 
 /// The submissions of each of `?1`, into a group Grain reads, by a member
-/// of it, that it did not take down: a group keeps its public galleries
-/// whichever way it keeps new ones.
+/// of it, of their own gallery, that it did not take down: a group keeps
+/// its public galleries whichever way it keeps new ones. Anyone may write
+/// a submission naming any gallery, so one naming another's says nothing.
 fn submitted_sql() -> String {
     format!(
         "SELECT s.gallery, s.group_did, s.uri FROM group_submission s
          JOIN group_view v ON v.did = s.group_did
+         JOIN gallery g ON g.uri = s.gallery AND g.did = s.did
          WHERE s.gallery IN (SELECT value FROM json_each(?1)) AND v.galleries != 'none'
            AND {} ORDER BY s.created_at, s.uri",
         pooled("s")

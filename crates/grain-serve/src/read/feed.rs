@@ -92,7 +92,7 @@ pub fn seen(g: &str) -> String {
         listed(g),
         unblocked(&did, "?1"),
         unmuted(&did, "?1"),
-        unmuted_groups(&format!("{g}.uri"), "?1")
+        unmuted_groups(g, "?1")
     )
 }
 
