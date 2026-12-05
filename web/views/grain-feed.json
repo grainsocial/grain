@@ -102,6 +102,21 @@
 														"label": "New gallery",
 														"icon": "plus",
 														"send": "Post",
+														"about": {
+															"$join": [
+																{
+																	"$pick": [
+																		{
+																			"$": "joins.me.group.galleries"
+																		},
+																		{
+																			"members": "Posts from the group's account are public."
+																		}
+																	]
+																},
+																" To share with members only, post from your own account and choose the group under Post to."
+															]
+														},
 														"fields": [
 															{
 																"name": "photos",
