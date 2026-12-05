@@ -115,7 +115,8 @@
 																	"$": "joins.prefs.preferences.@photoMetadataPref.includeExif"
 																},
 																"maxBytes": 1000000,
-																"maxSide": 2000
+																"maxSide": 2000,
+																"maxPanoramaSide": 6000
 															},
 															{
 																"name": "title",
