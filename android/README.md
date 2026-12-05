@@ -2,7 +2,7 @@
 
 The next version of grain-android (`social.grain`, versionCode 17, 0.9.1),
 the Android counterpart of the web shell in `web/` and of `ios/`: Grain's
-tabs along the foot (Home, Explore, Notifications, Profile), each a stack of
+tabs along the foot (Home, Explore, Notifications, Messages, Profile), each a stack of
 HUD's server-resolved views drawn natively by HUD's Android kit
 (`place.hud:hudkit` from HUD's Maven registry, Jetpack Compose), its tool calls made on a HUD
 server's `/mcp`. Its tabs, routes and look come from `web/grain.social.json`,
@@ -11,10 +11,11 @@ Sign in goes through the server's OAuth in a Custom Tab.
 
 - `app/src/main/java/social/grain/`
   - `MainActivity.kt`: the activity, the server an intent names, and grain.social links (and grain-android's `grain://profile/…`) opened as their routes; `Grain`, the one shell and update gate of the process.
-  - `Shell.kt`: the server, the accounts kept on the device and the one in use, each tab's levels, signing in and out, switching accounts, the unread count, the account's scheme, and opening a route's path, as `ios/Grain/Shell.swift`.
+  - `Shell.kt`: the server, the accounts kept on the device and the one in use, each tab's levels, signing in and out, switching accounts, the badges, the app's event source (`events`, asked while the activity is started), the account's scheme, and opening a route's path, as `ios/Grain/Shell.swift`.
+  - `Badges.kt`: each tab's `badge` (Notifications', Messages'), counted as the web shell counts them: at first, in front again, each minute (but one with `on` while the event source answers, which counts it a moment after an entry it fits), after a procedure call; none on the tab on show.
   - `Level.kt`: one level of a stack: its call, what it answered, its tree as last drawn (`LastTree`) until then, a page more, read afresh in place.
-  - `LevelScreen.kt`: a level's screen: its view drawn by the kit's `ResultView` under a top bar holding its title and its lifted `Bar`, pulled to refresh, a page more at its foot, a thin line while it reads afresh, its skeleton while it loads; and how a view's context is wired (`ViewContext.wire`).
-  - `ShellScreen.kt`: the tab bar, each tab's stack, a sheet (a story's comments), the notifications badge.
+  - `LevelScreen.kt`: a level's screen: its view drawn by the kit's `ResultView` under a top bar holding its title and its lifted `Bar`, pulled to refresh, a page more at its foot, a thin line while it reads afresh, its skeleton while it loads, read again in place as the event source answers an entry its tree's `events` fits (a conversation, the inbox), the kit's `PermissionAsk` where its call was refused for want of a permission the account's server has yet to grant (Try again for a permission set's; Sign in again, `Shell.signInAgain`, for one the app asks for itself); and how a view's context is wired (`ViewContext.wire`).
+  - `ShellScreen.kt`: the tab bar, each tab's stack, a sheet (a story's comments), the badges.
   - `StoryPager.kt`: people's stories over the tabs, from the stories strip (a `pages` list) or a story's link, swiped between and dragged down to close.
   - `SignInScreen.kt`: signing in from `grain.social.json`'s `signIn`, over grain-android's photo: the wordmark, the heading, the handle field with the accounts the typeahead finds, Sign in, Create one, the legal line.
   - `UpdateGate.kt`: "Update Grain" below `https://grain.social/app-version.json`'s `android.minimumVersionCode`, remembered offline.

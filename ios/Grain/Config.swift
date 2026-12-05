@@ -21,6 +21,8 @@ struct GrainConfig: Sendable {
 		let path: String?
 		/// Where its root is chosen from the account's data, signed in.
 		let first: TabFirst?
+		/// How many are new on it, signed in (Notifications' and Messages' unread counts).
+		let badge: Badge?
 		var id: String { label }
 
 		/// The call it draws, signed in or not, before `first` chooses; nil where it needs an account.
@@ -40,6 +42,7 @@ struct GrainConfig: Sendable {
 			case "search": "magnifyingglass"
 			case "compass": "safari"
 			case "notification": "bell"
+			case "send": "paperplane"
 			case "people": "person"
 			default: "square"
 			}
@@ -70,6 +73,19 @@ struct GrainConfig: Sendable {
 	/// the call each account's own profile is read with, and the paths of its
 	/// picture, name and handle in the answer (in a query's `response`).
 	let accountPicture: (call: Call, at: String?, name: String?, handle: String?)?
+	/// What changed in the account's data, asked in one loop while the app
+	/// is in front: its screens and badges read again by it (HUD's
+	/// docs/views.md, "Event sources"); nil where the file names none.
+	let events: EventSource?
+
+	/// A tab's count: a call, the path to the number in its answer (in a
+	/// query's `response`), and the entries of the app's event source that
+	/// have it counted again (`on`); nil for one counted each minute alone.
+	struct Badge: Sendable {
+		let call: Call
+		let count: String
+		let on: [JSON]?
+	}
 
 	/// The one bundled with the app.
 	static let bundled: GrainConfig = {
@@ -86,8 +102,10 @@ struct GrainConfig: Sendable {
 		tabs = (json["tabs"]?.array ?? []).compactMap { tab in
 			guard let label = tab.str("label"), let call = Self.call(tab["call"]) else { return nil }
 			let guest: Call? = tab["guest"]?.string == "call" ? call : Self.call(tab["guest"])
-			return Tab(label: label, icon: tab.str("icon") ?? "", wordmark: tab.str("wordmark"), call: call, guest: guest, path: tab.str("path"), first: TabFirst(tab["first"]))
+			let badge = Self.call(tab["badge"]?["call"]).map { Badge(call: $0, count: tab["badge"]?.str("count") ?? "count", on: tab["badge"]?["on"]?.array) }
+			return Tab(label: label, icon: tab.str("icon") ?? "", wordmark: tab.str("wordmark"), call: call, guest: guest, path: tab.str("path"), first: TabFirst(tab["first"]), badge: badge)
 		}
+		events = EventSource(json["events"])
 		let look = json["look"]
 		let faces = Typefaces(body: Self.family(look?["fonts"]?.str("sans")), display: Self.family(look?["fonts"]?.str("display")))
 		light = Self.theme(look?["light"], scheme: "light", name: name, faces: faces)

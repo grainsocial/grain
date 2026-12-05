@@ -19,6 +19,7 @@ import place.hud.kit.data.Drawn
 import place.hud.kit.data.HudClient
 import place.hud.kit.data.HudError
 import place.hud.kit.data.LastTree
+import place.hud.kit.data.PermissionVia
 import place.hud.kit.data.Skeleton
 import place.hud.kit.data.Viewer
 import place.hud.kit.data.get
@@ -93,6 +94,16 @@ class Level(call: Call) {
     var needsSignIn: Boolean by mutableStateOf(false)
         private set
 
+    /**
+     * Where the permission its call was last refused for want of comes from
+     * (the kit's `HudError.Tool.via`): a permission set's, which the
+     * account's server grants shortly, or one the app asks for itself, which
+     * the account approves by signing in again. Its screen asks as
+     * `PermissionAsk`. Null once it answers, or fails otherwise.
+     */
+    var permission: PermissionVia? by mutableStateOf(null)
+        private set
+
     /** What its tree is drawn with: wired afresh with each answer. */
     val context = ViewContext()
 
@@ -134,6 +145,7 @@ class Level(call: Call) {
         val tree = Drawn.Tree(kept.ui)
         viewer = kept.viewer
         needsSignIn = false
+        permission = null
         firstPage = tree.pageCount ?: 0
         draw(tree, call)
     }
@@ -173,9 +185,11 @@ class Level(call: Call) {
      * is, where one is kept. A tree of its call drawn is `refreshing` until
      * the answer comes, and stays where the call fails. A load already out
      * for its call is waited for. A tab's root whose call is being chosen
-     * waits for it first and draws what it chose.
+     * waits for it first and draws what it chose. With [retry], a person
+     * asked for it again (a permission's Try again), which the call says
+     * (`place.hud/retry`).
      */
-    suspend fun load(client: HudClient) {
+    suspend fun load(client: HudClient, retry: Boolean = false) {
         choosing?.let { choice ->
             val chosen = choice.await()
             choosing = null
@@ -200,15 +214,18 @@ class Level(call: Call) {
             }
             try {
                 val sent = System.currentTimeMillis()
-                val result = client.call(asked)
+                val result = client.call(asked, retry)
                 if (call != asked) return@coroutineScope
                 val fresh = Drawn.of(result)
-                if (revalidating && fresh is Drawn.Error) {
+                // Refused for want of a permission: asked for in place of what was drawn, a tree as last drawn or not.
+                val wanted = if (result.isError) result.failure().via else null
+                if (revalidating && wanted == null && fresh is Drawn.Error) {
                     refreshError = fresh.message
                     return@coroutineScope
                 }
                 viewer = if (result.isError) null else result.viewer
                 needsSignIn = false
+                permission = wanted
                 refreshError = null
                 show(fresh, asked, account, sent)
             } catch (e: CancellationException) {
@@ -222,6 +239,7 @@ class Level(call: Call) {
                     return@coroutineScope
                 }
                 if (needsSignIn) viewer = null
+                permission = null
                 show(Drawn.Error(message), asked, account, System.currentTimeMillis())
             } finally {
                 timer.cancel()
@@ -245,6 +263,7 @@ class Level(call: Call) {
         if (call != asked) return
         viewer = result.viewer
         needsSignIn = false
+        permission = null
         refreshError = null
         show(fresh, asked, client.session?.did, sent)
     }

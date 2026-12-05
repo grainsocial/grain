@@ -13,7 +13,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import place.hud.kit.data.Skeleton
@@ -52,6 +54,8 @@ class MainActivity : ComponentActivity() {
         gate = Grain.gate(this)
         shell.attach(this)
         if (savedInstanceState == null) handle(intent)
+        // The app's event source asked while the app shows; push covers the rest.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { shell.runEvents() } }
         setContent {
             val dark = shell.preferredDark ?: isSystemInDarkTheme()
             val view = LocalView.current
@@ -74,7 +78,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         shell.attach(this)
-        lifecycleScope.launch { shell.refreshUnread() }
+        shell.badges.countAll()
         lifecycleScope.launch { gate.check() }
     }
 

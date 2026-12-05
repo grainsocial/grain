@@ -73,9 +73,10 @@ fun GrainApp(shell: Shell, gate: UpdateGate) {
 
 /**
  * The tab bar, each tab its own stack; over them the stories, a sheet, and
- * signing in. The notifications tab is badged with how many came since
- * they were last seen, asked at launch, as the app comes to the front
- * (`MainActivity`), and every minute.
+ * signing in. Each tab with a `badge` (Notifications, Messages) shows how
+ * many are new on it (`Badges`), counted at launch, as the app comes to the
+ * front (`MainActivity`), and every minute: but one with `on` while the
+ * app's event source answers, which counts it a moment after an entry it fits.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,7 +85,7 @@ fun ShellScreen(shell: Shell) {
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000)
-            shell.refreshUnread()
+            shell.badges.minute(sourced = shell.events?.ok?.value == true)
         }
     }
     Box(Modifier.fillMaxSize().background(HudColors.tileSurface)) {
@@ -115,7 +116,8 @@ private fun TabBar(shell: Shell) {
                 onClick = { shell.choose(i) },
                 icon = {
                     BadgedBox(badge = {
-                        if (i == shell.notificationsTab && shell.unread > 0) Badge { Text(if (shell.unread > 99) "99+" else "${shell.unread}") }
+                        val n = shell.badges[i]
+                        if (n > 0) Badge { Text(if (n > 99) "99+" else "$n") }
                     }) {
                         val glyph = tab.glyph
                         if (glyph != null) Icon(glyph, contentDescription = tab.label, Modifier.size(24.dp)) else Icon(Icons.Filled.Home, tab.label)

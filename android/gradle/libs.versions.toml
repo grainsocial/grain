@@ -14,7 +14,7 @@ coil = "3.5.0"
 # HUD's Android kit, place.hud:hudkit, from HUD's Maven registry
 # (settings.gradle.kts): the version web/package.json's @hud packages are,
 # a release or a preview of HUD (`just hud-version`).
-hud = "0.44.0-main.20261205053932.0507adcf48f1"
+hud = "0.44.1"
 
 [libraries]
 hudkit = { group = "place.hud", name = "hudkit", version.ref = "hud" }
@@ -24,6 +24,7 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 androidx-browser = { group = "androidx.browser", name = "browser", version = "1.10.0" }
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }

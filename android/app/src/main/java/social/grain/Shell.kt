@@ -13,9 +13,11 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -23,6 +25,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import place.hud.kit.data.AccountSession
 import place.hud.kit.data.AuthServer
 import place.hud.kit.data.Call
+import place.hud.kit.data.EventLoop
 import place.hud.kit.data.HudClient
 import place.hud.kit.data.HudError
 import place.hud.kit.data.HudJson
@@ -120,8 +123,17 @@ class Shell(context: Context, val config: GrainConfig, device: Push.Device) {
     /** A call shown as a sheet over what is open (a story's comments). */
     var sheet: SheetLevel? by mutableStateOf(null)
 
-    /** How many notifications came since they were last seen; 0 signed out. */
-    var unread: Int by mutableIntStateOf(0)
+    /** Each tab's badge, counted as the account the tabs started as (`start`); none signed out. */
+    var badges: Badges by mutableStateOf(Badges(config.tabs, scope, { selected }) { null })
+        private set
+
+    /**
+     * The app file's event source asked for the account signed in, while
+     * the app is in front (`runEvents`); null signed out, or where the app
+     * names none. Its entries count the badges with `on` again, and read
+     * again the screen on show whose tree has `events` (`LevelBody`).
+     */
+    var events: EventLoop? by mutableStateOf(null)
         private set
 
     /** The scheme the account chose: dark or light forced; null, the device's, as it is signed out. */
@@ -218,11 +230,37 @@ class Shell(context: Context, val config: GrainConfig, device: Push.Device) {
         stories = null
         sheet = null
         starts += 1
+        startAccount()
+    }
+
+    /**
+     * What the account in use (or no one) brings beside the tabs: the
+     * accounts kept listed afresh, the badges counted and the event source
+     * asked as it, its scheme, and signed in, the device registered for push
+     * as the account. Signed in again as the same account (a permission
+     * approved), only this starts afresh, the tabs left as they are.
+     */
+    private fun startAccount() {
+        val session = session
         listAccounts()
         readAccounts()
-        unread = 0
         preferredDark = null
-        scope.launch { refreshUnread() }
+        badges = Badges(config.tabs, scope, { selected }) { call ->
+            if (session == null) return@Badges null
+            val result = runCatching { HudClient(serverURL, session).call(call) }.getOrNull()
+            result?.structuredContent?.takeIf { !result.isError && this.session === session }
+        }
+        events = session?.let { session ->
+            config.events?.let { source ->
+                EventLoop(source, { call ->
+                    val result = HudClient(serverURL, session).call(call)
+                    if (result.isError) throw HudError.Tool(result.text.ifEmpty { "${call.name} failed." })
+                    result.structuredContent
+                })
+            }
+        }
+        events?.let(badges::listen)
+        badges.countAll()
         scope.launch { refreshScheme() }
         if (push != null && session != null) {
             val client = HudClient(serverURL, session)
@@ -282,7 +320,7 @@ class Shell(context: Context, val config: GrainConfig, device: Push.Device) {
      * pulling refreshes.
      */
     fun choose(tab: Int) {
-        if (tab == notificationsTab) unread = 0
+        badges.clear(tab)
         val root = roots.getOrNull(tab)
         val list = root?.list
         val atTop = list == null || (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0)
@@ -395,21 +433,14 @@ class Shell(context: Context, val config: GrainConfig, device: Push.Device) {
         open(call, tab)
     }
 
-    /** The tab with a `badge`, which shows its count: Notifications, its unread count. */
-    val notificationsTab: Int? get() = config.tabs.indexOfFirst { it.badge != null }.takeIf { it >= 0 }
-
     /**
-     * Ask how many notifications came since they were last seen, by the
-     * tab's `badge` (`social.grain.notification.getUnreadCount`), signed
-     * in; signed out, 0; the call failing, it stays as it was.
+     * Ask the app's event source while the app is in front: the activity
+     * runs this while started, and it is cancelled as the app leaves (push
+     * covers the background). The loop of the account the tabs started as,
+     * another's in its place as they start afresh.
      */
-    suspend fun refreshUnread() {
-        val session = session ?: run { unread = 0; return }
-        val badge = notificationsTab?.let { config.tabs[it].badge } ?: return
-        val result = runCatching { HudClient(serverURL, session).call(badge.call) }.getOrNull() ?: return
-        if (result.isError || this.session !== session) return
-        val answer = result.structuredContent["response"] ?: result.structuredContent
-        answer?.lookup(badge.count)?.number?.let { unread = it.toInt() }
+    suspend fun runEvents() {
+        snapshotFlow { events }.collectLatest { it?.run() }
     }
 
     /** Ask which scheme the account chose, as the app's `scheme` says, signed in; signed out, the device's; the call failing, it stays as it was. */
@@ -617,13 +648,16 @@ class Shell(context: Context, val config: GrainConfig, device: Push.Device) {
      * Sign in to the server as `handle` (or a DID), in a Custom Tab, the
      * handle sent as the request's `login_hint`; or, with `create`, as a new
      * account made at the server's sign-up PDS (`prompt=create`): every tab
-     * then starts afresh as the account.
+     * then starts afresh as the account. With `again`, the account in use
+     * signs in again (a permission it is to approve): signed in as it, the
+     * tabs stay as they are and `again`'s screen is read afresh.
      */
-    fun signIn(handle: String = "", create: Boolean = false) {
+    fun signIn(handle: String = "", create: Boolean = false, again: Level? = null) {
         if (signingIn) return
         val activity = activity.get() ?: return
         signingIn = true
         signInError = null
+        val was = session?.did
         scope.launch {
             try {
                 val hint = handle.trim().removePrefix("@")
@@ -631,15 +665,22 @@ class Shell(context: Context, val config: GrainConfig, device: Push.Device) {
                 val request = SignInRequest(auth, AuthServer.redirect(app.packageName), hint, create)
                 val callback = WebSignIn.authenticate(activity, request.url, request.redirect)
                 val tokens = auth.exchange(request.code(callback), request, store.keys)
-                if (session != null) {
+                val same = again != null && tokens.did == was
+                if (session != null && !same) {
                     feedback.flush()
                     // The account signed in until now stops getting this device's pushes.
                     push?.signingOut()
                 }
-                val named = if (create || hint.isEmpty() || hint.startsWith("did:")) null else hint.lowercase()
+                val kept = if (same) accounts.firstOrNull { it.did == was }?.handle else null
+                val named = kept ?: if (create || hint.isEmpty() || hint.startsWith("did:")) null else hint.lowercase()
                 session = AccountSession.start(store, auth, tokens, named, ::ended)
                 askingSignIn = false
-                start()
+                if (same && again != null) {
+                    startAccount()
+                    again.load(client)
+                } else {
+                    start()
+                }
             } catch (_: SignInCancelled) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -649,6 +690,12 @@ class Shell(context: Context, val config: GrainConfig, device: Push.Device) {
                 signingIn = false
             }
         }
+    }
+
+    /** Sign the account in use in again, its DID the hint, so its server asks it to approve the app's permissions as they are now, back on `level`'s screen: what a screen refused for a permission the app asks for itself offers (`PermissionAsk`'s Sign in again). */
+    fun signInAgain(level: Level) {
+        val did = session?.did ?: return askSignIn()
+        signIn(did, again = level)
     }
 
     /** Sign out: what feeds were told goes first, and the device's push token is unregistered as the account; then the session is revoked and dropped (`ended`). */

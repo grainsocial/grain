@@ -1,7 +1,6 @@
 import AuthenticationServices
 import HUDKit
 import SwiftUI
-import UserNotifications
 
 /// The app's state, as the web shell's: the server it
 /// calls, the accounts kept on the device and the one in use, if any, the
@@ -47,11 +46,13 @@ final class Shell {
 	var stories: Stories?
 	/// A call shown as a sheet over what is open (a story's comments).
 	var sheet: SheetLevel?
-	/// How many notifications came since they were last seen; 0 signed out.
-	/// The app's icon is badged with it, as grain-ios's is.
-	private(set) var unread = 0 {
-		didSet { UNUserNotificationCenter.current().setBadgeCount(unread) }
-	}
+	/// Each tab's badge, counted as the account the tabs started as (`start`); none signed out.
+	private(set) var badges: Badges!
+	/// The app file's event source asked for the account signed in, while
+	/// the app is in front (ShellView runs it); nil signed out, or where the
+	/// app names none. Its entries count the badges with `on` again, and
+	/// read again the screen on show whose tree has `events` (LevelScreen).
+	private(set) var events: EventLoop?
 	/// The scheme the account chose (Grain's theme preference): light or
 	/// dark forced; nil, the device's, as it is signed out.
 	private(set) var preferredScheme: ColorScheme?
@@ -138,11 +139,36 @@ final class Shell {
 		sheet = nil
 		page = nil
 		starts += 1
+		startAccount()
+	}
+
+	/// What the account in use (or no one) brings beside the tabs: the
+	/// accounts kept listed afresh, the badges counted and the event source
+	/// asked as it, its scheme, and signed in, the device registered for
+	/// push as the account. Signed in again as the same account (a
+	/// permission approved), only this starts afresh, the tabs left as they are.
+	private func startAccount() {
+		let session = session
 		listAccounts()
 		readAccounts()
-		unread = 0
 		preferredScheme = nil
-		Task { await refreshUnread() }
+		let serverURL = serverURL
+		badges = Badges(tabs: config.tabs, icon: notificationsTab, shown: { [weak self] in self?.selected ?? -1 }) { [weak self] call in
+			guard let session else { return nil }
+			guard let result = try? await HUDClient(base: serverURL, session: session).call(call), !result.isError, self?.session === session else { return nil }
+			return result.structuredContent
+		}
+		events = session.flatMap { session in
+			config.events.map { source in
+				EventLoop(source: source) { call in
+					let result = try await HUDClient(base: serverURL, session: session).call(call)
+					if result.isError { throw HUDError.tool(result.text.isEmpty ? "\(call.name) failed." : result.text) }
+					return result.structuredContent ?? [:]
+				}
+			}
+		}
+		if let events { badges.listen(events) }
+		badges.countAll()
 		Task { await refreshScheme() }
 		if let push, let session {
 			let client = HUDClient(base: serverURL, session: session)
@@ -191,8 +217,8 @@ final class Shell {
 	/// Choose a tab: the one on screen again goes back to its root, and at
 	/// its root reads its call afresh.
 	func choose(_ tab: Int) {
-		// Opened, its notifications are seen: the badge goes.
-		if tab == notificationsTab { unread = 0 }
+		// Opened, what it counts is on screen: its badge goes.
+		badges.clear(tab)
 		if tab == selected {
 			if !paths[tab].isEmpty {
 				Task { await feedback.flush() }
@@ -291,26 +317,9 @@ final class Shell {
 		uncovered(after: true) { self.open(call, in: tab) }
 	}
 
-	/// The tab whose icon is notifications, which shows the unread count.
+	/// The tab whose icon is notifications, whose count badges the app's icon.
 	var notificationsTab: Int? {
 		config.tabs.firstIndex { $0.icon == "notification" }
-	}
-
-	/// Ask how many notifications came since they were last seen
-	/// (`social.grain.notification.getUnreadCount`, of Grain's appview as its
-	/// views name it), signed in; signed out, or the call failing, it stays
-	/// as it was.
-	func refreshUnread() async {
-		guard let session else {
-			unread = 0
-			return
-		}
-		let client = HUDClient(base: serverURL, session: session)
-		let call = Call("query", ["method": "social.grain.notification.getUnreadCount", "service": .string(Self.grainService), "params": [:]])
-		guard let result = try? await client.call(call), !result.isError,
-			let count = result.structuredContent?["response"]?["count"]?.number, self.session === session
-		else { return }
-		unread = Int(count)
 	}
 
 	/// Ask which scheme the account chose, as the app's `scheme` says
@@ -327,9 +336,6 @@ final class Shell {
 		let answer = result.structuredContent?["response"] ?? result.structuredContent
 		preferredScheme = SchemeChoice.scheme(in: answer, at: scheme.at)
 	}
-
-	/// Grain's appview, as its views name the service their queries ask.
-	static let grainService = "did:web:grain.social#grain_appview"
 
 	/// A tab chosen in a view (a tab's root, a level pushed, the sheet, a
 	/// story): its call drawn in that level's place, as the web shell's
@@ -551,32 +557,48 @@ final class Shell {
 	/// sheet, the handle sent as the request's `login_hint`, as the HUD app
 	/// does; or, with `create`, as a new account made at the server's
 	/// sign-up PDS (`prompt=create`, no hint): every tab then starts afresh
-	/// as the account.
-	func signIn(_ handle: String = "", create: Bool = false, using web: WebAuthenticationSession) async {
+	/// as the account. With `again`, the account in use signs in again (a
+	/// permission it is to approve): signed in as it, the tabs stay as they
+	/// are and `again`'s screen is read afresh.
+	func signIn(_ handle: String = "", create: Bool = false, again: Level? = nil, using web: WebAuthenticationSession) async {
 		guard !signingIn else { return }
 		signingIn = true
 		signInError = nil
 		defer { signingIn = false }
 		var hint = Substring(handle.trimmingCharacters(in: .whitespaces))
 		if hint.hasPrefix("@") { hint = hint.dropFirst() }
+		let was = session?.did
 		do {
 			let auth = try await AuthServer.discover(serverURL)
 			let request = SignInRequest(server: auth, hint: String(hint), create: create)
 			let callback = try await web.authenticate(using: request.url, callbackURLScheme: AuthServer.callbackScheme, preferredBrowserSession: .shared)
 			let tokens = try await auth.exchange(request.code(from: callback), for: request)
-			if session != nil {
+			let same = again != nil && tokens.did == was
+			if session != nil, !same {
 				await feedback.flush()
 				// The account signed in until now stops getting this device's pushes.
 				await push?.signingOut()
 			}
-			let named = create || hint.isEmpty || hint.hasPrefix("did:") ? nil : hint.lowercased()
+			let kept = same ? accounts.first { $0.did == was }?.handle : nil
+			let named = kept ?? (create || hint.isEmpty || hint.hasPrefix("did:") ? nil : hint.lowercased())
 			session = try AccountSession.start(request, tokens: tokens, handle: named, ended: ended)
 			askingSignIn = false
-			start()
+			guard same, let again else { return start() }
+			startAccount()
+			await again.load(client)
 		} catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
 		} catch {
 			signInError = error.localizedDescription
 		}
+	}
+
+	/// Sign the account in use in again, its DID the hint, so its server asks
+	/// it to approve the app's permissions as they are now, back on `level`'s
+	/// screen: what a screen refused for a permission the app asks for itself
+	/// offers (`PermissionAsk`'s Sign in again).
+	func signInAgain(reading level: Level, using web: WebAuthenticationSession) async {
+		guard let did = session?.did else { return askSignIn() }
+		await signIn(did, again: level, using: web)
 	}
 
 	/// Sign out: what feeds were told goes first, and the device's push
@@ -635,6 +657,12 @@ final class Level: Hashable {
 	/// The account the latest result was made for; nil for no one.
 	var viewer: Viewer?
 	var needsSignIn = false
+	/// Where the permission its call was last refused for want of comes
+	/// from (HUDKit's `ToolFailure.via`): a permission set's, which the
+	/// account's server grants shortly, or one the app asks for itself, which
+	/// the account approves by signing in again. Its screen asks as
+	/// `PermissionAsk`. Nil once it answers, or fails otherwise.
+	private(set) var permission: PermissionVia?
 	/// The posts this level has told its feed were seen.
 	@ObservationIgnored var told: Set<String> = []
 	/// How many items the first page of what is drawn holds: those past
@@ -674,6 +702,7 @@ final class Level: Hashable {
 		let tree = Drawn.tree(kept.ui)
 		viewer = kept.viewer
 		needsSignIn = false
+		permission = nil
 		firstPage = tree.pageCount ?? 0
 		drawnCall = call
 		drawn = tree
@@ -732,8 +761,9 @@ final class Level: Hashable {
 	/// cancelled leaves what was drawn as it was; one already out for its
 	/// call is waited for, so a pull's spinner ends as its answer comes. A
 	/// tab's root whose call is being chosen (`choosing`) waits for it first
-	/// and draws what it chose.
-	func load(_ client: HUDClient) async {
+	/// and draws what it chose. With `retry`, a person asked for it again (a
+	/// permission's Try again), which the call says (`place.hud/retry`).
+	func load(_ client: HUDClient, retry: Bool = false) async {
 		if let choosing {
 			let chosen = await choosing.value
 			self.choosing = nil
@@ -764,15 +794,18 @@ final class Level: Hashable {
 		}
 		do {
 			let sent = Date()
-			let result = try await client.call(asked)
+			let result = try await client.call(asked, retry: retry)
 			guard call == asked else { return }
 			let fresh = Drawn(result)
-			if revalidating, case .error(let message) = fresh {
+			// Refused for want of a permission: asked for in place of what was drawn, a tree as last drawn or not.
+			let wanted = result.isError ? ToolFailure(result).via : nil
+			if revalidating, wanted == nil, case .error(let message) = fresh {
 				refreshError = message
 				return
 			}
 			viewer = result.isError ? nil : result.viewer
 			needsSignIn = false
+			permission = wanted
 			refreshError = nil
 			show(fresh, of: asked, as: account, sent: sent)
 		} catch is CancellationError {
@@ -785,6 +818,7 @@ final class Level: Hashable {
 				return
 			}
 			if needsSignIn { viewer = nil }
+			permission = nil
 			show(.error(error.localizedDescription), of: asked, as: account, sent: .now)
 		}
 	}
@@ -801,6 +835,7 @@ final class Level: Hashable {
 		guard call == asked else { return }
 		viewer = result.viewer
 		needsSignIn = false
+		permission = nil
 		refreshError = nil
 		show(fresh, of: asked, as: client.session?.did, sent: sent)
 	}

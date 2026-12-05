@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.43.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.44.1/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.chat.listConvos",
 	"app": "Grain",
@@ -12,6 +12,18 @@
 		"items": "convos",
 		"cursor": "cursor",
 		"summary": { "noun": ["conversation", "conversations"] },
+		"events": {
+			"everyMs": 30000,
+			"on": [
+				{ "$type": "social.grain.chat.defs#logMessage" },
+				{ "$type": "social.grain.chat.defs#logRead" },
+				{ "$type": "social.grain.chat.defs#logMembers" },
+				{ "$type": "social.grain.chat.defs#logHidden" },
+				{ "$type": "social.grain.chat.defs#logLeaveConvo" },
+				{ "$type": "social.grain.chat.defs#logMuteConvo" },
+				{ "$type": "social.grain.chat.defs#logUnmuteConvo" }
+			]
+		},
 		"layout": {
 			"component": "Stack",
 			"props": { "gap": "md" },

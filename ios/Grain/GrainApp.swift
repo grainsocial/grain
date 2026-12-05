@@ -32,9 +32,12 @@ struct GrainApp: App {
 }
 
 /// The tab bar, each tab its own stack, drawn in the app's look, in the
-/// scheme the account chose (light or dark), else the device's; the
-/// notifications tab badged with how many came since they were last seen,
-/// asked at launch, as the app comes to the front, and every minute.
+/// scheme the account chose (light or dark), else the device's; each tab
+/// with a `badge` (Notifications, Messages) badged with how many are new on
+/// it (`Badges`), counted at launch, as the app comes to the front, and
+/// every minute: but one with `on` while the app's event source answers,
+/// which counts it a moment after an entry it fits. The source is asked
+/// while the app is active, as the account the tabs started as.
 struct ShellView: View {
 	@Bindable var shell: Shell
 	@Environment(\.colorScheme) private var scheme
@@ -46,7 +49,7 @@ struct ShellView: View {
 			ForEach(tabs.indices, id: \.self) { i in
 				TabStack(shell: shell, tab: i)
 					.tabItem { Label(tabs[i].label, systemImage: tabs[i].symbol) }
-					.badge(i == shell.notificationsTab ? shell.unread : 0)
+					.badge(shell.badges[i])
 					.tag(i)
 			}
 		}
@@ -68,15 +71,26 @@ struct ShellView: View {
 			SignInSheet(shell: shell)
 		}
 		.onChange(of: phase) { _, now in
-			if now == .active { Task { await shell.refreshUnread() } }
+			if now == .active { shell.badges.countAll() }
 		}
 		.task {
 			while !Task.isCancelled {
 				try? await Task.sleep(for: .seconds(60))
-				await shell.refreshUnread()
+				shell.badges.minute(sourced: shell.events?.ok == true)
 			}
 		}
+		// Cancelled as the app leaves the front (push covers the rest), or the tabs start afresh as another account.
+		.task(id: EventsRun(active: phase == .active, starts: shell.starts)) {
+			guard phase == .active, let events = shell.events else { return }
+			await events.run()
+		}
 	}
+}
+
+/// When the app's event source is asked: while the app is active, by the loop of the account the tabs started as.
+private struct EventsRun: Equatable {
+	let active: Bool
+	let starts: Int
 }
 
 /// A call shown as a sheet over what is open, as Grain's story comments:

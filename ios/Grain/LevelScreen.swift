@@ -13,7 +13,10 @@ import SwiftUI
 /// again. What opens from it is pushed on the tab's stack; a tab chosen in
 /// it swaps its call in, the tree staying until the answer comes, its page
 /// list a skeleton once that is slow. A call that needs an account says so,
-/// with a way to sign in.
+/// with a way to sign in; one refused for want of a permission asks as
+/// HUDKit's `PermissionAsk`: a permission set's, which the account's server
+/// grants shortly, with Try again; one the app asks for itself with Sign in
+/// again, the same account, back on this screen.
 struct LevelScreen: View {
 	let level: Level
 	let shell: Shell
@@ -27,12 +30,25 @@ struct LevelScreen: View {
 	@State private var shown: Drawn?
 	/// Pulled down to read it afresh: the pull's spinner shows, not the line.
 	@State private var pulled = false
+	/// On screen: opened, gone back to, its tab chosen; not under another screen, or in a tab left.
+	@State private var front = false
 	/// False pushed over the tab's root, where the feeds strip draws nothing (`Drawn.leadsWithBleed`).
 	@Environment(\.stackRoot) private var stackRoot
+	@Environment(\.webAuthenticationSession) private var web
 
 	var body: some View {
 		Group {
-			if !level.needsSignIn, let drawn = shown, drawn.pagesItself {
+			if let via = level.permission {
+				let screen = level.title ?? shell.config.tabs[tab].label
+				switch via {
+				case .set:
+					PermissionAsk(app: shell.config.name, screen: screen, retry: { [level, shell] in await level.load(shell.client, retry: true) })
+				case .direct:
+					PermissionAsk(app: shell.config.name, screen: screen, signInAgain: { [level, shell, web] in
+						Task { await shell.signInAgain(reading: level, using: web) }
+					})
+				}
+			} else if !level.needsSignIn, let drawn = shown, drawn.pagesItself {
 				ResultView(drawn: drawn, context: context, onRetry: retry)
 			} else {
 				ScrollView {
@@ -91,10 +107,26 @@ struct LevelScreen: View {
 		// An account's row read (its name, its picture): Settings' Accounts draws it.
 		.onChange(of: shell.accounts) { context.accounts = level.viewer == nil ? nil : shell.hostAccounts }
 		// In front only while it shows: a list's `shown` waits under another screen, or in a tab left.
-		.onAppear { context.active = true }
+		.onAppear {
+			context.active = true
+			front = true
+		}
 		.onDisappear {
 			context.active = false
+			front = false
 			Task { await shell.feedback.flush() }
+		}
+		// While it shows, a tree with `events` (a conversation, the inbox) is read again, in place, as the app's
+		// event source answers an entry it fits, or a gap: the source asked as often as it says meanwhile.
+		.task(id: Listening(level: ObjectIdentifier(level), events: front ? shown?.events : nil)) {
+			guard front, let events = shown?.events, let loop = shell.events else { return }
+			let level = level
+			let client = shell.client
+			let id = loop.listen(on: events.on, every: events.every) { Task { try? await level.reload(client) } }
+			while !Task.isCancelled {
+				try? await Task.sleep(for: .seconds(3600))
+			}
+			loop.unlisten(id)
 		}
 	}
 
@@ -156,6 +188,12 @@ struct Answer: Hashable {
 	let count: Int
 }
 
+/// What a screen listens to the app's event source for: its level's tree's `events`, while it shows.
+struct Listening: Equatable {
+	let level: ObjectIdentifier
+	let events: TreeEvents?
+}
+
 extension ViewContext {
 	/// Wire it for `level`'s result, as the HUD app wires its own
 	/// (HUD's ios/App/StepScreen.swift): its trust, where its clicks go (`open`, a
@@ -164,9 +202,9 @@ extension ViewContext {
 	/// call to `sheet`), how its screen closes after an action that leaves
 	/// (`leave`), and what its feed is told. Writes need the account: a
 	/// result made as none draws no actions, no forms and no Sign out; each
-	/// done (an action, a tool that writes) is told (`wrote`); a
-	/// notification procedure called (as updateSeen) asks the unread count
-	/// afresh. A view's Sign out (`{host: signOut}`) signs the shell out,
+	/// done (an action, a tool that writes) is told (`wrote`); after a
+	/// procedure called (as updateSeen), every badge is counted again, a
+	/// moment later. A view's Sign out (`{host: signOut}`) signs the shell out,
 	/// and its `Accounts` lists the accounts kept on the device, switching
 	/// and adding through the shell; signed out, a form's Sign in to comment
 	/// (a Compose's `signIn`) asks the shell to sign in.
@@ -225,9 +263,9 @@ extension ViewContext {
 				let result = try await shell.client.call(call.tool)
 				if result.isError { throw HUDError.tool(result.text.isEmpty ? "The action failed." : result.text) }
 				wrote()
-				// Notifications marked seen: the badge asks afresh. A setting set: the scheme too, and Home's root (the first feed pinned, My feeds reordered).
+				// Notifications marked seen, a conversation read: the badges count afresh. A setting set: the scheme too, and Home's root (the first feed pinned, My feeds reordered).
 				if case .call(let method, _, _) = call {
-					if method.hasPrefix("social.grain.notification.") { Task { await shell.refreshUnread() } }
+					shell.badges.countSoon()
 					if method == shell.config.scheme?.after { Task { await shell.refreshScheme() } }
 					Task { await shell.rechoose(after: method) }
 				}

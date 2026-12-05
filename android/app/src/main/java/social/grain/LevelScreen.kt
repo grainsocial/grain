@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -76,7 +77,9 @@ import place.hud.kit.data.EmptyObject
 import place.hud.kit.data.HudError
 import place.hud.kit.data.Interactions
 import place.hud.kit.data.LastTree
+import place.hud.kit.data.PermissionVia
 import place.hud.kit.data.Skeleton
+import place.hud.kit.data.events
 import place.hud.kit.data.get
 import place.hud.kit.data.isTrue
 import place.hud.kit.data.json
@@ -93,6 +96,7 @@ import place.hud.kit.tree.liftBar
 import place.hud.kit.view.Hosted
 import place.hud.kit.view.LocalViewContext
 import place.hud.kit.view.Pages
+import place.hud.kit.view.PermissionAsk
 import place.hud.kit.view.ResultView
 import place.hud.kit.view.SkeletonView
 import place.hud.kit.view.ViewContext
@@ -217,6 +221,20 @@ fun LevelBody(level: Level, shell: Shell, shown: Shown, modifier: Modifier = Mod
         val client = shell.client
         shell.scope.launch { level.load(client) }
     }
+    // While it shows, a tree with `events` (a conversation, the inbox) is read again, in place, as the
+    // app's event source answers an entry it fits, or a gap: the source asked as often as it says meanwhile.
+    val events = level.drawn?.events
+    val loop = shell.events
+    LaunchedEffect(level, showing, events, loop) {
+        if (!showing || events == null || loop == null) return@LaunchedEffect
+        val client = shell.client
+        val stop = loop.listen(events.on, events.everyMs) { shell.scope.launch { runCatching { level.reload(client) } } }
+        try {
+            awaitCancellation()
+        } finally {
+            stop()
+        }
+    }
     val retry: () -> Unit = {
         val client = shell.client
         shell.scope.launch { level.load(client) }
@@ -252,7 +270,15 @@ fun LevelBody(level: Level, shell: Shell, shown: Shown, modifier: Modifier = Mod
             state = pull,
         ) {
             val body = shown.body
-            if (!level.needsSignIn && body != null && body.pagesItself) {
+            val via = level.permission
+            if (via != null) {
+                // Refused for want of a permission: a set's, which its server grants shortly, Try again; one the app asks for itself, Sign in again.
+                val screen = level.title ?: shell.config.tabs.getOrNull(shell.selected)?.label ?: shell.config.name
+                when (via) {
+                    PermissionVia.SET -> PermissionAsk(shell.config.name, screen, retry = { level.load(shell.client, retry = true) })
+                    PermissionVia.DIRECT -> PermissionAsk(shell.config.name, screen, signInAgain = { shell.signInAgain(level) })
+                }
+            } else if (!level.needsSignIn && body != null && body.pagesItself) {
                 ResultView(body, level.context, Modifier.fillMaxSize(), onRetry = retry)
             } else {
                 // Where it was scrolled, kept with the level's saved state while it is on the stack.
@@ -414,7 +440,7 @@ private fun RefreshFailed(error: String, retry: () -> Unit, modifier: Modifier) 
  * where its taps go, how its screen closes after an action that leaves,
  * and what its feed is told. Writes need the account: a result made as none
  * draws no actions, no forms and no Sign out; each done is told (`wrote`);
- * a notification procedure called asks the unread count afresh. A view's
+ * after a procedure called, every badge is counted again, a moment later. A view's
  * Sign out (`{host: signOut}`) signs the shell out, and its `Accounts`
  * lists the accounts kept on the device; signed out, a form's Sign in to
  * comment asks the shell to sign in.
@@ -450,9 +476,9 @@ fun ViewContext.wire(level: Level, shell: Shell, wiring: Wiring) {
             val result = shell.client.call(call.tool)
             if (result.isError) throw HudError.Tool(result.text.ifEmpty { "The action failed." })
             wiring.wrote()
-            // Notifications marked seen: the badge asks afresh. A setting set: the scheme too, and Home's root.
+            // Notifications marked seen, a conversation read: the badges count afresh. A setting set: the scheme too, and Home's root.
             if (call is ActionCall.Procedure) {
-                if (call.method.startsWith("social.grain.notification.")) shell.scope.launch { shell.refreshUnread() }
+                shell.badges.countSoon()
                 if (call.method == shell.config.scheme?.after) shell.scope.launch { shell.refreshScheme() }
                 shell.scope.launch { shell.rechoose(call.method) }
             }

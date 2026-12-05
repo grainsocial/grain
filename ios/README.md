@@ -2,7 +2,7 @@
 
 The next version of grain-ios (`social.grain.grain`, marketing version 14),
 the iOS counterpart of the web shell in `web/`: Grain's tabs along the foot
-(Home, Explore, Notifications, Profile), each a navigation stack of HUD's
+(Home, Explore, Notifications, Messages, Profile), each a navigation stack of HUD's
 server-resolved views drawn natively by HUDKit (`hud.HUDKit`, from HUD's Swift registry),
 its tool calls made on a HUD server's `/mcp`. Its tabs and look come from
 `web/grain.social.json`, as the web shell's do. Signed out, it browses as a
@@ -10,7 +10,8 @@ guest; Sign in goes through the server's OAuth.
 
 - `Grain/GrainApp.swift`: the app, its tab bar and each tab's stack; its app delegate, HUDKit's `PushAppDelegate`; grain.social links opened as their routes.
 - `Grain/Shell.swift`: the server, the accounts kept on the device and the one in use, each tab's levels, signing in and out, switching accounts, push, and opening a route's path. Settings' Accounts lists every account kept (in the order first kept, each its picture, name and handle as its own profile answered, read with its own tokens and kept 10 minutes, as `frame.account.picture` says), the one in use ticked; a tap on another switches to it, Add account signs in to one more (one kept already has its tokens replaced, no second row), and Sign out (or Delete account's) leaves the account used before it. Signing in, out or switching starts every tab afresh, as the web loads its page anew: no screen, last tree, read-ahead, badge or open form of the account before is drawn again. A level opened again draws its tree as last drawn at once (HUDKit's `LastTree`: the account's own, at most 10 minutes old) while its call is read afresh; a write lets the account's go.
-- `Grain/LevelScreen.swift`: one level, its view drawn by HUDKit's TreeView, and how a view's context is wired. Each time a level shows (opened, gone back to, its tab chosen again) it is read afresh, a thin line moving under the bar meanwhile, the answer drawn in place where it was scrolled, with the pages loaded past the first kept after it.
+- `Grain/LevelScreen.swift`: one level, its view drawn by HUDKit's TreeView, and how a view's context is wired. Each time a level shows (opened, gone back to, its tab chosen again) it is read afresh, a thin line moving under the bar meanwhile, the answer drawn in place where it was scrolled, with the pages loaded past the first kept after it. While it shows, a tree with `events` (a conversation, the inbox) is read again in place as the app's event source (`events`, HUDKit's `EventLoop`, which `GrainApp.swift` runs while the app is active) answers an entry it fits. A call refused for want of a permission the account's server has yet to grant the app (signed in, so no sign-in) draws HUDKit's `PermissionAsk`: Try again for a permission set's, which the account's server grants shortly; Sign in again for one the app asks for itself (`Shell.signInAgain`: the same account, the tabs kept, the screen read afresh).
+- `Grain/Badges.swift`: each tab's `badge` (Notifications', Messages'), counted as the web shell counts them: at first, as the app comes to the front, each minute (but one with `on` while the event source answers, which counts it a moment after an entry it fits), after a procedure call; none on the tab on show. The app's icon takes Notifications' count.
 - `Grain/StoryPager.swift`: people's stories over the tabs, from the stories strip (a `pages` list), swiped between as grain-ios does; Your story with none of one's own is its New story form alone over the tab (HUDKit's `OpenedForm`), Cancel or Share closing it back to the tab.
 - `Grain/Config.swift`: `grain.social.json` read, its palettes as HUDKit themes, its `signIn` as HUDKit's `SignInPlan`.
 - `Grain/SignInSheet.swift`: signing in, as grain-ios's LoginView, from `grain.social.json`'s `signIn`: over Grain's photo, the wordmark, the heading and its line, the handle field with the accounts the typeahead (typeahead.waow.tech) finds as it is typed (arrows and tab move through them, return or a tap picks one and signs in), Sign in, Create one (a new account, `prompt=create`), the legal line, its links in Safari; errors in red.
@@ -69,7 +70,7 @@ are `web/grain.social.json`'s `push`, which HUD checks as it loads the app
 file and HUDKit's `Push` makes. A tapped notification opens the route
 its `push.open` maps grain-serve's payload to: a gallery's
 (`/profile/{did}/gallery/{rkey}`), a story's, or for a follow the
-account's profile. The icon is badged with the unread count.
+account's profile. The icon is badged with the notifications' unread count (`Badges`).
 
 The entitlements are grain-ios's, in Release alone: `aps-environment`
 `production` (grain-serve pushes through APNs's production gateway) and

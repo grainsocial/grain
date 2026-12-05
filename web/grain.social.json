@@ -1,6 +1,6 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.43.0/schemas/json/app.json",
-	"hud": ">=0.44.0-main.20261205053932.0507adcf48f1",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.44.1/schemas/json/app.json",
+	"hud": ">=0.44.1",
 	"domain": "grain.social",
 	"name": "Grain",
 	"head": {
@@ -209,7 +209,11 @@
 						"service": "did:web:grain.social#grain_appview"
 					}
 				},
-				"count": "count"
+				"count": "count",
+				"on": [
+					{ "$type": "social.grain.notification.defs#logNotification" },
+					{ "$type": "social.grain.notification.defs#logNotificationsSeen" }
+				]
 			}
 		},
 		{
@@ -230,7 +234,16 @@
 						"service": "did:web:grain.social#grain_appview"
 					}
 				},
-				"count": "count"
+				"count": "count",
+				"on": [
+					{ "$type": "social.grain.chat.defs#logMessage" },
+					{ "$type": "social.grain.chat.defs#logRead" },
+					{ "$type": "social.grain.chat.defs#logMembers" },
+					{ "$type": "social.grain.chat.defs#logHidden" },
+					{ "$type": "social.grain.chat.defs#logLeaveConvo" },
+					{ "$type": "social.grain.chat.defs#logMuteConvo" },
+					{ "$type": "social.grain.chat.defs#logUnmuteConvo" }
+				]
 			}
 		},
 		{
@@ -708,6 +721,20 @@
 	"refresh": {
 		"method": "social.grain.sync.refreshRecords",
 		"service": "did:web:grain.social#grain_appview"
+	},
+	"events": {
+		"call": {
+			"name": "query",
+			"args": {
+				"method": "social.grain.getLog",
+				"params": {},
+				"service": "did:web:grain.social#grain_appview"
+			}
+		},
+		"cursor": "cursor",
+		"entries": "logs",
+		"gap": "gap",
+		"everyMs": 60000
 	},
 	"setup": [
 		{

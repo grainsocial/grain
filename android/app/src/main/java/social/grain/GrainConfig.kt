@@ -8,11 +8,13 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.serialization.json.JsonElement
 import place.hud.kit.data.Call
+import place.hud.kit.data.EventSource
 import place.hud.kit.data.HudJson
 import place.hud.kit.data.PushPlan
 import place.hud.kit.data.Route
 import place.hud.kit.data.SignInPlan
 import place.hud.kit.data.TabFirst
+import place.hud.kit.data.arr
 import place.hud.kit.data.get
 import place.hud.kit.data.items
 import place.hud.kit.data.obj
@@ -45,7 +47,7 @@ class GrainConfig(json: JsonElement) {
         val path: String?,
         /** Where its root is chosen from the account's data, signed in. */
         val first: TabFirst?,
-        /** How many are new on it, signed in (Notifications' unread count). */
+        /** How many are new on it, signed in (Notifications' and Messages' unread counts). */
         val badge: Badge?,
     ) {
         /** The call it draws, signed in or not, before `first` chooses; null where it needs an account. */
@@ -62,8 +64,12 @@ class GrainConfig(json: JsonElement) {
         val glyph: ImageVector? get() = Glyphs.vector(icon)
     }
 
-    /** A tab's count: a call, and the path to the number in its answer (in a query's `response`). */
-    data class Badge(val call: Call, val count: String)
+    /**
+     * A tab's count: a call, the path to the number in its answer (in a
+     * query's `response`), and the entries of the app's event source that
+     * have it counted again ([on]); null for one counted each minute alone.
+     */
+    data class Badge(val call: Call, val count: String, val on: List<JsonElement>? = null)
     /** Where the account chose light or dark, signed in: a call, the path to the choice in its answer, and the procedure after which it is asked again. */
     data class Scheme(val call: Call, val at: String, val after: String?)
 
@@ -76,9 +82,11 @@ class GrainConfig(json: JsonElement) {
         val label = tab.str("label") ?: return@mapNotNull null
         val call = call(tab["call"]) ?: return@mapNotNull null
         val guest = if (tab["guest"].string == "call") call else call(tab["guest"])
-        val badge = call(tab["badge"]["call"])?.let { Badge(it, tab["badge"].str("count") ?: "count") }
+        val badge = call(tab["badge"]["call"])?.let { Badge(it, tab["badge"].str("count") ?: "count", tab["badge"]["on"].arr) }
         Tab(label, tab.str("icon") ?: "", tab.str("wordmark"), call, guest, tab.str("path"), TabFirst.of(tab["first"]), badge)
     }
+    /** What changed in the account's data, asked in one loop while the app is in front: its screens and badges read again by it (HUD's docs/views.md, "Event sources"). */
+    val events: EventSource? = EventSource.of(json["events"])
     val light: Theme? = theme(json["look"]["light"], dark = false)
     val dark: Theme? = theme(json["look"]["dark"], dark = true)
     val scheme: Scheme? = call(json["scheme"]["call"])?.let { call ->
