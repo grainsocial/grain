@@ -212,7 +212,9 @@ that, the latest first, and its `galleryCount` counts them to anyone
 gallery is drawn, its `creator` is the group by its face
 (`Reader::put_group_face`): its handle, and its name and picture as its
 host gives them to those who see its face, none to anyone else, over any
-Grain profile signing in as it made. Its share card shows that face too.
+Grain profile signing in as it made. Its share card shows that face too,
+and its collage the photos of the galleries it posted itself, beside its
+public pool's.
 
 ## Who sees a group's face
 

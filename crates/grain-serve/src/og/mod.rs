@@ -214,8 +214,9 @@ impl Reader<'_> {
     }
 
     /// The card of the account `actor`: a group's with its face
-    /// ([`Reader::author`]) and the photos of its public pool while it
-    /// keeps new galleries there.
+    /// ([`Reader::author`]), and the photos of the galleries it posted
+    /// itself, as its page lists them to anyone, with those of its public
+    /// pool while it keeps new galleries there.
     pub fn profile_card(&self, actor: &str) -> rusqlite::Result<Card> {
         const MISSING: Card = Card::Missing("Profile not found");
         let Some(did) = self.resolve(actor)? else {
@@ -229,13 +230,14 @@ impl Reader<'_> {
         let group = self.group_kept(&did)?;
         let photos = match &group {
             _ if author.labeled => vec![],
-            Some(g) if g.public && g.galleries == "public" => {
+            Some(g) => {
+                let pool = g.public && g.galleries == "public";
                 let mut seen = std::collections::HashSet::new();
-                let mut rows = self.rows::<Photo>(&group_photos_sql(), [&did])?;
+                let sql = group_photos_sql();
+                let mut rows = self.rows::<Photo>(&sql, rusqlite::params![did, pool])?;
                 rows.retain(|p| seen.insert(p.uri.clone()));
                 rows
             }
-            Some(_) => vec![],
             None => self.rows::<Photo>(&profile_photos_sql(), [&did])?,
         };
         Ok(Card::Collage {
@@ -338,22 +340,35 @@ fn profile_photos_sql() -> String {
     )
 }
 
-/// The first photo of each of the ten galleries put latest in the public
-/// pool of the group `?1`, by its members, that carry no label, theirs or
-/// their author's; one put in twice comes twice.
+/// The first photo of each of the ten galleries latest on the page of the
+/// group `?1` that carry no label, theirs or their author's: those it
+/// posted itself, by when it posted them, and, with `?2`, those put in its
+/// public pool by its members, by when they were put in; one put in twice
+/// comes twice.
 fn group_photos_sql() -> String {
     format!(
-        "SELECT p.* FROM group_submission s
-           JOIN gallery g ON g.uri = s.gallery
-           JOIN gallery_item i ON i.gallery = g.uri AND i.position = 0
-           JOIN photo p ON p.uri = i.item
-         WHERE s.group_did = ?1 AND g.did = s.did AND {} AND {} AND {} AND {}
-           AND NOT EXISTS (SELECT 1 FROM self_label sl WHERE sl.uri = g.uri)
-         ORDER BY s.created_at DESC, s.uri LIMIT 10",
+        "SELECT p.* FROM (
+           SELECT * FROM (SELECT i.item, g.created_at AS at, g.uri AS tie FROM gallery g
+             JOIN gallery_item i ON i.gallery = g.uri AND i.position = 0
+             JOIN photo ph ON ph.uri = i.item
+             WHERE g.did = ?1 AND {own}
+             ORDER BY g.created_at DESC, g.uri LIMIT 10)
+           UNION ALL
+           SELECT * FROM (SELECT i.item, s.created_at AS at, s.uri AS tie FROM group_submission s
+             JOIN gallery g ON g.uri = s.gallery
+             JOIN gallery_item i ON i.gallery = g.uri AND i.position = 0
+             JOIN photo ph ON ph.uri = i.item
+             WHERE ?2 AND s.group_did = ?1 AND g.did = s.did AND {} AND {} AND {own}
+             ORDER BY s.created_at DESC, s.uri LIMIT 10)
+         ) x JOIN photo p ON p.uri = x.item
+         ORDER BY x.at DESC, x.tie LIMIT 10",
         pooled("s"),
         listed("g"),
-        unlabeled("g.uri"),
-        unlabeled("p.uri")
+        own = format!(
+            "{} AND {} AND NOT EXISTS (SELECT 1 FROM self_label sl WHERE sl.uri = g.uri)",
+            unlabeled("g.uri"),
+            unlabeled("ph.uri")
+        ),
     )
 }
 

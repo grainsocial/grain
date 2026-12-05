@@ -436,6 +436,28 @@ async fn a_group_shows_its_public_pool_and_its_own_picture() {
 }
 
 #[tokio::test]
+async fn a_groups_card_shows_the_galleries_it_posted_itself() {
+    let w = world().await;
+    // Bob is a group whose galleries are its members' alone, signed in to
+    // Grain as itself to post one in its own repo.
+    let group = grain_serve::index::groups::Group {
+        did: BOB.into(),
+        display_name: Some("Riders".into()),
+        avatar: Some(AVATAR.into()),
+        galleries: "members".into(),
+        roles: json!({}),
+        ..Default::default()
+    };
+    w.index.keep_group(&group).unwrap();
+    let card = w.card("/og/profile/bob.test").await;
+    assert_eq!(card.count(RED), 0, "nothing posted yet");
+    w.gallery(BOB, "g1", &[ONE], json!({}));
+    // By its DID, a URL no card was kept for yet.
+    let card = w.card(&format!("/og/profile/{BOB}")).await;
+    assert_eq!(card.at(600, 265), RED, "its own photo fills the frame");
+}
+
+#[tokio::test]
 async fn a_story_shows_its_photo_on_black() {
     let w = world().await;
     w.profile(ALICE, "Alice");
