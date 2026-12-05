@@ -191,7 +191,8 @@ impl Reader<'_> {
         Ok(labels)
     }
 
-    /// Each of `dids` as a `profileView`.
+    /// Each of `dids` as a `profileView`: a group's with its face
+    /// ([`Reader::put_group_face`]).
     pub fn profiles(&self, dids: &[&str]) -> rusqlite::Result<HashMap<String, Value>> {
         let actors = self.actors(dids)?;
         let profile_uris: Vec<&str> = actors
@@ -202,13 +203,16 @@ impl Reader<'_> {
         let mut subjects = dids.to_vec();
         subjects.extend(profile_uris);
         let labels = self.labels(&subjects)?;
-        Ok(actors
-            .into_iter()
-            .map(|(did, actor)| {
-                let view = self.profile_view(&actor, &labels);
-                (did, view)
-            })
-            .collect())
+        let groups = self.groups_kept(dids)?;
+        let mut views = HashMap::with_capacity(actors.len());
+        for (did, actor) in actors {
+            let mut view = self.profile_view(&actor, &labels);
+            if let Some(g) = groups.get(&did) {
+                self.put_group_face(g, &mut view)?;
+            }
+            views.insert(did, view);
+        }
+        Ok(views)
     }
 
     /// `actor` as a `profileView`, with what of `labels` stands on it.

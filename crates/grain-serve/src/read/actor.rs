@@ -143,13 +143,18 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
                 None => v.remove(key),
             };
         }
-        // A members-only pool's size is its members' to know, as its
-        // galleries are; and a face its members' alone shows no counts.
-        if member || face {
-            v.insert("galleryCount".into(), r.pool_count(&group, member)?.into());
-        } else {
-            v.remove("galleryCount");
-        }
+        // Its own galleries, posted signed in as itself, are anyone's to
+        // count, as its page lists them to anyone; a members-only pool's
+        // size is its members' to know, as its galleries are; and a face
+        // its members' alone shows no count of its pool.
+        let pooled = match member || face {
+            true => r.pool_count(&group, member)?,
+            false => 0,
+        };
+        match galleries + pooled {
+            0 if !member && !face => v.remove("galleryCount"),
+            n => v.insert("galleryCount".into(), n.into()),
+        };
         if !face {
             v.remove("followersCount");
             v.remove("followsCount");

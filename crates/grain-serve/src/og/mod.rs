@@ -152,7 +152,9 @@ struct Author {
 }
 
 impl Reader<'_> {
-    /// The account `did`, as a card names it.
+    /// The account `did`, as a card names it: a group with its face as it
+    /// is to anyone, its own name and avatar rather than a Grain profile's,
+    /// named by its handle where that face is its members' alone.
     fn author(&self, did: &str) -> rusqlite::Result<Author> {
         let mut actors = self.actors(&[did])?;
         let actor = actors.remove(did).expect("each account asked for");
@@ -163,14 +165,21 @@ impl Reader<'_> {
             handle => handle.to_string(),
         };
         let profile = actor.profile.map(|p| p.record);
-        let avatar = profile.as_ref().and_then(|p| p.avatar.as_ref());
-        let avatar = avatar.filter(|_| !labeled);
-        let avatar = avatar.and_then(|a| self.cdn.url(did, &a.0, AVATAR_OG));
+        let (display_name, avatar) = match self.group_kept(did)? {
+            Some(g) => (
+                g.display_name.clone().filter(|_| g.public),
+                self.group_avatar(&g).filter(|_| g.public && !labeled),
+            ),
+            None => {
+                let avatar = profile.as_ref().and_then(|p| p.avatar.as_ref());
+                let avatar = avatar.filter(|_| !labeled);
+                let avatar = avatar.and_then(|a| self.cdn.url(did, &a.0, AVATAR_OG));
+                (profile.and_then(|p| p.display_name), avatar)
+            }
+        };
         Ok(Author {
             did: did.to_string(),
-            display_name: profile
-                .and_then(|p| p.display_name)
-                .filter(|n| !n.is_empty()),
+            display_name: display_name.filter(|n| !n.is_empty()),
             handle,
             avatar,
             labeled,
@@ -204,10 +213,9 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// The card of the account `actor`: a group's as its face is to anyone,
-    /// named by its handle where that is its members' alone, with its own
-    /// avatar rather than a Grain profile's, and the photos of its public
-    /// pool while it keeps new galleries there.
+    /// The card of the account `actor`: a group's with its face
+    /// ([`Reader::author`]) and the photos of its public pool while it
+    /// keeps new galleries there.
     pub fn profile_card(&self, actor: &str) -> rusqlite::Result<Card> {
         const MISSING: Card = Card::Missing("Profile not found");
         let Some(did) = self.resolve(actor)? else {
@@ -217,13 +225,8 @@ impl Reader<'_> {
         if self.all::<(i64,)>(&sql, [&did])?.is_empty() {
             return Ok(MISSING);
         }
-        let mut author = self.author(&did)?;
+        let author = self.author(&did)?;
         let group = self.group_kept(&did)?;
-        if let Some(g) = &group {
-            author.display_name = g.display_name.clone().filter(|_| g.public);
-            let public = g.public && !author.labeled;
-            author.avatar = self.group_avatar(g).filter(|_| public);
-        }
         let photos = match &group {
             _ if author.labeled => vec![],
             Some(g) if g.public && g.galleries == "public" => {

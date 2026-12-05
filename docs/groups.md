@@ -202,6 +202,18 @@ each answer at most 200 deletes in the pool, what was said of their
 galleries before what hangs off them and the galleries last, until it
 answers none. What they said of others' galleries there stays.
 
+## A group posting as itself
+
+An app signed in to Grain as the group (as a member signs one in) posts
+galleries into the group's own repo, public records like anyone's. The
+group's page lists them to anyone, beside its pool as its viewer sees
+that, the latest first, and its `galleryCount` counts them to anyone
+(`pool` in `crates/grain-serve/src/read/group.rs`). Wherever such a
+gallery is drawn, its `creator` is the group by its face
+(`Reader::put_group_face`): its handle, and its name and picture as its
+host gives them to those who see its face, none to anyone else, over any
+Grain profile signing in as it made. Its share card shows that face too.
+
 ## Who sees a group's face
 
 A group's face is its profile (name, description, website, avatar), how

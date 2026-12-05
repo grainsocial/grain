@@ -19,7 +19,7 @@
 //!   whether they asked to join, and, to an admin of a group with no
 //!   picture, Home's card asking for one.
 
-use super::feed::{chronological, empty, listed};
+use super::feed::{chronological, listed};
 use super::moderation::shown;
 use super::views::put;
 use super::{Params, Reader, list, page};
@@ -528,6 +528,29 @@ impl Reader<'_> {
     pub fn group_avatar(&self, g: &Kept) -> Option<String> {
         let cid = g.avatar.as_deref()?;
         self.cdn.space_url(&g.did, "meta", &g.did, cid)
+    }
+
+    /// `g`'s face over `view`, a `profileView` of it as an account, as it
+    /// authors galleries signed in to Grain as itself: its handle, and its
+    /// name and picture as its host gives them to those who see its face,
+    /// none to anyone else. A Grain profile made by signing in as it says
+    /// nothing over them.
+    pub fn put_group_face(&self, g: &Kept, view: &mut Value) -> rusqlite::Result<()> {
+        let face = self.sees_face(g)?;
+        view["handle"] = self.group_handle(g)?.into();
+        let v = view.as_object_mut().expect("a profileView is an object");
+        v.remove("avatarThumb");
+        let shown = [
+            ("displayName", g.display_name.clone()),
+            ("avatar", self.group_avatar(g)),
+        ];
+        for (key, set) in shown {
+            match set.filter(|_| face) {
+                Some(set) => v.insert(key.into(), set.into()),
+                None => v.remove(key),
+            };
+        }
+        Ok(())
     }
 
     /// `g`'s rules, in order, numbered from 1 with `numbered`: to its
@@ -1053,28 +1076,29 @@ impl Reader<'_> {
     }
 }
 
-/// A group's pool, the feed of the group `g` as an actor: its public
-/// galleries to anyone who sees its face while it keeps new ones public,
-/// and to its members alone while it keeps them members-only, with its
-/// members-only ones to its members besides, the latest put in first,
-/// each without its group, as in the group's own pages. A members-only
-/// group's public galleries stay on their authors' own pages.
+/// A group's page, the feed of the group `g` as an actor: the galleries it
+/// posted itself, signed in to Grain as itself, to anyone, as anyone's own
+/// public galleries are on their page; and its pool, its public galleries
+/// to anyone who sees its face while it keeps new ones public, and to its
+/// members alone while it keeps them members-only, with its members-only
+/// ones to its members besides; the latest put in first, each without its
+/// group, as in the group's own pages. A members-only group's public
+/// galleries stay on their authors' own pages.
 pub fn pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
-    if !r.sees_face(g)? || g.galleries == "none" {
-        return Ok(empty());
-    }
+    let (at, after) = p.after(false)?;
+    let over = (p.limit() + 1) as i64;
+    let bound = params![r.viewer, at, after, over, g.did];
+    let mut public: Vec<(String, String, String)> = r.all(&super::feed::actor_sql(), bound)?;
     let member = match r.viewer {
         Some(v) => r.standing(&g.did, v)?.member,
         None => false,
     };
-    if !member && g.galleries == "members" {
-        return Ok(empty());
+    let pooled = r.sees_face(g)? && g.galleries != "none";
+    let pooled = pooled && (member || g.galleries != "members");
+    if pooled {
+        public.extend(r.all::<(String, String, String)>(&public_pool_sql(), bound)?);
     }
-    let (at, after) = p.after(false)?;
-    let over = (p.limit() + 1) as i64;
-    let bound = params![r.viewer, at, after, over, g.did];
-    let public: Vec<(String, String, String)> = r.all(&public_pool_sql(), bound)?;
-    let pools = match member && g.pool {
+    let pools = match pooled && member && g.pool {
         true => vec![g.did.clone()],
         false => Vec::new(),
     };

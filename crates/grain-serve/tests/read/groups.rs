@@ -948,6 +948,64 @@ async fn a_members_only_group_signed_in_as_itself_sees_its_own_face() {
 }
 
 #[tokio::test]
+async fn a_gallery_a_group_posts_as_itself_is_on_its_page_with_its_face() {
+    let w = world_with(Cdn::default().with_spaces("https://grain.test", b"k")).await;
+    keep_group(&w, roster(&w), Vec::new());
+    // Signed in to Grain as itself, the group made a Grain profile and
+    // posted a gallery in its own repo; Alice put one in its pool after.
+    w.described(GROUP, "Grainy", "Made by Grain's setup.");
+    let own = w.gallery(GROUP, "own", "From the club");
+    let alices = format!("at://{ALICE}/social.grain.gallery/g1");
+    let records = pooled_gallery(ALICE, "g1", 1, None);
+    w.index.keep_pool_repo(GROUP, ALICE, &records).unwrap();
+    let page = format!("actor={GROUP}");
+    let has_face = |creator: &Value| {
+        assert_eq!(creator["displayName"], "Riders", "{creator}");
+        assert_eq!(creator["handle"], "riders.groups.test", "{creator}");
+        let avatar = creator["avatar"].as_str().unwrap_or_default();
+        assert!(
+            avatar.starts_with("https://grain.test/group-picture/"),
+            "{creator}"
+        );
+        assert!(creator.get("avatarThumb").is_none(), "{creator}");
+    };
+
+    // To a member, its page holds its own gallery beside its pool's, the
+    // latest first, a page at a time across both.
+    let body = w.feed_as("actor", &format!("{page}&limit=1")).await;
+    assert_eq!(uris(&body, "items"), [alices.as_str()]);
+    let cursor = body["cursor"].as_str().unwrap();
+    let query = format!("{page}&limit=1&cursor={cursor}");
+    let body = w.feed_as("actor", &query).await;
+    assert_eq!(uris(&body, "items"), [own.as_str()]);
+    has_face(&body["items"][0]["creator"]);
+    assert!(body["items"][0].get("inGroup").is_none(), "{body}");
+    assert_eq!(w.ok_as(PROFILE, &page).await["galleryCount"], 2);
+    // Its gallery's page names it by its face, not the Grain profile.
+    let query = format!("gallery={own}");
+    let body = w.ok("social.grain.gallery.getGallery", &query).await;
+    has_face(&body["gallery"]["creator"]);
+
+    // Signed out, its members-only pool is hidden, its own gallery not.
+    let body = w.feed("actor", &page).await;
+    assert_eq!(uris(&body, "items"), [own.as_str()]);
+    has_face(&body["items"][0]["creator"]);
+    assert_eq!(w.ok(PROFILE, &page).await["galleryCount"], 1);
+
+    // Its face its members' alone: its gallery still on its page, named by
+    // its handle alone.
+    w.declaration(GROUP, "delete");
+    let body = w.feed("actor", &page).await;
+    assert_eq!(uris(&body, "items"), [own.as_str()]);
+    let creator = &body["items"][0]["creator"];
+    assert_eq!(creator["handle"], "riders.groups.test", "{creator}");
+    for key in ["displayName", "avatar", "avatarThumb"] {
+        assert!(creator.get(key).is_none(), "{key}: {creator}");
+    }
+    assert_eq!(w.ok(PROFILE, &page).await["galleryCount"], 1);
+}
+
+#[tokio::test]
 async fn an_admin_makes_a_pooled_groups_galleries_public_and_members_only_again() {
     let w = world_with(Cdn::default().with_spaces("https://grain.test", b"k")).await;
     keep_group(&w, roster(&w), Vec::new());
