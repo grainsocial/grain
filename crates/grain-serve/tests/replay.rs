@@ -339,8 +339,9 @@ impl Askers {
     /// Two conversations, as grain-serve keeps them once it has read their
     /// spaces: one Alice started with the viewer, the viewer having read
     /// neither of her messages (nor answered, which marks it read up to
-    /// the answer); and one the viewer started with Carol, who takes no
-    /// messages from it (she does not follow it) and has not answered.
+    /// the answer), the first linking a page by its facets; and one the
+    /// viewer started with Carol, who takes no messages from it (she does
+    /// not follow it) and has not answered.
     fn chats(&self) {
         let index = &self.site.index;
         let me = self.viewer.did.as_str();
@@ -353,8 +354,17 @@ impl Askers {
             rkey: rkey.into(),
             cid: atproto::Cid::of_cbor(rkey.as_bytes()).to_string(),
             text: text.into(),
+            facets: None,
             embed: None,
             created_at: ago(secs),
+        };
+        let link = json!([{
+            "index": {"byteStart": 18, "byteEnd": 38},
+            "features": [{"$type": "app.bsky.richtext.facet#link", "uri": "https://grain.social"}],
+        }]);
+        let linked = chat::Message {
+            facets: Some(link.to_string()),
+            ..message("m1", 600, "the fog lifted at https://grain.social")
         };
         for (key, authority, other, messages) in [
             (
@@ -362,7 +372,7 @@ impl Askers {
                 ALICE,
                 me,
                 vec![
-                    (ALICE, message("m1", 600, "the fog lifted")),
+                    (ALICE, linked),
                     (ALICE, message("m3", 400, "next week again?")),
                 ],
             ),

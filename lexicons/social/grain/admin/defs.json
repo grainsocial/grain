@@ -44,6 +44,11 @@
         "cid": { "type": "string", "format": "cid" },
         "author": { "type": "string", "format": "did" },
         "text": { "type": "string" },
+        "facets": {
+          "type": "array",
+          "description": "Its text's links, mentions and tags, as its record had them.",
+          "items": { "type": "ref", "ref": "app.bsky.richtext.facet" }
+        },
         "embed": {
           "type": "union",
           "refs": ["social.grain.chat.message#gallery"],

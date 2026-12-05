@@ -117,7 +117,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24,
+    V22, V23, V24, V25,
 ];
 
 const V1: &str = "
@@ -793,4 +793,10 @@ CREATE TABLE chat_takedown (
   space TEXT NOT NULL, subject TEXT NOT NULL, taken_by TEXT NOT NULL, taken_at TEXT NOT NULL,
   PRIMARY KEY (space, subject)) WITHOUT ROWID;
 ALTER TABLE report ADD COLUMN messages TEXT;
+";
+
+/// A message's facets (`chat_message.facets`): its text's links, mentions
+/// and tags as its record has them, as JSON; null for one with none.
+const V25: &str = "
+ALTER TABLE chat_message ADD COLUMN facets TEXT;
 ";

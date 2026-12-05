@@ -54,7 +54,11 @@
 						"empty": "No messages yet. Say hi.",
 						"send": {
 							"collection": "social.grain.chat.message",
-							"record": { "text": { "$text": true }, "createdAt": { "$now": true } },
+							"record": {
+								"text": { "$text": true },
+								"facets": { "$facets": "text" },
+								"createdAt": { "$now": true }
+							},
 							"space": {
 								"type": "social.grain.chat.convo",
 								"at": { "$root": "response.convo.convo" }

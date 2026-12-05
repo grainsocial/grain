@@ -363,6 +363,28 @@ test.describe('following', () => {
 		await expect(saidIn(bob, AGAIN)).toBeVisible();
 	});
 
+	// A message's links and @mentions, found by alice's client as it sends
+	// and written as its facets: bob's bubble opens both, the mention by
+	// the DID its facet names (one found in text without facets names the
+	// handle it says).
+	test("alice's link and mention open from bob's bubble", async () => {
+		await send(alice, LINKED);
+		await anew(bob, (expect) => expect(saidIn(bob, LINKED)).toBeVisible());
+		const bubble = bob
+			.getByRole('main')
+			.getByRole('listitem')
+			.filter({ hasText: LINKED, visible: true })
+			.first();
+		const link = bubble.getByRole('link', { name: 'https://grain.social', exact: true });
+		await expect(link).toHaveAttribute('href', /^https:\/\/grain\.social\/?$/);
+		const mention = bubble.getByRole('link', { name: '@bob.test', exact: true });
+		await expect(mention).toHaveAttribute('title', who.bob.did);
+		await shot(bob, 'message-facets-desktop-light');
+		await mention.click();
+		const profiles = ['/profile/bob.test', `/profile/${who.bob.did}`];
+		await bob.waitForURL((u) => profiles.includes(u.pathname));
+	});
+
 	// Messages' settings: the inbox's gear opens them, as Bluesky's chat
 	// list opens Chat settings. bob takes messages from everyone there, read
 	// back from grain-serve once the screen is read anew.
@@ -522,6 +544,7 @@ const HELLO = 'Your low tide gallery: what a light.';
 const REPLY = 'Thanks! It was freezing out there.';
 const AGAIN = 'Same place next week?';
 const OOPS = 'Oops, that was meant for someone else.';
+const LINKED = 'Tide tables at https://grain.social, ask @bob.test';
 /// The Messages tab in the sidebar, its badge read aloud with it.
 const messagesTab = (page, unread) =>
 	nav(page).getByRole('link', {

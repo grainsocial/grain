@@ -261,6 +261,10 @@ fn reported_view(space: &str, m: &Held, reported: &str) -> Value {
         "sentAt": m.sent_at,
         "reported": uri == reported,
     });
+    let facets = m.facets.as_deref().map(serde_json::from_str::<Value>);
+    if let Some(Ok(facets)) = facets {
+        view["facets"] = facets;
+    }
     let embed = m.embed.as_deref().map(serde_json::from_str::<Value>);
     if let Some(Ok(embed)) = embed {
         view["embed"] = embed;

@@ -16,6 +16,11 @@
             "maxGraphemes": 1000,
             "description": "What the message says, as plain text. Empty where it only shares something (embed)."
           },
+          "facets": {
+            "type": "array",
+            "description": "Its text's links, mentions and tags, by their bytes in it, as its sender's client found them on sending.",
+            "items": { "type": "ref", "ref": "app.bsky.richtext.facet" }
+          },
           "embed": {
             "type": "union",
             "refs": ["#gallery"],

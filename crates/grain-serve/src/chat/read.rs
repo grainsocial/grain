@@ -169,7 +169,7 @@ fn unread_sql() -> String {
 /// `(?2, ?3, ?4)`.
 fn messages_sql() -> String {
     format!(
-        "SELECT m.author, m.rkey, m.text, m.embed, m.sent_at, m.cid FROM chat_message m
+        "SELECT m.author, m.rkey, m.text, m.facets, m.embed, m.sent_at, m.cid FROM chat_message m
          WHERE m.space = ?1 AND (m.sent_at, m.author, m.rkey) < (?2, ?3, ?4) AND {}
          ORDER BY m.sent_at DESC, m.author DESC, m.rkey DESC LIMIT ?5",
         counted("m")
@@ -218,6 +218,7 @@ struct Row {
     author: String,
     rkey: String,
     text: String,
+    facets: Option<String>,
     embed: Option<String>,
     sent_at: String,
     cid: String,
@@ -228,9 +229,10 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         author: r.get(0)?,
         rkey: r.get(1)?,
         text: r.get(2)?,
-        embed: r.get(3)?,
-        sent_at: r.get(4)?,
-        cid: r.get(5)?,
+        facets: r.get(3)?,
+        embed: r.get(4)?,
+        sent_at: r.get(5)?,
+        cid: r.get(6)?,
     })
 }
 
@@ -270,6 +272,10 @@ fn message_views(
                 "text": m.text,
                 "sentAt": m.sent_at,
             });
+            let facets = m.facets.as_deref().map(serde_json::from_str::<Value>);
+            if let Some(Ok(facets)) = facets {
+                view["facets"] = facets;
+            }
             if let Some(uri) = shared(m.embed.as_deref()) {
                 let mut embed =
                     json!({"$type": "social.grain.chat.defs#galleryEmbedView", "uri": uri});

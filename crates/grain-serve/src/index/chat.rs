@@ -47,6 +47,8 @@ pub struct Message {
     pub rkey: String,
     pub cid: String,
     pub text: String,
+    /// Its `facets`, as JSON.
+    pub facets: Option<String>,
     /// Its `embed`, as JSON.
     pub embed: Option<String>,
     pub created_at: String,
@@ -85,11 +87,11 @@ const LAST_SQL: &str = "UPDATE chat_member SET last_at = coalesce(
 /// A message kept: one held already keeps when it was first held, and is
 /// sent at the earlier of that and when it says it was made.
 const PUT_SQL: &str = "INSERT INTO chat_message
-    (space, author, rkey, cid, text, embed, created_at, held_at, sent_at)
-  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
-    min(coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', ?7), ?8), ?8))
+    (space, author, rkey, cid, text, facets, embed, created_at, held_at, sent_at)
+  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+    min(coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', ?8), ?9), ?9))
   ON CONFLICT (space, author, rkey) DO UPDATE SET cid = excluded.cid, text = excluded.text,
-    embed = excluded.embed, created_at = excluded.created_at,
+    facets = excluded.facets, embed = excluded.embed, created_at = excluded.created_at,
     sent_at = min(coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', excluded.created_at),
       chat_message.held_at), chat_message.held_at)";
 
@@ -118,12 +120,12 @@ const TAKE_DOWN_SQL: &str =
 const PUT_BACK_SQL: &str = "DELETE FROM chat_takedown WHERE space = ?1 AND subject = ?2";
 /// A message held, and those sent just before and after it, as a report
 /// keeps them.
-const AT_SQL: &str = "SELECT author, rkey, cid, text, embed, sent_at FROM chat_message
+const AT_SQL: &str = "SELECT author, rkey, cid, text, facets, embed, sent_at FROM chat_message
   WHERE space = ?1 AND author = ?2 AND rkey = ?3";
-const BEFORE_SQL: &str = "SELECT author, rkey, cid, text, embed, sent_at FROM chat_message
+const BEFORE_SQL: &str = "SELECT author, rkey, cid, text, facets, embed, sent_at FROM chat_message
   WHERE space = ?1 AND (sent_at, author, rkey) < (?2, ?3, ?4)
   ORDER BY sent_at DESC, author DESC, rkey DESC LIMIT ?5";
-const AFTER_SQL: &str = "SELECT author, rkey, cid, text, embed, sent_at FROM chat_message
+const AFTER_SQL: &str = "SELECT author, rkey, cid, text, facets, embed, sent_at FROM chat_message
   WHERE space = ?1 AND (sent_at, author, rkey) > (?2, ?3, ?4)
   ORDER BY sent_at, author, rkey LIMIT ?5";
 
@@ -135,6 +137,8 @@ pub struct Held {
     pub rkey: String,
     pub cid: String,
     pub text: String,
+    /// Its `facets`, as JSON.
+    pub facets: Option<String>,
     /// Its `embed`, as JSON.
     pub embed: Option<String>,
     pub sent_at: String,
@@ -146,8 +150,9 @@ fn held(r: &rusqlite::Row) -> rusqlite::Result<Held> {
         rkey: r.get(1)?,
         cid: r.get(2)?,
         text: r.get(3)?,
-        embed: r.get(4)?,
-        sent_at: r.get(5)?,
+        facets: r.get(4)?,
+        embed: r.get(5)?,
+        sent_at: r.get(6)?,
     })
 }
 
@@ -164,6 +169,7 @@ impl Index {
             rkey: rkey.to_string(),
             cid: cid.to_string(),
             text: value["text"].as_str().unwrap_or_default().to_string(),
+            facets: value.get("facets").map(Value::to_string),
             embed: value.get("embed").map(Value::to_string),
             created_at: value["createdAt"].as_str().unwrap_or_default().to_string(),
         })
@@ -431,6 +437,7 @@ impl Index {
                             m.rkey,
                             m.cid,
                             m.text,
+                            m.facets,
                             m.embed,
                             m.created_at,
                             now
@@ -657,5 +664,13 @@ mod tests {
         let shared = json!({"text": "", "embed": embed, "createdAt": "2026-01-01T00:00:00Z"});
         let kept = index.chat_message("1", "c", &shared).unwrap();
         assert_eq!(kept.embed.as_deref(), Some(embed.to_string().as_str()));
+        assert_eq!(kept.facets, None);
+        let link = json!([{"index": {"byteStart": 0, "byteEnd": 20}, "features": [{"$type": "app.bsky.richtext.facet#link", "uri": "https://grain.social"}]}]);
+        let linked = json!({"text": "https://grain.social", "facets": link, "createdAt": "2026-01-01T00:00:00Z"});
+        let kept = index.chat_message("1", "c", &linked).unwrap();
+        assert_eq!(kept.facets.as_deref(), Some(link.to_string().as_str()));
+        let broken =
+            json!({"text": "x", "facets": [{"features": []}], "createdAt": "2026-01-01T00:00:00Z"});
+        assert!(index.chat_message("1", "c", &broken).is_err());
     }
 }

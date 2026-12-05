@@ -780,7 +780,7 @@
 			}
 		},
 		"chatMessage": {
-			"description": "A message in a conversation, in its bubble: its text, and the gallery it shares, opening it",
+			"description": "A message in a conversation, in its bubble: its text, its links and mentions opening (from its facets, else found in it), and the gallery it shares, opening it",
 			"layout": {
 				"component": "Stack",
 				"props": {
@@ -788,10 +788,14 @@
 				},
 				"children": [
 					{
-						"component": "Text",
+						"component": "RichText",
 						"props": {
 							"value": {
 								"$": "text"
+							},
+							"format": "facets",
+							"facets": {
+								"$": "facets"
 							}
 						}
 					},

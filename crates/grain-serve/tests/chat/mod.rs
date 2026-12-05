@@ -653,6 +653,23 @@ async fn messages_share_galleries_page_and_push_as_their_lexicons_say() {
     let pushes = w.pushed(&shared);
     assert_eq!(pushes[0].1.body, "Shared a gallery");
 
+    // A message with a link and a mention, as its sender's client found
+    // them: its facets read back as they were written, here and as the
+    // conversation's last.
+    let text = "see https://grain.social @bob.test";
+    let facets = json!([
+        {"index": {"byteStart": 4, "byteEnd": 23}, "features": [{"$type": "app.bsky.richtext.facet#link", "uri": "https://grain.social"}]},
+        {"index": {"byteStart": 24, "byteEnd": 33}, "features": [{"$type": "app.bsky.richtext.facet#mention", "did": bob.did}]}
+    ]);
+    let faceted = json!({"$type": MESSAGE, "text": text, "facets": facets, "createdAt": grain::keys::now_iso()});
+    w.put(&alice, &space, faceted).await;
+    let read = w.ok(&bob, &path).await;
+    assert_eq!(read["messages"][0]["text"], text);
+    assert_eq!(read["messages"][0]["facets"], facets);
+    assert!(read["messages"][1].get("facets").is_none());
+    let listed = w.ok(&bob, LIST).await;
+    assert_eq!(listed["convos"][0]["lastMessage"]["facets"], facets);
+
     // What is no message, or one said to be sent long ago, pushes nothing;
     // one that does not fit its lexicon is passed over.
     let old = json!({"$type": MESSAGE, "text": "from 2020", "createdAt": "2020-01-01T00:00:00Z"});
@@ -822,7 +839,8 @@ async fn grains_moderation_writes_in_each_conversation_and_reports_keep_what_was
     let shared = "at://did:plc:somebody/social.grain.gallery/3l2fhtq5xwk2a";
     let cid = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm";
     let embed = json!({"$type": "social.grain.chat.message#gallery", "gallery": {"uri": shared, "cid": cid}});
-    let one = json!({"$type": MESSAGE, "text": "one", "embed": embed, "createdAt": grain::keys::now_iso()});
+    let facets = json!([{"index": {"byteStart": 0, "byteEnd": 3}, "features": [{"$type": "app.bsky.richtext.facet#link", "uri": "https://grain.social"}]}]);
+    let one = json!({"$type": MESSAGE, "text": "one", "facets": facets, "embed": embed, "createdAt": grain::keys::now_iso()});
     w.put(&bob, &space, one).await;
     for (who, text) in [(&alice, "rude thing"), (&bob, "two"), (&alice, "three")] {
         w.say(who, &space, text).await;
@@ -883,6 +901,8 @@ async fn grains_moderation_writes_in_each_conversation_and_reports_keep_what_was
     assert_eq!(reported, [false, false, true, false, false]);
     assert_eq!(kept[2]["cid"], rude["cid"]);
     assert_eq!(kept[1]["embed"], embed);
+    assert_eq!(kept[1]["facets"], facets);
+    assert!(kept[0].get("facets").is_none());
 
     // Only one who may read the conversation reports in it, and only a
     // message Grain holds, named whole.

@@ -177,11 +177,18 @@ is Grain's to decide:
 
 ## Messages
 
-A message has `text`, plain, up to 1000 graphemes, and an optional `embed`
-sharing a public gallery (`#gallery`, a strong ref). A gallery in a group's
-pool is not shared so, as its `at:space/` URI is no `at-uri`. Grain orders
-messages by `sentAt`, the record's `createdAt` or when Grain first held it,
-whichever is earlier, so a clock set ahead orders nothing.
+A message has `text`, plain, up to 1000 graphemes, its optional `facets`
+(`app.bsky.richtext.facet`: links, @mentions by DID and #tags, by their
+UTF-8 bytes in the text), and an optional `embed` sharing a public gallery
+(`#gallery`, a strong ref). As Bluesky's DMs have them, the sender's client
+finds the facets as it sends (HUD's `Messages` `send`, `{"$facets":
+"text"}`), there is no bold or italics, and a reader draws a message
+without facets by finding its links and mentions in its text; grain-serve
+answers them as the record has them, in `messageView` and a report's
+messages. A gallery in a group's pool is not shared so, as its `at:space/`
+URI is no `at-uri`. Grain orders messages by `sentAt`, the record's
+`createdAt` or when Grain first held it, whichever is earlier, so a clock
+set ahead orders nothing.
 
 Its author deletes a message by deleting its record from their repo in the
 space (`com.atproto.space.deleteRecord`), and grain-serve drops it as it

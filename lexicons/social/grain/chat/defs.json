@@ -50,6 +50,11 @@
         "text": {
           "type": "string"
         },
+        "facets": {
+          "type": "array",
+          "description": "Its text's links, mentions and tags, as its record has them. Absent where it has none: a reader finds them in its text.",
+          "items": { "type": "ref", "ref": "app.bsky.richtext.facet" }
+        },
         "embed": {
           "type": "union",
           "refs": ["#galleryEmbedView"]

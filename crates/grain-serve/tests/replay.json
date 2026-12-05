@@ -7253,8 +7253,22 @@
         {
           "author": "did:plc:alice",
           "cid": "bafyreigkbxzmswvbita5b7zp6pepsz75yhpj54geciftojsbm4a3kgowde",
+          "facets": [
+            {
+              "features": [
+                {
+                  "$type": "app.bsky.richtext.facet#link",
+                  "uri": "https://grain.social"
+                }
+              ],
+              "index": {
+                "byteEnd": 38,
+                "byteStart": 18
+              }
+            }
+          ],
           "sentAt": "{recent}",
-          "text": "the fog lifted",
+          "text": "the fog lifted at https://grain.social",
           "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m1"
         }
       ]
