@@ -40,6 +40,37 @@
 								"icon": "people",
 								"href": { "$": "params.member" }
 							}
+						},
+						{
+							"component": "Menu",
+							"props": { "label": "Conversation options" },
+							"children": [
+								{
+									"component": "Use",
+									"props": { "part": "grain.social#convoMenu", "scope": "response.convo" }
+								},
+								{
+									"component": "Action",
+									"props": {
+										"label": "Block",
+										"done": "Unblock",
+										"tone": "danger",
+										"confirm": "Block this account? They won't be able to message you, or see or interact with your galleries.",
+										"create": {
+											"collection": "social.grain.graph.block",
+											"record": {
+												"subject": { "$": "params.member" },
+												"createdAt": { "$now": true }
+											}
+										},
+										"existing": { "$": "joins.them.viewer.blocking" }
+									}
+								},
+								{
+									"component": "Use",
+									"props": { "part": "grain.social#accountReport", "scope": "joins.them" }
+								}
+							]
 						}
 					]
 				},

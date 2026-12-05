@@ -4,13 +4,26 @@
 	"method": "social.grain.chat.getMessages",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "A Grain conversation's messages, the newest at the foot, to read and answer; signed in only, as one of its members (params: { convo: its space, an at:space/ URI from social.grain.chat.listConvos })",
+	"description": "A Grain conversation's messages, newest at the foot, to read, answer, mute or leave; signed in, as a member (params: { convo: its space, an at:space/ URI from social.grain.chat.listConvos })",
 	"signIn": "Sign in to see your messages",
 	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "messages",
 		"cursor": "cursor",
 		"summary": { "noun": ["message", "messages"] },
+		"join": [
+			{
+				"as": "first",
+				"query": "social.grain.actor.getProfile",
+				"params": { "actor": { "$": "response.convo.members.0.did" } }
+			},
+			{
+				"as": "second",
+				"query": "social.grain.actor.getProfile",
+				"params": { "actor": { "$": "response.convo.members.1.did" } },
+				"mine": "response.convo.members.0.did"
+			}
+		],
 		"layout": {
 			"component": "Stack",
 			"children": [
@@ -32,6 +45,40 @@
 								"icon": "people",
 								"href": { "$": "response.convo.members.0.did" }
 							}
+						},
+						{
+							"component": "Menu",
+							"props": { "label": "Conversation options" },
+							"children": [
+								{
+									"component": "Use",
+									"props": { "part": "grain.social#convoMenu", "scope": "response.convo" }
+								},
+								{
+									"component": "Action",
+									"props": {
+										"label": "Block",
+										"done": "Unblock",
+										"tone": "danger",
+										"confirm": "Block this account? They won't be able to message you, or see or interact with your galleries.",
+										"create": {
+											"collection": "social.grain.graph.block",
+											"record": {
+												"subject": { "$": "response.convo.members.0.did" },
+												"createdAt": { "$now": true }
+											}
+										},
+										"existing": { "$": "joins.first.viewer.blocking" }
+									}
+								},
+								{
+									"component": "Use",
+									"props": {
+										"part": "grain.social#accountReport",
+										"scope": "response.convo.members.0"
+									}
+								}
+							]
 						}
 					]
 				},
@@ -53,6 +100,40 @@
 								"icon": "people",
 								"href": { "$": "response.convo.members.1.did" }
 							}
+						},
+						{
+							"component": "Menu",
+							"props": { "label": "Conversation options" },
+							"children": [
+								{
+									"component": "Use",
+									"props": { "part": "grain.social#convoMenu", "scope": "response.convo" }
+								},
+								{
+									"component": "Action",
+									"props": {
+										"label": "Block",
+										"done": "Unblock",
+										"tone": "danger",
+										"confirm": "Block this account? They won't be able to message you, or see or interact with your galleries.",
+										"create": {
+											"collection": "social.grain.graph.block",
+											"record": {
+												"subject": { "$": "response.convo.members.1.did" },
+												"createdAt": { "$now": true }
+											}
+										},
+										"existing": { "$": "joins.second.viewer.blocking" }
+									}
+								},
+								{
+									"component": "Use",
+									"props": {
+										"part": "grain.social#accountReport",
+										"scope": "response.convo.members.1"
+									}
+								}
+							]
 						}
 					]
 				},

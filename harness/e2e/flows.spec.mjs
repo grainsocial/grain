@@ -385,6 +385,66 @@ test.describe('following', () => {
 		await bob.waitForURL((u) => profiles.includes(u.pathname));
 	});
 
+	// Muting and leaving (docs/chat.md, "Leaving and muting"), each alice's
+	// alone, from the ⋯ in the conversation's bar.
+	test('alice mutes the conversation, and the badge stays clear while bob writes', async () => {
+		await openWith(alice, '@bob.test');
+		await convoOptions(alice);
+		await expect(option(alice, 'Leave conversation')).toBeVisible();
+		await expect(option(alice, 'Block')).toBeVisible();
+		await expect(option(alice, 'Report account')).toBeVisible();
+		await shot(alice, 'chat-leave-menu-desktop-light');
+		await option(alice, 'Mute').click();
+		await openWith(bob, '@alice.test');
+		await send(bob, QUIET);
+		// The row says muted, with what she has not read, but the badge,
+		// read from another tab, stays clear.
+		await go(alice, '/messages');
+		await anew(alice, (expect) => expect(convoWith(alice, '@bob.test')).toContainText(QUIET));
+		await expect(convoWith(alice, '@bob.test')).toContainText('Muted');
+		await go(alice, '/');
+		await expect(messagesTab(alice)).toBeVisible();
+	});
+
+	test("the conversation's menu and leaving's question on a phone, dark", async ({ browser }) => {
+		const phone = await browse(browser, 'alice', {
+			viewport: { width: 390, height: 844 },
+			colorScheme: 'dark',
+			hasTouch: true,
+			isMobile: true
+		});
+		await openWith(phone, '@bob.test');
+		await convoOptions(phone);
+		await expect(option(phone, 'Unmute')).toBeVisible();
+		await shot(phone, 'chat-leave-menu-phone-dark');
+		await option(phone, 'Leave conversation').click();
+		await expect(phone.getByRole('dialog', { name: LEAVING })).toBeVisible();
+		await shot(phone, 'chat-leave-confirm-phone-dark');
+		await phone.context().close();
+	});
+
+	test('alice leaves the conversation, and it is gone from her Messages', async () => {
+		await openWith(alice, '@bob.test');
+		await convoOptions(alice);
+		await option(alice, 'Leave conversation').click();
+		const question = alice.getByRole('dialog', { name: LEAVING });
+		await expect(question).toBeVisible();
+		await shot(alice, 'chat-leave-confirm-desktop-light');
+		await question.getByRole('button', { name: 'Leave', exact: true }).click();
+		// The conversation's screen closes, back to Messages, without it.
+		await alice.waitForURL((u) => u.pathname === '/messages');
+		await anew(alice, (expect) => expect(convoWith(alice, '@bob.test')).toHaveCount(0));
+	});
+
+	test('bob writes again, and it is back for alice with only his new message', async () => {
+		await send(bob, BACK);
+		await anew(alice, (expect) => expect(convoWith(alice, '@bob.test')).toContainText(BACK));
+		await openWith(alice, '@bob.test');
+		await expect(saidIn(alice, BACK)).toBeVisible();
+		await expect(saidIn(alice, QUIET)).toHaveCount(0);
+		await expect(saidIn(alice, HELLO)).toHaveCount(0);
+	});
+
 	// Messages' settings: the inbox's gear opens them, as Bluesky's chat
 	// list opens Chat settings. bob takes messages from everyone there, read
 	// back from grain-serve once the screen is read anew.
@@ -545,6 +605,10 @@ const REPLY = 'Thanks! It was freezing out there.';
 const AGAIN = 'Same place next week?';
 const OOPS = 'Oops, that was meant for someone else.';
 const LINKED = 'Tide tables at https://grain.social, ask @bob.test';
+const QUIET = 'Are you around this weekend?';
+const BACK = 'Sorry, I left by mistake. Sunday at the pier?';
+/// What Leave conversation asks first, naming the other account.
+const LEAVING = /^Leave this conversation\? It goes away until .+ writes again\.$/;
 /// The Messages tab in the sidebar, its badge read aloud with it.
 const messagesTab = (page, unread) =>
 	nav(page).getByRole('link', {
@@ -584,6 +648,27 @@ const menuOf = async (page, text) => {
 	await expect(rows).toBeVisible();
 	return rows;
 };
+/// The row of the conversation with `handle` in Messages, on the screen
+/// shown.
+const convoWith = (page, handle) =>
+	page.getByRole('main').getByRole('listitem').filter({ hasText: handle, visible: true }).first();
+/// The conversation with `handle`, opened from Messages through its row's
+/// link.
+const openWith = async (page, handle) => {
+	await go(page, '/messages');
+	await convoWith(page, handle).locator('a[data-row-open]').click();
+	await page.waitForURL((u) => /^\/messages\/[^/]+\/[^/]+$/.test(u.pathname));
+};
+/// The ⋯ in the conversation's bar, opened.
+const convoOptions = (page) =>
+	page
+		.getByRole('button', { name: 'Conversation options', exact: true })
+		.filter({ visible: true })
+		.first()
+		.click();
+/// A row of the menu open, by its label.
+const option = (page, label) =>
+	page.getByRole('button', { name: label, exact: true }).filter({ visible: true }).first();
 
 // Signing out revokes the session at HUD: the cookie the browser held,
 // were it kept, signs in no one. dave's alone, as it ends the session

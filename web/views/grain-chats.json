@@ -4,7 +4,7 @@
 	"method": "social.grain.chat.listConvos",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Your Grain conversations, the one with the newest message first, each the other account, its last message and how many you have not read, opening it; signed in only (params: { limit?: 1 to 100 })",
+	"description": "Your Grain conversations, newest first: the other account, the last message and unread count, opening it; its ⋯ mutes or leaves it; signed in only (params: { limit?: 1 to 100 })",
 	"launch": [{ "title": "Messages" }],
 	"signIn": "Sign in to see your messages",
 	"origins": ["https://cdn.grain.social"],
@@ -107,7 +107,17 @@
 														}
 													]
 												},
-												{ "component": "Time", "props": { "value": { "$": "lastMessage.sentAt" } } }
+												{
+													"component": "Time",
+													"props": { "value": { "$": "lastMessage.sentAt" } }
+												},
+												{
+													"component": "Stack",
+													"props": { "when": "muted" },
+													"children": [
+														{ "component": "Text", "props": { "value": "Muted", "style": "muted" } }
+													]
+												}
 											]
 										},
 										{
@@ -180,6 +190,67 @@
 															}
 														}
 													]
+												}
+											]
+										}
+									]
+								},
+								{
+									"component": "Menu",
+									"props": { "label": "Conversation options" },
+									"children": [
+										{ "component": "Use", "props": { "part": "grain.social#convoMute" } },
+										{
+											"component": "Stack",
+											"props": { "others": "members.0.did" },
+											"children": [
+												{
+													"component": "Action",
+													"props": {
+														"label": "Leave conversation",
+														"tone": "danger",
+														"confirm": {
+															"$join": [
+																"Leave this conversation? It goes away until ",
+																{ "$": ["members.0.displayName", "members.0.handle"] },
+																" writes again."
+															]
+														},
+														"answer": "Leave",
+														"reload": true,
+														"call": {
+															"method": "social.grain.chat.leaveConvo",
+															"service": "did:web:grain.social#grain_appview",
+															"input": { "convo": { "$": "convo" } }
+														}
+													}
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": { "mine": "members.0.did" },
+											"children": [
+												{
+													"component": "Action",
+													"props": {
+														"label": "Leave conversation",
+														"tone": "danger",
+														"confirm": {
+															"$join": [
+																"Leave this conversation? It goes away until ",
+																{ "$": ["members.1.displayName", "members.1.handle"] },
+																" writes again."
+															]
+														},
+														"answer": "Leave",
+														"reload": true,
+														"call": {
+															"method": "social.grain.chat.leaveConvo",
+															"service": "did:web:grain.social#grain_appview",
+															"input": { "convo": { "$": "convo" } }
+														}
+													}
 												}
 											]
 										}

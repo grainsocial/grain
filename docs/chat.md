@@ -257,6 +257,11 @@ it.
 - Neither touches moderation: a report is taken from one who left, kept
   with the messages around it, and takedowns hide as before.
 
+Grain's views offer both in the ⋯ of a conversation's bar, beside Block
+and Report account (`grain.social#convoMenu`), and in each Messages row's
+⋯, where a muted one says Muted. Leave conversation asks first, naming
+the other account, then closes the conversation's screen.
+
 Both tables are among what the appview cannot rebuild (AGENTS.md).
 
 ## What grain-serve serves

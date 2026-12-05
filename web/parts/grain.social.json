@@ -893,6 +893,161 @@
 					}
 				}
 			}
+		},
+		"convoMute": {
+			"description": "Mute a conversation, or Unmute it, as a menu's row (a convoView in scope)",
+			"layout": {
+				"component": "Stack",
+				"children": [
+					{
+						"component": "Stack",
+						"props": { "unless": "muted" },
+						"children": [
+							{
+								"component": "Action",
+								"props": {
+									"label": "Mute",
+									"done": "Muted",
+									"reload": true,
+									"call": {
+										"method": "social.grain.chat.muteConvo",
+										"service": "did:web:grain.social#grain_appview",
+										"input": { "convo": { "$": "convo" } }
+									}
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": { "when": "muted" },
+						"children": [
+							{
+								"component": "Action",
+								"props": {
+									"label": "Unmute",
+									"done": "Unmuted",
+									"reload": true,
+									"call": {
+										"method": "social.grain.chat.unmuteConvo",
+										"service": "did:web:grain.social#grain_appview",
+										"input": { "convo": { "$": "convo" } }
+									}
+								}
+							}
+						]
+					}
+				]
+			}
+		},
+		"convoMenu": {
+			"description": "A conversation's menu rows, Mute or Unmute and Leave conversation, which closes its screen (a convoView in scope)",
+			"layout": {
+				"component": "Stack",
+				"children": [
+					{ "component": "Use", "props": { "part": "#convoMute" } },
+					{
+						"component": "Stack",
+						"props": { "others": "members.0.did" },
+						"children": [
+							{
+								"component": "Action",
+								"props": {
+									"label": "Leave conversation",
+									"tone": "danger",
+									"confirm": {
+										"$join": [
+											"Leave this conversation? It goes away until ",
+											{ "$": ["members.0.displayName", "members.0.handle"] },
+											" writes again."
+										]
+									},
+									"answer": "Leave",
+									"leave": true,
+									"call": {
+										"method": "social.grain.chat.leaveConvo",
+										"service": "did:web:grain.social#grain_appview",
+										"input": { "convo": { "$": "convo" } }
+									}
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": { "mine": "members.0.did" },
+						"children": [
+							{
+								"component": "Action",
+								"props": {
+									"label": "Leave conversation",
+									"tone": "danger",
+									"confirm": {
+										"$join": [
+											"Leave this conversation? It goes away until ",
+											{ "$": ["members.1.displayName", "members.1.handle"] },
+											" writes again."
+										]
+									},
+									"answer": "Leave",
+									"leave": true,
+									"call": {
+										"method": "social.grain.chat.leaveConvo",
+										"service": "did:web:grain.social#grain_appview",
+										"input": { "convo": { "$": "convo" } }
+									}
+								}
+							}
+						]
+					}
+				]
+			}
+		},
+		"accountReport": {
+			"description": "Report an account to grain.social's moderators (a profile in scope)",
+			"layout": {
+				"component": "Compose",
+				"props": {
+					"label": "Report account",
+					"title": "Report this account",
+					"send": "Report",
+					"fields": [
+						{
+							"name": "reasonType",
+							"kind": "choice",
+							"label": "Why",
+							"required": true,
+							"options": [
+								{ "label": "Spam", "value": "com.atproto.moderation.defs#reasonSpam" },
+								{ "label": "Nudity", "value": "social.grain.moderation.defs#reasonNudity" },
+								{ "label": "Sexual content", "value": "com.atproto.moderation.defs#reasonSexual" },
+								{ "label": "Harassment", "value": "com.atproto.moderation.defs#reasonRude" },
+								{ "label": "Misleading", "value": "com.atproto.moderation.defs#reasonMisleading" },
+								{ "label": "Copyright", "value": "social.grain.moderation.defs#reasonCopyright" },
+								{ "label": "Something else", "value": "com.atproto.moderation.defs#reasonOther" }
+							]
+						},
+						{
+							"name": "reason",
+							"kind": "text",
+							"label": "Anything else",
+							"placeholder": "What should the moderators know?",
+							"max": 2000
+						}
+					],
+					"call": {
+						"method": "com.atproto.moderation.createReport",
+						"service": "did:web:grain.social#grain_appview",
+						"input": {
+							"reasonType": "com.atproto.moderation.defs#reasonOther",
+							"subject": {
+								"$type": "com.atproto.admin.defs#repoRef",
+								"did": { "$": "did" }
+							}
+						}
+					}
+				}
+			}
 		}
 	}
 }
