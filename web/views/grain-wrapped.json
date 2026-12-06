@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.45.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.45.1/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.unspecced.getYearInReview",
 	"app": "Grain",
