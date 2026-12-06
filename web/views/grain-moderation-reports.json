@@ -1,0 +1,232 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.44.1/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.moderation.listReports",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "The reports you made to Grain, newest first, each with what it was about, what it was for and what came of it; signed in only (params: { limit?: 1 to 100 })",
+	"signIn": "Sign in to see your reports",
+	"origins": ["https://cdn.grain.social"],
+	"query": {
+		"items": "reports",
+		"cursor": "cursor",
+		"summary": {
+			"noun": ["report", "reports"],
+			"label": {
+				"$": "label"
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"children": [
+				{
+					"component": "Stack",
+					"props": {
+						"gap": "md",
+						"when": {
+							"$flag": "moderationInbox"
+						}
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": ["Your reports"]
+							}
+						},
+						{
+							"component": "List",
+							"props": {
+								"items": {
+									"$": "items"
+								},
+								"style": "rows",
+								"empty": "",
+								"open": {
+									"$": "account.did"
+								}
+							},
+							"children": [
+								{
+									"component": "Row",
+									"props": {
+										"gap": "sm",
+										"align": "start"
+									},
+									"children": [
+										{
+											"component": "Image",
+											"props": {
+												"src": {
+													"$": ["account.avatarThumb", "account.avatar"]
+												},
+												"alt": {
+													"$": "account.handle"
+												},
+												"size": "face"
+											}
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"gap": "xs"
+											},
+											"children": [
+												{
+													"component": "Row",
+													"props": {
+														"gap": "xs",
+														"wrap": "inline"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": ["account.displayName", "account.handle"]
+																},
+																"style": "strong"
+															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "account.handle"
+																},
+																"prefix": "@",
+																"style": "muted"
+															}
+														}
+													]
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"unless": "account"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": "An account or post",
+																"style": "strong"
+															}
+														}
+													]
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "label"
+														},
+														"prefix": "Reported for ",
+														"words": {
+															"copyright": "Copyright Violation",
+															"csae": "Child Safety",
+															"gore": "Graphic Media",
+															"graphic-media": "Graphic Media",
+															"harassment": "Harassment",
+															"misleading": "Misleading",
+															"nudity": "Nudity",
+															"other": "Other",
+															"sexual": "Sexual Content",
+															"spam": "Spam",
+															"porn": "Adult Content",
+															"nsfl": "NSFL",
+															"dmca-violation": "DMCA Violation",
+															"doxxing": "Doxxing"
+														}
+													}
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "reason"
+														},
+														"style": "quote"
+													}
+												},
+												{
+													"component": "Row",
+													"props": {
+														"gap": "xs",
+														"wrap": "inline"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": ["outcome", "status"]
+																},
+																"words": {
+																	"pending": "Pending review",
+																	"resolved": "Reviewed",
+																	"actionTaken": "Action taken",
+																	"noAction": "No action taken"
+																},
+																"style": "muted"
+															}
+														},
+														{
+															"component": "Time",
+															"props": {
+																"value": {
+																	"$": "createdAt"
+																}
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"unless": "items"
+							},
+							"children": [
+								{
+									"component": "Empty",
+									"props": {
+										"icon": "shield",
+										"title": "No reports",
+										"text": "Reports you make show here, with what came of them."
+									}
+								}
+							]
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"unless": {
+							"$flag": "moderationInbox"
+						}
+					},
+					"children": [
+						{
+							"component": "Empty",
+							"props": {
+								"icon": "shield",
+								"title": "Not available yet"
+							}
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": "Your reports on Grain",
+			"noindex": true
+		}
+	}
+}

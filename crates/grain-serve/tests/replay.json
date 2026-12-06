@@ -6824,6 +6824,24 @@
   },
   {
     "answer": {
+      "reports": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.moderation.listReports",
+    "from": "next: /settings/moderation/reports (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "actions": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.moderation.listActions",
+    "from": "next: /settings/moderation/actions (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "preferences": [
         {
           "$type": "social.grain.actor.defs#themePref",

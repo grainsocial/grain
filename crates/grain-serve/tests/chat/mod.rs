@@ -489,6 +489,11 @@ async fn who_may_message_whom_is_grains_to_keep() {
     // nothing; once he writes in it, it is his.
     let space = w.start(&alice, &bob).await;
     let hi = w.say(&alice, &space, "hi").await;
+    // Once grain holds it: before, every check below holds of nothing.
+    eventually("alice's hi", async || {
+        w.texts(&alice, &space).await.first().map(String::as_str) == Some("hi")
+    })
+    .await;
     assert!(w.listed(&bob).await.is_empty());
     let pushes = w
         .index

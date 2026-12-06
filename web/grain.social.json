@@ -502,6 +502,20 @@
 			}
 		},
 		{
+			"path": "/settings/moderation/reports",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.moderation.listReports" }
+			}
+		},
+		{
+			"path": "/settings/moderation/actions",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.moderation.listActions" }
+			}
+		},
+		{
 			"path": "/groups",
 			"tab": "Explore",
 			"call": {
@@ -774,6 +788,11 @@
 			]
 		}
 	],
+	"flags": {
+		"moderationInbox": {
+			"description": "The Moderation inbox: your reports, what was done to your posts, and their notices"
+		}
+	},
 	"labels": {
 		"copyright": { "name": "Copyright Violation", "blurs": "content", "defaultSetting": "hide" },
 		"csae": { "name": "Child Safety", "blurs": "content", "defaultSetting": "hide" },
@@ -814,6 +833,12 @@
 			}
 		},
 		"open": [
+			{ "when": { "type": "report-actioned" }, "path": "/settings/moderation/reports" },
+			{ "when": { "type": "report-dismissed" }, "path": "/settings/moderation/reports" },
+			{ "when": { "type": "moderation-takedown" }, "path": "/settings/moderation/actions" },
+			{ "when": { "type": "moderation-restored" }, "path": "/settings/moderation/actions" },
+			{ "when": { "type": "moderation-labeled" }, "path": "/settings/moderation/actions" },
+			{ "when": { "type": "moderation-unlabeled" }, "path": "/settings/moderation/actions" },
 			{
 				"when": { "uri": "at://{actor}/social.grain.gallery/{rkey}" },
 				"path": "/profile/{actor}/gallery/{rkey}"

@@ -1725,6 +1725,121 @@
 									}
 								}
 							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"gap": "xs",
+								"when": {
+									"$flag": "moderationInbox"
+								}
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": "Moderation",
+										"style": "strong"
+									}
+								},
+								{
+									"component": "Text",
+									"props": {
+										"value": "When Grain reviews your report, or acts on your account or posts",
+										"style": "muted"
+									}
+								},
+								{
+									"component": "Toggle",
+									"props": {
+										"label": "Push",
+										"on": {
+											"$": "response.preferences.@notificationsPref.moderation.push"
+										},
+										"default": true,
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"moderation",
+														{
+															"push": {
+																"$on": true
+															},
+															"inApp": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.moderation.inApp"
+																	},
+																	true
+																]
+															},
+															"from": "all"
+														}
+													]
+												}
+											}
+										}
+									}
+								},
+								{
+									"component": "Toggle",
+									"props": {
+										"label": "In the app",
+										"on": {
+											"$": "response.preferences.@notificationsPref.moderation.inApp"
+										},
+										"default": true,
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@notificationsPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#notificationsPref"
+																}
+															]
+														},
+														"moderation",
+														{
+															"push": {
+																"$first": [
+																	{
+																		"$": "response.preferences.@notificationsPref.moderation.push"
+																	},
+																	true
+																]
+															},
+															"inApp": {
+																"$on": true
+															},
+															"from": "all"
+														}
+													]
+												}
+											}
+										}
+									}
+								}
+							]
 						}
 					]
 				},
@@ -1788,6 +1903,66 @@
 												},
 												"style": "muted"
 											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": {
+									"$flag": "moderationInbox"
+								}
+							},
+							"children": [
+								{
+									"component": "List",
+									"props": {
+										"style": "rows",
+										"chevrons": true,
+										"items": [
+											{
+												"label": "Your reports",
+												"about": "What you reported, and what came of it",
+												"open": {
+													"query": "social.grain.moderation.listReports"
+												}
+											},
+											{
+												"label": "Moderation of your account",
+												"about": "What Grain's moderators did to your account or posts",
+												"open": {
+													"query": "social.grain.moderation.listActions"
+												}
+											}
+										]
+									},
+									"children": [
+										{
+											"component": "Stack",
+											"props": {
+												"gap": "xs"
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "label"
+														}
+													}
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "about"
+														},
+														"style": "muted"
+													}
+												}
+											]
 										}
 									]
 								}

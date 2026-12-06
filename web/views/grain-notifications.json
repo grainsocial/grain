@@ -4,7 +4,7 @@
 	"method": "social.grain.notification.listNotifications",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Your Grain notifications, the latest first, a gallery's favorites and follows grouped, each with its gallery or story; signed in only (params: { limit?: 1 to 100 })",
+	"description": "Your Grain notifications, the latest first, favorites and follows grouped, and Grain's word on your reports and your account; signed in only (params: { limit?: 1 to 100 })",
 	"launch": [
 		{
 			"title": "Notifications"
@@ -252,7 +252,13 @@
 															"story-comment": "comment",
 															"reply": "reply",
 															"gallery-comment-mention": "mention",
-															"gallery-mention": "mention"
+															"gallery-mention": "mention",
+															"report-actioned": "check",
+															"report-dismissed": "review",
+															"moderation-takedown": "shield",
+															"moderation-restored": "check",
+															"moderation-labeled": "shield",
+															"moderation-unlabeled": "shield"
 														},
 														"tint": {
 															"$": "reason"
@@ -268,7 +274,13 @@
 															"story-comment": "blue",
 															"reply": "blue",
 															"gallery-comment-mention": "blue",
-															"gallery-mention": "blue"
+															"gallery-mention": "blue",
+															"report-actioned": "green",
+															"report-dismissed": "gray",
+															"moderation-takedown": "red",
+															"moderation-restored": "green",
+															"moderation-labeled": "yellow",
+															"moderation-unlabeled": "gray"
 														}
 													}
 												},
@@ -331,20 +343,80 @@
 																	"component": "Text",
 																	"props": {
 																		"value": {
-																			"$": "reason"
+																			"$pick": [
+																				{
+																					"$": "reason"
+																				},
+																				{
+																					"gallery-favorite": "favorited your gallery",
+																					"gallery-comment": "commented on your gallery",
+																					"gallery-comment-mention": "mentioned you in a comment",
+																					"gallery-mention": "mentioned you in a gallery",
+																					"comment-favorite": "favorited your comment",
+																					"story-favorite": "favorited your story",
+																					"story-comment": "commented on your story",
+																					"reply": "replied to your comment",
+																					"follow": "followed you",
+																					"group-admitted": "let you in",
+																					"group-removed": "took your gallery out of the group"
+																				}
+																			]
+																		}
+																	}
+																},
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$sep": [
+																				" ",
+																				{
+																					"$pick": [
+																						{
+																							"$": "reason"
+																						},
+																						{
+																							"report-actioned": "report-actioned",
+																							"report-dismissed": "report-dismissed",
+																							"moderation-takedown": "moderation-takedown",
+																							"moderation-restored": "moderation-restored",
+																							"moderation-labeled": "moderation-labeled",
+																							"moderation-unlabeled": "moderation-unlabeled"
+																						}
+																					]
+																				},
+																				{
+																					"$": "subjectKind"
+																				}
+																			]
 																		},
 																		"words": {
-																			"gallery-favorite": "favorited your gallery",
-																			"gallery-comment": "commented on your gallery",
-																			"gallery-comment-mention": "mentioned you in a comment",
-																			"gallery-mention": "mentioned you in a gallery",
-																			"comment-favorite": "favorited your comment",
-																			"story-favorite": "favorited your story",
-																			"story-comment": "commented on your story",
-																			"reply": "replied to your comment",
-																			"follow": "followed you",
-																			"group-admitted": "let you in",
-																			"group-removed": "took your gallery out of the group"
+																			"report-actioned": "reviewed your report and took action",
+																			"report-dismissed": "reviewed your report and took no action",
+																			"moderation-takedown account": "took down your account",
+																			"moderation-takedown gallery": "took down your gallery",
+																			"moderation-takedown photo": "took down your photo",
+																			"moderation-takedown comment": "took down your comment",
+																			"moderation-takedown story": "took down your story",
+																			"moderation-takedown record": "took down your post",
+																			"moderation-restored account": "restored your account",
+																			"moderation-restored gallery": "restored your gallery",
+																			"moderation-restored photo": "restored your photo",
+																			"moderation-restored comment": "restored your comment",
+																			"moderation-restored story": "restored your story",
+																			"moderation-restored record": "restored your post",
+																			"moderation-labeled account": "labeled your account",
+																			"moderation-labeled gallery": "labeled your gallery",
+																			"moderation-labeled photo": "labeled your photo",
+																			"moderation-labeled comment": "labeled your comment",
+																			"moderation-labeled story": "labeled your story",
+																			"moderation-labeled record": "labeled your post",
+																			"moderation-unlabeled account": "removed a label from your account",
+																			"moderation-unlabeled gallery": "removed a label from your gallery",
+																			"moderation-unlabeled photo": "removed a label from your photo",
+																			"moderation-unlabeled comment": "removed a label from your comment",
+																			"moderation-unlabeled story": "removed a label from your story",
+																			"moderation-unlabeled record": "removed a label from your post"
 																		}
 																	}
 																},
@@ -394,6 +466,85 @@
 																},
 																"style": "muted"
 															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "label"
+																},
+																"prefix": "Label: ",
+																"words": {
+																	"copyright": "Copyright Violation",
+																	"csae": "Child Safety",
+																	"gore": "Graphic Media",
+																	"graphic-media": "Graphic Media",
+																	"harassment": "Harassment",
+																	"misleading": "Misleading",
+																	"nudity": "Nudity",
+																	"other": "Other",
+																	"sexual": "Sexual Content",
+																	"spam": "Spam",
+																	"porn": "Adult Content",
+																	"nsfl": "NSFL",
+																	"dmca-violation": "DMCA Violation",
+																	"doxxing": "Doxxing",
+																	"!hide": "Hidden",
+																	"!warn": "Warning"
+																},
+																"style": "muted"
+															}
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"gap": "xs",
+																"when": {
+																	"$flag": "moderationInbox"
+																}
+															},
+															"children": [
+																{
+																	"component": "Link",
+																	"props": {
+																		"label": {
+																			"$pick": [
+																				{
+																					"$": "reason"
+																				},
+																				{
+																					"report-actioned": "See your reports",
+																					"report-dismissed": "See your reports"
+																				}
+																			]
+																		},
+																		"open": {
+																			"query": "social.grain.moderation.listReports"
+																		}
+																	}
+																},
+																{
+																	"component": "Link",
+																	"props": {
+																		"label": {
+																			"$pick": [
+																				{
+																					"$": "reason"
+																				},
+																				{
+																					"moderation-takedown": "See the moderation of your account",
+																					"moderation-restored": "See the moderation of your account",
+																					"moderation-labeled": "See the moderation of your account",
+																					"moderation-unlabeled": "See the moderation of your account"
+																				}
+																			]
+																		},
+																		"open": {
+																			"query": "social.grain.moderation.listActions"
+																		}
+																	}
+																}
+															]
 														}
 													]
 												}

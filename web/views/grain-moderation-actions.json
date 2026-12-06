@@ -1,0 +1,229 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.44.1/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.moderation.listActions",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "What Grain's moderators did to your account and your posts, latest first: each takedown or label given, or taken back; signed in only (params: { limit?: 1 to 100 })",
+	"signIn": "Sign in to see the moderation of your account",
+	"origins": ["https://cdn.grain.social"],
+	"query": {
+		"items": "actions",
+		"cursor": "cursor",
+		"summary": {
+			"noun": ["moderation action", "moderation actions"],
+			"label": {
+				"$": "action"
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"children": [
+				{
+					"component": "Stack",
+					"props": {
+						"gap": "md",
+						"when": {
+							"$flag": "moderationInbox"
+						}
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": ["Moderation of your account"]
+							}
+						},
+						{
+							"component": "List",
+							"props": {
+								"items": {
+									"$": "items"
+								},
+								"style": "rows",
+								"empty": "",
+								"open": false
+							},
+							"children": [
+								{
+									"component": "Row",
+									"props": {
+										"gap": "sm",
+										"align": "start"
+									},
+									"children": [
+										{
+											"component": "Icon",
+											"props": {
+												"style": "glyph",
+												"name": {
+													"$": "action"
+												},
+												"names": {
+													"takedown": "shield",
+													"restored": "check",
+													"labeled": "shield",
+													"unlabeled": "shield"
+												},
+												"tint": {
+													"$": "action"
+												},
+												"tints": {
+													"takedown": "red",
+													"restored": "green",
+													"labeled": "yellow",
+													"unlabeled": "gray"
+												}
+											}
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"gap": "xs"
+											},
+											"children": [
+												{
+													"component": "Row",
+													"props": {
+														"gap": "xs",
+														"wrap": "inline"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "action"
+																},
+																"words": {
+																	"takedown": "Taken down",
+																	"restored": "Restored",
+																	"labeled": "Labeled",
+																	"unlabeled": "Label removed"
+																},
+																"style": "strong"
+															}
+														},
+														{
+															"component": "Time",
+															"props": {
+																"value": {
+																	"$": "createdAt"
+																}
+															}
+														}
+													]
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "galleryTitle"
+														}
+													}
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"unless": "galleryTitle"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$pick": [
+																		{
+																			"$": "subjectKind"
+																		},
+																		{
+																			"account": "Your account",
+																			"gallery": "Your gallery",
+																			"photo": "Your photo",
+																			"comment": "Your comment",
+																			"story": "Your story",
+																			"record": "Your post"
+																		}
+																	]
+																}
+															}
+														}
+													]
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "label"
+														},
+														"prefix": "Label: ",
+														"words": {
+															"copyright": "Copyright Violation",
+															"csae": "Child Safety",
+															"gore": "Graphic Media",
+															"graphic-media": "Graphic Media",
+															"harassment": "Harassment",
+															"misleading": "Misleading",
+															"nudity": "Nudity",
+															"other": "Other",
+															"sexual": "Sexual Content",
+															"spam": "Spam",
+															"porn": "Adult Content",
+															"nsfl": "NSFL",
+															"dmca-violation": "DMCA Violation",
+															"doxxing": "Doxxing",
+															"!hide": "Hidden",
+															"!warn": "Warning"
+														},
+														"style": "muted"
+													}
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"unless": "items"
+							},
+							"children": [
+								{
+									"component": "Empty",
+									"props": {
+										"icon": "shield",
+										"title": "Nothing here",
+										"text": "When Grain's moderators act on your account or posts, it shows here."
+									}
+								}
+							]
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"unless": {
+							"$flag": "moderationInbox"
+						}
+					},
+					"children": [
+						{
+							"component": "Empty",
+							"props": {
+								"icon": "shield",
+								"title": "Not available yet"
+							}
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": "Moderation of your account on Grain",
+			"noindex": true
+		}
+	}
+}
