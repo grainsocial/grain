@@ -1,5 +1,5 @@
-# The Android app, android/: its debug build, with HUD's Android kit
-# (place.hud:hudkit) from HUD's Maven registry, as `just android-build`
+# The Android app, android/: its debug build, with HUD's native shell
+# (place.hud:shell) from HUD's Maven registry, as `just android-build`
 # makes it. The SDK setup, the image and the memory settings are
 # grain-android's own workflows' (its .knotless/workflows), which run on
 # these runners:
@@ -22,7 +22,6 @@ on:
     base: [refs/heads/main, refs/heads/feature/*]
     paths:
       - android/**
-      - web/grain.social.json
       - .knotless/workflows/android.yml
 cache: [/opt/android-sdk, /root/.gradle/caches, /root/.gradle/wrapper]
 env:
@@ -40,4 +39,4 @@ steps:
       android/tools/sdk.sh
   - name: assemble debug
     timeout: 30
-    run: cd android && ./gradlew $GRADLE_FLAGS :app:assembleDebug :app:testDebugUnitTest
+    run: cd android && ./gradlew $GRADLE_FLAGS :app:assembleDebug

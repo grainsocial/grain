@@ -14,14 +14,17 @@ a track. No one raises versionCode by hand; `versionName` in
 differently.
 
 1. Try the release build on a device before releasing it. R8 strips what
-   nothing names, and that fails only in a release build, as an empty
-   screen: `just android-release-run` installs it, signed with the upload
-   key, as `social.grain` on the device attached (uninstall Play's first:
-   Play's copy is signed with the app's key, not the upload key).
+   nothing names, and that fails only in a release build, as a crash or a
+   page that never loads: `just android-release-run` installs it, signed
+   with the upload key, as `social.grain` on the device attached
+   (uninstall Play's first: Play's copy is signed with the app's key, not
+   the upload key). Signed so, it is one `assetlinks.json` names, so
+   signing in goes through the Auth Tab as Play's build does.
 2. `just android-release` builds main and submits it to the internal track.
-   Try it from Play there: signing in, push, a grain.social link opening in
-   the app (`/.well-known/assetlinks.json` names Play's signing key). The
-   run's log names the versionCode it took.
+   Try it from Play there: signing in (in an Auth Tab, back in the app),
+   a photo picked for a post, push, a grain.social link opening in the app
+   (`/.well-known/assetlinks.json` names Play's signing key). The run's log
+   names the versionCode it took.
 3. `just android-release production "" <versionCode>` sends that same build
    to everyone at once, building nothing. A staged rollout is there when
    wanted, a fraction second: `just android-release production 0.2
@@ -73,11 +76,14 @@ be out of reach: build with `./gradlew :app:bundleRelease
 
 ## Once it is live
 
-Raise `android.minimumVersionCode` in `web/static/app-version.json` to it
-only once Play serves it to everyone, or people are asked to install an
-update they cannot get (AGENTS.md, "Minimum app versions"). Play offers a
-build only to devices at its `minSdk` or above: one below a new minimum on
-an older device is shown "Update Grain" with nothing to update to.
+The shell reads no minimum: it runs grain.social as it is deployed. The
+builds drawn natively before it (grain-android's, and this app's up to
+0.9.1) do, so raise `android.minimumVersionCode` in
+`web/static/app-version.json` to the shell's first versionCode once Play
+serves it to everyone, or people are asked to install an update they
+cannot get (AGENTS.md, "Minimum app versions"). Play offers a build only
+to devices at its `minSdk` or above: one below a new minimum on an older
+device is shown "Update Grain" with nothing to update to.
 
 ## Publishing from the command line, once
 

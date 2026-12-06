@@ -8,7 +8,8 @@
 // Each run seeds a world of its own (setup.mjs) on free ports, its front on
 // 443. Three projects, in turn: `signing in` (signing-in.spec.mjs), alice
 // and bob signing in in a world with no galleries yet; then `flows`
-// (flows.spec.mjs), whose groups run side by side, each in order inside,
+// (flows.spec.mjs, and push.spec.mjs's push through the native shell's
+// bridge), whose groups run side by side, each in order inside,
 // as accounts the others do not write as; then `answered`
 // (answered.spec.mjs), whether every call the screens made was answered,
 // once all of them have run, passed or not.
@@ -27,7 +28,7 @@ export default defineConfig({
 	outputDir: join(root, 'target/e2e/results'),
 	projects: [
 		{ name: 'signing in', testMatch: 'signing-in.spec.mjs', teardown: 'answered' },
-		{ name: 'flows', testMatch: 'flows.spec.mjs', dependencies: ['signing in'] },
+		{ name: 'flows', testMatch: ['flows.spec.mjs', 'push.spec.mjs'], dependencies: ['signing in'] },
 		{ name: 'answered', testMatch: 'answered.spec.mjs' }
 	],
 	fullyParallel: true,

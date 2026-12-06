@@ -96,6 +96,19 @@ export const reports = () => {
 	}
 };
 
+/// The devices grain-serve's index holds to push to for `did`: each its
+/// token and platform. Read-only, as `reports` reads.
+export const pushTokens = (did) => {
+	const db = new DatabaseSync(world.index, { readOnly: true });
+	try {
+		return db
+			.prepare('SELECT token, platform FROM push_token WHERE did = ? ORDER BY token')
+			.all(did);
+	} finally {
+		db.close();
+	}
+};
+
 /// Until the page is still: its scripts loaded and the server's drawing
 /// hydrated, as a click before that reaches no handler.
 export const ready = (page) => page.waitForLoadState('networkidle');

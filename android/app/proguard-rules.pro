@@ -1,1 +1,1 @@
-# kotlinx.serialization and the app's own reflection-free code need no keep rules beyond hudkit's consumer rules.
+# The app names nothing by reflection: the shell's and Firebase's consumer rules are all R8 needs.

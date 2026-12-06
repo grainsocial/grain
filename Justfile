@@ -149,28 +149,17 @@ android:
     test -f android/local.properties || echo "sdk.dir=${ANDROID_HOME:-$HOME/Library/Android/sdk}" > android/local.properties
 
 # The Android app's debug build (android/app/build/outputs/apk/debug), with
-# HUD's Android kit from HUD's Maven registry.
+# HUD's native shell (place.hud:shell) from HUD's Maven registry.
 android-build: android
     cd android && ./gradlew :app:assembleDebug --console=plain -q
 
 # The debug build installed on the running emulator or the one device
-# attached, and started; `just android-run http://10.0.2.2:8787` calls that
-# HUD server from then on (`just android-run ""` goes back to the build's,
-# grain.social unless `-Pserver` named another).
+# attached, and started; `just android-run http://10.0.2.2:5191` runs the
+# web app there from then on (`just android-run ""` goes back to the
+# build's, grain.social unless `-Pserver` named another).
 android-run server="-": android
     cd android && ./gradlew :app:installDebug --console=plain -q
     adb shell am start -n social.grain.debug/social.grain.MainActivity {{ if server == "-" { "" } else { "--es server '" + server + "'" } }}
-
-# The same screens on the web, iOS and Android, side by side
-# (harness/parity/parity.mjs): each route of web/grain.social.json, or those
-# named (`just parity messages /profile/bob.test`), signed in as alice.test
-# on the local world (`just groups`), dark and light, the iOS and Android
-# apps built from this checkout and installed on the booted simulator and
-# the emulator, into target/parity/<route>-<scheme>.png and its index.html.
-# `--only web,ios`, `--scheme dark`, `--sim <udid>`, `--serial <adb serial>`,
-# `--no-build` and `--as bob` say otherwise.
-parity *args: android
-    node harness/parity/parity.mjs {{args}}
 
 # The release build, signed with the upload key (android/RELEASE.md),
 # installed as social.grain on the device attached and started: R8's
@@ -201,7 +190,7 @@ ios-release action="status" notes="" *vars:
 # HUD's version, the one its registries' packages are taken at, moved in
 # the three places that take them: web/'s @hud packages (package.json and
 # its lock), ios/'s hud.HUDKit (ios/HUD/Package.swift and the pins,
-# ios/Package.resolved) and android/'s hudkit (gradle/libs.versions.toml's
+# ios/Package.resolved; its HUDShell product) and android/'s place.hud:shell (gradle/libs.versions.toml's
 # `hud`); and the app file's `hud` with them, the HUD the checks run for
 # `hud check` and the flows, and the `$schema` of the app file, of each
 # view and of the parts, HUD's JSON Schemas at that version's tag: `just
@@ -210,7 +199,7 @@ ios-release action="status" notes="" *vars:
 # Or a preview of HUD, published from each commit to HUD's main
 # (`0.41.1-main.<UTC commit time>.<sha12>`), or `next`, the newest one
 # (the highest @hud/shell HUD's registry has, which keeps no dist-tags):
-# the @hud packages (exact), the app file's `hud` and hudkit at it; the
+# the @hud packages (exact), the app file's `hud` and android's shell at it; the
 # `$schema`s and HUDKit at HUD's latest release, as a preview has no tag
 # and no HUDKit. A preview older than that release is refused for the
 # release.
@@ -253,7 +242,7 @@ hud-version version:
     sed -i.bak -E 's/(id: "hud\.HUDKit", exact: ")[^"]*"/\1'"$release"'"/' ios/HUD/Package.swift
     sed -i.bak -E 's/("version" : ")[^"]*"/\1'"$release"'"/' ios/Package.resolved
     rm web/grain.social.json.bak web/views/*.json.bak web/parts/*.json.bak ios/HUD/Package.swift.bak ios/Package.resolved.bak android/gradle/libs.versions.toml.bak
-    echo "HUD $version: web's @hud packages ($range), the app file's hud (>=$version), android's hudkit"
+    echo "HUD $version: web's @hud packages ($range), the app file's hud (>=$version), android's shell"
     echo "HUD $release: the \$schemas (v$release) and iOS's hud.HUDKit"
     if [ "$release" != "$version" ]; then
         echo "$version is a preview of HUD; once HUD releases past it: just hud-version <that release>"

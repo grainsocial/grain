@@ -1,8 +1,8 @@
 // Before the flows: a world of their own, run as production runs grain.social.
 // The reference PDS and a PLC directory (harness/pds.mjs) with alice, bob,
-// carol, dave and erin on it, alice and erin with a Bluesky profile and
-// the others with none, so the flows running side by side each write as
-// accounts of their own (flows.spec.mjs);
+// carol, dave, erin and frank on it, alice and erin with a Bluesky profile
+// and the others with none, so the flows running side by side each write as
+// accounts of their own (flows.spec.mjs, push.spec.mjs);
 // grain-serve over an index of its own, as did:web:grain.social, the
 // appview the views call; a HUD server drawing Grain's views in web/, its
 // sign-in on, handing every request it does not answer itself to the web's
@@ -346,7 +346,7 @@ export default async function setup() {
 				'harness/pds.mjs',
 				// moderation: Grain's moderation account, which each
 				// conversation's first send names a writer (docs/chat.md).
-				...['--accounts', 'alice,bob,carol,dave,erin,moderation'],
+				...['--accounts', 'alice,bob,carol,dave,erin,frank,moderation'],
 				...['--services', services],
 				...['--lexicons', join(root, 'web/lexicons')]
 			],

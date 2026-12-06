@@ -1,130 +1,92 @@
 package social.grain
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
-import place.hud.kit.data.Skeleton
+import android.util.Log
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
+import place.hud.shell.ShellActivity
+import place.hud.shell.ShellConfig
 
 /**
- * Grain: web/grain.social.json's tabs along the foot, each a stack of
- * HUD's server-resolved views drawn by HUD's Android kit, its tool calls
- * made on the HUD server's /mcp, signed in or as a guest. A debug build
- * started with `--es server <url>` calls that server from then on (an empty
- * one goes back to the build's). A grain.social link (or grain://profile/…)
- * opens as its route.
+ * Grain: grain.social in HUD's native shell, one web view on the build's
+ * server (`BuildConfig.SERVER`), signing in in an Auth Tab that comes back
+ * to its `/auth/callback`. A debug build started with `--es server <url>`
+ * runs that server from then on (an empty one goes back to the build's).
+ * A grain.social link opens in it as an App Link, and grain-android's
+ * `grain://profile/…` as the same page on the server.
  */
-class MainActivity : ComponentActivity() {
-    private lateinit var shell: Shell
-    private lateinit var gate: UpdateGate
-
-    /** The answer push's leave to notify waits for, while the person is asked. */
-    private var answer: CompletableDeferred<Boolean>? = null
-    private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { given ->
-        answer?.complete(given)
-        answer = null
-    }
-
-    /** Asks for `POST_NOTIFICATIONS` over this activity, for push (`FcmDevice`). */
-    private val ask: suspend () -> Boolean = {
-        val waiting = CompletableDeferred<Boolean>().also { answer = it }
-        notify.launch(Manifest.permission.POST_NOTIFICATIONS)
-        waiting.await()
+class MainActivity : ShellActivity() {
+    override val config: ShellConfig by lazy {
+        ShellConfig(Uri.parse(server(this)), "/auth/callback", packageName)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null) useServer(intent)
+        intent = link(intent)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        Grain.device(this).ask = ask
-        shell = Grain.shell(this)
-        gate = Grain.gate(this)
-        shell.attach(this)
-        if (savedInstanceState == null) handle(intent)
-        // The app's event source asked while the app shows; push covers the rest.
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { shell.runEvents() } }
-        setContent {
-            val dark = shell.preferredDark ?: isSystemInDarkTheme()
-            val view = LocalView.current
-            // The bars' icons legible on the scheme drawn, which the account may choose apart from the device's.
-            SideEffect {
-                WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !dark && (shell.stories == null || shell.stories?.alone == true) && !shell.askingSignIn
-                    isAppearanceLightNavigationBars = !dark
-                }
-            }
-            GrainApp(shell, gate)
-        }
     }
 
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        handle(intent)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        shell.attach(this)
-        shell.badges.countAll()
-        lifecycleScope.launch { gate.check() }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        shell.attach(null)
-        Grain.device(this).let { if (it.ask === ask) it.ask = null }
-        answer?.complete(false)
-    }
-
-    /** A server named (a debug build's only: `Shell.useServer`), a tapped notification's fields (`GrainMessagingService`), and a link to open as its route. */
-    private fun handle(intent: Intent) {
-        if (BuildConfig.DEBUG) intent.getStringExtra("server")?.let(shell::useServer)
-        intent.getBundleExtra(GrainMessagingService.EXTRA_PUSH)?.let { fields ->
-            shell.push?.tapped(fields.keySet().mapNotNull { key -> fields.getString(key)?.let { key to it } }.toMap())
+        if (useServer(intent)) {
+            // The shell runs one server for its life: a new one starts the app afresh on it.
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            super.onNewIntent(Intent())
+            return
         }
-        val uri = intent.data ?: return
-        if (intent.action != Intent.ACTION_VIEW) return
-        path(uri)?.let(shell::openPath)
+        super.onNewIntent(link(intent))
     }
 
-    /** The path a link opens: a grain.social page's, or grain://profile/…'s as /profile/…. */
-    private fun path(uri: Uri): String? {
-        val query = uri.encodedQuery?.let { "?$it" } ?: ""
-        return when {
-            uri.scheme == "https" && (uri.host == shell.config.domain || uri.host == "www.${shell.config.domain}") -> (uri.encodedPath ?: "/") + query
-            uri.scheme == "grain" && uri.host == "profile" -> "/profile" + (uri.encodedPath ?: "") + query
-            else -> null
+    /** FCM's token, where the build has a Firebase config (a release built with `google-services.json`); none, no token. */
+    override fun requestPushToken() {
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            Log.i(TAG, "No Firebase config in this build: no push")
+            return
+        }
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { pushToken(it) }
+            .addOnFailureListener { Log.w(TAG, "FCM gave no token: ${it.message}") }
+    }
+
+    /**
+     * Keeps the server an intent names (`--es server <url>`, a debug
+     * build's only), an empty one going back to the build's; whether it
+     * changed what runs.
+     */
+    private fun useServer(intent: Intent): Boolean {
+        if (!BuildConfig.DEBUG) return false
+        val url = intent.getStringExtra(SERVER) ?: return false
+        val was = server(this)
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (url.isBlank()) prefs.edit().remove(SERVER).apply() else prefs.edit().putString(SERVER, url.trim()).apply()
+        return server(this) != was
+    }
+
+    /** The intent with grain-android's `grain://profile/…` as the server's `/profile/…`, which the shell opens; any other as it is. */
+    private fun link(intent: Intent): Intent {
+        val uri = intent.data ?: return intent
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "grain" || uri.host != "profile") return intent
+        val page = config.start.buildUpon()
+            .encodedPath("/profile" + (uri.encodedPath ?: ""))
+            .encodedQuery(uri.encodedQuery)
+            .encodedFragment(uri.encodedFragment)
+            .build()
+        return Intent(intent).setData(page)
+    }
+
+    companion object {
+        private const val TAG = "push"
+        private const val PREFS = "grain"
+        private const val SERVER = "server"
+
+        /** The server the app runs: a debug build's kept one, else the build's. A release takes no other, and forgets one kept. */
+        private fun server(context: Context): String {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (BuildConfig.DEBUG) return prefs.getString(SERVER, null) ?: BuildConfig.SERVER
+            prefs.edit().remove(SERVER).apply()
+            return BuildConfig.SERVER
         }
     }
-}
-
-/** The app's one shell and update gate, for as long as its process lives, whatever activity is on show. */
-object Grain {
-    private var shell: Shell? = null
-    private var gate: UpdateGate? = null
-    private var device: FcmDevice? = null
-
-    fun shell(context: Context): Shell = shell ?: run {
-        val app = context.applicationContext
-        Skeleton.use(app.getSharedPreferences("hud-skeletons", Context.MODE_PRIVATE))
-        Shell(app, GrainConfig.bundled(app), device(app)).also { shell = it }
-    }
-
-    fun gate(context: Context): UpdateGate = gate ?: UpdateGate(context).also { gate = it }
-
-    /** What push asks of the device: leave to notify, through the activity on show, and FCM's token. */
-    fun device(context: Context): FcmDevice = device ?: FcmDevice(context).also { device = it }
 }

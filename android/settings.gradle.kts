@@ -1,5 +1,5 @@
-// Grain on Android: the app (`app`) around HUD's Android kit,
-// place.hud:hudkit, from HUD's Maven registry on knotless, which reading
+// Grain on Android: the app (`app`) around HUD's native shell,
+// place.hud:shell, from HUD's Maven registry on knotless, which reading
 // needs no login; its version is gradle/libs.versions.toml's `hud`.
 pluginManagement {
     repositories {

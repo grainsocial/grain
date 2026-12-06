@@ -236,8 +236,8 @@ hour after it deploys.
 | `crates/grain-serve` | grain-serve: the appview, push and backfill                                      |
 | `crates/grain-mcp`   | An MCP server for grain's moderation                                             |
 | `web/`               | grain.social: a client of HUD drawing `web/grain.social.json`                    |
-| `ios/`               | The iOS app, grain-ios's next version, drawing the same with HUDKit              |
-| `android/`           | The Android app, grain-android's next version, drawing the same with hudkit      |
+| `ios/`               | The iOS app, grain-ios's next version: grain.social in HUD's native shell         |
+| `android/`           | The Android app, grain-android's next version: grain.social in HUD's native shell |
 | `lexicons/`          | AT Protocol lexicon schemas (JSON): records and XRPC methods, the only copy      |
 | `harness/`           | The reference PDS the Rust tests run against, the checks' scripts, Groups' world |
 | `deploy/`            | grain-serve's deploy (`deploy.sh`), the web's (`web-deploy.sh`), `logs.sh`       |
@@ -255,8 +255,7 @@ The `Justfile` holds the recipes, as knotless's does; `just` lists them.
 - `just web <HUD url>`, `just web-build` — the web, below;
   `just hud <HUD checkout>` — a HUD server drawing it; `just ios` — the iOS
   app's Xcode project; `just android-build`, `just android-run` — the
-  Android app built, and installed and started; `just parity [routes]` —
-  the same screens on the three side by side, below
+  Android app built, and installed and started
 
 ## The web and the iOS and Android apps
 
@@ -288,14 +287,24 @@ never. A deploy leaves pages cached at the edge or open in tabs that name
 the last build's `/_app/immutable` files: the image's entry, `web/serve.js`,
 keeps each build's files in `ASSET_ARCHIVE` (a volume) for a week after a
 newer build replaces it and answers them from there, and a tab that learns
-of a deploy (SvelteKit's version check) loads its next screen anew. `ios/` is the same app on iOS, drawn by
-HUDKit from the same file, the next version of grain-ios: its bundle id is
-grain-ios's, its marketing version past grain-ios's. `just ios` writes its
-Xcode project with XcodeGen, and `ios/README.md` says how to build and run
-it. `android/` is the same app on Android, drawn by HUD's Android kit
-(`hudkit`, Jetpack Compose) from the same file, the next version of
-grain-android: its application id is grain-android's (`social.grain`), its
-versionCode past grain-android's. `just android-build` builds it with
+of a deploy (SvelteKit's version check) loads its next screen anew.
+
+`ios/` and `android/` are grain.social in HUD's native shell (HUD's
+`docs/sdk.md`, "The native shell"): one web view running the site as it
+is deployed, with what a page can't do done natively. Signing in goes
+through the system's sign-in sheet (iOS) or an Auth Tab (Android), its
+answer caught at `/auth/callback`, which grain.social's
+`apple-app-site-association` (`webcredentials`) and `assetlinks.json`
+vouch for. A photo comes from the system's picker or camera. grain.social's
+links open in the app. Push is the page's: the app hands it the device's
+token and a tapped notification, and `@hud/shell` registers the token with
+the app file's `push` and opens the path a tap maps to. So the apps draw
+nothing of their own, and a screen changed on the web is changed in them,
+with no release. `ios/` is the next version of grain-ios (its bundle id,
+its marketing version past grain-ios's); `just ios` writes its Xcode
+project with XcodeGen, and `ios/README.md` says how to build and run it.
+`android/` is the next version of grain-android (`social.grain`, its
+versionCode past grain-android's); `just android-build` builds it with
 Gradle, `just android-run` installs and starts it, and `android/README.md`
 says more. None of them touches grain-serve. Work on them is pulls into
 main, as for the rest; `web/` deploys from main, below.
@@ -352,12 +361,12 @@ The apps take HUD's published packages, of one version, from HUD's
 registries on knotless (`knotless://chadtmiller.com/hud`, its
 `docs/sdk.md`), which reading needs no login: `web/` the npm packages
 `@hud/renderer`, `@hud/shell` and `@hud/shared` (`web/.npmrc` names the
-registry for the `@hud` scope), `ios/` the Swift package `hud.HUDKit`
-(through the local package `ios/HUD`, as XcodeGen names no registry
-package; `ios/HUD/.swiftpm/configuration/registries.json` names the
-registry, and `just ios` copies it and the pins, `ios/Package.resolved`,
+registry for the `@hud` scope), `ios/` the Swift package `hud.HUDKit`'s
+`HUDShell` (through the local package `ios/HUD`, as XcodeGen names no
+registry package; `ios/HUD/.swiftpm/configuration/registries.json` names
+the registry, and `just ios` copies it and the pins, `ios/Package.resolved`,
 into the project's workspace, where Xcode reads them), and `android/`
-`place.hud:hudkit` from the Maven registry (`settings.gradle.kts`). A
+`place.hud:shell` from the Maven registry (`settings.gradle.kts`). A
 change to them is made in HUD. To take a new version, bump it in the
 three places at once, `web/package.json` (with its lock),
 `ios/HUD/Package.swift` (with `ios/Package.resolved`) and
@@ -376,10 +385,11 @@ A grain change that needs a fix in HUD:
    AGENTS.md).
 3. Once it lands on HUD's main, HUD publishes a preview of that commit
    within minutes, `<x.y.z+1>-main.<UTC commit time>.<sha12>`: the `@hud`
-   packages, hudkit and the `hud` binary, not HUDKit.
+   packages, the Android shell (`place.hud:shell`) and the `hud` binary,
+   not HUDKit.
 4. On grain's branch, `just hud-version next` (the newest preview) or
    `just hud-version <preview>`: the `@hud` packages (exact), the app
-   file's `hud` and hudkit at it, the `$schema`s and HUDKit at HUD's
+   file's `hud` and the Android shell at it, the `$schema`s and HUDKit at HUD's
    latest release, as a preview has no tag and no HUDKit. The pull's
    checks run against that preview: its binary, or one built from its
    commit (`harness/hud-source.sh`).
@@ -410,7 +420,7 @@ on the apps before it swaps them. The iOS app builds only on a Mac, so no
 check builds it: build it there before a pull that changes `ios/` or
 HUDKit's version. The `android` check (`.knotless/workflows/android.yml`)
 builds the Android app's debug build, as `just android-build` does, on a
-pull touching `android/` or the app file.
+pull touching `android/`.
 
 Since grain.social became this app on 2026-12-01, browsers still send
 grain-serve's old login cookies, `grain_session` and `grain_accounts`,
@@ -427,41 +437,6 @@ a page is open. Answered by the catch-all route, each was a page drawn as
 the account, its sessions refreshed. `web/static/service-worker.js`
 answers it instead with a worker that deletes the old one's caches and
 unregisters itself; keep it while any browser may still have the old one.
-
-## Looking the same on the web, iOS and Android
-
-The three draw the same views from the same app file, and are to look the
-same, as near to the pixel as each platform allows: a screen that differs
-on one of them is a bug in that one, or in HUD's kit for it. Nobody sees
-that by reading a diff, so it is looked at, every time:
-
-- A pull that changes a view or a part (`web/views/`, `web/parts/`), the
-  app file (`web/grain.social.json`), HUD's version (`just hud-version`) or
-  the native shells (`ios/`, `android/`) shows `just parity`'s triptychs of
-  the screens it touches, dark and light, as pictures on the pull
-  (`--image`), taken from its own checkout. A difference between the
-  three it leaves is said in its body, with why.
-- An app release (`just android-release`, the App Store's `just
-  ios-release submit`, a TestFlight build meant for review) goes out only
-  after `just parity` has run over every route from the commit it is built
-  from and someone has looked at the whole of `target/parity/index.html`,
-  which the release's pull or notes say.
-
-`just parity [routes…]` (`harness/parity/parity.mjs`) needs the local
-world up (`just groups`, `harness/README.md`), a booted iPhone simulator and
-the Android emulator. Signed in as alice.test on each, it takes every route
-of the app file (or those named: a pattern, a part of a screen's name such
-as `messages`, or a path), its parameters filled from the world, which it
-gives what the routes need once (a gallery of alice's with a place, a
-camera and a hashtag, a story, bob's favorite of it): the web in Chromium
-at the simulator's size; iOS from this checkout's Debug build, each screen
-opened by launching it with `-open <path>`, a hook Debug builds alone have
-(`ios/Grain/GrainApp.swift`); Android from its debug build, each opened as
-its link's intent. Each screen is taken once it stops changing, cropped
-below the status bar and drawn at one point to a pixel, beside the others,
-into `target/parity/<route>-<scheme>.png`, with `index.html` showing all
-and `parity.json` what was taken and why not. The simulator's and the
-emulator's appearance follow each pass. Options are in the script's head.
 
 ## Groups and permissioned spaces
 
@@ -488,11 +463,12 @@ A write has to stay valid against the copy they ship until they upgrade.
 
 `web/static/app-version.json`, served at `https://grain.social/app-version.json`,
 is the oldest build of each app grain.social still serves. grain-ios, grain-android
-and the new Android app (`android/`'s `UpdateGate.kt`) read it from grain.social
-on launch and on returning to the foreground (the new iOS app has no update
-gate yet), and a build below its
+and the Android app's builds from before the native shell read it from grain.social
+on launch and on returning to the foreground, and a build below its
 minimum shows a full-screen "Update Grain" that cannot be dismissed. Each app
 remembers the last minimum it read, so a blocked build stays blocked offline.
+The native shells (`ios/`, `android/`) read it not: they run grain.social as
+it is deployed, so only a build drawn natively needs telling to update.
 
 The numbers are build numbers, not marketing versions: `ios.minimumBuild` is
 `CFBundleVersion`, which Xcode Cloud's run counter writes when it archives
@@ -503,9 +479,9 @@ install an update they cannot get. The new apps are grain-ios's and
 grain-android's own (`social.grain.grain`, `social.grain`), numbered past
 them: iOS from build 102 (Xcode Cloud's counter, shared with grain-ios's
 builds, which reached 74, set past a Mac upload's 101), Android from
-`versionCode` 16 (grain-android shipped 15). Once a new build is live in its
-store, raise its minimum to it there, and every grain-ios or
-grain-android build is asked to update.
+`versionCode` 16 (grain-android shipped 15). Once a shell's build is live in
+its store, raise its minimum to it there, and every grain-ios, grain-android
+or native-drawn build is asked to update.
 
 ## Production debugging
 

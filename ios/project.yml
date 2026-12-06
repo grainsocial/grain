@@ -1,10 +1,10 @@
-# Grain on iOS, the next version of grain-ios: the iOS counterpart of the
-# web shell in web/, drawing web/grain.social.json's tabs with HUDKit
-# (hud.HUDKit from HUD's Swift registry, through the local package HUD/,
-# as XcodeGen names no registry package). XcodeGen writes
-# ios/Grain.xcodeproj (and Grain/Info.plist) from this, both gitignored:
-# `just ios`, which sets APPLE_TEAM_ID and BUNDLE_ID as grain-ios's justfile
-# and ci_scripts do, and GRAIN_SERVER, the server Release builds call.
+# Grain on iOS, the next version of grain-ios: grain.social in one web
+# view, on HUD's native shell (HUDShell, of hud.HUDKit from HUD's Swift
+# registry, through the local package HUD/, as XcodeGen names no registry
+# package). XcodeGen writes ios/Grain.xcodeproj (and Grain/Info.plist) from
+# this, both gitignored: `just ios`, which sets APPLE_TEAM_ID and BUNDLE_ID
+# as grain-ios's justfile and ci_scripts do, and GRAIN_SERVER, the site
+# Release builds open.
 name: Grain
 options:
   bundleIdPrefix: social.grain
@@ -26,9 +26,6 @@ targets:
     platform: iOS
     sources:
       - Grain
-      # The app's tabs and look, as the web shell reads them.
-      - path: ../web/grain.social.json
-        buildPhase: resources
     dependencies:
       - package: HUD
     info:
@@ -38,31 +35,16 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        # The HUD server it calls, its GRAIN_SERVER build setting (below).
+        # The site it opens, its GRAIN_SERVER build setting (below).
         GrainServer: $(GRAIN_SERVER)
-        # Grain's faces, as its web shell loads them (look.fonts): Syne for
-        # titles, Plus Jakarta Sans; Google Fonts' variable TTFs, under the OFL.
-        UIAppFonts: [Syne.ttf, PlusJakartaSans.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # A server on this machine (`just serve`) is plain http.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Grain reaches a HUD server on your local network, as one you run on your Mac.
-        # A story's photo, taken with the camera (a photos field's `camera`).
+        # A story's photo, taken with the camera: the page's file input, which WebKit captures.
         NSCameraUsageDescription: Grain takes a photo with your camera for your story.
         ITSAppUsesNonExemptEncryption: false
-    # Push and grain.social's links, as grain-ios has them: APNs's production
-    # environment, which grain-serve pushes through (topic social.grain.grain),
-    # and grain.social's applinks and webcredentials. XcodeGen writes the file
-    # (gitignored). Debug builds take none, as grain-ios's, so a development
-    # profile signs them; Release (TestFlight, the App Store) takes these.
-    entitlements:
-      path: Grain/Grain.entitlements
-      properties:
-        aps-environment: production
-        com.apple.developer.associated-domains:
-          - applinks:grain.social
-          - webcredentials:grain.social
     settings:
       base:
         # Grain's own icon, as its iOS app has it (~/code/grain-ios's AppIcon).
@@ -84,38 +66,30 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ${APPLE_TEAM_ID}
-      # The HUD server it calls (Shell's defaultServer): Debug builds call
+      # The site it opens (GrainApp's `server`): Debug builds open
       # grain.social; Release builds GRAIN_SERVER, as `just ios` and Xcode
       # Cloud (ci_scripts/ci_post_clone.sh) set it when they generate this,
       # https://grain.social unless their environment names another.
+      # Push and grain.social's links, as grain-ios has them: Release
+      # (TestFlight, the App Store) takes APNs's production environment,
+      # which grain-serve pushes through (topic social.grain.grain), and
+      # grain.social's applinks and webcredentials, the sign-in sheet's
+      # callback vouched for by grain.social's apple-app-site-association.
+      # Debug builds take the associated domains alone, so a development
+      # profile signs them and they sign in through the sheet too. Both
+      # files are committed: XcodeGen's `entitlements` would name its one
+      # file in every configuration.
       configs:
         Debug:
-          CODE_SIGN_ENTITLEMENTS: ""
+          CODE_SIGN_ENTITLEMENTS: Grain/Debug.entitlements
           GRAIN_SERVER: https://grain.social
         Release:
+          CODE_SIGN_ENTITLEMENTS: Grain/Release.entitlements
           GRAIN_SERVER: ${GRAIN_SERVER}
-  # Walks the app signed out and saves its screens (README.md).
-  GrainUITests:
-    type: bundle.ui-testing
-    platform: iOS
-    sources: [GrainUITests]
-    dependencies:
-      - target: Grain
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: ${BUNDLE_ID}.uitests
-        SWIFT_VERSION: "5.0"
-        GENERATE_INFOPLIST_FILE: YES
-        CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: ${APPLE_TEAM_ID}
 schemes:
   Grain:
     build:
       targets:
         Grain: all
     run:
-      config: Debug
-    test:
-      targets:
-        - GrainUITests
       config: Debug

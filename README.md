@@ -22,7 +22,7 @@ HUD resolves; grain-serve, the Rust server, is its appview: `just serve`.
 | `crates/grain`       | Core library and the `grain` CLI                           |
 | `crates/grain-mcp`   | MCP server for moderation                                  |
 | `web/`               | grain.social: its app file and views for HUD, SvelteKit    |
-| `ios/`, `android/`   | The iOS and Android apps, drawn from the same app file     |
+| `ios/`, `android/`   | The iOS and Android apps: grain.social in HUD's native shell |
 | `lexicons/`          | AT Protocol lexicon schemas                                |
 | `harness/`           | Test harness: reference PDS, check scripts, Groups' world  |
 | `deploy/`            | Production deploy                                          |
