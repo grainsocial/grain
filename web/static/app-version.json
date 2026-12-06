@@ -4,7 +4,7 @@
 		"storeUrl": "https://apps.apple.com/app/id6747730230"
 	},
 	"android": {
-		"minimumVersionCode": 19,
+		"minimumVersionCode": 15,
 		"storeUrl": "https://play.google.com/store/apps/details?id=social.grain"
 	}
 }
