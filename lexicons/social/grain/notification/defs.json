@@ -9,6 +9,7 @@
         "uri": { "type": "string", "format": "at-uri" },
         "reason": {
           "type": "string",
+          "description": "Why the viewer is told. Of grain's moderators: report-actioned, a report the viewer made was resolved, what it was about acted on; report-dismissed, dismissed, nothing done; moderation-takedown and moderation-restored, the viewer or their record taken down or put back; moderation-labeled and moderation-unlabeled, a label given or taken back.",
           "knownValues": [
             "gallery-favorite",
             "gallery-comment",
@@ -20,7 +21,13 @@
             "reply",
             "follow",
             "group-admitted",
-            "group-removed"
+            "group-removed",
+            "report-actioned",
+            "report-dismissed",
+            "moderation-takedown",
+            "moderation-restored",
+            "moderation-labeled",
+            "moderation-unlabeled"
           ]
         },
         "createdAt": { "type": "string", "format": "datetime" },
@@ -36,7 +43,7 @@
         "author": {
           "type": "ref",
           "ref": "social.grain.actor.defs#profileView",
-          "description": "Who did it: of group-admitted and group-removed, the group itself."
+          "description": "Who did it: of group-admitted and group-removed, the group itself; of report-* and moderation-*, grain, by its own DID."
         },
         "group": {
           "type": "ref",
@@ -49,7 +56,16 @@
         "storyUri": { "type": "string", "format": "at-uri" },
         "storyThumb": { "type": "string" },
         "commentText": { "type": "string" },
-        "replyToText": { "type": "string" }
+        "replyToText": { "type": "string" },
+        "label": {
+          "type": "string",
+          "description": "Of report-* and moderation-*: the label a report the viewer made asked for, the label given or taken back, or the label a takedown was for, if any."
+        },
+        "subjectKind": {
+          "type": "string",
+          "knownValues": ["account", "gallery", "photo", "comment", "story", "record"],
+          "description": "Of moderation-*: what it was done to, the viewer's account or the kind of their record (galleryUri or storyUri, where it is one of those)."
+        }
       }
     },
     "logNotification": {
@@ -75,7 +91,13 @@
             "reply",
             "follow",
             "group-admitted",
-            "group-removed"
+            "group-removed",
+            "report-actioned",
+            "report-dismissed",
+            "moderation-takedown",
+            "moderation-restored",
+            "moderation-labeled",
+            "moderation-unlabeled"
           ]
         },
         "rev": { "type": "string", "description": "This entry's place in the log." }

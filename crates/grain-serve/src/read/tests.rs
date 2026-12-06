@@ -17,6 +17,7 @@ fn the_reads_read_by_index() {
     queries.extend(search::queries());
     queries.extend(sitemap::queries());
     queries.extend(notification::queries());
+    queries.extend(inbox::queries());
     queries.extend(crate::push::send::queries());
     queries.push(crate::gallery::going_sql());
     queries.push(crate::gallery::POOL_MINE_SQL.to_string());
@@ -44,6 +45,21 @@ fn params(pairs: &[(&str, &str)]) -> Params {
 fn asked(nsid: &str, query: &str) -> Result<Params, String> {
     let uri: Uri = format!("/xrpc/{nsid}?{query}").parse().unwrap();
     checked(nsid, &uri).map_err(|f| f.message.clone())
+}
+
+#[test]
+fn a_decision_says_what_it_was_about() {
+    assert_eq!(inbox::subject_kind(None), "account");
+    for (collection, kind) in [
+        ("social.grain.gallery", "gallery"),
+        ("social.grain.photo", "photo"),
+        ("social.grain.comment", "comment"),
+        ("social.grain.story", "story"),
+        ("social.grain.favorite", "record"),
+    ] {
+        let uri = format!("at://did:plc:a/{collection}/3l2fhtq5xwk2c");
+        assert_eq!(inbox::subject_kind(Some(&uri)), kind, "{collection}");
+    }
 }
 
 #[test]

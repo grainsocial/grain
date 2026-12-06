@@ -70,6 +70,11 @@ env:
   # The group host grain vouches for people to start groups on
   # (docs/groups.md).
   GRAIN_GROUP_HOST_URL: https://groups.grain.social
+  # The HUD that keeps Grain's feature flags (hetzner-infra's hud-grain,
+  # on the grain-serve network), whose public host names the DID it takes
+  # service tokens for.
+  GRAIN_HUD_URL: http://hud-grain:8787
+  GRAIN_HUD_DID: did:web:grain.social
 steps:
   - name: tools
     run: |

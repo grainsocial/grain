@@ -79,6 +79,13 @@ services:
       - ${GRAIN_GROUP_HOST_DID:-}
       - --founder-age-days
       - ${GRAIN_FOUNDER_AGE_DAYS:-}
+      # The HUD that keeps Grain's feature flags, hud-grain on the
+      # grain-serve network, and the DID it takes service tokens for: what
+      # grain-serve gates on (flags.rs). Both empty, nothing gated.
+      - --hud-url
+      - ${GRAIN_HUD_URL:-}
+      - --hud-did
+      - ${GRAIN_HUD_DID:-}
       # /metrics and PUT /log, inside the container alone: read them with
       # docker exec (docs/observability.md).
       - --metrics

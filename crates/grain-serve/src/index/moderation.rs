@@ -3,10 +3,23 @@
 //! the accounts taken down (`takedown`). None of it is rebuilt from the
 //! network. [`crate::moderation`] answers the XRPC methods that read and
 //! write it.
+//!
+//! A decision is told to those it concerns, as a notification to each
+//! (`moderation_notice`, [`notice`]), in the step that keeps it:
+//!
+//! - who made a report, once it is resolved or dismissed: a report is
+//!   resolved by its own resolution, and by the takedown or label its
+//!   subject gets otherwise, as are the others open on it asking the same;
+//!   never grain itself, which files its classifiers' reports;
+//! - the account whose own it is (it, or its record), as a takedown or a
+//!   label is given or taken back, naming the label (a takedown, the
+//!   label its first report asked for): not one with anything about the
+//!   safety of children ([`Index::child_safety`]), which a person handles,
+//!   and grain tells no one of; nor of a message, a conversation's own.
 
 use super::{Index, Label, records};
 use grain::labels;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde_json::Value;
 
 /// The label that takes what carries it out of view.
@@ -136,6 +149,164 @@ pub(super) fn give(db: &Connection, label: &Label) -> rusqlite::Result<i64> {
     Ok(db.last_insert_rowid())
 }
 
+/// Why an account is told of a moderator's decision: its notification's
+/// `reason`.
+pub mod notice {
+    /// A report it made was resolved: its subject acted on.
+    pub const REPORT_ACTIONED: &str = "report-actioned";
+    /// A report it made was dismissed: nothing done.
+    pub const REPORT_DISMISSED: &str = "report-dismissed";
+    /// It, or its record, was taken down.
+    pub const TAKEDOWN: &str = "moderation-takedown";
+    /// It, or its record, was put back.
+    pub const RESTORED: &str = "moderation-restored";
+    /// A label was put on it, or on its record.
+    pub const LABELED: &str = "moderation-labeled";
+    /// A label on it, or on its record, was taken back.
+    pub const UNLABELED: &str = "moderation-unlabeled";
+    /// What was done to an account's own, as `listActions` lists it.
+    pub const ACTIONS: [&str; 4] = [TAKEDOWN, RESTORED, LABELED, UNLABELED];
+    /// Every reason.
+    pub const ALL: [&str; 6] = [
+        REPORT_ACTIONED,
+        REPORT_DISMISSED,
+        TAKEDOWN,
+        RESTORED,
+        LABELED,
+        UNLABELED,
+    ];
+}
+
+const NOTICE_SQL: &str = "INSERT INTO moderation_notice
+  (recipient, uri, did, reason, on_uri, label, created_at, indexed_at)
+  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)";
+
+/// Tells `recipient` of a decision, `reason`, as grain (`src`, its DID):
+/// about the record `on`, if any, naming `label`, if any. Its log says so
+/// ([`super::log::notified`]). Its URI, to push once the decision is
+/// kept; none where grain has no DID to name it by.
+fn notify(
+    db: &Connection,
+    src: &str,
+    recipient: &str,
+    reason: &str,
+    on: Option<&str>,
+    label: Option<&str>,
+    at: &str,
+) -> rusqlite::Result<Option<String>> {
+    if src.is_empty() {
+        return Ok(None);
+    }
+    let uri = format!("at://{src}/com.atproto.label.record/{}", grain::keys::tid());
+    let row = params![recipient, uri, src, reason, on, label, at];
+    db.prepare_cached(NOTICE_SQL)?.execute(row)?;
+    super::log::notified(db, &uri)?;
+    Ok(Some(uri))
+}
+
+/// Tells each who made one of `closed` that it was `reason`
+/// ([`notice::REPORT_ACTIONED`] or [`notice::REPORT_DISMISSED`]), naming
+/// the label it asked for: not grain itself (`src`), which files its
+/// classifiers' reports.
+fn tell_reporters(
+    db: &Connection,
+    src: &str,
+    closed: &[Report],
+    reason: &str,
+    at: &str,
+    told: &mut Vec<String>,
+) -> rusqlite::Result<()> {
+    for r in closed.iter().filter(|r| r.reported_by != src) {
+        told.extend(notify(
+            db,
+            src,
+            &r.reported_by,
+            reason,
+            None,
+            Some(&r.label),
+            at,
+        )?);
+    }
+    Ok(())
+}
+
+/// Tells the account `subject` is, or is the record of, of a decision on
+/// it, `reason`, naming `label`: not one with anything about the safety
+/// of children ([`child_safety_on`]), nor of a message.
+fn tell_owner(
+    db: &Connection,
+    src: &str,
+    subject: &str,
+    reason: &str,
+    label: Option<&str>,
+    at: &str,
+    told: &mut Vec<String>,
+) -> rusqlite::Result<()> {
+    let owned = match atproto::syntax::is_did(subject) {
+        true => Some((subject, None)),
+        false => super::record_uri(subject).map(|(did, _, _)| (did, Some(subject))),
+    };
+    let Some((did, on)) = owned else {
+        return Ok(());
+    };
+    if child_safety_on(db, did)? {
+        return Ok(());
+    }
+    told.extend(notify(db, src, did, reason, on, label, at)?);
+    Ok(())
+}
+
+/// Resolves the open reports `filter` (SQL of `r`, on `values`) names, the
+/// oldest first, by `by` at `at`: those it resolved.
+fn resolve_open(
+    db: &Connection,
+    filter: &str,
+    values: &[&str],
+    by: &str,
+    at: &str,
+) -> rusqlite::Result<Vec<Report>> {
+    let sql = reports_where(&format!(
+        "WHERE {filter} AND r.status = 'open' ORDER BY r.id"
+    ));
+    let mut stmt = db.prepare_cached(&sql)?;
+    let open = stmt.query_map(params_from_iter(values), report)?;
+    let open = open.collect::<rusqlite::Result<Vec<_>>>()?;
+    let close = "UPDATE report SET status = 'resolved', resolved_by = ?2, resolved_at = ?3
+      WHERE id = ?1";
+    for r in &open {
+        db.prepare_cached(close)?.execute(params![r.id, by, at])?;
+    }
+    Ok(open)
+}
+
+/// Whether `src`'s label `val` stands on `uri` now.
+fn stands(db: &Connection, src: &str, uri: &str, val: &str) -> rusqlite::Result<bool> {
+    let sql = format!(
+        "SELECT 1 FROM label l WHERE l.src = ?1 AND l.uri = ?2 AND l.val = ?3 AND {}",
+        standing("l", "?4")
+    );
+    db.prepare_cached(&sql)?
+        .exists(params![src, uri, val, grain::keys::now_iso()])
+}
+
+/// [`Index::child_safety`], on `db`.
+fn child_safety_on(db: &Connection, did: &str) -> rusqlite::Result<bool> {
+    let sql = reports_where("WHERE r.subject_did = ?1");
+    let mut stmt = db.prepare_cached(&sql)?;
+    let reports = stmt.query_map([did], report)?;
+    for r in reports {
+        if r?.child_safety() {
+            return Ok(true);
+        }
+    }
+    let ours = of_account("uri", "?1");
+    let sql = format!(
+        "SELECT 1 FROM label WHERE val = ?2 AND {ours}
+         UNION ALL SELECT 1 FROM self_label WHERE val = ?2 AND {ours}"
+    );
+    db.prepare_cached(&sql)?.exists([did, labels::CSAE])
+}
+
 impl Index {
     /// Keeps `new`, open; the report as kept.
     pub fn file_report(&self, new: &NewReport) -> rusqlite::Result<Report> {
@@ -239,8 +410,11 @@ impl Index {
     }
 
     /// Closes the open report `id` as `status` (`resolved` or
-    /// `dismissed`), by `by` at `at`, giving out `label` with it, as one
-    /// step; the report as it was, or none for one not open.
+    /// `dismissed`), by `by` at `at`, giving out `label` with it, which
+    /// resolves the others open on its subject asking for it too, as one
+    /// step, telling each reporter, and the subject's owner of a label new
+    /// to it, as grain (`src`); the report as it was, or none for one not
+    /// open.
     pub fn close_report(
         &self,
         id: i64,
@@ -248,6 +422,7 @@ impl Index {
         by: &str,
         at: &str,
         label: Option<&Label>,
+        src: &str,
     ) -> rusqlite::Result<Option<Report>> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
@@ -259,11 +434,96 @@ impl Index {
             "UPDATE report SET status = ?2, resolved_by = ?3, resolved_at = ?4 WHERE id = ?1",
             params![id, status, by, at],
         )?;
+        let mut closed = vec![open.clone()];
+        let mut told = Vec::new();
         if let Some(label) = label {
+            let same = "r.subject_uri = ?1 AND r.label = ?2";
+            let values = [open.subject.as_str(), open.label.as_str()];
+            closed.extend(resolve_open(&tx, same, &values, by, at)?);
+            let new = !stands(&tx, &label.src, &label.uri, &label.val)?;
             give(&tx, label)?;
+            if new {
+                let val = Some(label.val.as_str());
+                tell_owner(&tx, src, &label.uri, notice::LABELED, val, at, &mut told)?;
+            }
+        }
+        let reason = match status {
+            "resolved" => notice::REPORT_ACTIONED,
+            _ => notice::REPORT_DISMISSED,
+        };
+        tell_reporters(&tx, src, &closed, reason, at, &mut told)?;
+        tx.commit()?;
+        told.iter().for_each(|uri| self.to_push(uri));
+        Ok(Some(open))
+    }
+
+    /// Gives out `label`, an admin's (`by`), or its negation, as one step:
+    /// given, it resolves the reports open on its subject asking for it;
+    /// and the reporters, and the subject's owner where that changed
+    /// whether it stands, are told, as its source.
+    pub fn apply_label(&self, label: &Label, by: &str) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let (src, uri, val, at) = (&label.src, &label.uri, &label.val, &label.cts);
+        let stood = stands(&tx, src, uri, val)?;
+        give(&tx, label)?;
+        let mut told = Vec::new();
+        let named = Some(val.as_str());
+        if !label.neg {
+            let same = "r.subject_uri = ?1 AND r.label = ?2";
+            let closed = resolve_open(&tx, same, &[uri.as_str(), val.as_str()], by, at)?;
+            tell_reporters(&tx, src, &closed, notice::REPORT_ACTIONED, at, &mut told)?;
+            if !stood {
+                tell_owner(&tx, src, uri, notice::LABELED, named, at, &mut told)?;
+            }
+        } else if stood {
+            tell_owner(&tx, src, uri, notice::UNLABELED, named, at, &mut told)?;
         }
         tx.commit()?;
-        Ok(Some(open))
+        told.iter().for_each(|uri| self.to_push(uri));
+        Ok(())
+    }
+
+    /// Takes the record `uri` down, or puts it back (`applied` false), by
+    /// an admin's (`by`) word, as `src`'s `!takedown` label on it, or that
+    /// label's negation, at `cts`, as one step: taken down, it resolves
+    /// the reports open on it, and the reporters are told; its author is,
+    /// where that changed whether it is down, naming the label its first
+    /// report asked for.
+    pub fn take_down_record(
+        &self,
+        src: &str,
+        uri: &str,
+        applied: bool,
+        cts: &str,
+        by: &str,
+    ) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let stood = stands(&tx, src, uri, TAKEDOWN)?;
+        let label = Label {
+            src: src.into(),
+            uri: uri.into(),
+            val: TAKEDOWN.into(),
+            neg: !applied,
+            cts: cts.into(),
+            exp: None,
+        };
+        give(&tx, &label)?;
+        let mut told = Vec::new();
+        if applied {
+            let closed = resolve_open(&tx, "r.subject_uri = ?1", &[uri], by, cts)?;
+            tell_reporters(&tx, src, &closed, notice::REPORT_ACTIONED, cts, &mut told)?;
+            if !stood {
+                let named = closed.first().map(|r| r.label.as_str());
+                tell_owner(&tx, src, uri, notice::TAKEDOWN, named, cts, &mut told)?;
+            }
+        } else if stood {
+            tell_owner(&tx, src, uri, notice::RESTORED, None, cts, &mut told)?;
+        }
+        tx.commit()?;
+        told.iter().for_each(|uri| self.to_push(uri));
+        Ok(())
     }
 
     /// The labels standing on the account `did` and on each of its
@@ -317,13 +577,7 @@ impl Index {
 
     /// Whether the label `val` stands on `uri`, as `src` gave it.
     pub fn labeled(&self, src: &str, uri: &str, val: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
-        let sql = format!(
-            "SELECT 1 FROM label l WHERE l.src = ?1 AND l.uri = ?2 AND l.val = ?3 AND {}",
-            standing("l", "?4")
-        );
-        db.prepare_cached(&sql)?
-            .exists(params![src, uri, val, grain::keys::now_iso()])
+        stands(&self.db.lock().unwrap(), src, uri, val)
     }
 
     /// Whether a child-safety report was ever made against the account
@@ -332,28 +586,23 @@ impl Index {
     /// given one of them, negated since or not, or put on one by its
     /// author.
     pub fn child_safety(&self, did: &str) -> rusqlite::Result<bool> {
-        if self.reports_on(did)?.iter().any(Report::child_safety) {
-            return Ok(true);
-        }
-        let db = self.db.lock().unwrap();
-        let ours = of_account("uri", "?1");
-        let sql = format!(
-            "SELECT 1 FROM label WHERE val = ?2 AND {ours}
-             UNION ALL SELECT 1 FROM self_label WHERE val = ?2 AND {ours}"
-        );
-        db.prepare_cached(&sql)?.exists([did, labels::CSAE])
+        child_safety_on(&self.db.lock().unwrap(), did)
     }
 
     /// Takes the account `did` down, or puts it back (`applied` false), by
-    /// an admin's word, and says so as `src`'s `!takedown` label on it, or
-    /// that label's negation, at `cts`: as one step. Where that changed
-    /// whether it is taken down, its conversations' logs say so.
+    /// an admin's (`by`) word, and says so as `src`'s `!takedown` label on
+    /// it, or that label's negation, at `cts`: as one step. Taken down, it
+    /// resolves the reports open on it and its records, and the reporters
+    /// are told. Where that changed whether it is taken down, its
+    /// conversations' logs say so, and it is told, naming the label its
+    /// first report asked for.
     pub fn set_takedown(
         &self,
         src: &str,
         did: &str,
         applied: bool,
         cts: &str,
+        by: &str,
     ) -> rusqlite::Result<()> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
@@ -374,7 +623,20 @@ impl Index {
             exp: None,
         };
         give(&tx, &label)?;
-        tx.commit()
+        let mut told = Vec::new();
+        if applied {
+            let closed = resolve_open(&tx, "r.subject_did = ?1", &[did], by, cts)?;
+            tell_reporters(&tx, src, &closed, notice::REPORT_ACTIONED, cts, &mut told)?;
+            if changed {
+                let named = closed.first().map(|r| r.label.as_str());
+                tell_owner(&tx, src, did, notice::TAKEDOWN, named, cts, &mut told)?;
+            }
+        } else if changed {
+            tell_owner(&tx, src, did, notice::RESTORED, None, cts, &mut told)?;
+        }
+        tx.commit()?;
+        told.iter().for_each(|uri| self.to_push(uri));
+        Ok(())
     }
 
     /// The CID the index holds `uri`'s record at, if it holds the record.

@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.moderation.listReports",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "List the reports the authenticated account made to grain, newest first, each pending or resolved, with whether grain's moderators acted on what it was about. Requires auth.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
+          "cursor": { "type": "string" }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["reports"],
+          "properties": {
+            "cursor": { "type": "string" },
+            "reports": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.moderation.defs#reportView" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

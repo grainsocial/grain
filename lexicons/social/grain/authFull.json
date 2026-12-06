@@ -108,6 +108,8 @@
             "social.grain.group.refreshStanding",
             "social.grain.group.setGalleryMode",
             "social.grain.moderation.describeLabels",
+            "social.grain.moderation.listActions",
+            "social.grain.moderation.listReports",
             "social.grain.notification.getUnreadCount",
             "social.grain.notification.listNotifications",
             "social.grain.notification.registerPush",

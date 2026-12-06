@@ -844,6 +844,113 @@ fn every_kind_of_notification_has_its_words() {
     assert_eq!(send::message("later", "Bob"), None);
 }
 
+/// The notices grain's moderators' decisions kept, in the order they were.
+fn notices(index: &Index) -> Vec<String> {
+    index
+        .read(|db| {
+            let sql = "SELECT uri FROM moderation_notice ORDER BY uri
+              -- scans: moderation_notice, a test's own few notices";
+            let mut stmt = db.prepare(sql)?;
+            let rows = stmt.query_map([], |r| r.get(0))?;
+            rows.collect::<rusqlite::Result<Vec<String>>>()
+        })
+        .unwrap()
+}
+
+#[test]
+fn moderators_decisions_push_as_grains() {
+    use crate::index::Label;
+    use crate::index::moderation::NewReport;
+    let (index, gallery) = world();
+    let (src, admin) = ("did:web:grain.test", "did:plc:admin");
+    let at = grain::keys::now_iso();
+    fn report(subject: &str) -> NewReport<'_> {
+        NewReport {
+            subject,
+            subject_did: ALICE,
+            label: "spam",
+            reason_type: None,
+            reason: None,
+            reported_by: BOB,
+            created_at: "2026-01-01T00:00:00.000Z",
+        }
+    }
+    index.file_report(&report(&gallery)).unwrap();
+    index
+        .take_down_record(src, &gallery, true, &at, admin)
+        .unwrap();
+    let dismissed = index.file_report(&report(ALICE)).unwrap();
+    index
+        .close_report(dismissed.id, "dismissed", admin, &at, None, src)
+        .unwrap();
+    index.set_takedown(src, ALICE, true, &at, admin).unwrap();
+    index.set_takedown(src, ALICE, false, &at, admin).unwrap();
+    let label = |neg| Label {
+        src: src.into(),
+        uri: ALICE.into(),
+        val: "nudity".into(),
+        neg,
+        cts: at.clone(),
+        exp: None,
+    };
+    index.apply_label(&label(false), admin).unwrap();
+    index.apply_label(&label(true), admin).unwrap();
+    let said: Vec<(String, String, Option<String>, String)> = notices(&index)
+        .iter()
+        .flat_map(|uri| pushes(&index, uri))
+        .map(|(did, m)| {
+            (
+                did,
+                m.data["type"].clone(),
+                m.data.get("uri").cloned(),
+                m.body,
+            )
+        })
+        .collect();
+    let expected = [
+        (
+            BOB,
+            "report-actioned",
+            None,
+            "took action on something you reported",
+        ),
+        (
+            ALICE,
+            "moderation-takedown",
+            Some(&gallery),
+            "took down something you posted",
+        ),
+        (
+            BOB,
+            "report-dismissed",
+            None,
+            "took no action on something you reported",
+        ),
+        (ALICE, "moderation-takedown", None, "suspended your account"),
+        (ALICE, "moderation-restored", None, "restored your account"),
+        (ALICE, "moderation-labeled", None, "labeled your account"),
+        (
+            ALICE,
+            "moderation-unlabeled",
+            None,
+            "took a label off your account",
+        ),
+    ]
+    .map(|(did, kind, about, body)| {
+        (
+            did.to_string(),
+            kind.to_string(),
+            about.cloned(),
+            format!("Grain {body}"),
+        )
+    });
+    assert_eq!(said, expected);
+    // Each is pushed once.
+    for uri in notices(&index) {
+        assert_eq!(pushes(&index, &uri), []);
+    }
+}
+
 /// A sender at stand-ins for APNs and FCM, quick to try again.
 async fn sender(index: &Arc<Index>, dir: &std::path::Path) -> (Arc<Fake>, Arc<Fake>) {
     let (apple, apple_url) = fake().await;

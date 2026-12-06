@@ -1,5 +1,6 @@
 //! The sender: a task that pushes the notifications each record new to
-//! the index gives rise to, off the path that put it.
+//! the index gives rise to, off the path that put it, and each moderator's
+//! decision kept as a notice ([`notice_pushes`]).
 //!
 //! A live path says a record arrived ([`Index::arrived`]); the sender
 //! then, in turn:
@@ -178,6 +179,7 @@ const FORGET_SQL: &str =
 const NAME_SQL: &str = "SELECT display_name FROM profile WHERE did = ?1 AND display_name <> ''";
 const SUBJECT_SQL: &str = "SELECT subject FROM favorite WHERE uri = ?1
     UNION ALL SELECT subject FROM comment WHERE uri = ?1";
+const NOTICE_SQL: &str = "SELECT on_uri FROM moderation_notice WHERE uri = ?1 LIMIT 1";
 
 /// Keeps that the record at `uri` was pushed, as of now, forgetting those
 /// pushed more than [`KEPT`] ago: whether it was not pushed before.
@@ -188,10 +190,16 @@ pub fn first_push(db: &Connection, uri: &str) -> rusqlite::Result<bool> {
 
 /// What the record at `uri` pushes, to whom: none if it is not recent,
 /// was pushed already, or notifies no one who wants it pushed. A message
-/// in a conversation, as [`crate::chat::read::pushes`] has it.
+/// in a conversation, as [`crate::chat::read::pushes`] has it; a
+/// moderator's decision, as [`notice_pushes`].
 pub fn pushes(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Message)>> {
     if uri.starts_with("at:space/") {
         return crate::chat::read::pushes(db, uri);
+    }
+    let notice: Option<Option<String>> =
+        db.query_row(NOTICE_SQL, [uri], |r| r.get(0)).optional()?;
+    if let Some(on) = notice {
+        return notice_pushes(db, uri, on.as_deref());
     }
     let Some((author, collection, _)) = record_uri(uri) else {
         return Ok(Vec::new());
@@ -234,6 +242,42 @@ pub fn pushes(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Messa
     Ok(pushes)
 }
 
+/// What the moderator's decision kept as the notice `uri`, about the
+/// record `on` if any, pushes to its recipient, where they want it pushed:
+/// once, as grain's.
+fn notice_pushes(
+    db: &Connection,
+    uri: &str,
+    on: Option<&str>,
+) -> rusqlite::Result<Vec<(String, Message)>> {
+    if !first_push(db, uri)? {
+        return Ok(Vec::new());
+    }
+    let mut pushes = Vec::new();
+    for (recipient, reason) in notification::arising(db, uri)? {
+        let Some(mut message) = message(&reason, "Grain") else {
+            continue;
+        };
+        let account = match (reason.as_str(), on) {
+            (_, Some(on)) => {
+                message.data.insert("uri".into(), on.into());
+                None
+            }
+            ("moderation-takedown", None) => Some("suspended your account"),
+            ("moderation-restored", None) => Some("restored your account"),
+            ("moderation-labeled", None) => Some("labeled your account"),
+            ("moderation-unlabeled", None) => Some("took a label off your account"),
+            _ => None,
+        };
+        if let Some(body) = account {
+            message.body = format!("Grain {body}");
+        }
+        message.badge = Some(notification::unread_count(db, &recipient)?);
+        pushes.push((recipient, message));
+    }
+    Ok(pushes)
+}
+
 /// The notification `reason` names, of something `name` did: its title,
 /// body and `type`, without what it is about or the badge.
 pub fn message(reason: &str, name: &str) -> Option<Message> {
@@ -247,6 +291,24 @@ pub fn message(reason: &str, name: &str) -> Option<Message> {
         "story-comment" => ("New comment", "commented on your story", reason),
         "gallery-comment-mention" => ("New mention", "mentioned you in a comment", reason),
         "gallery-mention" => ("New mention", "mentioned you in a gallery", reason),
+        "report-actioned" => (
+            "Report reviewed",
+            "took action on something you reported",
+            reason,
+        ),
+        "report-dismissed" => (
+            "Report reviewed",
+            "took no action on something you reported",
+            reason,
+        ),
+        "moderation-takedown" => ("Moderation", "took down something you posted", reason),
+        "moderation-restored" => ("Moderation", "restored something you posted", reason),
+        "moderation-labeled" => ("Moderation", "labeled something you posted", reason),
+        "moderation-unlabeled" => (
+            "Moderation",
+            "took a label off something you posted",
+            reason,
+        ),
         _ => return None,
     };
     Some(Message {
@@ -263,6 +325,6 @@ pub fn queries() -> Vec<String> {
         .iter()
         .map(|table| RECENT_SQL.replace("{table}", table))
         .collect();
-    all.extend([PUSHED_SQL, FORGET_SQL, NAME_SQL, SUBJECT_SQL].map(str::to_string));
+    all.extend([PUSHED_SQL, FORGET_SQL, NAME_SQL, SUBJECT_SQL, NOTICE_SQL].map(str::to_string));
     all
 }

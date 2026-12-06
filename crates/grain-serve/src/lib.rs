@@ -25,6 +25,7 @@ pub mod chat;
 pub mod classify;
 pub mod did;
 pub mod edge;
+pub mod flags;
 pub mod gallery;
 pub mod graph;
 pub mod groups;
@@ -87,10 +88,12 @@ pub const FLAGS: &[&str] = &[
     "--group-host-url",
     "--group-host-did",
     "--founder-age-days",
+    "--hud-url",
+    "--hud-did",
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>]
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>]
 environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
@@ -179,6 +182,9 @@ pub struct Settings {
     /// `--founder-age-days`: how old, in days, an account must be before
     /// grain vouches for it. None is [`admission::OLD_DAYS`].
     pub founder_age_days: Option<u64>,
+    /// `--hud-url` and `--hud-did`: the HUD that keeps Grain's feature
+    /// flags, which grain-serve reads ([`flags`]). None gates nothing.
+    pub hud: Option<flags::Hud>,
 }
 
 /// `grain-serve`'s settings, from its arguments, the first being the
@@ -249,7 +255,37 @@ impl Settings {
                 Some(n) => Some(n.parse().map_err(|_| "--founder-age-days takes a number")?),
                 None => None,
             },
+            hud: match (url("--hud-url"), get("--hud-did")) {
+                (Some(url), Some(did)) => Some(flags::Hud { url, did }),
+                (None, None) => None,
+                _ => return Err("--hud-url and --hud-did go together".into()),
+            },
         })
+    }
+
+    /// Starts keeping Grain's feature flags as the HUD these settings name
+    /// says ([`flags::start`]), on the runtime this is called on: as
+    /// grain-serve, by its DID and `#atproto` key. With no HUD, gates
+    /// nothing. Whether it reads them.
+    pub fn flags(&self, app: &App) -> anyhow::Result<bool> {
+        let Some(index) = &app.index else {
+            return Ok(false);
+        };
+        let hud = self.hud.clone();
+        if hud.is_some() && app.admission.key.is_none() {
+            bail!("--hud-url needs --public-url, which names grain-serve's DID and key");
+        }
+        // The key admissions are signed with, its own copy, as the index
+        // keeps it ([`admission::KID`]).
+        let key = match hud.is_some() {
+            true => {
+                let made = || groups::private_jwk(&grain::crypto::P256Key::generate());
+                Some(groups::from_jwk(&index.oauth_key(admission::KID, made)?)?)
+            }
+            false => None,
+        };
+        let iss = app.did.clone().unwrap_or_default();
+        flags::start(index.clone(), app.ctx.http.clone(), hud, iss, key)
     }
 
     /// Says, once as the server starts, what these settings leave out that
@@ -752,6 +788,58 @@ mod tests {
         assert_eq!(app.admission.old_days, 0);
         let days = Settings::parse(&args(&["--founder-age-days", "a week"]), |_| None);
         assert_eq!(days.unwrap_err(), "--founder-age-days takes a number");
+    }
+
+    #[test]
+    fn the_hud_keeping_flags_is_named_by_both_flags() {
+        let both = args(&[
+            "--hud-url",
+            "http://hud-grain:8787/",
+            "--hud-did",
+            "did:web:grain.social",
+        ]);
+        let hud = Settings::parse(&both, |_| None).unwrap().hud.unwrap();
+        assert_eq!(
+            (hud.url.as_str(), hud.did.as_str()),
+            ("http://hud-grain:8787", "did:web:grain.social")
+        );
+        let half = Settings::parse(&args(&["--hud-url", "http://hud:8787"]), |_| None);
+        assert_eq!(half.unwrap_err(), "--hud-url and --hud-did go together");
+        assert_eq!(Settings::parse(&args(&[]), |_| None).unwrap().hud, None);
+    }
+
+    #[tokio::test]
+    async fn flags_are_read_only_as_grain_serve() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.db");
+        let db = db.to_str().unwrap();
+        let ctx = || Ctx::new(Env::from_vars(|_| None));
+        // No index, nothing to gate; no HUD, nothing gated.
+        let none = Settings::parse(&args(&[]), |_| None).unwrap();
+        assert!(!none.flags(&none.app(ctx()).unwrap()).unwrap());
+        let indexed = Settings::parse(&args(&["--index", db]), |_| None).unwrap();
+        assert!(!indexed.flags(&indexed.app(ctx()).unwrap()).unwrap());
+        // A HUD, but no DID to ask as.
+        let hud = [
+            "--hud-url",
+            "http://127.0.0.1:9",
+            "--hud-did",
+            "did:web:hud.test",
+        ];
+        let keyless = Settings::parse(&args(&[&["--index", db][..], &hud].concat()), |_| None);
+        let keyless = keyless.unwrap();
+        assert!(keyless.flags(&keyless.app(ctx()).unwrap()).is_err());
+        // Asking as grain-serve: gated until HUD answers.
+        let full = [
+            &["--index", db, "--public-url", "https://grain.test"][..],
+            &hud,
+        ]
+        .concat();
+        let set = Settings::parse(&args(&full), |_| None).unwrap();
+        let app = set.app(ctx()).unwrap();
+        assert!(set.flags(&app).unwrap());
+        let index = app.index.as_ref().unwrap();
+        assert!(!index.flag_on(flags::MODERATION_INBOX, "did:plc:a").unwrap());
     }
 
     #[test]

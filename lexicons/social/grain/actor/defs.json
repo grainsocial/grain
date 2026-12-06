@@ -249,7 +249,12 @@
         "favorites": { "type": "ref", "ref": "#notificationPref" },
         "follows": { "type": "ref", "ref": "#notificationPref" },
         "comments": { "type": "ref", "ref": "#notificationPref" },
-        "mentions": { "type": "ref", "ref": "#notificationPref" }
+        "mentions": { "type": "ref", "ref": "#notificationPref" },
+        "moderation": {
+          "type": "ref",
+          "ref": "#notificationPref",
+          "description": "What grain's moderators decided of the viewer's reports, their account and their records: grain's own word, so from all alone."
+        }
       }
     },
     "notificationPref": {

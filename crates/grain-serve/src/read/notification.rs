@@ -17,7 +17,12 @@
 //!   pool, which is no record but a notice the groups' sync keeps
 //!   ([`schema`]'s `group_notice`), of the group as its author and with
 //!   the group named (`group`). They are not pushed, coming from no
-//!   record the stream brings.
+//!   record the stream brings;
+//! - a moderator's decision that concerns it, kept as a notice
+//!   ([`schema`]'s `moderation_notice`, [`crate::index::moderation`]): a
+//!   report it made resolved or dismissed, or a takedown or label on it or
+//!   its record given or taken back, of grain (its own DID) as the author,
+//!   with the label named (`label`). They are pushed as they are kept.
 //!
 //! None is of the account's own doing, and each leaves out what reads
 //! leave out ([`moderation`]): an author not shown, one blocking or
@@ -47,6 +52,7 @@ use super::moderation::{shown, unblocked, unhidden, unhidden_by_author, unmuted}
 use super::views::{galleries_at_sql, gallery_title, put};
 use super::{Params, Reader, list, page};
 use crate::cdn::AVATAR;
+use crate::index::moderation::notice;
 use crate::index::records::{Gallery, GalleryItem, Story};
 use crate::xrpc::Failure;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -181,6 +187,17 @@ const ARMS: &[Arm] = &[
         reply_text: "NULL",
         only: "1",
     },
+    Arm {
+        from: "moderation_notice a",
+        recipient: "a.recipient",
+        reason: "a.reason",
+        kind: "moderation",
+        on: "a.on_uri",
+        // The label it names, which the list gives as `label`.
+        text: "a.label",
+        reply_text: "NULL",
+        only: "1",
+    },
 ];
 
 /// Which notifications a query finds.
@@ -220,12 +237,18 @@ pub fn union(of: Of, way: Way) -> String {
                 Of::Recipient => format!("{r} = ?1"),
                 Of::Record => "a.uri = ?1".to_string(),
             };
+            // Grain's moderators' notices reach only those the Moderation
+            // inbox's flag is on for ([`crate::flags`]).
+            let flagged = match arm.kind {
+                "moderation" => crate::flags::gate(crate::flags::MODERATION_INBOX, r),
+                _ => "1".to_string(),
+            };
             format!(
                 "SELECT {r} AS recipient, a.uri AS uri, a.did AS did, a.created_at AS created_at,
                    {SORT_AT} AS sort_at, {reason} AS reason, {on} AS on_uri, {text} AS text,
                    {reply_text} AS reply_text
                  FROM {from}
-                 WHERE {pick} AND a.did <> {r} AND ({only}) AND {shown} AND {unblocked}
+                 WHERE {pick} AND a.did <> {r} AND ({only}) AND {flagged} AND {shown} AND {unblocked}
                    AND {unmuted} AND {unhidden} AND {unhidden_by_author}
                    AND NOT EXISTS (SELECT 1 FROM notification_pref p
                      WHERE p.did = {r} AND p.kind = '{kind}' AND (p.{wanted} = 0
@@ -419,6 +442,12 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
                     author["handle"] = g["handle"].clone();
                 }
             }
+            // A moderator's decision is grain's, named so where its DID has
+            // no profile here.
+            let decided = notice::ALL.contains(&n.reason.as_str());
+            if decided && author.get("displayName").is_none() {
+                author["displayName"] = "Grain".into();
+            }
             let mut item = json!({
                 "uri": n.uri,
                 "reason": n.reason,
@@ -428,6 +457,9 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
                 "author": author,
             });
             put(&mut item, "group", group.cloned());
+            if notice::ACTIONS.contains(&n.reason.as_str()) {
+                item["subjectKind"] = super::inbox::subject_kind(n.on.as_deref()).into();
+            }
             if let Some(on) = n.on.as_deref() {
                 if let Some(title) = galleries.get(on) {
                     item["galleryUri"] = on.into();
@@ -439,7 +471,8 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
                     put(&mut item, "storyThumb", thumb.clone());
                 }
             }
-            put(&mut item, "commentText", n.text.clone());
+            let text = if decided { "label" } else { "commentText" };
+            put(&mut item, text, n.text.clone());
             put(&mut item, "replyToText", n.reply_text.clone());
             item
         })

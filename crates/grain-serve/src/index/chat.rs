@@ -1003,9 +1003,9 @@ mod tests {
         index.set_host_status(b, Some("deactivated")).unwrap();
         index.set_host_status(b, None).unwrap();
         let cts = "2026-01-01T00:00:00.000Z";
-        index.set_takedown(admin, a, true, cts).unwrap();
-        index.set_takedown(admin, a, true, cts).unwrap();
-        index.set_takedown(admin, a, false, cts).unwrap();
+        index.set_takedown(admin, a, true, cts, admin).unwrap();
+        index.set_takedown(admin, a, true, cts, admin).unwrap();
+        index.set_takedown(admin, a, false, cts, admin).unwrap();
         assert_eq!(told(&index, b, &mut at_b), vec![hidden.clone(); 4]);
         // Refused, read again, and forgotten.
         index.refuse_convo(SPACE).unwrap();
@@ -1013,7 +1013,8 @@ mod tests {
         index.keep_convo(SPACE, a, host, true, &three).unwrap();
         index.forget_convo(SPACE).unwrap();
         assert_eq!(told(&index, b, &mut at_b), vec![hidden.clone(); 3]);
-        assert_eq!(told(&index, a, &mut at_a).len(), 1 + 3 + 2 + 4 + 3);
+        // With the two notifications telling a it was taken down and put back.
+        assert_eq!(told(&index, a, &mut at_a).len(), 1 + 3 + 2 + 4 + 3 + 2);
         assert!(
             told(&index, c, &mut at_c).is_empty(),
             "it never showed to c"

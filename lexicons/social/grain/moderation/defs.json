@@ -9,6 +9,80 @@
     "reasonNudity": {
       "type": "token",
       "description": "A com.atproto.moderation.createReport reasonType: nudity that is not labeled as such. grain files it under its nudity label."
+    },
+    "reportView": {
+      "type": "object",
+      "description": "A report the viewer made, as they may read it: whether anything was done of what it was about, never what, nor who else reported it.",
+      "required": ["id", "subject", "label", "status", "createdAt"],
+      "properties": {
+        "id": { "type": "integer", "description": "The report's id, as createReport answered it." },
+        "subject": {
+          "type": "string",
+          "description": "What was reported: an account's DID, a record's AT URI, or a message's at:space/ URI."
+        },
+        "label": {
+          "type": "string",
+          "description": "The label the report asked for, as grain files the reason it was made with."
+        },
+        "reasonType": {
+          "type": "ref",
+          "ref": "com.atproto.moderation.defs#reasonType",
+          "description": "The reason it was made with; none for one made before grain took them."
+        },
+        "reason": { "type": "string", "description": "What the viewer wrote with it." },
+        "status": {
+          "type": "string",
+          "knownValues": ["pending", "resolved"],
+          "description": "pending, not yet reviewed; resolved, reviewed, with its outcome."
+        },
+        "outcome": {
+          "type": "string",
+          "knownValues": ["actionTaken", "noAction"],
+          "description": "Of a resolved report: whether grain's moderators acted on what it was about."
+        },
+        "createdAt": { "type": "string", "format": "datetime" },
+        "resolvedAt": { "type": "string", "format": "datetime" },
+        "account": {
+          "type": "ref",
+          "ref": "social.grain.actor.defs#profileView",
+          "description": "The account the report is about, or whose record or message it is, while it is shown to anyone."
+        }
+      }
+    },
+    "actionView": {
+      "type": "object",
+      "description": "What grain's moderators did to the viewer's account or one of their records.",
+      "required": ["uri", "action", "subject", "createdAt"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "The notification it was, as social.grain.notification.listNotifications names it."
+        },
+        "action": {
+          "type": "string",
+          "knownValues": ["takedown", "restored", "labeled", "unlabeled"],
+          "description": "takedown, taken down, out of everyone's view; restored, put back; labeled, a label given; unlabeled, a label taken back."
+        },
+        "subject": {
+          "type": "string",
+          "description": "What it was done to: the viewer's DID, or the AT URI of one of their records."
+        },
+        "subjectKind": {
+          "type": "string",
+          "knownValues": ["account", "gallery", "photo", "comment", "story", "record"],
+          "description": "What subject is: the viewer's account, or the kind of their record."
+        },
+        "label": {
+          "type": "string",
+          "description": "The label given or taken back; of a takedown, the label the first report it answered asked for, if any."
+        },
+        "galleryTitle": {
+          "type": "string",
+          "description": "The title of the gallery it was done to, taken down or not."
+        },
+        "createdAt": { "type": "string", "format": "datetime" }
+      }
     }
   }
 }

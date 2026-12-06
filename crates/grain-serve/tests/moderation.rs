@@ -517,6 +517,233 @@ async fn a_record_taken_down_answers_no_one_asking_for_it() {
 }
 
 #[tokio::test]
+async fn reporters_and_owners_are_told_what_moderators_decided() {
+    const NOTIFICATIONS: &str = "/xrpc/social.grain.notification.listNotifications";
+    const MINE: &str = "/xrpc/social.grain.moderation.listReports";
+    const ACTIONS: &str = "/xrpc/social.grain.moderation.listActions";
+    let w = world().await;
+    let owner = w.someone.did.clone();
+    let plates = w.gallery(&owner, "g1", "Plates");
+    let fog = w.gallery(&owner, "g2", "Fog");
+    let report = |subject: &str, reason: &str| {
+        let body = json!({"subject": strong_ref(subject), "reasonType": reason});
+        let w = &w;
+        async move {
+            let (code, out) = w.post(&w.admin, REPORT, body).await;
+            assert_eq!(code, 200, "{out}");
+            out["id"].as_i64().unwrap()
+        }
+    };
+    let rude = report(&plates, "com.atproto.moderation.defs#reasonRude").await;
+    let spam = report(&fog, "com.atproto.moderation.defs#reasonSpam").await;
+    // A classifier's, which grain files as itself.
+    let filed = NewReport {
+        subject: &plates,
+        subject_did: &owner,
+        label: "spam",
+        reason_type: None,
+        reason: Some("gallery-spam 0.9"),
+        reported_by: AUD,
+        created_at: NOW,
+    };
+    w.index.file_report(&filed).unwrap();
+    let told = |out: &Value| -> Vec<(String, Option<String>)> {
+        let all = out["notifications"].as_array().unwrap().iter();
+        all.map(|n| {
+            let label = n["label"].as_str().map(str::to_string);
+            (n["reason"].as_str().unwrap().to_string(), label)
+        })
+        .collect()
+    };
+    let some = |s: &str| Some(s.to_string());
+
+    // What the reporter made, pending, with the account it is about.
+    let (code, mine) = w.get(&w.admin, MINE).await;
+    assert_eq!(code, 200, "{mine}");
+    let reports = mine["reports"].as_array().unwrap();
+    assert_eq!(reports.len(), 2, "theirs alone: {mine}");
+    assert_eq!(
+        (reports[0]["id"].as_i64(), &reports[0]["status"]),
+        (Some(spam), &json!("pending"))
+    );
+    assert_eq!(reports[0]["account"]["did"], owner);
+    assert!(reports[0].get("outcome").is_none());
+    let (_, first) = w.get(&w.admin, &format!("{MINE}?limit=1")).await;
+    let cursor = first["cursor"].as_str().unwrap().to_string();
+    let (_, rest) = w.get(&w.admin, &format!("{MINE}?cursor={cursor}")).await;
+    assert_eq!(rest["reports"][0]["id"].as_i64(), Some(rude));
+    assert!(rest.get("cursor").is_none());
+    let (code, out) = w.get(&w.admin, &format!("{MINE}?cursor=x")).await;
+    assert_eq!((code, out["error"].as_str()), (400, Some("InvalidRequest")));
+
+    // Taking a gallery down resolves every report open on it; dismissing
+    // one resolves it with nothing done.
+    let down = json!({"subject": strong_ref(&plates), "takedown": {"applied": true}});
+    assert_eq!(w.post(&w.admin, UPDATE, down.clone()).await.0, 200);
+    assert_eq!(
+        w.post(&w.admin, RESOLVE, json!({"id": spam, "action": "dismiss"}))
+            .await
+            .0,
+        200
+    );
+    let (_, open) = w.get(&w.admin, LIST).await;
+    assert_eq!(ids(&open), Vec::<i64>::new(), "the classifier's too");
+    let (_, mine) = w.get(&w.admin, MINE).await;
+    let outcomes: Vec<(i64, &str, &str)> = mine["reports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["id"].as_i64().unwrap(),
+                r["status"].as_str().unwrap(),
+                r["outcome"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            (spam, "resolved", "noAction"),
+            (rude, "resolved", "actionTaken")
+        ]
+    );
+    let (code, out) = w.get(&w.admin, NOTIFICATIONS).await;
+    assert_eq!(code, 200, "{out}");
+    assert_eq!(
+        told(&out),
+        [
+            ("report-dismissed".into(), some("spam")),
+            ("report-actioned".into(), some("harassment"))
+        ]
+    );
+    assert_eq!(out["notifications"][0]["author"]["displayName"], "Grain");
+    assert!(
+        out["notifications"][0].get("galleryUri").is_none(),
+        "nor what it was about"
+    );
+
+    // Whose it is is told, naming the gallery, though it is down; once,
+    // however often it is taken down.
+    assert_eq!(w.post(&w.admin, UPDATE, down).await.0, 200);
+    let (_, out) = w.get(&w.someone, NOTIFICATIONS).await;
+    assert_eq!(
+        told(&out),
+        [("moderation-takedown".into(), some("harassment"))]
+    );
+    assert_eq!(out["notifications"][0]["galleryUri"], plates);
+    assert_eq!(out["notifications"][0]["galleryTitle"], "Plates");
+    assert_eq!(out["notifications"][0]["subjectKind"], "gallery");
+
+    // Put back, and a label given and taken back, each told.
+    let up = json!({"subject": strong_ref(&plates), "takedown": {"applied": false}});
+    assert_eq!(w.post(&w.admin, UPDATE, up).await.0, 200);
+    let label = json!({"uri": fog, "val": "nudity"});
+    assert_eq!(w.post(&w.admin, APPLY, label.clone()).await.0, 200);
+    assert_eq!(w.post(&w.admin, APPLY, label.clone()).await.0, 200);
+    assert_eq!(w.post(&w.admin, NEGATE, label).await.0, 200);
+    let (code, out) = w.get(&w.someone, ACTIONS).await;
+    assert_eq!(code, 200, "{out}");
+    let actions: Vec<(&str, &str, Option<&str>)> = out["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            (
+                a["action"].as_str().unwrap(),
+                a["subject"].as_str().unwrap(),
+                a["label"].as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actions,
+        [
+            ("unlabeled", fog.as_str(), Some("nudity")),
+            ("labeled", fog.as_str(), Some("nudity")),
+            ("restored", plates.as_str(), None),
+            ("takedown", plates.as_str(), Some("harassment")),
+        ]
+    );
+    assert_eq!(out["actions"][3]["galleryTitle"], "Plates");
+    assert_eq!(out["actions"][3]["subjectKind"], "gallery");
+    let (_, page) = w.get(&w.someone, &format!("{ACTIONS}?limit=3")).await;
+    let cursor = page["cursor"].as_str().unwrap().to_string();
+    let (_, rest) = w
+        .get(&w.someone, &format!("{ACTIONS}?cursor={cursor}"))
+        .await;
+    assert_eq!(rest["actions"][0]["action"], "takedown");
+    assert!(rest.get("cursor").is_none());
+    // The reporter is told of nothing done to someone else's.
+    let (_, actions) = w.get(&w.admin, ACTIONS).await;
+    assert_eq!(actions["actions"], json!([]));
+
+    // An account taken down is told so; none with a report of the
+    // safety of children against it, which a person handles.
+    let account = json!({"subject": repo_ref(&owner), "takedown": {"applied": true}});
+    assert_eq!(w.post(&w.admin, UPDATE, account.clone()).await.0, 200);
+    let (_, out) = w.get(&w.someone, ACTIONS).await;
+    assert_eq!(
+        (&out["actions"][0]["action"], &out["actions"][0]["subject"]),
+        (&json!("takedown"), &json!(owner))
+    );
+    assert_eq!(out["actions"][0]["subjectKind"], "account");
+    let up = json!({"subject": repo_ref(&owner), "takedown": {"applied": false}});
+    assert_eq!(w.post(&w.admin, UPDATE, up).await.0, 200);
+    report(&fog, "tools.ozone.report.defs#reasonChildSafetyCSAM").await;
+    let (_, before) = w.get(&w.someone, ACTIONS).await;
+    assert_eq!(w.post(&w.admin, UPDATE, account).await.0, 200);
+    let (_, after) = w.get(&w.someone, ACTIONS).await;
+    assert_eq!(after["actions"], before["actions"]);
+}
+
+#[tokio::test]
+async fn moderators_notices_reach_only_those_the_flag_is_on_for() {
+    use grain_serve::flags::{GATED, MODERATION_INBOX, State};
+    const NOTIFICATIONS: &str = "/xrpc/social.grain.notification.listNotifications";
+    const UNREAD: &str = "/xrpc/social.grain.notification.getUnreadCount";
+    let w = world().await;
+    let owner = w.someone.did.clone();
+    let plates = w.gallery(&owner, "g1", "Plates");
+    let down = json!({"subject": strong_ref(&plates), "takedown": {"applied": true}});
+    // Gated, as grain-serve starts with a HUD named, until HUD answers.
+    w.index.gate(&GATED).unwrap();
+    assert_eq!(w.post(&w.admin, UPDATE, down).await.0, 200);
+    let told = || {
+        let w = &w;
+        async move {
+            let (_, out) = w.get(&w.someone, NOTIFICATIONS).await;
+            let (_, count) = w.get(&w.someone, UNREAD).await;
+            (
+                out["notifications"].as_array().unwrap().len(),
+                count["count"].clone(),
+            )
+        }
+    };
+    assert_eq!(told().await, (0, json!(0)), "kept, but not shown");
+    // On for others alone: still not shown.
+    let others = State {
+        all: false,
+        dids: vec!["did:plc:other".into()],
+    };
+    w.index.set_flags(&[(MODERATION_INBOX, others)]).unwrap();
+    assert_eq!(told().await, (0, json!(0)));
+    // On for it: shown, the decision kept from before.
+    let it = State {
+        all: false,
+        dids: vec![owner.clone()],
+    };
+    w.index.set_flags(&[(MODERATION_INBOX, it)]).unwrap();
+    assert_eq!(told().await, (1, json!(1)));
+    let all = State {
+        all: true,
+        dids: vec![],
+    };
+    w.index.set_flags(&[(MODERATION_INBOX, all)]).unwrap();
+    assert_eq!(told().await, (1, json!(1)));
+}
+
+#[tokio::test]
 async fn what_is_taken_down_is_purged_from_the_cdn() {
     const ONE: &str = "bafkreidwslb22nkaxoadyaqlhlxgntmiq4jdenhkbrxhcq6avxlt75br5u";
     const TWO: &str = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";

@@ -20,6 +20,7 @@ pub mod foryou;
 pub mod gallery;
 pub mod graph;
 pub mod group;
+pub mod inbox;
 pub mod location;
 pub mod log;
 pub mod moderation;
@@ -129,6 +130,8 @@ pub const METHODS: &[(&str, Method)] = &[
     ),
     ("social.grain.gallery.getCameras", camera::get_cameras),
     ("social.grain.gallery.getLocations", location::get_locations),
+    ("social.grain.moderation.listReports", inbox::list_reports),
+    ("social.grain.moderation.listActions", inbox::list_actions),
     (
         "social.grain.notification.listNotifications",
         notification::list_notifications,
@@ -243,6 +246,8 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/group/getPoolDeletionPlan.json"),
     include_str!("../../../../lexicons/social/grain/group/getRules.json"),
     include_str!("../../../../lexicons/social/grain/group/listGroups.json"),
+    include_str!("../../../../lexicons/social/grain/moderation/listActions.json"),
+    include_str!("../../../../lexicons/social/grain/moderation/listReports.json"),
     include_str!("../../../../lexicons/social/grain/notification/getUnreadCount.json"),
     include_str!("../../../../lexicons/social/grain/notification/listNotifications.json"),
     include_str!("../../../../lexicons/social/grain/server/getSitemap.json"),

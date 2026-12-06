@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.moderation.listActions",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "List what grain's moderators did to the authenticated account and its records, latest first: each takedown or label given, or taken back. Requires auth.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
+          "cursor": { "type": "string" }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["actions"],
+          "properties": {
+            "cursor": { "type": "string" },
+            "actions": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.moderation.defs#actionView" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

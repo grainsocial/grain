@@ -425,10 +425,11 @@ struct StatusAttr {
 }
 
 /// `com.atproto.admin.updateSubjectStatus`: an account or a record taken
-/// down, its images purged from the CDN as well ([`Index::uncache`]), or
-/// put back; or in a conversation ([`chat_subject`]), what it names, by
-/// Grain's word alone. A blob, or an account's deactivation, is not
-/// grain's to change.
+/// down, its images purged from the CDN as well ([`Index::uncache`]), the
+/// reports open on it resolved, and who made them and whose it is told
+/// ([`crate::index::moderation`]); or put back; or in a conversation
+/// ([`chat_subject`]), what it names, by Grain's word alone. A blob, or an
+/// account's deactivation, is not grain's to change.
 pub async fn update_subject_status(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -449,17 +450,8 @@ pub async fn update_subject_status(
     if let Some(takedown) = input.takedown {
         let now = grain::keys::now_iso();
         match key == did {
-            true => index.set_takedown(src, &did, takedown.applied, &now)?,
-            false => {
-                index.label(&Label {
-                    src: src.into(),
-                    uri: key.clone(),
-                    val: TAKEDOWN.into(),
-                    neg: !takedown.applied,
-                    cts: now,
-                    exp: None,
-                })?;
-            }
+            true => index.set_takedown(src, &did, takedown.applied, &now, &by)?,
+            false => index.take_down_record(src, &key, takedown.applied, &now, &by)?,
         }
         if takedown.applied {
             index.uncache(&key)?;
@@ -565,7 +557,8 @@ struct Resolution {
 
 /// `social.grain.admin.resolveReport`: an open report closed, resolving it
 /// giving out the label it asked for on its subject, or, for a message,
-/// taking it down by Grain's word alone; dismissing it not.
+/// taking it down by Grain's word alone; dismissing it not. Its reporter is
+/// told which ([`crate::index::moderation`]).
 pub async fn resolve_report(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -591,7 +584,7 @@ pub async fn resolve_report(
         exp: None,
     });
     let label = label.filter(|_| status == "resolved");
-    match index.close_report(input.id, status, &by, &now, label.as_ref())? {
+    match index.close_report(input.id, status, &by, &now, label.as_ref(), src)? {
         Some(_) => {
             if let Some((space, uri)) = message.filter(|_| status == "resolved") {
                 index.take_down_in_convo(&space, &uri, &by, true)?;
@@ -640,7 +633,7 @@ async fn labeled(
     neg: bool,
 ) -> Result<Json<Value>, Failure> {
     let index = index(app)?;
-    let (_, src) = admin(app, headers, lxm).await?;
+    let (by, src) = admin(app, headers, lxm).await?;
     let input: Labeling = parse(body)?;
     if !(atproto::syntax::is_did(&input.uri) || record_uri(&input.uri).is_some()) {
         let why = "uri is an account's bare did or a record's at-uri";
@@ -655,14 +648,17 @@ async fn labeled(
             format!("{TAKEDOWN} is given by {UPDATE_STATUS}, which takes an account down whole");
         return Err(Failure::invalid(why));
     }
-    index.label(&Label {
-        src: src.into(),
-        uri: input.uri,
-        val: input.val,
-        neg,
-        cts: grain::keys::now_iso(),
-        exp: None,
-    })?;
+    index.apply_label(
+        &Label {
+            src: src.into(),
+            uri: input.uri,
+            val: input.val,
+            neg,
+            cts: grain::keys::now_iso(),
+            exp: None,
+        },
+        &by,
+    )?;
     Ok(Json(json!({})))
 }
 

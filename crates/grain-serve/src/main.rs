@@ -46,6 +46,7 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     if let Some(backfill) = settings.backfill(&app)? {
         tokio::spawn(backfill.run());
     }
+    settings.flags(&app)?;
     settings.push(&app)?;
     settings.classify(&app);
     settings.edge(&app);

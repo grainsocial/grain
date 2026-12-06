@@ -54,7 +54,10 @@ const MOST_NOTICES: usize = 100;
 pub const NOTICE_LEN: usize = 64;
 
 /// The kinds of notification a `notificationsPref` names.
-const KINDS: &[&str] = &["favorites", "follows", "comments", "mentions"];
+const KINDS: &[&str] = &["favorites", "follows", "comments", "mentions", "moderation"];
+
+/// The kind whose notifications are grain's own, from no one followed.
+const MODERATION: &str = "moderation";
 
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq)]
 #[serde(tag = "$type")]
@@ -199,6 +202,10 @@ fn kept(prefs: Vec<Pref>) -> Result<Preferences, Failure> {
                     }
                     if !["all", "follows"].contains(&reach.from.as_str()) {
                         let why = format!("{kind} is from all or follows, not {}", reach.from);
+                        return Err(Failure::invalid(why));
+                    }
+                    if kind == MODERATION && reach.from != "all" {
+                        let why = format!("{MODERATION} is grain's own word, from all");
                         return Err(Failure::invalid(why));
                     }
                     to.notifications.push(NotificationPref {
@@ -443,6 +450,11 @@ mod tests {
             "follows": { "push": true, "inApp": true, "from": "follow" },
         }]));
         assert_eq!(kept(typo).unwrap_err().error, "InvalidRequest");
+        let followed = prefs(json!([{
+            "$type": "social.grain.actor.defs#notificationsPref",
+            "moderation": { "push": false, "inApp": true, "from": "follows" },
+        }]));
+        assert_eq!(kept(followed).unwrap_err().error, "InvalidRequest");
         let handle = prefs(json!([{
             "$type": "social.grain.actor.defs#dismissedInvitesPref",
             "items": [{ "group": "rides.example.com" }],

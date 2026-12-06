@@ -40,7 +40,9 @@
 # GRAIN_GROUP_HOST_URL, the group host grain vouches for people to start
 # groups on, GRAIN_GROUP_HOST_DID, its DID (the did:web of that unless
 # set), and GRAIN_FOUNDER_AGE_DAYS, how old an account must be (7 unless
-# set);
+# set); GRAIN_HUD_URL and GRAIN_HUD_DID, the HUD that keeps Grain's
+# feature flags, and the DID grain-serve asks it as (crates/grain-serve
+# flags.rs; empty, nothing gated);
 # GRAIN_APNS_KEY_ID, GRAIN_APNS_TEAM_ID, GRAIN_APNS_TOPIC and
 # GRAIN_FCM_PROJECT_ID; GRAIN_ADMIN_DIDS, the accounts that moderate;
 # GRAIN_MODERATION_DID, Grain's moderation account, a writer in each
@@ -158,7 +160,8 @@ $SSH "
   for name in GRAIN_CDN GRAIN_GROUPS_URL GRAIN_CONNECT_URL \
     GRAIN_GROUP_PICTURES GRAIN_SITE_URL GRAIN_GROUP_HOST_URL GRAIN_GROUP_HOST_DID \
     GRAIN_FOUNDER_AGE_DAYS GRAIN_APNS_KEY_ID GRAIN_APNS_TEAM_ID GRAIN_APNS_TOPIC \
-    GRAIN_FCM_PROJECT_ID GRAIN_ADMIN_DIDS GRAIN_MODERATION_DID GRAIN_LOG; do
+    GRAIN_FCM_PROJECT_ID GRAIN_ADMIN_DIDS GRAIN_MODERATION_DID GRAIN_LOG \
+    GRAIN_HUD_URL GRAIN_HUD_DID; do
     [ -z "${!name:-}" ] || echo "$name=${!name}"
   done
 } | $SSH 'cat > /etc/grain-serve/.env'

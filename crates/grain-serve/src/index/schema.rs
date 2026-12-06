@@ -72,6 +72,8 @@
 //!   made before grain took them by it) and its `reason`, who made it, and
 //!   whether it is `open`, `resolved` or `dismissed`, by whom and when;
 //!   for a message, the `messages` around it as Grain held them then;
+//! - `moderation_notice`, what grain's moderators decided that concerns
+//!   an account, as a notification to it ([`super::moderation`]);
 //! - `chat_takedown`, what an admin took down in a conversation: a
 //!   message, an account's messages there, or the conversation;
 //! - `chat_left` and `chat_muted`, the conversations each account left
@@ -80,7 +82,7 @@
 //! - `notification_seen`, when each account last saw its notifications
 //!   (`updateSeen`'s `seenAt`, in UTC as [`grain::keys::iso`] writes it),
 //!   and `notification_pref`, how each kind of notification reaches it
-//!   (`favorites`, `follows`, `comments`, `mentions`): pushed or not,
+//!   (`favorites`, `follows`, `comments`, `mentions`, `moderation`): pushed or not,
 //!   shown in the app or not, and from anyone or only from accounts it
 //!   follows. A kind with no row reaches it every way, from anyone.
 //!
@@ -124,7 +126,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25, V26, V27,
+    V22, V23, V24, V25, V26, V27, V28,
 ];
 
 const V1: &str = "
@@ -855,4 +857,34 @@ CREATE TABLE account_log (
   author TEXT, reason TEXT, deleted INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL);
 CREATE INDEX account_log_did ON account_log (did, rev);
 CREATE INDEX account_log_at ON account_log (at);
+";
+
+/// What grain tells an account of moderation ([`super::moderation`]):
+///
+/// - `report_reporter`, each account's own reports, the newest first
+///   (`social.grain.moderation.listReports`);
+/// - `moderation_notice`, a moderator's decision that concerns an
+///   account, as a notification to it: a report it made resolved
+///   (`report-actioned`) or dismissed (`report-dismissed`), or a takedown
+///   or label on it or its record given (`moderation-takedown`,
+///   `moderation-labeled`) or taken back (`moderation-restored`,
+///   `moderation-unlabeled`); by grain (`did`, its own DID), about the
+///   record `on_uri` (none for the account itself, or for a report),
+///   naming the label it was for (`label`). Its `uri` is a name no record
+///   holds, `at://<grain>/com.atproto.label.record/<tid>`, as a group's
+///   notice's is, and sorts by when it was written;
+/// - `flag` and `flag_member`, the feature flags grain-serve gates on as
+///   HUD last said them ([`super::flags`], [`crate::flags`]): a gate
+///   kept for each, on for all or not, and the accounts it is on for.
+///   HUD's to say again.
+const V28: &str = "
+CREATE INDEX report_reporter ON report (reported_by, id);
+CREATE TABLE moderation_notice (
+  recipient TEXT NOT NULL, uri TEXT NOT NULL, did TEXT NOT NULL, reason TEXT NOT NULL,
+  on_uri TEXT, label TEXT, created_at TEXT NOT NULL, indexed_at TEXT NOT NULL,
+  PRIMARY KEY (recipient, uri)) WITHOUT ROWID;
+CREATE INDEX moderation_notice_uri ON moderation_notice (uri);
+CREATE TABLE flag (name TEXT PRIMARY KEY, all_on INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE flag_member (
+  name TEXT NOT NULL, did TEXT NOT NULL, PRIMARY KEY (name, did)) WITHOUT ROWID;
 ";

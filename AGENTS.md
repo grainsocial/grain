@@ -537,7 +537,10 @@ with: change it and those signed in the last thirty minutes fail),
 `space_support`, `group_session` (each group's session an admin of it gave
 Grain at its host: lose it and the group is not connected until an admin
 connects it again), `group_notice` (what a read of a group found it did to
-an account, as notifications: not found again), `group_galleries` (whether
+an account, as notifications: not found again), `moderation_notice` (what
+grain's moderators decided of an account's reports, account and records,
+as notifications and its Moderation inbox: lose it and those are gone from
+both), `group_galleries` (whether
 an admin made a group with a pool public: lose it and such groups are
 members-only again), `chat_left` (the conversations each account left,
 and when: lose it and they are back in its Messages with all that was
