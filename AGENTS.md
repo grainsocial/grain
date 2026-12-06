@@ -220,14 +220,6 @@ against copies compiled into the server (`validateRecord` in
 `alt`, so a photo with no description sends `alt: ""`. A write has to stay
 valid against what those servers ship until they upgrade.
 
-A permission set's new permissions publish at least an hour before the
-views or clients call them. A session gains a set's new permissions only
-once its PDS resolves the set again, which takes up to an hour (five
-minutes at Bluesky's PDS): a call it does not grant yet is refused. So a
-method new to `social.grain.authFull` lands, with its lexicon, in a pull
-of its own, and the views or clients calling it in another, at least an
-hour after it deploys.
-
 ## Project structure
 
 | Path                 | Purpose                                                                          |
