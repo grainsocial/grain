@@ -309,6 +309,8 @@ pub fn message(reason: &str, name: &str) -> Option<Message> {
             "took a label off something you posted",
             reason,
         ),
+        "appeal-granted" => ("Appeal reviewed", "accepted your appeal", reason),
+        "appeal-denied" => ("Appeal reviewed", "turned down your appeal", reason),
         _ => return None,
     };
     Some(Message {

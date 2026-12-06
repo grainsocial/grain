@@ -9,7 +9,7 @@
         "uri": { "type": "string", "format": "at-uri" },
         "reason": {
           "type": "string",
-          "description": "Why the viewer is told. Of grain's moderators: report-actioned, a report the viewer made was resolved, what it was about acted on; report-dismissed, dismissed, nothing done; moderation-takedown and moderation-restored, the viewer or their record taken down or put back; moderation-labeled and moderation-unlabeled, a label given or taken back.",
+          "description": "Why the viewer is told. Of grain's moderators: report-actioned, a report the viewer made was resolved, what it was about acted on; report-dismissed, dismissed, nothing done; moderation-takedown and moderation-restored, the viewer or their record taken down or put back; moderation-labeled and moderation-unlabeled, a label given or taken back; appeal-granted, an appeal the viewer made was granted, what it appealed undone; appeal-denied, denied, what was done stands.",
           "knownValues": [
             "gallery-favorite",
             "gallery-comment",
@@ -27,7 +27,9 @@
             "moderation-takedown",
             "moderation-restored",
             "moderation-labeled",
-            "moderation-unlabeled"
+            "moderation-unlabeled",
+            "appeal-granted",
+            "appeal-denied"
           ]
         },
         "createdAt": { "type": "string", "format": "datetime" },
@@ -64,7 +66,7 @@
         "subjectKind": {
           "type": "string",
           "knownValues": ["account", "gallery", "photo", "comment", "story", "record"],
-          "description": "Of moderation-*: what it was done to, the viewer's account or the kind of their record (galleryUri or storyUri, where it is one of those)."
+          "description": "Of moderation-* and appeal-*: what it was done to, the viewer's account or the kind of their record (galleryUri or storyUri, where it is one of those)."
         }
       }
     },
@@ -97,7 +99,9 @@
             "moderation-takedown",
             "moderation-restored",
             "moderation-labeled",
-            "moderation-unlabeled"
+            "moderation-unlabeled",
+            "appeal-granted",
+            "appeal-denied"
           ]
         },
         "rev": { "type": "string", "description": "This entry's place in the log." }

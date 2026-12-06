@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "procedure",
-      "description": "Close an open report. Resolving it applies the label it asked for; dismissing it does not. Requires an admin session.",
+      "description": "Close an open report. Resolving it applies the label it asked for; dismissing it does not. An appeal (reasonType reasonAppeal) resolved is granted, the takedown or label it appeals undone; dismissed, denied. Its maker is told either way. Requires an admin session.",
       "input": {
         "encoding": "application/json",
         "schema": {

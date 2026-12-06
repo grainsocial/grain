@@ -47,7 +47,7 @@
 use crate::App;
 use crate::chat;
 use crate::index::chat::{Held, MESSAGE, message_uri};
-use crate::index::moderation::{Filter, NewReport, Report, TAKEDOWN};
+use crate::index::moderation::{APPEALS, Filter, NewReport, Report, TAKEDOWN};
 use crate::index::{Index, Label, record_uri};
 use crate::read::Params;
 use crate::xrpc::Failure;
@@ -324,6 +324,9 @@ struct ReportInput {
 }
 
 /// `com.atproto.moderation.createReport`: a report from the caller, open.
+/// One made with an appeal's `reasonType` ([`APPEALS`]) is an appeal, by
+/// its owner, of what grain's moderators did to the subject
+/// ([`Index::appealable`]), filed under the label that stands on it.
 pub async fn create_report(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -342,10 +345,20 @@ pub async fn create_report(
             (key, did, None)
         }
     };
-    let label = labels::label_for(&input.reason_type).ok_or_else(|| {
-        let why = format!("{} is not a reasonType grain takes", input.reason_type);
-        Failure::invalid(why)
-    })?;
+    let label = match APPEALS.contains(&input.reason_type.as_str()) {
+        true => {
+            let src = app.did.as_deref().unwrap_or_default();
+            index
+                .appealable(src, &by, &subject_key)?
+                .map_err(Failure::invalid)?
+        }
+        false => labels::label_for(&input.reason_type)
+            .ok_or_else(|| {
+                let why = format!("{} is not a reasonType grain takes", input.reason_type);
+                Failure::invalid(why)
+            })?
+            .to_string(),
+    };
     let reason = input.reason.as_deref().filter(|r| !r.is_empty());
     if reason.is_some_and(|r| r.graphemes(true).count() > REASON_GRAPHEMES) {
         let why = format!("a reason is {REASON_GRAPHEMES} graphemes at most");
@@ -355,7 +368,7 @@ pub async fn create_report(
     let new = NewReport {
         subject: &subject_key,
         subject_did: &subject_did,
-        label,
+        label: &label,
         reason_type: Some(&input.reason_type),
         reason,
         reported_by: &by,
@@ -558,7 +571,9 @@ struct Resolution {
 /// `social.grain.admin.resolveReport`: an open report closed, resolving it
 /// giving out the label it asked for on its subject, or, for a message,
 /// taking it down by Grain's word alone; dismissing it not. Its reporter is
-/// told which ([`crate::index::moderation`]).
+/// told which ([`crate::index::moderation`]). An appeal resolved is
+/// granted, what it appealed undone; dismissed, denied
+/// ([`Index::decide_appeal`]).
 pub async fn resolve_report(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -574,6 +589,18 @@ pub async fn resolve_report(
     };
     let now = grain::keys::now_iso();
     let report = index.report(input.id)?;
+    let appealed = report.as_ref().and_then(|r| r.reason_type.as_deref());
+    if appealed.is_some_and(|t| APPEALS.contains(&t)) {
+        let granted = status == "resolved";
+        return match index.decide_appeal(input.id, granted, &by, &now, src)? {
+            Some(_) => Ok(Json(json!({}))),
+            None => Err(Failure::new(
+                StatusCode::BAD_REQUEST,
+                "ReportNotFound",
+                format!("no open report {}", input.id),
+            )),
+        };
+    }
     let message = report.as_ref().and_then(|r| chat_message(&r.subject));
     let label = report.filter(|_| message.is_none()).map(|r| Label {
         src: src.into(),

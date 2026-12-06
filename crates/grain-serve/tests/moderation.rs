@@ -698,6 +698,175 @@ async fn reporters_and_owners_are_told_what_moderators_decided() {
 }
 
 #[tokio::test]
+async fn owners_appeal_what_was_done_and_moderators_decide() {
+    const NOTIFICATIONS: &str = "/xrpc/social.grain.notification.listNotifications";
+    const MINE: &str = "/xrpc/social.grain.moderation.listReports";
+    const ACTIONS: &str = "/xrpc/social.grain.moderation.listActions";
+    const STANDING: &str = "/xrpc/social.grain.moderation.getStanding";
+    const GALLERY: &str = "/xrpc/social.grain.gallery.getGallery?gallery=";
+    const APPEAL: &str = "com.atproto.moderation.defs#reasonAppeal";
+    let w = world().await;
+    let owner = w.someone.did.clone();
+    let plates = w.gallery(&owner, "g1", "Plates");
+    let fog = w.gallery(&owner, "g2", "Fog");
+    let old = w.gallery(&owner, "g3", "Old");
+    let appeal = |who: &Session, subject: Value| {
+        let body = json!({"subject": subject, "reasonType": APPEAL, "reason": "my own truck"});
+        let (w, who) = (&w, who.clone());
+        async move { w.post(&who, REPORT, body).await }
+    };
+    let refused = |out: (u16, Value)| {
+        assert_eq!(
+            (out.0, out.1["error"].as_str()),
+            (400, Some("InvalidRequest")),
+            "{}",
+            out.1
+        )
+    };
+    let standing = || {
+        let w = &w;
+        async move { w.get(&w.someone, STANDING).await.1 }
+    };
+    let actions = || {
+        let w = &w;
+        async move { w.get(&w.someone, ACTIONS).await.1["actions"].clone() }
+    };
+
+    // Nothing done, nothing to appeal; a takedown is a strike, a label none.
+    refused(appeal(&w.someone, strong_ref(&plates)).await);
+    assert_eq!(standing().await, json!({"standing": "good", "strikes": 0}));
+    let down = |uri: &str, applied: bool| {
+        let body = json!({"subject": strong_ref(uri), "takedown": {"applied": applied}});
+        let w = &w;
+        async move { assert_eq!(w.post(&w.admin, UPDATE, body).await.0, 200) }
+    };
+    down(&plates, true).await;
+    let nudity = json!({"uri": fog, "val": "nudity"});
+    assert_eq!(w.post(&w.admin, APPLY, nudity).await.0, 200);
+    let (code, stands) = w.get(&w.someone, STANDING).await;
+    assert_eq!(code, 200, "{stands}");
+    assert_eq!(
+        (&stands["standing"], &stands["strikes"]),
+        (&json!("warning"), &json!(1))
+    );
+    assert!(stands["strikesLapseAt"].is_string());
+    let now = actions().await;
+    assert_eq!(
+        (&now[0]["action"], &now[0]["appealable"]),
+        (&json!("labeled"), &json!(true))
+    );
+    assert_eq!(
+        (&now[1]["action"], &now[1]["appealable"]),
+        (&json!("takedown"), &json!(true))
+    );
+    assert_eq!(
+        now[1]["cid"],
+        cid(&plates),
+        "its appeal's strongRef names it"
+    );
+
+    // Only its owner appeals it, once.
+    refused(appeal(&w.admin, strong_ref(&plates)).await);
+    let (code, made) = appeal(&w.someone, strong_ref(&plates)).await;
+    assert_eq!(code, 200, "{made}");
+    refused(appeal(&w.someone, strong_ref(&plates)).await);
+    let now = actions().await;
+    assert_eq!(now[1]["appeal"]["state"], "pending");
+    assert_eq!(now[1]["appealable"], false);
+    let (_, mine) = w.get(&w.someone, MINE).await;
+    assert_eq!(
+        mine["reports"],
+        json!([]),
+        "an appeal is no report of the owner's"
+    );
+
+    // Granted: put back, no strike, and its owner told.
+    let id = made["id"].as_i64().unwrap();
+    assert_eq!(
+        w.post(&w.admin, RESOLVE, json!({"id": id, "action": "resolve"}))
+            .await
+            .0,
+        200
+    );
+    assert_eq!(w.served.get(&format!("{GALLERY}{plates}")).await.0, 200);
+    assert_eq!(standing().await, json!({"standing": "good", "strikes": 0}));
+    assert_eq!(actions().await[1]["appeal"]["state"], "granted");
+    let (_, told) = w.get(&w.someone, NOTIFICATIONS).await;
+    let latest = &told["notifications"][0];
+    assert_eq!(
+        (&latest["reason"], &latest["subjectKind"]),
+        (&json!("appeal-granted"), &json!("gallery"))
+    );
+    assert!(latest.get("label").is_none(), "a takedown is no label");
+
+    // Denied: the label stands, and its owner is told, naming it.
+    let (_, made) = appeal(&w.someone, strong_ref(&fog)).await;
+    let id = made["id"].as_i64().unwrap();
+    assert_eq!(
+        w.post(&w.admin, RESOLVE, json!({"id": id, "action": "dismiss"}))
+            .await
+            .0,
+        200
+    );
+    assert!(w.index.labeled(AUD, &fog, "nudity").unwrap());
+    let (_, told) = w.get(&w.someone, NOTIFICATIONS).await;
+    let latest = &told["notifications"][0];
+    assert_eq!(
+        (&latest["reason"], &latest["label"]),
+        (&json!("appeal-denied"), &json!("nudity"))
+    );
+    assert_eq!(actions().await[0]["appeal"]["state"], "denied");
+
+    // What was done more than 30 days ago stands without appeal.
+    let long_ago = grain_serve::index::Label {
+        src: AUD.into(),
+        uri: old.clone(),
+        val: "spam".into(),
+        neg: false,
+        cts: "2026-01-01T00:00:00.000Z".into(),
+        exp: None,
+    };
+    w.index.label(&long_ago).unwrap();
+    refused(appeal(&w.someone, strong_ref(&old)).await);
+
+    // An appeal open as a moderator puts it back is granted by that.
+    down(&plates, true).await;
+    assert_eq!(appeal(&w.someone, strong_ref(&plates)).await.0, 200);
+    down(&plates, false).await;
+    let now = actions().await;
+    assert_eq!(
+        (&now[1]["action"], &now[1]["appeal"]["state"]),
+        (&json!("takedown"), &json!("granted"))
+    );
+
+    // Down again, a post's strike lapses from its latest takedown.
+    down(&plates, true).await;
+    let again = standing().await;
+    assert_eq!(again["strikes"], 1);
+    assert!(again["strikesLapseAt"].as_str() > stands["strikesLapseAt"].as_str());
+
+    // A suspended account stands so, and appeals it.
+    let account = json!({"subject": repo_ref(&owner), "takedown": {"applied": true}});
+    assert_eq!(w.post(&w.admin, UPDATE, account).await.0, 200);
+    assert_eq!(standing().await["standing"], "suspended");
+    let (code, made) = appeal(&w.someone, repo_ref(&owner)).await;
+    assert_eq!(code, 200, "{made}");
+    let id = made["id"].as_i64().unwrap();
+    assert_eq!(
+        w.post(&w.admin, RESOLVE, json!({"id": id, "action": "resolve"}))
+            .await
+            .0,
+        200
+    );
+    assert!(!w.index.taken_down(&owner).unwrap());
+    assert_eq!(
+        standing().await["standing"],
+        "warning",
+        "its post's strike stands"
+    );
+}
+
+#[tokio::test]
 async fn moderators_notices_reach_only_those_the_flag_is_on_for() {
     use grain_serve::flags::{GATED, MODERATION_INBOX, State};
     const NOTIFICATIONS: &str = "/xrpc/social.grain.notification.listNotifications";

@@ -306,7 +306,7 @@ impl Server {
     }
 
     #[tool(
-        description = "As an admin, close an open report: resolve gives out the label it asks for on its subject, dismiss gives out nothing. A child-safety report, or any report on an account with a child-safety report or label, is refused: a person closes it with the grain command line."
+        description = "As an admin, close an open report: resolve gives out the label it asks for on its subject, dismiss gives out nothing. An appeal (reasonType reasonAppeal, by the subject's owner, label the takedown or label it appeals): resolve grants it, undoing that and putting an account back; dismiss denies it. Either way its maker is told. A child-safety report, or any report on an account with a child-safety report or label, is refused: a person closes it with the grain command line."
     )]
     async fn resolve_report(
         &self,

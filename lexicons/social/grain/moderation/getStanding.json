@@ -1,0 +1,35 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.moderation.getStanding",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Where the authenticated account stands with grain's moderators: each of its posts taken down in the last 90 days, and down still, is a strike. Requires auth.",
+      "parameters": { "type": "params", "properties": {} },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["standing", "strikes"],
+          "properties": {
+            "standing": {
+              "type": "string",
+              "knownValues": ["good", "warning", "atRisk", "suspended"],
+              "description": "good, no strikes; warning, one; atRisk, two or more; suspended, the account taken down."
+            },
+            "strikes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many of its posts were taken down in the last 90 days and are down still."
+            },
+            "strikesLapseAt": {
+              "type": "string",
+              "format": "datetime",
+              "description": "When the oldest strike stops counting, if there is one."
+            }
+          }
+        }
+      }
+    }
+  }
+}

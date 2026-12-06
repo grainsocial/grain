@@ -81,7 +81,35 @@
           "type": "string",
           "description": "The title of the gallery it was done to, taken down or not."
         },
-        "createdAt": { "type": "string", "format": "datetime" }
+        "cid": {
+          "type": "string",
+          "format": "cid",
+          "description": "The CID grain holds the record at, taken down or not, for an appeal's com.atproto.repo.strongRef; none for the account, or a record grain no longer holds."
+        },
+        "createdAt": { "type": "string", "format": "datetime" },
+        "appealable": {
+          "type": "boolean",
+          "description": "Whether the viewer may appeal it now, with com.atproto.moderation.createReport, reasonType com.atproto.moderation.defs#reasonAppeal and subject: a takedown or label given that stands as the newest done to it, within 30 days, not appealed yet."
+        },
+        "appeal": {
+          "type": "ref",
+          "ref": "#appealView",
+          "description": "The viewer's appeal of it, if they made one."
+        }
+      }
+    },
+    "appealView": {
+      "type": "object",
+      "description": "An appeal the viewer made of what grain's moderators did to their account or record.",
+      "required": ["state", "createdAt"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "knownValues": ["pending", "granted", "denied"],
+          "description": "pending, not yet decided; granted, what it appealed undone; denied, it stands."
+        },
+        "createdAt": { "type": "string", "format": "datetime" },
+        "decidedAt": { "type": "string", "format": "datetime" }
       }
     }
   }

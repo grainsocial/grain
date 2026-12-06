@@ -164,17 +164,45 @@ pub mod notice {
     pub const LABELED: &str = "moderation-labeled";
     /// A label on it, or on its record, was taken back.
     pub const UNLABELED: &str = "moderation-unlabeled";
+    /// An appeal it made of what was done to its own was granted, and that
+    /// undone.
+    pub const APPEAL_GRANTED: &str = "appeal-granted";
+    /// An appeal it made was denied: what was done stands.
+    pub const APPEAL_DENIED: &str = "appeal-denied";
     /// What was done to an account's own, as `listActions` lists it.
     pub const ACTIONS: [&str; 4] = [TAKEDOWN, RESTORED, LABELED, UNLABELED];
     /// Every reason.
-    pub const ALL: [&str; 6] = [
+    pub const ALL: [&str; 8] = [
         REPORT_ACTIONED,
         REPORT_DISMISSED,
         TAKEDOWN,
         RESTORED,
         LABELED,
         UNLABELED,
+        APPEAL_GRANTED,
+        APPEAL_DENIED,
     ];
+}
+
+/// The `reasonType`s an appeal is made with: a report of its own account or
+/// record by its owner, asking that what grain's moderators did to it be
+/// undone ([`Index::appealable`]).
+pub const APPEALS: [&str; 2] = [
+    "com.atproto.moderation.defs#reasonAppeal",
+    "tools.ozone.report.defs#reasonAppeal",
+];
+
+/// How long after an action its owner may appeal it, as a modifier of now.
+pub const APPEAL_WINDOW: &str = "-30 days";
+
+/// How long a post taken down counts against its account, a strike, as
+/// modifiers of now and of when it was taken down.
+pub const STRIKE_WINDOW: (&str, &str) = ("-90 days", "+90 days");
+
+/// SQL that holds where the report `r` is an appeal ([`APPEALS`]).
+pub fn appeal(r: &str) -> String {
+    let types = APPEALS.map(|t| format!("'{t}'")).join(",");
+    format!("coalesce({r}.reason_type, '') IN ({types})")
 }
 
 const NOTICE_SQL: &str = "INSERT INTO moderation_notice
@@ -257,7 +285,8 @@ fn tell_owner(
 }
 
 /// Resolves the open reports `filter` (SQL of `r`, on `values`) names, the
-/// oldest first, by `by` at `at`: those it resolved.
+/// oldest first, by `by` at `at`: those it resolved. Not appeals, which
+/// a moderator decides of their own ([`Index::decide_appeal`]).
 fn resolve_open(
     db: &Connection,
     filter: &str,
@@ -266,7 +295,8 @@ fn resolve_open(
     at: &str,
 ) -> rusqlite::Result<Vec<Report>> {
     let sql = reports_where(&format!(
-        "WHERE {filter} AND r.status = 'open' ORDER BY r.id"
+        "WHERE {filter} AND r.status = 'open' AND NOT {} ORDER BY r.id",
+        appeal("r")
     ));
     let mut stmt = db.prepare_cached(&sql)?;
     let open = stmt.query_map(params_from_iter(values), report)?;
@@ -277,6 +307,94 @@ fn resolve_open(
         db.prepare_cached(close)?.execute(params![r.id, by, at])?;
     }
     Ok(open)
+}
+
+/// Grants the appeals open of `subject`'s `val` (`!takedown`, or a label),
+/// by `by` at `at`, as a moderator undid it otherwise: what they asked is
+/// done, and its owner told so as it is undone.
+fn settle_appeals(
+    db: &Connection,
+    subject: &str,
+    val: &str,
+    by: &str,
+    at: &str,
+) -> rusqlite::Result<()> {
+    let sql = format!(
+        "UPDATE report SET status = 'resolved', resolved_by = ?3, resolved_at = ?4
+         WHERE subject_uri = ?1 AND label = ?2 AND status = 'open' AND {}",
+        appeal("report")
+    );
+    db.prepare_cached(&sql)?
+        .execute(params![subject, val, by, at])?;
+    Ok(())
+}
+
+/// Takes the account `did` down, or puts it back, in `db`, its
+/// conversations' logs told where that changed it: whether it did.
+fn account_down(db: &Connection, did: &str, applied: bool, cts: &str) -> rusqlite::Result<bool> {
+    let before = super::chat::before_account(db, did)?;
+    let changed = match applied {
+        true => db.execute("INSERT OR IGNORE INTO takedown VALUES (?1, ?2)", [did, cts])?,
+        false => db.execute("DELETE FROM takedown WHERE did = ?1", [did])?,
+    } == 1;
+    if changed {
+        before.log(db, super::log::Kind::Hidden, true)?;
+    }
+    Ok(changed)
+}
+
+/// What its owner (`owner`) may appeal of `subject`, as the label it
+/// stands as, `src`'s, and when that was given: its takedown, else the
+/// newest label on it; or why it may not be: it is not theirs, nothing
+/// stands on it, it was done more than [`APPEAL_WINDOW`] ago, or it was
+/// appealed already.
+pub fn appeal_of(
+    db: &Connection,
+    src: &str,
+    owner: &str,
+    subject: &str,
+) -> rusqlite::Result<Result<(String, String), &'static str>> {
+    let theirs = match atproto::syntax::is_did(subject) {
+        true => subject == owner,
+        false => super::record_uri(subject).is_some_and(|(did, _, _)| did == owner),
+    };
+    if !theirs {
+        return Ok(Err("only its owner may appeal what was done to it"));
+    }
+    let sql = format!(
+        "SELECT l.val, l.cts FROM label l WHERE l.src = ?1 AND l.uri = ?2 AND {}
+         ORDER BY l.val = '{TAKEDOWN}' DESC, l.cts DESC LIMIT 1
+         -- sorts: label, the few standing on one subject",
+        standing("l", "?3")
+    );
+    let now = grain::keys::now_iso();
+    let found: Option<(String, String)> = db
+        .prepare_cached(&sql)?
+        .query_row(params![src, subject, now], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
+    let Some((val, cts)) = found else {
+        return Ok(Err("grain's moderators did nothing to it that stands"));
+    };
+    let recent: bool = db.query_row(
+        "SELECT ?1 >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?2)",
+        params![cts, APPEAL_WINDOW],
+        |r| r.get(0),
+    )?;
+    if !recent {
+        return Ok(Err("what was done may be appealed for 30 days after"));
+    }
+    let sql = format!(
+        "SELECT 1 FROM report r WHERE r.subject_uri = ?1 AND r.label = ?2 AND r.reported_by = ?3
+           AND r.created_at >= ?4 AND {}",
+        appeal("r")
+    );
+    if db
+        .prepare_cached(&sql)?
+        .exists(params![subject, val, owner, cts])?
+    {
+        return Ok(Err("it was appealed already"));
+    }
+    Ok(Ok((val, cts)))
 }
 
 /// Whether `src`'s label `val` stands on `uri` now.
@@ -477,6 +595,7 @@ impl Index {
                 tell_owner(&tx, src, uri, notice::LABELED, named, at, &mut told)?;
             }
         } else if stood {
+            settle_appeals(&tx, uri, val, by, at)?;
             tell_owner(&tx, src, uri, notice::UNLABELED, named, at, &mut told)?;
         }
         tx.commit()?;
@@ -519,11 +638,78 @@ impl Index {
                 tell_owner(&tx, src, uri, notice::TAKEDOWN, named, cts, &mut told)?;
             }
         } else if stood {
+            settle_appeals(&tx, uri, TAKEDOWN, by, cts)?;
             tell_owner(&tx, src, uri, notice::RESTORED, None, cts, &mut told)?;
         }
         tx.commit()?;
         told.iter().for_each(|uri| self.to_push(uri));
         Ok(())
+    }
+
+    /// What `owner` may appeal of `subject` ([`APPEALS`]): the label it
+    /// stands as, `src`'s, or why they may not.
+    pub fn appealable(
+        &self,
+        src: &str,
+        owner: &str,
+        subject: &str,
+    ) -> rusqlite::Result<Result<String, &'static str>> {
+        let found = appeal_of(&self.db.lock().unwrap(), src, owner, subject)?;
+        Ok(found.map(|(val, _)| val))
+    }
+
+    /// Decides the open appeal `id`, by `by` at `at`, as one step: granted
+    /// (`resolved`), what it appealed is undone, its takedown or label
+    /// negated as `src`'s, and an account put back; denied (`dismissed`),
+    /// it stands. Its owner is told which, naming the label, none for a
+    /// takedown. The appeal as it was, or none for none open.
+    pub fn decide_appeal(
+        &self,
+        id: i64,
+        granted: bool,
+        by: &str,
+        at: &str,
+        src: &str,
+    ) -> rusqlite::Result<Option<Report>> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let sql = reports_where(&format!(
+            "WHERE r.id = ?1 AND r.status = 'open' AND {}",
+            appeal("r")
+        ));
+        let Some(open) = tx.query_row(&sql, [id], report).optional()? else {
+            return Ok(None);
+        };
+        let status = if granted { "resolved" } else { "dismissed" };
+        tx.execute(
+            "UPDATE report SET status = ?2, resolved_by = ?3, resolved_at = ?4 WHERE id = ?1",
+            params![id, status, by, at],
+        )?;
+        let (subject, val) = (open.subject.as_str(), open.label.as_str());
+        if granted {
+            if val == TAKEDOWN && atproto::syntax::is_did(subject) {
+                account_down(&tx, subject, false, at)?;
+            }
+            let undone = Label {
+                src: src.into(),
+                uri: subject.into(),
+                val: val.into(),
+                neg: true,
+                cts: at.into(),
+                exp: None,
+            };
+            give(&tx, &undone)?;
+        }
+        let reason = match granted {
+            true => notice::APPEAL_GRANTED,
+            false => notice::APPEAL_DENIED,
+        };
+        let named = (val != TAKEDOWN).then_some(val);
+        let mut told = Vec::new();
+        tell_owner(&tx, src, subject, reason, named, at, &mut told)?;
+        tx.commit()?;
+        told.iter().for_each(|uri| self.to_push(uri));
+        Ok(Some(open))
     }
 
     /// The labels standing on the account `did` and on each of its
@@ -606,14 +792,7 @@ impl Index {
     ) -> rusqlite::Result<()> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
-        let before = super::chat::before_account(&tx, did)?;
-        let changed = match applied {
-            true => tx.execute("INSERT OR IGNORE INTO takedown VALUES (?1, ?2)", [did, cts])?,
-            false => tx.execute("DELETE FROM takedown WHERE did = ?1", [did])?,
-        } == 1;
-        if changed {
-            before.log(&tx, super::log::Kind::Hidden, true)?;
-        }
+        let changed = account_down(&tx, did, applied, cts)?;
         let label = Label {
             src: src.into(),
             uri: did.into(),
@@ -632,6 +811,7 @@ impl Index {
                 tell_owner(&tx, src, did, notice::TAKEDOWN, named, cts, &mut told)?;
             }
         } else if changed {
+            settle_appeals(&tx, did, TAKEDOWN, by, cts)?;
             tell_owner(&tx, src, did, notice::RESTORED, None, cts, &mut told)?;
         }
         tx.commit()?;

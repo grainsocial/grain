@@ -841,6 +841,22 @@ fn every_kind_of_notification_has_its_words() {
             "story-comment"
         )
     );
+    assert_eq!(
+        words("appeal-granted"),
+        w(
+            "Appeal reviewed",
+            "Bob accepted your appeal",
+            "appeal-granted"
+        )
+    );
+    assert_eq!(
+        words("appeal-denied"),
+        w(
+            "Appeal reviewed",
+            "Bob turned down your appeal",
+            "appeal-denied"
+        )
+    );
     assert_eq!(send::message("later", "Bob"), None);
 }
 

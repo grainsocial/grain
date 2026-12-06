@@ -133,32 +133,45 @@ pub fn fresh_handle() -> String {
     format!("g{tag:08x}{n}.test")
 }
 
-/// A new account, which no other test uses.
+/// A new account, which no other test uses. The reference PDS now and then
+/// answers its creation with a 500 while the run loads it, so that is
+/// asked again, a few times, each under a new handle, as the one asked
+/// before may have been taken half way.
 pub async fn account() -> Account {
-    let handle = fresh_handle();
-    let password = format!("{handle}-password");
-    let res: serde_json::Value = reqwest::Client::new()
-        .post(format!(
-            "{}/xrpc/com.atproto.server.createAccount",
-            net().pds
-        ))
-        .json(&serde_json::json!({
-            "email": format!("{handle}@test.com"),
-            "handle": handle,
-            "password": password,
-        }))
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .expect("the harness makes an account")
-        .json()
-        .await
-        .unwrap();
-    Account {
-        handle,
-        did: res["did"].as_str().unwrap().to_string(),
-        password,
+    const TRIES: u64 = 4;
+    for tried in 1..=TRIES {
+        let handle = fresh_handle();
+        let password = format!("{handle}-password");
+        let sent = reqwest::Client::new()
+            .post(format!(
+                "{}/xrpc/com.atproto.server.createAccount",
+                net().pds
+            ))
+            .json(&serde_json::json!({
+                "email": format!("{handle}@test.com"),
+                "handle": handle,
+                "password": password,
+            }))
+            .send()
+            .await
+            .expect("the harness's PDS answers");
+        if sent.status().is_server_error() && tried < TRIES {
+            tokio::time::sleep(std::time::Duration::from_millis(250 * tried)).await;
+            continue;
+        }
+        let res: serde_json::Value = sent
+            .error_for_status()
+            .expect("the harness makes an account")
+            .json()
+            .await
+            .unwrap();
+        return Account {
+            handle,
+            did: res["did"].as_str().unwrap().to_string(),
+            password,
+        };
     }
+    unreachable!("the last try answers or panics")
 }
 
 /// A context whose config and cache are under `dir`, resolving handles at

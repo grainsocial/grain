@@ -457,7 +457,8 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
                 "author": author,
             });
             put(&mut item, "group", group.cloned());
-            if notice::ACTIONS.contains(&n.reason.as_str()) {
+            let owned = [notice::APPEAL_GRANTED, notice::APPEAL_DENIED];
+            if notice::ACTIONS.contains(&n.reason.as_str()) || owned.contains(&n.reason.as_str()) {
                 item["subjectKind"] = super::inbox::subject_kind(n.on.as_deref()).into();
             }
             if let Some(on) = n.on.as_deref() {
