@@ -1,7 +1,7 @@
 //! `social.grain.story.*`: the stories posted in the last day, by author,
 //! one story by its URI, and an account's every story, expired or not.
 
-use super::moderation::{shown, unblocked, unhidden, unhidden_by_author, unmuted};
+use super::moderation::{not_taken_down, shown, unblocked, unhidden, unhidden_by_author, unmuted};
 use super::views::{STORY_MICROS, ago, put};
 use super::{Params, Reader, page};
 use crate::index::records::Story;
@@ -36,16 +36,17 @@ pub fn get_stories(r: &Reader, p: &Params) -> Result<Value, Failure> {
     Ok(json!({ "stories": r.stories(rows)? }))
 }
 
-/// The story `?1`, of an account shown.
+/// The story `?1`, of an account shown, that no admin took down.
 pub fn story_sql() -> String {
     format!(
-        "SELECT * FROM story s WHERE s.uri = ?1 AND {}",
-        shown("s.did")
+        "SELECT * FROM story s WHERE s.uri = ?1 AND {} AND {}",
+        shown("s.did"),
+        not_taken_down("s.uri")
     )
 }
 
 /// `social.grain.story.getStory`: the story, labels and all, expired or
-/// not; nothing where there is none to show.
+/// not; nothing where there is none to show or an admin took it down.
 pub fn get_story(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let uri = r.record_uri(p, "story")?;
     let rows = r.rows::<Story>(&story_sql(), [&uri])?;

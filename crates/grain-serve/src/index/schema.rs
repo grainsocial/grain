@@ -493,7 +493,23 @@ pub fn shown(did: &str) -> String {
 /// SQL that holds where the subject `uri` carries no label of
 /// [`HIDDEN_LABELS`] that stands: one whose latest word is not a negation.
 pub fn unhidden(uri: &str) -> String {
-    let vals = HIDDEN_LABELS.map(|v| format!("'{v}'")).join(",");
+    none_standing(uri, &HIDDEN_LABELS)
+}
+
+/// SQL that holds where no admin took the record `uri` down: no
+/// `!takedown` on it stands. What one took down answers no one, even
+/// asked for by its URI.
+pub fn not_taken_down(uri: &str) -> String {
+    none_standing(uri, &[super::moderation::TAKEDOWN])
+}
+
+/// SQL that holds where no label of `vals` stands on the subject `uri`.
+fn none_standing(uri: &str, vals: &[&str]) -> String {
+    let vals = vals
+        .iter()
+        .map(|v| format!("'{v}'"))
+        .collect::<Vec<_>>()
+        .join(",");
     format!(
         "NOT EXISTS (SELECT 1 FROM label l WHERE l.uri = {uri} AND l.val IN ({vals})
            AND l.neg = 0 AND NOT EXISTS (SELECT 1 FROM label n WHERE n.uri = l.uri

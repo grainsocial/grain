@@ -1,6 +1,6 @@
 //! `social.grain.gallery.*`: one gallery, and who favorited it.
 
-use super::moderation::{shown, unblocked};
+use super::moderation::{not_taken_down, shown, unblocked};
 use super::views::put;
 use super::{Params, Reader, graph, page};
 use crate::index::records::Gallery;
@@ -9,19 +9,20 @@ use axum::http::StatusCode;
 use rusqlite::params;
 use serde_json::{Value, json};
 
-/// The gallery `?1`, of an account shown.
+/// The gallery `?1`, of an account shown, that no admin took down.
 pub fn gallery_sql() -> String {
     format!(
-        "SELECT * FROM gallery g WHERE g.uri = ?1 AND {}",
-        shown("g.did")
+        "SELECT * FROM gallery g WHERE g.uri = ?1 AND {} AND {}",
+        shown("g.did"),
+        not_taken_down("g.uri")
     )
 }
 
 /// `social.grain.gallery.getGallery`: the gallery, as its URI names it by
-/// DID or handle, labels and all; none where its author is not shown, as
-/// a link to it must not show what no feed does. One in a members-only
-/// pool, which no index of public records holds, to a member of its
-/// group ([`Reader::pool_gallery`]).
+/// DID or handle, labels and all; none where its author is not shown or
+/// an admin took it down, as a link to it must not show what no feed
+/// does. One in a members-only pool, which no index of public records
+/// holds, to a member of its group ([`Reader::pool_gallery`]).
 pub fn get_gallery(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let uri = r.record_uri(p, "gallery")?;
     let rows = r.rows::<Gallery>(&gallery_sql(), [&uri])?;

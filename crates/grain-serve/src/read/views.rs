@@ -8,7 +8,7 @@
 //! profile record together. A view that sits in a union carries its
 //! `$type`, as the lexicon asks of a union's members.
 
-use super::moderation::{not_orphaned, shown, unblocked, unmuted};
+use super::moderation::{not_orphaned, not_taken_down, shown, unblocked, unmuted};
 use super::{Reader, list, place};
 use crate::cdn::{
     AVATAR, AVATAR_THUMBNAIL, Cdn, FULLSIZE, LARGE, PANORAMA, SMALL, THUMBNAIL, is_panorama,
@@ -563,11 +563,12 @@ pub fn exif_view(e: &Row<PhotoExif>) -> Value {
     view
 }
 
-/// The photos `?1` names, of accounts shown.
+/// The photos `?1` names, of accounts shown, that no admin took down.
 pub fn photos_sql() -> String {
     format!(
-        "SELECT * FROM photo p WHERE p.uri IN (SELECT value FROM json_each(?1)) AND {}",
-        shown("p.did")
+        "SELECT * FROM photo p WHERE p.uri IN (SELECT value FROM json_each(?1)) AND {} AND {}",
+        shown("p.did"),
+        not_taken_down("p.uri")
     )
 }
 
@@ -575,9 +576,10 @@ pub fn photos_sql() -> String {
 pub fn comment_counts_sql() -> String {
     format!(
             "SELECT c.subject, count(*) FROM comment c WHERE c.subject IN (SELECT value FROM json_each(?1))
-               AND {} AND {} GROUP BY c.subject",
+               AND {} AND {} AND {} GROUP BY c.subject",
             shown("c.did"),
-            not_orphaned("c")
+            not_orphaned("c"),
+            not_taken_down("c.uri")
         )
 }
 

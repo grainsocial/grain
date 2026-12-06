@@ -1,6 +1,6 @@
 //! `social.grain.comment.getThread`: the comments on a gallery or story.
 
-use super::moderation::{not_orphaned, shown, unblocked};
+use super::moderation::{not_orphaned, not_taken_down, shown, unblocked};
 use super::views::put;
 use super::{Params, Reader, list, page};
 use crate::index::records::Comment;
@@ -11,14 +11,16 @@ use std::collections::HashMap;
 
 /// A page of the comments on `?1`, the oldest first, and how many they
 /// are: of accounts shown, neither blocking nor blocked by the viewer
-/// `?2`, and not answering a comment since deleted. One whose author the
-/// viewer muted is kept, and said to be muted, for the client to fold.
+/// `?2`, not answering a comment since deleted, and not taken down by an
+/// admin. One whose author the viewer muted is kept, and said to be
+/// muted, for the client to fold.
 pub fn thread_sql() -> (String, String) {
     let filter = format!(
-        "c.subject = ?1 AND {} AND {} AND {}",
+        "c.subject = ?1 AND {} AND {} AND {} AND {}",
         shown("c.did"),
         not_orphaned("c"),
-        unblocked("c.did", "?2")
+        unblocked("c.did", "?2"),
+        not_taken_down("c.uri")
     );
     let rows = format!(
         "SELECT * FROM comment c WHERE {filter} AND (c.created_at, c.uri) > (?3, ?4)

@@ -458,6 +458,65 @@ async fn accounts_and_records_are_taken_down_and_put_back() {
 }
 
 #[tokio::test]
+async fn a_record_taken_down_answers_no_one_asking_for_it() {
+    const GALLERY: &str = "/xrpc/social.grain.gallery.getGallery?gallery=";
+    const THREAD: &str = "/xrpc/social.grain.comment.getThread?subject=";
+    const STORY: &str = "/xrpc/social.grain.story.getStory?story=";
+    let w = world().await;
+    let gallery = w.gallery(BOB, "g1", "Fog");
+    let blob =
+        json!({"$type": "blob", "ref": {"$link": BLOB}, "mimeType": "image/jpeg", "size": 1});
+    let ratio = json!({"width": 3, "height": 2});
+    let photo = json!({"photo": blob, "alt": "", "aspectRatio": ratio, "createdAt": NOW});
+    let photo = w.put(BOB, "social.grain.photo", "p1", photo);
+    let item = json!({"gallery": gallery, "item": photo, "position": 0, "createdAt": NOW});
+    w.put(BOB, "social.grain.gallery.item", "i1", item);
+    let comment = json!({"subject": gallery, "text": "boo", "createdAt": NOW});
+    let comment = w.put(CAROL, "social.grain.comment", "c1", comment);
+    let story = json!({"media": blob, "aspectRatio": ratio, "createdAt": NOW});
+    let story = w.put(BOB, "social.grain.story", "s1", story);
+    let take = |uri: &str, applied: bool| {
+        let body = json!({"subject": strong_ref(uri), "takedown": {"applied": applied}});
+        let w = &w;
+        async move { assert_eq!(w.post(&w.admin, UPDATE, body).await.0, 200) }
+    };
+
+    // A gallery taken down is not found by its URI, and is again put back.
+    take(&gallery, true).await;
+    let (code, out) = w.served.get(&format!("{GALLERY}{gallery}")).await;
+    assert_eq!(
+        (code, out["error"].as_str()),
+        (400, Some("NotFound")),
+        "{out}"
+    );
+    take(&gallery, false).await;
+    let (code, out) = w.served.get(&format!("{GALLERY}{gallery}")).await;
+    assert_eq!(code, 200, "{out}");
+    assert_eq!(out["gallery"]["items"][0]["uri"], photo);
+    assert_eq!(out["gallery"]["commentCount"], 1);
+
+    // A photo or a comment taken down leaves the gallery it is in, which stands.
+    take(&photo, true).await;
+    take(&comment, true).await;
+    let (_, out) = w.served.get(&format!("{GALLERY}{gallery}")).await;
+    assert_eq!(out["gallery"]["items"], json!([]));
+    assert_eq!(out["gallery"]["commentCount"], 0);
+    let (_, out) = w.served.get(&format!("{THREAD}{gallery}")).await;
+    assert_eq!(
+        (&out["comments"], &out["totalCount"]),
+        (&json!([]), &json!(0))
+    );
+
+    // A story taken down is no story.
+    assert_eq!(
+        w.served.get(&format!("{STORY}{story}")).await.1["story"]["uri"],
+        story
+    );
+    take(&story, true).await;
+    assert_eq!(w.served.get(&format!("{STORY}{story}")).await.1, json!({}));
+}
+
+#[tokio::test]
 async fn what_is_taken_down_is_purged_from_the_cdn() {
     const ONE: &str = "bafkreidwslb22nkaxoadyaqlhlxgntmiq4jdenhkbrxhcq6avxlt75br5u";
     const TWO: &str = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";

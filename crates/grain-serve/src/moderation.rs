@@ -28,8 +28,8 @@
 //! - take an account or a record down and put it back
 //!   (`com.atproto.admin.updateSubjectStatus`, `getSubjectStatus`): an
 //!   account by `takedown`, which every read leaves out, and a `!takedown`
-//!   label on it; a record by the `!takedown` label alone, which reads
-//!   leave out as they leave out every label that hides; in a
+//!   label on it; a record by the `!takedown` label alone, which every
+//!   read leaves out, a list or one asked for by its URI; in a
 //!   conversation, a message (`#messageRef`), an account's messages there
 //!   or the conversation itself (`social.grain.chat.defs#convoRef`), by
 //!   `chat_takedown` alone, which its reads leave out;

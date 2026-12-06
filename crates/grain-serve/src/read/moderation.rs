@@ -6,7 +6,8 @@
 //! - A record carrying a label that hides ([`HIDDEN_LABELS`]) is left out
 //!   of lists, from grain's labeler ([`unhidden`]) or its author
 //!   ([`unhidden_by_author`]), though one asked for by its URI still
-//!   answers, with its labels, for the client to warn of.
+//!   answers, with its labels, for the client to warn of; but not one an
+//!   admin took down ([`not_taken_down`]), which answers no one.
 //! - Accounts that block each other see nothing of one another
 //!   ([`unblocked`]), and one the viewer muted is left out of feeds and
 //!   lists of content ([`unmuted`]), as is a gallery in the pool of a
@@ -18,7 +19,7 @@
 //! for no row, so the same SQL leaves out nothing for a caller who did not
 //! say who they are.
 
-pub use crate::index::schema::{HIDDEN_LABELS, shown, unhidden};
+pub use crate::index::schema::{HIDDEN_LABELS, not_taken_down, shown, unhidden};
 
 /// SQL that holds where neither the account `did` nor `viewer` blocks
 /// the other.
