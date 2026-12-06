@@ -6842,6 +6842,16 @@
   },
   {
     "answer": {
+      "standing": "good",
+      "strikes": 0
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.moderation.getStanding",
+    "from": "next: /settings/moderation/actions (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "preferences": [
         {
           "$type": "social.grain.actor.defs#themePref",

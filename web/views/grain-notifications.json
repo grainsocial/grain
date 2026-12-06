@@ -258,7 +258,9 @@
 															"moderation-takedown": "shield",
 															"moderation-restored": "check",
 															"moderation-labeled": "shield",
-															"moderation-unlabeled": "shield"
+															"moderation-unlabeled": "shield",
+															"appeal-granted": "check",
+															"appeal-denied": "shield"
 														},
 														"tint": {
 															"$": "reason"
@@ -280,7 +282,9 @@
 															"moderation-takedown": "red",
 															"moderation-restored": "green",
 															"moderation-labeled": "yellow",
-															"moderation-unlabeled": "gray"
+															"moderation-unlabeled": "gray",
+															"appeal-granted": "green",
+															"appeal-denied": "gray"
 														}
 													}
 												},
@@ -314,117 +318,175 @@
 															}
 														},
 														{
-															"component": "Row",
+															"component": "Stack",
 															"props": {
-																"gap": "xs",
-																"wrap": "inline"
+																"where": {
+																	"reason": {
+																		"$not": {
+																			"$is": "appeal-granted"
+																		}
+																	}
+																}
 															},
 															"children": [
 																{
-																	"component": "Text",
+																	"component": "Use",
 																	"props": {
-																		"value": {
-																			"$": ["author.displayName", "author.handle"]
-																		},
-																		"style": "strong"
-																	}
-																},
-																{
-																	"component": "Text",
-																	"props": {
-																		"value": {
-																			"$": "group.others"
-																		},
-																		"prefix": "and ",
-																		"countNoun": ["other", "others"]
-																	}
-																},
-																{
-																	"component": "Text",
-																	"props": {
-																		"value": {
-																			"$pick": [
-																				{
-																					"$": "reason"
-																				},
-																				{
-																					"gallery-favorite": "favorited your gallery",
-																					"gallery-comment": "commented on your gallery",
-																					"gallery-comment-mention": "mentioned you in a comment",
-																					"gallery-mention": "mentioned you in a gallery",
-																					"comment-favorite": "favorited your comment",
-																					"story-favorite": "favorited your story",
-																					"story-comment": "commented on your story",
-																					"reply": "replied to your comment",
-																					"follow": "followed you",
-																					"group-admitted": "let you in",
-																					"group-removed": "took your gallery out of the group"
-																				}
-																			]
-																		}
-																	}
-																},
-																{
-																	"component": "Text",
-																	"props": {
-																		"value": {
-																			"$sep": [
-																				" ",
-																				{
-																					"$pick": [
+																		"part": "#byline"
+																	},
+																	"slots": {
+																		"notice": {
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$sep": [
+																						" ",
 																						{
-																							"$": "reason"
+																							"$pick": [
+																								{
+																									"$": "reason"
+																								},
+																								{
+																									"report-actioned": "report-actioned",
+																									"report-dismissed": "report-dismissed",
+																									"moderation-takedown": "moderation-takedown",
+																									"moderation-restored": "moderation-restored",
+																									"moderation-labeled": "moderation-labeled",
+																									"moderation-unlabeled": "moderation-unlabeled",
+																									"appeal-denied": "appeal-denied"
+																								}
+																							]
 																						},
 																						{
-																							"report-actioned": "report-actioned",
-																							"report-dismissed": "report-dismissed",
-																							"moderation-takedown": "moderation-takedown",
-																							"moderation-restored": "moderation-restored",
-																							"moderation-labeled": "moderation-labeled",
-																							"moderation-unlabeled": "moderation-unlabeled"
+																							"$": "subjectKind"
 																						}
 																					]
 																				},
-																				{
-																					"$": "subjectKind"
+																				"words": {
+																					"report-actioned": "reviewed your report and took action",
+																					"report-dismissed": "reviewed your report and took no action",
+																					"moderation-takedown account": "took down your account",
+																					"moderation-takedown gallery": "took down your gallery",
+																					"moderation-takedown photo": "took down your photo",
+																					"moderation-takedown comment": "took down your comment",
+																					"moderation-takedown story": "took down your story",
+																					"moderation-takedown record": "took down your post",
+																					"moderation-restored account": "restored your account",
+																					"moderation-restored gallery": "restored your gallery",
+																					"moderation-restored photo": "restored your photo",
+																					"moderation-restored comment": "restored your comment",
+																					"moderation-restored story": "restored your story",
+																					"moderation-restored record": "restored your post",
+																					"moderation-labeled account": "labeled your account",
+																					"moderation-labeled gallery": "labeled your gallery",
+																					"moderation-labeled photo": "labeled your photo",
+																					"moderation-labeled comment": "labeled your comment",
+																					"moderation-labeled story": "labeled your story",
+																					"moderation-labeled record": "labeled your post",
+																					"moderation-unlabeled account": "removed a label from your account",
+																					"moderation-unlabeled gallery": "removed a label from your gallery",
+																					"moderation-unlabeled photo": "removed a label from your photo",
+																					"moderation-unlabeled comment": "removed a label from your comment",
+																					"moderation-unlabeled story": "removed a label from your story",
+																					"moderation-unlabeled record": "removed a label from your post",
+																					"appeal-denied account": "turned down your appeal about your account",
+																					"appeal-denied gallery": "turned down your appeal about your gallery",
+																					"appeal-denied photo": "turned down your appeal about your photo",
+																					"appeal-denied comment": "turned down your appeal about your comment",
+																					"appeal-denied story": "turned down your appeal about your story",
+																					"appeal-denied record": "turned down your appeal about your post"
 																				}
-																			]
-																		},
-																		"words": {
-																			"report-actioned": "reviewed your report and took action",
-																			"report-dismissed": "reviewed your report and took no action",
-																			"moderation-takedown account": "took down your account",
-																			"moderation-takedown gallery": "took down your gallery",
-																			"moderation-takedown photo": "took down your photo",
-																			"moderation-takedown comment": "took down your comment",
-																			"moderation-takedown story": "took down your story",
-																			"moderation-takedown record": "took down your post",
-																			"moderation-restored account": "restored your account",
-																			"moderation-restored gallery": "restored your gallery",
-																			"moderation-restored photo": "restored your photo",
-																			"moderation-restored comment": "restored your comment",
-																			"moderation-restored story": "restored your story",
-																			"moderation-restored record": "restored your post",
-																			"moderation-labeled account": "labeled your account",
-																			"moderation-labeled gallery": "labeled your gallery",
-																			"moderation-labeled photo": "labeled your photo",
-																			"moderation-labeled comment": "labeled your comment",
-																			"moderation-labeled story": "labeled your story",
-																			"moderation-labeled record": "labeled your post",
-																			"moderation-unlabeled account": "removed a label from your account",
-																			"moderation-unlabeled gallery": "removed a label from your gallery",
-																			"moderation-unlabeled photo": "removed a label from your photo",
-																			"moderation-unlabeled comment": "removed a label from your comment",
-																			"moderation-unlabeled story": "removed a label from your story",
-																			"moderation-unlabeled record": "removed a label from your post"
+																			}
 																		}
 																	}
+																}
+															]
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"where": {
+																	"reason": {
+																		"$is": "appeal-granted"
+																	}
 																},
+																"unless": "label"
+															},
+															"children": [
 																{
-																	"component": "Time",
+																	"component": "Use",
 																	"props": {
-																		"value": {
-																			"$": "createdAt"
+																		"part": "#byline"
+																	},
+																	"slots": {
+																		"notice": {
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$pick": [
+																						{
+																							"$": "subjectKind"
+																						},
+																						{
+																							"account": "accepted your appeal and restored your account",
+																							"gallery": "accepted your appeal and restored your gallery",
+																							"photo": "accepted your appeal and restored your photo",
+																							"comment": "accepted your appeal and restored your comment",
+																							"story": "accepted your appeal and restored your story",
+																							"record": "accepted your appeal and restored your post"
+																						}
+																					]
+																				}
+																			}
+																		}
+																	}
+																}
+															]
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"where": {
+																	"reason": {
+																		"$is": "appeal-granted"
+																	}
+																},
+																"when": "label"
+															},
+															"children": [
+																{
+																	"component": "Use",
+																	"props": {
+																		"part": "#byline"
+																	},
+																	"slots": {
+																		"notice": {
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": "label"
+																				},
+																				"prefix": "accepted your appeal and removed the ",
+																				"suffix": " label",
+																				"words": {
+																					"copyright": "Copyright Violation",
+																					"csae": "Child Safety",
+																					"gore": "Graphic Media",
+																					"graphic-media": "Graphic Media",
+																					"harassment": "Harassment",
+																					"misleading": "Misleading",
+																					"nudity": "Nudity",
+																					"other": "Other",
+																					"sexual": "Sexual Content",
+																					"spam": "Spam",
+																					"porn": "Adult Content",
+																					"nsfl": "NSFL",
+																					"dmca-violation": "DMCA Violation",
+																					"doxxing": "Doxxing",
+																					"!hide": "Hidden",
+																					"!warn": "Warning"
+																				}
+																			}
 																		}
 																	}
 																}
@@ -535,7 +597,9 @@
 																					"moderation-takedown": "See the moderation of your account",
 																					"moderation-restored": "See the moderation of your account",
 																					"moderation-labeled": "See the moderation of your account",
-																					"moderation-unlabeled": "See the moderation of your account"
+																					"moderation-unlabeled": "See the moderation of your account",
+																					"appeal-granted": "See the moderation of your account",
+																					"appeal-denied": "See the moderation of your account"
 																				}
 																			]
 																		},
@@ -573,6 +637,78 @@
 		"head": {
 			"title": "Notifications on Grain",
 			"noindex": true
+		}
+	},
+	"parts": {
+		"byline": {
+			"description": "Who did it, and others with them, what they did and when, on one line: grain's notices' words filled in at notice",
+			"layout": {
+				"component": "Row",
+				"props": {
+					"gap": "xs",
+					"wrap": "inline"
+				},
+				"children": [
+					{
+						"component": "Text",
+						"props": {
+							"value": {
+								"$": ["author.displayName", "author.handle"]
+							},
+							"style": "strong"
+						}
+					},
+					{
+						"component": "Text",
+						"props": {
+							"value": {
+								"$": "group.others"
+							},
+							"prefix": "and ",
+							"countNoun": ["other", "others"]
+						}
+					},
+					{
+						"component": "Text",
+						"props": {
+							"value": {
+								"$pick": [
+									{
+										"$": "reason"
+									},
+									{
+										"gallery-favorite": "favorited your gallery",
+										"gallery-comment": "commented on your gallery",
+										"gallery-comment-mention": "mentioned you in a comment",
+										"gallery-mention": "mentioned you in a gallery",
+										"comment-favorite": "favorited your comment",
+										"story-favorite": "favorited your story",
+										"story-comment": "commented on your story",
+										"reply": "replied to your comment",
+										"follow": "followed you",
+										"group-admitted": "let you in",
+										"group-removed": "took your gallery out of the group"
+									}
+								]
+							}
+						}
+					},
+					{
+						"component": "Slot",
+						"props": {
+							"name": "notice"
+						}
+					},
+					{
+						"component": "Time",
+						"props": {
+							"value": {
+								"$": "createdAt"
+							}
+						}
+					}
+				]
+			}
 		}
 	}
 }

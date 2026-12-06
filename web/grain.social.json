@@ -839,6 +839,8 @@
 			{ "when": { "type": "moderation-restored" }, "path": "/settings/moderation/actions" },
 			{ "when": { "type": "moderation-labeled" }, "path": "/settings/moderation/actions" },
 			{ "when": { "type": "moderation-unlabeled" }, "path": "/settings/moderation/actions" },
+			{ "when": { "type": "appeal-granted" }, "path": "/settings/moderation/actions" },
+			{ "when": { "type": "appeal-denied" }, "path": "/settings/moderation/actions" },
 			{
 				"when": { "uri": "at://{actor}/social.grain.gallery/{rkey}" },
 				"path": "/profile/{actor}/gallery/{rkey}"

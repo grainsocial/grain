@@ -4,12 +4,20 @@
 	"method": "social.grain.moderation.listActions",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "What Grain's moderators did to your account and your posts, latest first: each takedown or label given, or taken back; signed in only (params: { limit?: 1 to 100 })",
+	"description": "What Grain's moderators did to your account and your posts, latest first, each appealed in place, and where you stand; signed in only (params: { limit?: 1 to 100 })",
 	"signIn": "Sign in to see the moderation of your account",
 	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "actions",
 		"cursor": "cursor",
+		"join": [
+			{
+				"as": "standing",
+				"query": "social.grain.moderation.getStanding",
+				"params": {},
+				"fresh": true
+			}
+		],
 		"summary": {
 			"noun": ["moderation action", "moderation actions"],
 			"label": {
@@ -33,6 +41,91 @@
 							"props": {
 								"title": ["Moderation of your account"]
 							}
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"where": {
+									"joins.standing.standing": {
+										"$is": "warning"
+									}
+								}
+							},
+							"children": [
+								{
+									"component": "Use",
+									"props": {
+										"part": "#standing"
+									},
+									"slots": {
+										"words": {
+											"component": "Text",
+											"props": {
+												"value": "1 post was taken down in the last 90 days."
+											}
+										}
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"where": {
+									"joins.standing.standing": {
+										"$is": "atRisk"
+									}
+								}
+							},
+							"children": [
+								{
+									"component": "Use",
+									"props": {
+										"part": "#standing"
+									},
+									"slots": {
+										"words": {
+											"component": "Text",
+											"props": {
+												"value": {
+													"$join": [
+														{
+															"$": "joins.standing.strikes"
+														},
+														" posts were taken down in the last 90 days. More could suspend your account."
+													]
+												}
+											}
+										}
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"where": {
+									"joins.standing.standing": {
+										"$is": "suspended"
+									}
+								}
+							},
+							"children": [
+								{
+									"component": "Use",
+									"props": {
+										"part": "#standing"
+									},
+									"slots": {
+										"words": {
+											"component": "Text",
+											"props": {
+												"value": "Your account is suspended. You can appeal below."
+											}
+										}
+									}
+								}
+							]
 						},
 						{
 							"component": "List",
@@ -177,6 +270,109 @@
 														},
 														"style": "muted"
 													}
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "appeal.state"
+														},
+														"words": {
+															"pending": "Appeal pending",
+															"granted": "Appeal accepted",
+															"denied": "Appeal turned down"
+														},
+														"style": "muted"
+													}
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"when": "appealable"
+													},
+													"children": [
+														{
+															"component": "Stack",
+															"props": {
+																"mine": "subject"
+															},
+															"children": [
+																{
+																	"component": "Compose",
+																	"props": {
+																		"label": "Appeal",
+																		"title": "Appeal to Grain's moderators",
+																		"send": "Appeal",
+																		"fields": [
+																			{
+																				"name": "reason",
+																				"kind": "text",
+																				"label": "Why",
+																				"placeholder": "Tell Grain's moderators why this should be undone",
+																				"required": true,
+																				"max": 2000
+																			}
+																		],
+																		"call": {
+																			"method": "com.atproto.moderation.createReport",
+																			"service": "did:web:grain.social#grain_appview",
+																			"input": {
+																				"reasonType": "com.atproto.moderation.defs#reasonAppeal",
+																				"subject": {
+																					"$type": "com.atproto.admin.defs#repoRef",
+																					"did": {
+																						"$": "subject"
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
+															]
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"when": "cid"
+															},
+															"children": [
+																{
+																	"component": "Compose",
+																	"props": {
+																		"label": "Appeal",
+																		"title": "Appeal to Grain's moderators",
+																		"send": "Appeal",
+																		"fields": [
+																			{
+																				"name": "reason",
+																				"kind": "text",
+																				"label": "Why",
+																				"placeholder": "Tell Grain's moderators why this should be undone",
+																				"required": true,
+																				"max": 2000
+																			}
+																		],
+																		"call": {
+																			"method": "com.atproto.moderation.createReport",
+																			"service": "did:web:grain.social#grain_appview",
+																			"input": {
+																				"reasonType": "com.atproto.moderation.defs#reasonAppeal",
+																				"subject": {
+																					"$type": "com.atproto.repo.strongRef",
+																					"uri": {
+																						"$": "subject"
+																					},
+																					"cid": {
+																						"$": "cid"
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
+															]
+														}
+													]
 												}
 											]
 										}
@@ -224,6 +420,34 @@
 		"head": {
 			"title": "Moderation of your account on Grain",
 			"noindex": true
+		}
+	},
+	"parts": {
+		"standing": {
+			"description": "Where the account stands with Grain's moderators, over the list: a shield and the words its standing says",
+			"layout": {
+				"component": "Row",
+				"props": {
+					"gap": "sm",
+					"align": "start"
+				},
+				"children": [
+					{
+						"component": "Icon",
+						"props": {
+							"style": "glyph",
+							"name": "shield",
+							"tint": "red"
+						}
+					},
+					{
+						"component": "Slot",
+						"props": {
+							"name": "words"
+						}
+					}
+				]
+			}
 		}
 	}
 }
