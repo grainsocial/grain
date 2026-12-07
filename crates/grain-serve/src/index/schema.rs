@@ -56,6 +56,13 @@
 //! was applied, as a TID. A deletion's row is dropped once a repo read
 //! at or past it no longer needs it.
 //!
+//! # Genres
+//!
+//! `gallery_genre` is each gallery in a genre feed (street, bw, film,
+//! landscape, wildlife, architecture), by the hashtags of its description
+//! that `genre_tag` names for the genre. Triggers on `gallery` keep it, and
+//! it is made from the records, as `mention` is.
+//!
 //! # What the network cannot rebuild
 //!
 //! These hold what was decided or said here, and nothing refills them:
@@ -126,7 +133,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25, V26, V27, V28,
+    V22, V23, V24, V25, V26, V27, V28, V29,
 ];
 
 const V1: &str = "
@@ -887,4 +894,71 @@ CREATE INDEX moderation_notice_uri ON moderation_notice (uri);
 CREATE TABLE flag (name TEXT PRIMARY KEY, all_on INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE flag_member (
   name TEXT NOT NULL, did TEXT NOT NULL, PRIMARY KEY (name, did)) WITHOUT ROWID;
+";
+
+/// The genre feeds' galleries ([`crate::read::feed`]'s `genre`):
+///
+/// - `genre_tag`, the hashtags that put a gallery in each genre, written
+///   here alone: a set changed is a new version, which fills
+///   `gallery_genre` again;
+/// - `gallery_genre`, each gallery whose description holds one of a
+///   genre's tags, a row a genre, with the gallery's `sort_at` for the feed
+///   to page by. Triggers on `gallery` keep it, and this version fills it
+///   from what the index holds, so rebuilding the records rebuilds it.
+///
+/// A tag is matched as a word: `#film` and not `#filmmaker`, by its
+/// letters in ASCII lower case, as the tags are written. The triggers
+/// insert each genre once (`DISTINCT`) rather than leave a second to `OR
+/// IGNORE`: the index writes a record with an upsert, whose conflict
+/// handling takes the place of the trigger's.
+const V29: &str = "
+CREATE TABLE genre_tag (tag TEXT PRIMARY KEY, genre TEXT NOT NULL) WITHOUT ROWID;
+INSERT INTO genre_tag (tag, genre) VALUES
+  ('streetphotography', 'street'), ('streetphoto', 'street'),
+  ('streetphotographer', 'street'), ('street', 'street'), ('streetlife', 'street'),
+  ('streetportrait', 'street'), ('urbanphotography', 'street'), ('urban', 'street'),
+  ('candid', 'street'),
+  ('blackandwhite', 'bw'), ('blackandwhitephotography', 'bw'), ('blackwhite', 'bw'),
+  ('bw', 'bw'), ('bnw', 'bw'), ('bwphotography', 'bw'), ('monochrome', 'bw'),
+  ('monochromephotography', 'bw'),
+  ('film', 'film'), ('filmphotography', 'film'), ('analog', 'film'), ('analogue', 'film'),
+  ('analogphotography', 'film'), ('believeinfilm', 'film'), ('filmisnotdead', 'film'),
+  ('filmfeed', 'film'), ('istillshootfilm', 'film'), ('35mm', 'film'), ('35mmfilm', 'film'),
+  ('120film', 'film'), ('mediumformat', 'film'), ('ilford', 'film'), ('kodak', 'film'),
+  ('portra', 'film'), ('cinestill', 'film'),
+  ('landscape', 'landscape'), ('landscapephotography', 'landscape'),
+  ('landscapes', 'landscape'), ('seascape', 'landscape'), ('mountains', 'landscape'),
+  ('mountain', 'landscape'), ('scenery', 'landscape'), ('hiking', 'landscape'),
+  ('wildlife', 'wildlife'), ('wildlifephotography', 'wildlife'), ('birds', 'wildlife'),
+  ('bird', 'wildlife'), ('birding', 'wildlife'), ('birdphotography', 'wildlife'),
+  ('birdwatching', 'wildlife'), ('insects', 'wildlife'),
+  ('architecture', 'architecture'), ('architecturephotography', 'architecture'),
+  ('building', 'architecture'), ('buildings', 'architecture'), ('brutalism', 'architecture'),
+  ('brutalist', 'architecture'), ('modernism', 'architecture');
+
+CREATE TABLE gallery_genre (
+  gallery TEXT NOT NULL, genre TEXT NOT NULL, sort_at TEXT NOT NULL,
+  PRIMARY KEY (gallery, genre)) WITHOUT ROWID;
+CREATE INDEX gallery_genre_sort ON gallery_genre (genre, sort_at, gallery);
+
+CREATE TRIGGER gallery_genre_insert AFTER INSERT ON gallery BEGIN
+  INSERT INTO gallery_genre (gallery, genre, sort_at)
+    SELECT DISTINCT NEW.uri, t.genre, min(NEW.created_at, NEW.indexed_at) FROM genre_tag t
+    WHERE lower(NEW.description) || ' ' GLOB '*#' || t.tag || '[^a-z0-9_]*';
+END;
+CREATE TRIGGER gallery_genre_update AFTER UPDATE ON gallery BEGIN
+  DELETE FROM gallery_genre WHERE gallery = OLD.uri;
+  INSERT INTO gallery_genre (gallery, genre, sort_at)
+    SELECT DISTINCT NEW.uri, t.genre, min(NEW.created_at, NEW.indexed_at) FROM genre_tag t
+    WHERE lower(NEW.description) || ' ' GLOB '*#' || t.tag || '[^a-z0-9_]*';
+END;
+CREATE TRIGGER gallery_genre_delete AFTER DELETE ON gallery BEGIN
+  DELETE FROM gallery_genre WHERE gallery = OLD.uri;
+END;
+
+INSERT OR IGNORE INTO gallery_genre (gallery, genre, sort_at)
+  -- scans: gallery, as this version fills it once from what the index holds
+  SELECT g.uri, t.genre, g.sort_at FROM gallery g, genre_tag t
+  WHERE g.description LIKE '%#%'
+    AND lower(g.description) || ' ' GLOB '*#' || t.tag || '[^a-z0-9_]*';
 ";

@@ -37,7 +37,12 @@
               "type": "array",
               "items": { "type": "ref", "ref": "social.grain.gallery.defs#galleryView" }
             },
-            "cursor": { "type": "string" }
+            "cursor": { "type": "string" },
+            "feed": {
+              "type": "ref",
+              "ref": "social.grain.feed.defs#feedView",
+              "description": "The feed itself, on each page of a feed of a kind of photography (street, bw, film, landscape, wildlife, architecture), for the page to be titled by."
+            }
           }
         }
       },

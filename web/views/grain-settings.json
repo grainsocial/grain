@@ -404,6 +404,78 @@
 													},
 													"root": true
 												}
+											},
+											{
+												"id": "street",
+												"label": "Street",
+												"type": "feed",
+												"path": "/feeds/street",
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/street"
+													}
+												}
+											},
+											{
+												"id": "bw",
+												"label": "Black & White",
+												"type": "feed",
+												"path": "/feeds/bw",
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/bw"
+													}
+												}
+											},
+											{
+												"id": "film",
+												"label": "Film",
+												"type": "feed",
+												"path": "/feeds/film",
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/film"
+													}
+												}
+											},
+											{
+												"id": "landscape",
+												"label": "Landscape",
+												"type": "feed",
+												"path": "/feeds/landscape",
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/landscape"
+													}
+												}
+											},
+											{
+												"id": "wildlife",
+												"label": "Wildlife",
+												"type": "feed",
+												"path": "/feeds/wildlife",
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/wildlife"
+													}
+												}
+											},
+											{
+												"id": "architecture",
+												"label": "Architecture",
+												"type": "feed",
+												"path": "/feeds/architecture",
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/architecture"
+													}
+												}
 											}
 										],
 										"where": {
@@ -536,7 +608,7 @@
 						{
 							"component": "Text",
 							"props": {
-								"value": "Pin a camera, a place or a hashtag from its page to add it here.",
+								"value": "Pin a feed, a camera, a place or a hashtag from its page to add it here.",
 								"style": "muted"
 							}
 						}

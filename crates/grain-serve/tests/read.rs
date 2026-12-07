@@ -1176,17 +1176,24 @@ async fn the_feeds_are_named_by_uri() {
         names,
         [
             "actor",
+            "architecture",
+            "bw",
             "camera",
+            "film",
             "following",
             "foryou",
             "groups",
             "hashtag",
+            "landscape",
             "location",
-            "recent"
+            "recent",
+            "street",
+            "wildlife"
         ]
     );
-    assert_eq!(feeds[7]["uri"], feed_uri("recent"));
-    assert_eq!(feeds[7]["label"], "Recent Galleries");
+    assert_eq!(feeds[11]["uri"], feed_uri("recent"));
+    assert_eq!(feeds[11]["label"], "Recent Galleries");
+    assert_eq!(feeds[2]["label"], "Black & White");
 
     for feed in [
         feed_uri("nope"),
@@ -1431,6 +1438,57 @@ async fn a_hashtag_finds_galleries_and_their_comments() {
     let body = w.feed("hashtag", "tag=fog").await;
     has(&body, &[&commented, &described]);
     assert_eq!(w.feed("hashtag", "").await, json!({"items": []}));
+}
+
+#[tokio::test]
+async fn a_photography_feed_holds_the_galleries_tagged_with_its_hashtags() {
+    let w = world().await;
+    let street = w.posted(
+        ALICE,
+        "g1",
+        &before(1),
+        json!({"description": "rush hour #StreetPhotography #street #bw #monochrome"}),
+    );
+    let film = w.posted(
+        BOB,
+        "g2",
+        &before(2),
+        json!({"description": "#portra, #35mm."}),
+    );
+    w.posted(
+        CAROL,
+        "g3",
+        &before(3),
+        json!({"description": "#filmmaker and #streetart"}),
+    );
+    let edited = w.posted(CAROL, "g4", &before(4), json!({"description": "#street"}));
+    let gone = w.posted(ALICE, "g5", &before(5), json!({"description": "#urban"}));
+
+    has(&w.feed("street", "").await, &[&gone, &edited, &street]);
+    let page = w.feed("street", "limit=2").await;
+    has(&page, &[&gone, &edited]);
+    assert!(page.get("cursor").is_some(), "{page}");
+    has(&w.feed("film", "").await, &[&film]);
+    let bw = w.feed("bw", "").await;
+    assert_eq!(
+        bw["feed"],
+        json!({"uri": feed_uri("bw"), "name": "bw", "label": "Black & White"})
+    );
+    has(&bw, &[&street]);
+    let wildlife = w.feed("wildlife", "").await;
+    assert_eq!(wildlife["items"], json!([]));
+    assert_eq!(wildlife["feed"]["name"], "wildlife");
+    assert!(w.feed("recent", "").await.get("feed").is_none());
+
+    w.edit(
+        CAROL,
+        "social.grain.gallery",
+        "g4",
+        json!({"title": "g4", "description": "#landscape #mountains", "createdAt": before(4)}),
+    );
+    w.index.delete(&gone).unwrap();
+    has(&w.feed("street", "").await, &[&street]);
+    has(&w.feed("landscape", "").await, &[&edited]);
 }
 
 /// Ocean Beach, a resolution 10 cell, and the resolution 5 cell of San

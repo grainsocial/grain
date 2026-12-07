@@ -9,9 +9,24 @@
           "uri": "at://{service}/social.grain.feed.generator/actor"
         },
         {
+          "label": "Architecture",
+          "name": "architecture",
+          "uri": "at://{service}/social.grain.feed.generator/architecture"
+        },
+        {
+          "label": "Black & White",
+          "name": "bw",
+          "uri": "at://{service}/social.grain.feed.generator/bw"
+        },
+        {
           "label": "Camera",
           "name": "camera",
           "uri": "at://{service}/social.grain.feed.generator/camera"
+        },
+        {
+          "label": "Film",
+          "name": "film",
+          "uri": "at://{service}/social.grain.feed.generator/film"
         },
         {
           "label": "Following",
@@ -34,6 +49,11 @@
           "uri": "at://{service}/social.grain.feed.generator/hashtag"
         },
         {
+          "label": "Landscape",
+          "name": "landscape",
+          "uri": "at://{service}/social.grain.feed.generator/landscape"
+        },
+        {
           "label": "Location",
           "name": "location",
           "uri": "at://{service}/social.grain.feed.generator/location"
@@ -42,6 +62,16 @@
           "label": "Recent Galleries",
           "name": "recent",
           "uri": "at://{service}/social.grain.feed.generator/recent"
+        },
+        {
+          "label": "Street",
+          "name": "street",
+          "uri": "at://{service}/social.grain.feed.generator/street"
+        },
+        {
+          "label": "Wildlife",
+          "name": "wildlife",
+          "uri": "at://{service}/social.grain.feed.generator/wildlife"
         }
       ]
     },
@@ -3819,6 +3849,20 @@
     "as": "anyone",
     "call": "GET /xrpc/social.grain.feed.getFeed?feed=at://{service}/social.grain.feed.generator/hashtag&tag=Fog",
     "from": "next: /hashtags/{tag}, the tag as written",
+    "status": 200
+  },
+  {
+    "answer": {
+      "feed": {
+        "label": "Street",
+        "name": "street",
+        "uri": "at://{service}/social.grain.feed.generator/street"
+      },
+      "items": []
+    },
+    "as": "anyone",
+    "call": "GET /xrpc/social.grain.feed.getFeed?feed=at://{service}/social.grain.feed.generator/street",
+    "from": "next: /feeds/{name}, a feed of a kind of photography",
     "status": 200
   },
   {

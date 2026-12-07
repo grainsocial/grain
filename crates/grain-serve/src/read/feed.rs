@@ -23,13 +23,21 @@ pub type Feed = fn(&Reader, &Params) -> Result<Value, Failure>;
 /// generator, in the order `describeFeeds` lists them.
 pub const FEEDS: &[(&str, &str, Feed)] = &[
     ("actor", "Actor Galleries", actor),
+    ("architecture", "Architecture", |r, p| {
+        genre(r, p, "architecture")
+    }),
+    ("bw", "Black & White", |r, p| genre(r, p, "bw")),
     ("camera", "Camera", camera::feed),
+    ("film", "Film", |r, p| genre(r, p, "film")),
     ("following", "Following", following),
     ("foryou", "For You", foryou::feed),
     ("groups", "Groups", groups),
     ("hashtag", "Hashtag", hashtag),
+    ("landscape", "Landscape", |r, p| genre(r, p, "landscape")),
     ("location", "Location", location::feed),
     ("recent", "Recent Galleries", recent),
+    ("street", "Street", |r, p| genre(r, p, "street")),
+    ("wildlife", "Wildlife", |r, p| genre(r, p, "wildlife")),
 ];
 
 /// `social.grain.feed.describeFeeds`.
@@ -37,11 +45,14 @@ pub fn describe_feeds(r: &Reader, _: &Params) -> Result<Value, Failure> {
     let did = service(r)?;
     let feeds: Vec<Value> = FEEDS
         .iter()
-        .map(|(name, label, _)| {
-            json!({"uri": format!("at://{did}/{COLLECTION}/{name}"), "name": name, "label": label})
-        })
+        .map(|(name, label, _)| view(did, name, label))
         .collect();
     Ok(json!({"did": did, "feeds": feeds}))
+}
+
+/// The feed `name`, as `social.grain.feed.defs#feedView` has it.
+fn view(did: &str, name: &str, label: &str) -> Value {
+    json!({"uri": format!("at://{did}/{COLLECTION}/{name}"), "name": name, "label": label})
 }
 
 /// `social.grain.feed.getFeed`: a page of the feed `feed` names.
@@ -188,6 +199,32 @@ fn hashtag(r: &Reader, p: &Params) -> Result<Value, Failure> {
     run(r, p, &hashtag_sql(), vec![text(format!("%#{tag}%"))])
 }
 
+/// A genre (street, bw, film, landscape, wildlife, architecture), each a
+/// feed of its own: the galleries whose description holds one of the
+/// hashtags the index's `genre_tag` names for the genre `?5`, as
+/// `gallery_genre` keeps them.
+pub fn genre_sql() -> String {
+    chronological(
+        "gallery_genre gg JOIN gallery g ON g.uri = gg.gallery",
+        "g.uri",
+        "gg.sort_at",
+        "gg.gallery",
+        &format!("gg.genre = ?5 AND {}", seen("g")),
+    )
+}
+
+/// A page of the genre `name`'s feed, naming the feed (`feed`), for its
+/// page to be titled by.
+fn genre(r: &Reader, p: &Params, name: &str) -> Result<Value, Failure> {
+    let mut answer = run(r, p, &genre_sql(), vec![text(name)])?;
+    let label = FEEDS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map_or(name, |(_, l, _)| *l);
+    answer["feed"] = view(service(r)?, name, label);
+    Ok(answer)
+}
+
 /// Groups: the galleries in the public pools of the groups the viewer
 /// `?1` is in, whichever way each keeps new ones, the part of the Groups
 /// feed ([`super::group::groups_feed`]) the index holds as galleries.
@@ -237,6 +274,7 @@ pub fn queries() -> Vec<String> {
         following_sql(),
         actor_sql(),
         hashtag_sql(),
+        genre_sql(),
         groups_sql(),
     ];
     queries.extend(camera::queries());

@@ -4,7 +4,7 @@
 	"method": "social.grain.gallery.getLocations",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Grain's Explore: its top cameras and places, each opening its galleries, over the newest galleries (no params); with pins, Grain's Locations: every place on a map, over the top places",
+	"description": "Grain's Explore: its feeds, top cameras and places, each opening its galleries, over the newest galleries (no params); with pins, Grain's Locations: every place on a map, over the top places",
 	"launch": [
 		{
 			"title": "Explore",
@@ -75,6 +75,79 @@
 								"param": "q",
 								"placeholder": "Search galleries, accounts and groups"
 							}
+						},
+						{
+							"component": "List",
+							"props": {
+								"title": "Feeds",
+								"style": "chips",
+								"items": [
+									{
+										"label": "Street",
+										"open": {
+											"query": "social.grain.feed.getFeed",
+											"params": {
+												"feed": "at://did:web:grain.social/social.grain.feed.generator/street"
+											}
+										}
+									},
+									{
+										"label": "Black & White",
+										"open": {
+											"query": "social.grain.feed.getFeed",
+											"params": {
+												"feed": "at://did:web:grain.social/social.grain.feed.generator/bw"
+											}
+										}
+									},
+									{
+										"label": "Film",
+										"open": {
+											"query": "social.grain.feed.getFeed",
+											"params": {
+												"feed": "at://did:web:grain.social/social.grain.feed.generator/film"
+											}
+										}
+									},
+									{
+										"label": "Landscape",
+										"open": {
+											"query": "social.grain.feed.getFeed",
+											"params": {
+												"feed": "at://did:web:grain.social/social.grain.feed.generator/landscape"
+											}
+										}
+									},
+									{
+										"label": "Wildlife",
+										"open": {
+											"query": "social.grain.feed.getFeed",
+											"params": {
+												"feed": "at://did:web:grain.social/social.grain.feed.generator/wildlife"
+											}
+										}
+									},
+									{
+										"label": "Architecture",
+										"open": {
+											"query": "social.grain.feed.getFeed",
+											"params": {
+												"feed": "at://did:web:grain.social/social.grain.feed.generator/architecture"
+											}
+										}
+									}
+								]
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$": "label"
+										}
+									}
+								}
+							]
 						},
 						{
 							"component": "Stack",
@@ -392,7 +465,7 @@
 		},
 		"head": {
 			"title": "Explore Grain",
-			"description": "Browse Grain's photo galleries by camera and place.",
+			"description": "Browse Grain's photo galleries by feed, camera and place.",
 			"type": "website"
 		}
 	}

@@ -308,6 +308,84 @@
 			}
 		},
 		{
+			"path": "/feeds/street",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/street"
+					}
+				}
+			}
+		},
+		{
+			"path": "/feeds/bw",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/bw"
+					}
+				}
+			}
+		},
+		{
+			"path": "/feeds/film",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/film"
+					}
+				}
+			}
+		},
+		{
+			"path": "/feeds/landscape",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/landscape"
+					}
+				}
+			}
+		},
+		{
+			"path": "/feeds/wildlife",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/wildlife"
+					}
+				}
+			}
+		},
+		{
+			"path": "/feeds/architecture",
+			"tab": "Explore",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/architecture"
+					}
+				}
+			}
+		},
+		{
 			"path": "/hashtags/{tag}",
 			"tab": "Explore",
 			"call": {
