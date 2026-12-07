@@ -201,8 +201,9 @@ fn hashtag(r: &Reader, p: &Params) -> Result<Value, Failure> {
 
 /// A genre (street, bw, film, landscape, wildlife, architecture), each a
 /// feed of its own: the galleries whose description holds one of the
-/// hashtags the index's `genre_tag` names for the genre `?5`, as
-/// `gallery_genre` keeps them.
+/// hashtags the index's `genre_tag` names for the genre `?5`, or whose
+/// photos the `genre` classifier scored past its cutoff
+/// ([`crate::classify`]), as `gallery_genre` keeps them.
 pub fn genre_sql() -> String {
     chronological(
         "gallery_genre gg JOIN gallery g ON g.uri = gg.gallery",

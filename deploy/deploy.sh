@@ -47,6 +47,8 @@
 # GRAIN_FCM_PROJECT_ID; GRAIN_ADMIN_DIDS, the accounts that moderate;
 # GRAIN_MODERATION_DID, Grain's moderation account, a writer in each
 # conversation (docs/chat.md, "Moderation");
+# GRAIN_CLASSIFY_GALLERIES, how many galleries from before it started the
+# gallery classifiers score as serve starts (none unless set);
 # GRAIN_LOG, what serve logs, as RUST_LOG takes it (info).
 #
 # The secrets are not sent from here: /etc/grain-serve/serve.env on the
@@ -161,7 +163,7 @@ $SSH "
     GRAIN_GROUP_PICTURES GRAIN_SITE_URL GRAIN_GROUP_HOST_URL GRAIN_GROUP_HOST_DID \
     GRAIN_FOUNDER_AGE_DAYS GRAIN_APNS_KEY_ID GRAIN_APNS_TEAM_ID GRAIN_APNS_TOPIC \
     GRAIN_FCM_PROJECT_ID GRAIN_ADMIN_DIDS GRAIN_MODERATION_DID GRAIN_LOG \
-    GRAIN_HUD_URL GRAIN_HUD_DID; do
+    GRAIN_HUD_URL GRAIN_HUD_DID GRAIN_CLASSIFY_GALLERIES; do
     [ -z "${!name:-}" ] || echo "$name=${!name}"
   done
 } | $SSH 'cat > /etc/grain-serve/.env'

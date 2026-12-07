@@ -7,7 +7,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use grain::env::{Ctx, Env};
 use grain_serve::cdn::Cdn;
-use grain_serve::classify::classifiers::{ALL, Classifier};
+use grain_serve::classify::classifiers::{ALL, Classifier, Subject};
 use grain_serve::classify::clef::{self, Config, Tries};
 use grain_serve::classify::{Classify, Scored, Timing};
 use grain_serve::index::moderation::NewReport;
@@ -109,10 +109,13 @@ struct World {
     drawn: Arc<Mutex<Vec<(String, String)>>>,
     clef: Config,
     cdn: Cdn,
-    /// Resolves DIDs at a PLC directory of the test's own.
+    /// Resolves DIDs at a PLC directory of the test's own, caching what it
+    /// resolves in a directory of its own: one shared across the tests,
+    /// or kept from a run before, would answer DIDs it never asks for.
     ctx: Ctx,
     /// The DIDs it was asked for.
     resolved: Asked,
+    _cache: tempfile::TempDir,
 }
 
 /// A DID hosted by Bridgy Fed, by its DID document alone.
@@ -178,8 +181,12 @@ async fn world() -> World {
     let cdn_url = serve(cdn).await;
     let resolved: Asked = Arc::default();
     let plc_url = plc(resolved.clone()).await;
-    let ctx = Ctx::new(Env::from_vars(|name| {
-        (name == "GRAIN_PLC_URL").then(|| plc_url.clone())
+    let cache = tempfile::tempdir().unwrap();
+    let cache_dir = cache.path().to_str().unwrap().to_string();
+    let ctx = Ctx::new(Env::from_vars(|name| match name {
+        "GRAIN_PLC_URL" => Some(plc_url.clone()),
+        "GRAIN_CACHE_DIR" => Some(cache_dir.clone()),
+        _ => None,
     }));
     let index = Arc::new(Index::memory().unwrap());
     index.track(ALICE).unwrap();
@@ -196,6 +203,7 @@ async fn world() -> World {
         cdn: Cdn::new(Some(&cdn_url), Some("00"), Some("00")).unwrap(),
         ctx,
         resolved,
+        _cache: cache,
     }
 }
 
@@ -229,7 +237,26 @@ impl World {
             clef,
             labeler: labeler.map(Into::into),
             timing: quick(),
+            sweep: 0,
         }
+    }
+
+    /// Puts `photo` in `gallery` at `position`.
+    fn item(&self, rkey: &str, gallery: &str, photo: &str, position: usize) -> String {
+        let record = json!({"gallery": gallery, "item": photo, "position": position});
+        self.put(ALICE, "social.grain.gallery.item", rkey, record)
+    }
+
+    /// The genres `gallery` is in, each with whether its hashtags and
+    /// whether its scores put it there.
+    fn genres(&self, gallery: &str) -> Vec<(String, bool, bool)> {
+        self.index.read(|db| {
+            let sql =
+                "SELECT genre, tagged, scored FROM gallery_genre WHERE gallery = ?1 ORDER BY genre";
+            let mut stmt = db.prepare(sql).unwrap();
+            let rows = stmt.query_map([gallery], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)));
+            rows.unwrap().map(Result::unwrap).collect()
+        })
     }
 
     fn put(&self, did: &str, collection: &str, rkey: &str, mut record: Value) -> String {
@@ -715,6 +742,120 @@ async fn a_score_that_fails_is_tried_again() {
         2
     );
     assert!(w.index.classification("nsfw", &missing).unwrap().is_none());
+}
+
+/// The genres a gallery scored `score` on every question is in by its
+/// scores, as the `genre` classifier's cutoffs say.
+fn past(score: f64) -> Vec<(String, bool, bool)> {
+    let mut genres: Vec<_> = classifier("genre")
+        .genres
+        .iter()
+        .filter(|(_, cutoff)| score >= *cutoff)
+        .map(|(genre, _)| (genre.to_string(), false, true))
+        .collect();
+    genres.sort();
+    genres
+}
+
+#[tokio::test]
+async fn a_gallery_is_in_the_genres_its_photos_score_past_and_files_nothing() {
+    let w = world().await;
+    let gallery = w.gallery("g1", "Herons");
+    let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
+    let genre = classifier("genre");
+    // With no photos yet, there is nothing to judge.
+    let scored = classify.score(genre, &gallery, ALICE).await.unwrap();
+    assert_eq!(scored, Scored::Skipped);
+    assert!(w.fake.asked().is_empty());
+    // Nor with no gallery at all, gone before its turn came.
+    let gone = Subject {
+        uri: format!("at://{ALICE}/social.grain.gallery/gone"),
+        did: ALICE.into(),
+        handle: None,
+    };
+    assert_eq!(w.index.read(|db| (genre.state)(db, &gone)).unwrap(), None);
+
+    for (i, cid) in [PHOTO, OTHER, TWO, THREE, STORY].into_iter().enumerate() {
+        let photo = w.photo(&format!("p{i}"), cid);
+        w.item(&format!("i{i}"), &gallery, &photo, i);
+    }
+    w.fake.scores(0.85);
+    let scored = classify.score(genre, &gallery, ALICE).await.unwrap();
+    assert_eq!(scored, Scored::Asked { filed: false });
+    let asked = w.fake.asked();
+    let (_, body) = &asked[0];
+    // Asked of clef-flash, at the one URL the test's Clef has, with the
+    // gallery's first four photos.
+    assert_eq!(body["model"], "clef-flash");
+    assert_eq!(body["state"]["photos"], json!([PHOTO, OTHER, TWO, THREE]));
+    assert_eq!(body["images"].as_array().unwrap().len(), 4);
+    assert_eq!(body["questions"], (genre.questions)());
+    assert!(!past(0.85).is_empty());
+    assert_eq!(w.genres(&gallery), past(0.85));
+    assert!(w.reports().is_empty());
+    // Scored as it is, it is not asked again.
+    let again = classify.score(genre, &gallery, ALICE).await.unwrap();
+    assert_eq!(again, Scored::Skipped);
+
+    // Described anew with a hashtag, and scored under every cutoff: out
+    // of the genres its scores put it in, but for the one its hashtag
+    // keeps it in.
+    let record = json!({"title": "Herons", "description": "At dawn #wildlife"});
+    w.put(ALICE, "social.grain.gallery", "g1", record);
+    w.fake.scores(0.1);
+    let scored = classify.score(genre, &gallery, ALICE).await.unwrap();
+    assert_eq!(scored, Scored::Asked { filed: false });
+    assert_eq!(w.genres(&gallery), [("wildlife".to_string(), true, false)]);
+    // The hashtag gone, so is the genre.
+    w.put(
+        ALICE,
+        "social.grain.gallery",
+        "g1",
+        json!({"title": "Herons"}),
+    );
+    assert!(w.genres(&gallery).is_empty());
+}
+
+#[tokio::test]
+async fn a_gallery_is_scored_once_its_author_settles_and_those_from_before_by_the_sweep() {
+    let w = world().await;
+    w.fake.scores(0.95);
+    let before = w.gallery("old", "From before");
+    let photo = w.photo("p0", PHOTO);
+    w.item("i0", &before, &photo, 0);
+    // One whose photo the CDN cannot draw is tried, then left for the
+    // next start.
+    let broken = w.gallery("broken", "Cannot be drawn");
+    let missing = w.photo("pm", MISSING);
+    w.item("im", &broken, &missing, 0);
+    let mut classify = w.classify(Some(w.clef.clone()), Some(LABELER));
+    classify.sweep = 10;
+    assert!(classify.start());
+    let scored =
+        |w: &World, gallery: &str| w.index.classification("genre", gallery).unwrap().is_some();
+    w.until(|w| scored(w, &before)).await;
+    assert_eq!(w.genres(&before), past(0.95));
+    let drawn = |w: &World| {
+        let drawn = w.drawn.lock().unwrap();
+        drawn.iter().filter(|(_, c)| c == MISSING).count()
+    };
+    w.until(|w| drawn(w) == 2).await;
+    assert!(!scored(&w, &broken));
+
+    // The gallery, then its photo, then the item putting it there.
+    let gallery = w.gallery("new", "Just posted");
+    w.index.arrived(&gallery);
+    let photo = w.photo("p1", OTHER);
+    w.index.arrived(&photo);
+    let item = w.item("i1", &gallery, &photo, 0);
+    w.index.arrived(&item);
+    w.until(|w| scored(w, &gallery)).await;
+    assert_eq!(w.genres(&gallery), past(0.95));
+    // Each was asked once: the new one as its author settled, not as each
+    // of its records arrived.
+    let flash = w.fake.asked();
+    let flash = flash.iter().filter(|(_, b)| b["model"] == "clef-flash");
+    assert_eq!(flash.count(), 2);
 }
 
 #[tokio::test]

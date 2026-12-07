@@ -1,9 +1,11 @@
 //! grain's classifiers: what each asks Clef, of which subjects, from what
-//! state, and where its scores file a report.
+//! state, and what its scores do: file a report (moderation's), or put a
+//! gallery in the photography feeds (`genre`).
 //!
 //! The questions, thresholds and labels are those tuned on grain's own
-//! moderated data with `clef`; rewording a question changes what a score
-//! means, and scores every subject again ([`Classifier::version`]).
+//! moderated data with `clef`, and `genre`'s cutoffs on prod's galleries
+//! with `clef-flash`; rewording a question changes what a score means, and
+//! scores every subject again ([`Classifier::version`]).
 
 use super::clef::Signal;
 use rusqlite::{Connection, OptionalExtension};
@@ -16,6 +18,10 @@ pub enum Kind {
     Account,
     /// A record of one of these collections, as it arrives.
     Record(&'static [&'static str]),
+    /// A gallery, once its author has settled, as it and its items and
+    /// photos stand then: they arrive one after another, and a gallery
+    /// is judged by its photos.
+    Gallery,
 }
 
 /// The thing scored: an account, its `uri` its bare DID, or a record.
@@ -52,6 +58,12 @@ pub struct Classifier {
     /// the state, at most four. The state carries their CIDs, so that a
     /// changed image is scored again.
     pub images: fn(&Value) -> Vec<(String, String)>,
+    /// The Clef model it asks, where not the one grain-serve's flags name.
+    pub model: Option<&'static str>,
+    /// The genres a gallery it scores is in ([`crate::index`]'s
+    /// `gallery_genre`), each by the signal of its name at or past its
+    /// cutoff.
+    pub genres: &'static [(&'static str, f64)],
 }
 
 impl Classifier {
@@ -64,9 +76,14 @@ impl Classifier {
     }
 
     /// What it asks, as a fingerprint covers it: a reworded question, or
-    /// another set of images, is a new version.
+    /// another set of images, is a new version, as is another model, or
+    /// another cutoff for a genre, which scores every gallery again.
     pub fn version(&self) -> String {
-        format!("{}:{}", self.name, (self.questions)())
+        let questions = (self.questions)();
+        match self.model {
+            Some(model) => format!("{}:{model}:{questions}:{:?}", self.name, self.genres),
+            None => format!("{}:{questions}", self.name),
+        }
     }
 
     /// Whether it scores records of `collection`.
@@ -89,6 +106,34 @@ pub static ALL: &[Classifier] = &[
         label: |_| "spam",
         state: gallery_spam_state,
         images: no_images,
+        model: None,
+        genres: &[],
+    },
+    Classifier {
+        name: "genre",
+        kind: Kind::Gallery,
+        questions: genre_questions,
+        // It files nothing: its scores put galleries in the feeds.
+        threshold: Threshold::Each(&[]),
+        label: |_| "other",
+        state: genre_state,
+        images: genre_images,
+        model: Some("clef-flash"),
+        // Each the lowest at which nine in ten of the untagged galleries
+        // it admitted, of 200 of prod's last 90 days scored with this
+        // request, were right by their photos (2026-12-07): bw 11 of 12,
+        // landscape 26 of 29 and 3 near, wildlife 4 of 5, architecture
+        // 13 of 13, film 4 of 5, read from the film named in the gallery's
+        // own words as much as from its photos. Street is asked and kept
+        // but puts nothing in a feed: clef-flash scores a street, not
+        // street photography, about one in five right at any cutoff.
+        genres: &[
+            ("bw", 0.5),
+            ("film", 0.75),
+            ("landscape", 0.8),
+            ("wildlife", 0.6),
+            ("architecture", 0.7),
+        ],
     },
     Classifier {
         name: "impersonation",
@@ -101,6 +146,8 @@ pub static ALL: &[Classifier] = &[
         label: |_| "impersonation",
         state: impersonation_state,
         images: no_images,
+        model: None,
+        genres: &[],
     },
     Classifier {
         name: "nsfw",
@@ -119,6 +166,8 @@ pub static ALL: &[Classifier] = &[
         },
         state: nsfw_state,
         images: nsfw_images,
+        model: None,
+        genres: &[],
     },
     Classifier {
         name: "scam",
@@ -137,6 +186,8 @@ pub static ALL: &[Classifier] = &[
         },
         state: scam_state,
         images: no_images,
+        model: None,
+        genres: &[],
     },
     Classifier {
         name: "spam",
@@ -146,6 +197,8 @@ pub static ALL: &[Classifier] = &[
         label: |_| "spam",
         state: spam_state,
         images: no_images,
+        model: None,
+        genres: &[],
     },
 ];
 
@@ -238,6 +291,81 @@ fn gallery_spam_state(db: &Connection, s: &Subject) -> rusqlite::Result<Option<V
         "description": some(description),
         "poster": { "galleries": count, "otherGalleries": others },
     })))
+}
+
+fn genre_questions() -> Value {
+    json!({
+        "street": {
+            "type": "noul",
+            "instructions": "Is this gallery street photography? Candid photographs of people or everyday life in public places (streets, markets, transit, cafes), usually unposed."
+        },
+        "bw": {
+            "type": "noul",
+            "instructions": "Are the photographs in this gallery black and white? Black and white or monochrome: no colour, or a single tone such as sepia."
+        },
+        "film": {
+            "type": "noul",
+            "instructions": "Were the photographs in this gallery shot on film? Visible film grain, film stock colours, light leaks, frame borders or scanned negatives."
+        },
+        "landscape": {
+            "type": "noul",
+            "instructions": "Is this gallery landscape photography? Wide natural scenery such as mountains, coasts, fields, forests, lakes or skies as the subject."
+        },
+        "wildlife": {
+            "type": "noul",
+            "instructions": "Is this gallery wildlife photography? Wild animals, birds or insects as the main subject, in nature: not pets, not farm animals."
+        },
+        "architecture": {
+            "type": "noul",
+            "instructions": "Is this gallery architecture photography? Buildings, structures or interiors as the main subject, their form, lines or design."
+        }
+    })
+}
+
+/// The photos a gallery is judged by, the first by their place in it.
+const GALLERY_PHOTOS: i64 = 4;
+
+/// A gallery's title and description, and its first photos by their
+/// CIDs, which are what score a gallery whose photos changed again. A
+/// gallery with no photos yet has nothing to judge.
+fn genre_state(db: &Connection, s: &Subject) -> rusqlite::Result<Option<Value>> {
+    let sql = "SELECT title, description FROM gallery WHERE uri = ?1";
+    let found = db.query_row(sql, [&s.uri], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+    });
+    let Some((title, description)) = found.optional()? else {
+        return Ok(None);
+    };
+    let sql = "SELECT json_extract(p.photo, '$.ref.\"$link\"') FROM gallery_item gi
+               JOIN photo p ON p.uri = gi.item
+               WHERE gi.gallery = ?1 ORDER BY gi.position LIMIT ?2";
+    let mut stmt = db.prepare_cached(sql)?;
+    let cids = stmt.query_map(rusqlite::params![s.uri, GALLERY_PHOTOS], |r| {
+        r.get::<_, Option<String>>(0)
+    })?;
+    let photos: Vec<String> = cids
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .into_iter()
+        .flatten()
+        .collect();
+    if photos.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(json!({
+        "kind": "photo gallery",
+        "did": s.did,
+        "title": title,
+        "description": description,
+        "photos": photos,
+    })))
+}
+
+fn genre_images(state: &Value) -> Vec<(String, String)> {
+    let did = state["did"].as_str().unwrap_or_default();
+    let photos = state["photos"].as_array().into_iter().flatten();
+    photos
+        .filter_map(|cid| Some((did.to_string(), cid.as_str()?.to_string())))
+        .collect()
 }
 
 fn impersonation_questions() -> Value {

@@ -99,6 +99,12 @@ services:
       - ${GRAIN_APNS_TOPIC:-}
       - --fcm-project-id
       - ${GRAIN_FCM_PROJECT_ID:-}
+      # How many galleries from before it started, the newest first, the
+      # gallery classifiers (the photography feeds' genres, asked of Clef
+      # with serve.env's CLOUDFLARE_*) score as serve starts, one at a
+      # time. Empty, none: what arrives is scored all the same.
+      - --classify-galleries
+      - ${GRAIN_CLASSIFY_GALLERIES:-}
     environment:
       # The CLI's and the identity cache's directories, inside /data.
       GRAIN_CONFIG_DIR: /data/config

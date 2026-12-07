@@ -58,10 +58,12 @@
 //!
 //! # Genres
 //!
-//! `gallery_genre` is each gallery in a genre feed (street, bw, film,
-//! landscape, wildlife, architecture), by the hashtags of its description
-//! that `genre_tag` names for the genre. Triggers on `gallery` keep it, and
-//! it is made from the records, as `mention` is.
+//! `gallery_genre` is each gallery in a photography feed (street, bw,
+//! film, landscape, wildlife, architecture): `tagged`, by the hashtags of
+//! its description that `genre_tag` names for the genre, which triggers on
+//! `gallery` keep and the records make, as `mention`; or `scored`, by the
+//! `genre` classifier's score of its photos ([`crate::classify`]), which,
+//! as `classification`, asking Clef again makes.
 //!
 //! # What the network cannot rebuild
 //!
@@ -133,7 +135,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25, V26, V27, V28, V29,
+    V22, V23, V24, V25, V26, V27, V28, V29, V30,
 ];
 
 const V1: &str = "
@@ -961,4 +963,32 @@ INSERT OR IGNORE INTO gallery_genre (gallery, genre, sort_at)
   SELECT g.uri, t.genre, g.sort_at FROM gallery g, genre_tag t
   WHERE g.description LIKE '%#%'
     AND lower(g.description) || ' ' GLOB '*#' || t.tag || '[^a-z0-9_]*';
+";
+
+/// The galleries Clef-flash puts in a genre beside those their hashtags
+/// do ([`crate::classify`]'s `genre`): `gallery_genre`'s `tagged`, by a
+/// hashtag (each row V29 made), and `scored`, by the classifier's score
+/// at or past its cutoff (`Index::scored_genres`). A row stands while
+/// either holds. An edit of the gallery sets `tagged` from its hashtags
+/// anew, keeping what was scored until the classifier scores it again.
+const V30: &str = "
+ALTER TABLE gallery_genre ADD COLUMN tagged INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE gallery_genre ADD COLUMN scored INTEGER NOT NULL DEFAULT 0;
+
+DROP TRIGGER gallery_genre_update;
+CREATE TRIGGER gallery_genre_update AFTER UPDATE ON gallery BEGIN
+  UPDATE gallery_genre SET tagged = 0, sort_at = min(NEW.created_at, NEW.indexed_at)
+    WHERE gallery = OLD.uri;
+  INSERT INTO gallery_genre (gallery, genre, sort_at, tagged, scored)
+    SELECT DISTINCT NEW.uri, t.genre, min(NEW.created_at, NEW.indexed_at), 1, 0
+    FROM genre_tag t
+    WHERE lower(NEW.description) || ' ' GLOB '*#' || t.tag || '[^a-z0-9_]*'
+      AND NOT EXISTS (
+        SELECT 1 FROM gallery_genre x WHERE x.gallery = NEW.uri AND x.genre = t.genre);
+  UPDATE gallery_genre SET tagged = 1
+    WHERE gallery = NEW.uri AND genre IN (
+      SELECT t.genre FROM genre_tag t
+      WHERE lower(NEW.description) || ' ' GLOB '*#' || t.tag || '[^a-z0-9_]*');
+  DELETE FROM gallery_genre WHERE gallery = OLD.uri AND tagged = 0 AND scored = 0;
+END;
 ";

@@ -94,6 +94,52 @@ impl Index {
         Ok(())
     }
 
+    /// Puts the gallery at `gallery` in the feeds of `genres` by its
+    /// scores, and out of those it was in by its scores before
+    /// (`gallery_genre`'s `scored`), unless its hashtags keep it there
+    /// (`tagged`). A gallery the index no longer holds is in none.
+    pub fn scored_genres(&self, gallery: &str, genres: &[&str]) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        tx.execute(
+            "UPDATE gallery_genre SET scored = 0 WHERE gallery = ?1",
+            [gallery],
+        )?;
+        for genre in genres {
+            tx.execute(
+                "INSERT INTO gallery_genre (gallery, genre, sort_at, tagged, scored)
+                   SELECT uri, ?2, sort_at, 0, 1 FROM gallery WHERE uri = ?1
+                 ON CONFLICT (gallery, genre) DO UPDATE SET scored = 1",
+                params![gallery, genre],
+            )?;
+        }
+        tx.execute(
+            "DELETE FROM gallery_genre WHERE gallery = ?1 AND tagged = 0 AND scored = 0",
+            [gallery],
+        )?;
+        tx.commit()
+    }
+
+    /// The newest `n` galleries `classifier` has not scored, each by its
+    /// URI and its author's DID.
+    pub fn unscored_galleries(
+        &self,
+        classifier: &str,
+        n: usize,
+    ) -> rusqlite::Result<Vec<(String, String)>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT g.uri, g.did FROM gallery g
+             -- scans: gallery, newest first, once as grain-serve starts, as far as --classify-galleries says
+             WHERE NOT EXISTS (
+               SELECT 1 FROM classification c WHERE c.subject = g.uri AND c.classifier = ?1)
+             ORDER BY g.sort_at DESC LIMIT ?2";
+        let mut stmt = db.prepare(sql)?;
+        let rows = stmt.query_map(params![classifier, n as i64], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        rows.collect()
+    }
+
     /// The scores `classifier` gave `subject`, if it scored it.
     pub fn classification(
         &self,

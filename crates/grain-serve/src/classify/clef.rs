@@ -50,6 +50,22 @@ impl Config {
         });
         Some(Config { url, model, token })
     }
+
+    /// This Clef as `model`: at Workers AI's URL for it, where this one's
+    /// is Workers AI's for its own model, and otherwise (`--clef-url`, as
+    /// tests name one) at the same URL, asked for `model`.
+    pub fn with_model(&self, model: &str) -> Config {
+        let suffix = format!("/{}", self.model);
+        let url = match self.url.strip_suffix(&suffix) {
+            Some(base) if base.ends_with("/@cf/cloudflare") => format!("{base}/{model}"),
+            _ => self.url.clone(),
+        };
+        Config {
+            url,
+            model: model.into(),
+            token: self.token.clone(),
+        }
+    }
 }
 
 /// An answer, made a score from 0 to 1.
@@ -272,6 +288,20 @@ mod tests {
         assert_eq!(
             (named.url.as_str(), named.model.as_str()),
             ("http://127.0.0.1:1/clef", "clef-flash")
+        );
+        let flash = config.with_model("clef-flash");
+        assert_eq!(
+            (flash.url.as_str(), flash.model.as_str()),
+            (
+                "https://api.cloudflare.com/client/v4/accounts/acct/ai/run/@cf/cloudflare/clef-flash",
+                "clef-flash"
+            )
+        );
+        assert_eq!(flash.token, "secret-token");
+        let elsewhere = named.with_model("clef");
+        assert_eq!(
+            (elsewhere.url.as_str(), elsewhere.model.as_str()),
+            ("http://127.0.0.1:1/clef", "clef")
         );
     }
 

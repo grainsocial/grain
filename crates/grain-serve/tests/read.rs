@@ -1479,6 +1479,8 @@ async fn a_photography_feed_holds_the_galleries_tagged_with_its_hashtags() {
     assert_eq!(wildlife["items"], json!([]));
     assert_eq!(wildlife["feed"]["name"], "wildlife");
     assert!(w.feed("recent", "").await.get("feed").is_none());
+    let architecture = w.feed("architecture", "").await;
+    assert_eq!(architecture["feed"]["label"], "Architecture");
 
     w.edit(
         CAROL,

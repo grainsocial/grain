@@ -75,6 +75,11 @@ env:
   # service tokens for.
   GRAIN_HUD_URL: http://hud-grain:8787
   GRAIN_HUD_DID: did:web:grain.social
+  # Every gallery from before the photography feeds' genre classifier, the
+  # newest first, scored as serve starts (about 25,500 on 2026-12-07, at
+  # clef-flash's price about $1.30 in all); one already scored is not
+  # asked again, so a later start scores only what is left.
+  GRAIN_CLASSIFY_GALLERIES: 50000
 steps:
   - name: tools
     run: |

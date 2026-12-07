@@ -83,6 +83,7 @@ pub const FLAGS: &[&str] = &[
     "--fcm-project-id",
     "--clef-model",
     "--clef-url",
+    "--classify-galleries",
     "--check-index",
     "--metrics",
     "--group-host-url",
@@ -93,7 +94,7 @@ pub const FLAGS: &[&str] = &[
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>]
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>]
 environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
@@ -165,6 +166,10 @@ pub struct Settings {
     /// Clef, for the classifiers to ask. None asks no model, and only
     /// bridged accounts' posts are labeled.
     pub clef: Option<classify::clef::Config>,
+    /// `--classify-galleries`: how many galleries from before it started,
+    /// the newest first, the gallery classifiers score as it starts
+    /// ([`classify::Classify::sweep`]). None scores none.
+    pub classify_galleries: Option<usize>,
     /// `--check-index`: only check that the index at this path is of this
     /// build's tables, so that starting would leave it as it is
     /// ([`check_index`]), and serve nothing.
@@ -247,6 +252,13 @@ impl Settings {
             moderation: get("GRAIN_MODERATION_DID"),
             push: push::Config::given(given),
             clef: classify::clef::Config::given(given),
+            classify_galleries: match get("--classify-galleries") {
+                Some(n) => Some(
+                    n.parse()
+                        .map_err(|_| "--classify-galleries takes a number")?,
+                ),
+                None => None,
+            },
             check_index: get("--check-index").map(PathBuf::from),
             metrics: get("--metrics"),
             group_host: url("--group-host-url"),
@@ -364,6 +376,7 @@ impl Settings {
             clef: self.clef.clone(),
             labeler: app.did.clone(),
             timing: classify::Timing::default(),
+            sweep: self.classify_galleries.unwrap_or(0),
         };
         classify.start()
     }
@@ -757,6 +770,10 @@ mod tests {
         // The last of a flag given twice is the one taken.
         let twice = Settings::parse(&args(&["--index", "a.db", "--index", "b.db"]), none);
         assert_eq!(twice.unwrap().index, Some(PathBuf::from("b.db")));
+        let sweep = Settings::parse(&args(&["--classify-galleries", "500"]), none);
+        assert_eq!(sweep.unwrap().classify_galleries, Some(500));
+        let sweep = Settings::parse(&args(&["--classify-galleries", "all"]), none);
+        assert_eq!(sweep.unwrap_err(), "--classify-galleries takes a number");
     }
 
     #[test]
