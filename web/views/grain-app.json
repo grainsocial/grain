@@ -294,6 +294,23 @@
 								{
 									"component": "Stack",
 									"props": {
+										"when": "joins.active.stories"
+									},
+									"children": [
+										{
+											"component": "Link",
+											"props": {
+												"label": "View profile photo",
+												"picture": {
+													"$": "joins.profile.avatar"
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
 										"unless": "joins.profile.group"
 									},
 									"children": [
@@ -936,7 +953,8 @@
 														"alt": {
 															"$": "actor.handle"
 														},
-														"size": "large"
+														"size": "large",
+														"zoom": true
 													}
 												}
 											]
