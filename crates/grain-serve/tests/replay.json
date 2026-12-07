@@ -9,11 +9,13 @@
           "uri": "at://{service}/social.grain.feed.generator/actor"
         },
         {
+          "description": "Buildings, inside and out. Tag #architecture to add yours.",
           "label": "Architecture",
           "name": "architecture",
           "uri": "at://{service}/social.grain.feed.generator/architecture"
         },
         {
+          "description": "Photos in black and white. Tag #bw or #blackandwhite to add yours.",
           "label": "Black & White",
           "name": "bw",
           "uri": "at://{service}/social.grain.feed.generator/bw"
@@ -24,6 +26,7 @@
           "uri": "at://{service}/social.grain.feed.generator/camera"
         },
         {
+          "description": "Shot on film. Tag #film or #35mm to add yours.",
           "label": "Film",
           "name": "film",
           "uri": "at://{service}/social.grain.feed.generator/film"
@@ -49,6 +52,7 @@
           "uri": "at://{service}/social.grain.feed.generator/hashtag"
         },
         {
+          "description": "Mountains, coastlines and wide open places. Tag #landscape to add yours.",
           "label": "Landscape",
           "name": "landscape",
           "uri": "at://{service}/social.grain.feed.generator/landscape"
@@ -64,11 +68,13 @@
           "uri": "at://{service}/social.grain.feed.generator/recent"
         },
         {
+          "description": "Everyday life out in public. Tag #streetphotography to add yours.",
           "label": "Street",
           "name": "street",
           "uri": "at://{service}/social.grain.feed.generator/street"
         },
         {
+          "description": "Birds, animals and bugs in the wild. Tag #wildlife to add yours.",
           "label": "Wildlife",
           "name": "wildlife",
           "uri": "at://{service}/social.grain.feed.generator/wildlife"
@@ -3854,6 +3860,7 @@
   {
     "answer": {
       "feed": {
+        "description": "Everyday life out in public. Tag #streetphotography to add yours.",
         "label": "Street",
         "name": "street",
         "uri": "at://{service}/social.grain.feed.generator/street"
@@ -4456,6 +4463,7 @@
           ],
           "h3Index": "8a2830959c2ffff",
           "name": "Ocean Beach",
+          "shortName": "Ocean Beach",
           "thumbs": [
             "https://cdn.bsky.app/img/feed_thumbnail/plain/{viewer}/bafkreigsb5x72ur3pcugzuxzc35djl25demnox33cqrdpr2svvvskqqtvm@jpeg"
           ]
@@ -4467,6 +4475,7 @@
           ],
           "h3Index": "8a2830959c2ffff",
           "name": "San Francisco, California, US",
+          "shortName": "San Francisco",
           "thumbs": [
             "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg"
           ]
@@ -4490,6 +4499,32 @@
           "galleryCount": 1,
           "h3Index": "8a2830959c2ffff",
           "name": "San Francisco, California, US"
+        }
+      ],
+      "top": [
+        {
+          "galleryCount": 1,
+          "h3Cells": [
+            "8a2830959c2ffff"
+          ],
+          "h3Index": "8a2830959c2ffff",
+          "name": "Ocean Beach",
+          "shortName": "Ocean Beach",
+          "thumbs": [
+            "https://cdn.bsky.app/img/feed_thumbnail/plain/{viewer}/bafkreigsb5x72ur3pcugzuxzc35djl25demnox33cqrdpr2svvvskqqtvm@jpeg"
+          ]
+        },
+        {
+          "galleryCount": 1,
+          "h3Cells": [
+            "8a2830959c2ffff"
+          ],
+          "h3Index": "8a2830959c2ffff",
+          "name": "San Francisco, California, US",
+          "shortName": "San Francisco",
+          "thumbs": [
+            "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg"
+          ]
         }
       ]
     },

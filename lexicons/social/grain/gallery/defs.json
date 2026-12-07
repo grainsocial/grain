@@ -170,6 +170,10 @@
       "required": ["name", "h3Index", "galleryCount"],
       "properties": {
         "name": { "type": "string" },
+        "shortName": {
+          "type": "string",
+          "description": "The name's first part, the locality where it has one, for a label too narrow for the whole name."
+        },
         "h3Index": {
           "type": "string",
           "description": "Canonical H3 cell for the place (densest cell in the group)."

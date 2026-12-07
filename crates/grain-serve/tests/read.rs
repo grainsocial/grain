@@ -1194,6 +1194,8 @@ async fn the_feeds_are_named_by_uri() {
     assert_eq!(feeds[11]["uri"], feed_uri("recent"));
     assert_eq!(feeds[11]["label"], "Recent Galleries");
     assert_eq!(feeds[2]["label"], "Black & White");
+    assert!(feeds[2]["description"].as_str().unwrap().contains("#bw"));
+    assert!(feeds[11].get("description").is_none());
 
     for feed in [
         feed_uri("nope"),
@@ -1472,7 +1474,12 @@ async fn a_photography_feed_holds_the_galleries_tagged_with_its_hashtags() {
     let bw = w.feed("bw", "").await;
     assert_eq!(
         bw["feed"],
-        json!({"uri": feed_uri("bw"), "name": "bw", "label": "Black & White"})
+        json!({
+            "uri": feed_uri("bw"),
+            "name": "bw",
+            "label": "Black & White",
+            "description": "Photos in black and white. Tag #bw or #blackandwhite to add yours."
+        })
     );
     has(&bw, &[&street]);
     let wildlife = w.feed("wildlife", "").await;
@@ -2112,6 +2119,11 @@ async fn places_are_counted_and_named_as_their_galleries_say() {
     assert_eq!(places[0]["h3Cells"], json!([VENUE, CITY]));
     assert_eq!(places[0]["thumbs"].as_array().unwrap().len(), 3);
     assert_eq!(places[3]["h3Index"], "8a2a1072b59ffff");
+    let short: Vec<&str> = places
+        .iter()
+        .map(|p| p["shortName"].as_str().unwrap())
+        .collect();
+    assert_eq!(short, ["San Francisco", "Greece", "Lisbon", "My Garden"]);
 
     let body = w.ok("social.grain.gallery.getLocations", "pins=true").await;
     assert_eq!(
@@ -2119,6 +2131,9 @@ async fn places_are_counted_and_named_as_their_galleries_say() {
         json!({"name": "San Francisco, California, US", "h3Index": VENUE, "galleryCount": 3})
     );
     assert_eq!(body["locations"].as_array().unwrap().len(), 4);
+    // Beside the pins, the top places as the answer without them has them.
+    let plain = w.ok("social.grain.gallery.getLocations", "").await;
+    assert_eq!(body["top"], plain["locations"]);
     let body = w
         .ok("social.grain.gallery.getLocations", "pins=false")
         .await;

@@ -444,13 +444,14 @@ pub fn get_locations(r: &Reader, p: &Params) -> Result<Value, Failure> {
             .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
             .then_with(|| a.0.cmp(&b.0))
     });
-    if pins {
-        let pins: Vec<Value> = ranked
+    // The map's every place, lean, and beside it the top places whole, as
+    // the Locations page draws them under the map.
+    let pins: Option<Vec<Value>> = pins.then(|| {
+        ranked
             .iter()
             .map(|(name, cell, count, _, _)| json!({"name": name, "h3Index": cell, "galleryCount": count}))
-            .collect();
-        return Ok(json!({ "locations": pins }));
-    }
+            .collect()
+    });
     ranked.truncate(PLACES);
     let uris: Vec<&str> = ranked
         .iter()
@@ -470,10 +471,16 @@ pub fn get_locations(r: &Reader, p: &Params) -> Result<Value, Failure> {
         .into_iter()
         .map(|(name, cell, count, cells, galleries)| {
             let thumbs: Vec<&String> = galleries.iter().filter_map(|g| covers.get(g)).collect();
-            json!({"name": name, "h3Index": cell, "galleryCount": count, "h3Cells": cells, "thumbs": thumbs})
+            // Its first part, the locality where it has one, for a label
+            // too narrow for the whole of it.
+            let short = name.split(',').next().unwrap_or_default().trim();
+            json!({"name": name, "shortName": short, "h3Index": cell, "galleryCount": count, "h3Cells": cells, "thumbs": thumbs})
         })
         .collect();
-    Ok(json!({ "locations": locations }))
+    Ok(match pins {
+        Some(pins) => json!({ "locations": pins, "top": locations }),
+        None => json!({ "locations": locations }),
+    })
 }
 
 #[cfg(test)]

@@ -15,7 +15,11 @@
           "type": "string",
           "description": "The feed's short name, its URI's last segment."
         },
-        "label": { "type": "string", "description": "What a reader sees it called." }
+        "label": { "type": "string", "description": "What a reader sees it called." },
+        "description": {
+          "type": "string",
+          "description": "What puts a gallery in the feed, a sentence for a reader."
+        }
       }
     }
   }

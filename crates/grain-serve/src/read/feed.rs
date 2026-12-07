@@ -19,40 +19,121 @@ pub const COLLECTION: &str = "social.grain.feed.generator";
 /// A feed: its page of galleries for the call.
 pub type Feed = fn(&Reader, &Params) -> Result<Value, Failure>;
 
-/// Each feed served: its name, what a reader sees it called, and its
-/// generator, in the order `describeFeeds` lists them.
-pub const FEEDS: &[(&str, &str, Feed)] = &[
-    ("actor", "Actor Galleries", actor),
-    ("architecture", "Architecture", |r, p| {
-        genre(r, p, "architecture")
-    }),
-    ("bw", "Black & White", |r, p| genre(r, p, "bw")),
-    ("camera", "Camera", camera::feed),
-    ("film", "Film", |r, p| genre(r, p, "film")),
-    ("following", "Following", following),
-    ("foryou", "For You", foryou::feed),
-    ("groups", "Groups", groups),
-    ("hashtag", "Hashtag", hashtag),
-    ("landscape", "Landscape", |r, p| genre(r, p, "landscape")),
-    ("location", "Location", location::feed),
-    ("recent", "Recent Galleries", recent),
-    ("street", "Street", |r, p| genre(r, p, "street")),
-    ("wildlife", "Wildlife", |r, p| genre(r, p, "wildlife")),
+/// A feed served: its name, what a reader sees it called and what it
+/// holds, and its generator.
+pub struct Generator {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub description: Option<&'static str>,
+    pub feed: Feed,
+}
+
+/// Each feed served, in the order `describeFeeds` lists them.
+pub const FEEDS: &[Generator] = &[
+    Generator {
+        name: "actor",
+        label: "Actor Galleries",
+        description: None,
+        feed: actor,
+    },
+    Generator {
+        name: "architecture",
+        label: "Architecture",
+        description: Some("Buildings, inside and out. Tag #architecture to add yours."),
+        feed: |r, p| genre(r, p, "architecture"),
+    },
+    Generator {
+        name: "bw",
+        label: "Black & White",
+        description: Some("Photos in black and white. Tag #bw or #blackandwhite to add yours."),
+        feed: |r, p| genre(r, p, "bw"),
+    },
+    Generator {
+        name: "camera",
+        label: "Camera",
+        description: None,
+        feed: camera::feed,
+    },
+    Generator {
+        name: "film",
+        label: "Film",
+        description: Some("Shot on film. Tag #film or #35mm to add yours."),
+        feed: |r, p| genre(r, p, "film"),
+    },
+    Generator {
+        name: "following",
+        label: "Following",
+        description: None,
+        feed: following,
+    },
+    Generator {
+        name: "foryou",
+        label: "For You",
+        description: None,
+        feed: foryou::feed,
+    },
+    Generator {
+        name: "groups",
+        label: "Groups",
+        description: None,
+        feed: groups,
+    },
+    Generator {
+        name: "hashtag",
+        label: "Hashtag",
+        description: None,
+        feed: hashtag,
+    },
+    Generator {
+        name: "landscape",
+        label: "Landscape",
+        description: Some(
+            "Mountains, coastlines and wide open places. Tag #landscape to add yours.",
+        ),
+        feed: |r, p| genre(r, p, "landscape"),
+    },
+    Generator {
+        name: "location",
+        label: "Location",
+        description: None,
+        feed: location::feed,
+    },
+    Generator {
+        name: "recent",
+        label: "Recent Galleries",
+        description: None,
+        feed: recent,
+    },
+    Generator {
+        name: "street",
+        label: "Street",
+        description: Some("Everyday life out in public. Tag #streetphotography to add yours."),
+        feed: |r, p| genre(r, p, "street"),
+    },
+    Generator {
+        name: "wildlife",
+        label: "Wildlife",
+        description: Some("Birds, animals and bugs in the wild. Tag #wildlife to add yours."),
+        feed: |r, p| genre(r, p, "wildlife"),
+    },
 ];
 
 /// `social.grain.feed.describeFeeds`.
 pub fn describe_feeds(r: &Reader, _: &Params) -> Result<Value, Failure> {
     let did = service(r)?;
-    let feeds: Vec<Value> = FEEDS
-        .iter()
-        .map(|(name, label, _)| view(did, name, label))
-        .collect();
+    let feeds: Vec<Value> = FEEDS.iter().map(|g| view(did, g)).collect();
     Ok(json!({"did": did, "feeds": feeds}))
 }
 
-/// The feed `name`, as `social.grain.feed.defs#feedView` has it.
-fn view(did: &str, name: &str, label: &str) -> Value {
-    json!({"uri": format!("at://{did}/{COLLECTION}/{name}"), "name": name, "label": label})
+/// The feed `g`, as `social.grain.feed.defs#feedView` has it.
+fn view(did: &str, g: &Generator) -> Value {
+    let mut view = json!({
+        "uri": format!("at://{did}/{COLLECTION}/{}", g.name),
+        "name": g.name,
+        "label": g.label,
+    });
+    put(&mut view, "description", g.description);
+    view
 }
 
 /// `social.grain.feed.getFeed`: a page of the feed `feed` names.
@@ -61,11 +142,11 @@ pub fn get_feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let did = service(r)?;
     let prefix = format!("at://{did}/{COLLECTION}/");
     let name = uri.strip_prefix(&prefix).unwrap_or_default();
-    let Some((_, _, feed)) = FEEDS.iter().find(|(n, _, _)| *n == name) else {
+    let Some(g) = FEEDS.iter().find(|g| g.name == name) else {
         let why = format!("no feed {uri}");
         return Err(Failure::new(StatusCode::BAD_REQUEST, "UnknownFeed", why));
     };
-    feed(r, p)
+    (g.feed)(r, p)
 }
 
 /// The DID the server names its feeds by.
@@ -215,14 +296,14 @@ pub fn genre_sql() -> String {
 }
 
 /// A page of the genre `name`'s feed, naming the feed (`feed`), for its
-/// page to be titled by.
+/// page to be titled and described by.
 fn genre(r: &Reader, p: &Params, name: &str) -> Result<Value, Failure> {
     let mut answer = run(r, p, &genre_sql(), vec![text(name)])?;
-    let label = FEEDS
+    let g = FEEDS
         .iter()
-        .find(|(n, _, _)| *n == name)
-        .map_or(name, |(_, l, _)| *l);
-    answer["feed"] = view(service(r)?, name, label);
+        .find(|g| g.name == name)
+        .expect("a feed of its own");
+    answer["feed"] = view(service(r)?, g);
     Ok(answer)
 }
 

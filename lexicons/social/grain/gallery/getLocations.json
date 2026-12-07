@@ -13,6 +13,11 @@
             "locations": {
               "type": "array",
               "items": { "type": "ref", "ref": "social.grain.gallery.defs#locationItem" }
+            },
+            "top": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.gallery.defs#locationItem" },
+              "description": "With pins, the top places as the answer without pins gives them, with thumbnails and cells."
             }
           }
         }
