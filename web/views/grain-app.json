@@ -294,23 +294,6 @@
 								{
 									"component": "Stack",
 									"props": {
-										"when": "joins.active.stories"
-									},
-									"children": [
-										{
-											"component": "Link",
-											"props": {
-												"label": "View profile photo",
-												"picture": {
-													"$": "joins.profile.avatar"
-												}
-											}
-										}
-									]
-								},
-								{
-									"component": "Stack",
-									"props": {
 										"unless": "joins.profile.group"
 									},
 									"children": [
@@ -897,9 +880,12 @@
 													"component": "List",
 													"props": {
 														"style": "inline",
-														"pages": true,
+														"menu": true,
 														"items": [
 															{
+																"did": {
+																	"$root": "actor.did"
+																},
 																"avatar": {
 																	"$root": "joins.profile.avatar"
 																},
@@ -908,14 +894,6 @@
 																},
 																"stories": {
 																	"$root": "joins.active.stories"
-																},
-																"open": {
-																	"query": "social.grain.story.getStories",
-																	"params": {
-																		"actor": {
-																			"$root": "actor.did"
-																		}
-																	}
 																}
 															}
 														]
@@ -933,6 +911,37 @@
 																"size": "large",
 																"ring": "stories"
 															}
+														},
+														{
+															"component": "Menu",
+															"props": {
+																"label": "Story and profile photo"
+															},
+															"children": [
+																{
+																	"component": "Link",
+																	"props": {
+																		"label": "View story",
+																		"open": {
+																			"query": "social.grain.story.getStories",
+																			"params": {
+																				"actor": {
+																					"$": "did"
+																				}
+																			}
+																		}
+																	}
+																},
+																{
+																	"component": "Link",
+																	"props": {
+																		"label": "View profile photo",
+																		"picture": {
+																			"$": "avatar"
+																		}
+																	}
+																}
+															]
 														}
 													]
 												}
