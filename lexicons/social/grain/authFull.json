@@ -38,7 +38,7 @@
             "social.grain.photo",
             "social.grain.photo.exif"
           ],
-          "action": ["create", "update", "delete"]
+          "action": ["read_self", "create", "update", "delete"]
         },
         {
           "type": "permission",
@@ -67,7 +67,7 @@
             "social.grain.photo.exif",
             "social.grain.story"
           ],
-          "action": ["create", "update", "delete"],
+          "action": ["read_self", "create", "update", "delete"],
           "manage": ["create", "update", "delete"]
         },
         {
@@ -84,7 +84,7 @@
             "social.grain.photo.exif",
             "social.grain.story"
           ],
-          "action": ["create", "update", "delete"]
+          "action": ["read_self", "create", "update", "delete"]
         },
         {
           "type": "permission",
