@@ -2939,7 +2939,7 @@
 					},
 					"badge": [
 						{
-							"when": "inGroup",
+							"when": "space",
 							"unless": "inGroup.viewer.member",
 							"icon": "lock",
 							"label": {
@@ -2951,7 +2951,7 @@
 							"tone": "attention"
 						},
 						{
-							"when": "inGroup",
+							"when": "space",
 							"icon": "lock",
 							"label": {
 								"$": ["inGroup.displayName", "inGroup.handle"]
