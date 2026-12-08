@@ -1025,6 +1025,11 @@ impl Reader<'_> {
                     "items": shown,
                     "space": s.space,
                 });
+                // A private account's, said apart from a pool's, whose group
+                // the viewer may not be told of (no `inGroup`).
+                if s.kind == "private" {
+                    view["privateSpace"] = s.space.clone().into();
+                }
                 let about = g.value["description"].as_str();
                 put(
                     &mut view,

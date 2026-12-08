@@ -111,6 +111,10 @@
         "space": {
           "type": "string",
           "description": "The permissioned space the gallery is in, as an at:space/ URI: a group's members-only pool (social.grain.group.pool), whose members alone see it, or a private account's space (social.grain.actor.private), which the account and the followers it approved alone see, the gallery's uri then its at:space/ URI. Absent for a public gallery."
+        },
+        "privateSpace": {
+          "type": "string",
+          "description": "The private account's space (social.grain.actor.private) the gallery is in, as space says it: set for a private account's gallery alone, never for a group's pool gallery, whose group a viewer may not be told of, so a client writes a favorite or comment there by this rather than by space and inGroup."
         }
       }
     },

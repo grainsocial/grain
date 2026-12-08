@@ -1043,6 +1043,7 @@ async fn an_admin_makes_a_pooled_groups_galleries_public_and_members_only_again(
     assert_eq!(uris(&body, "items"), [erins.as_str(), alices.as_str()]);
     assert!(body["items"][0].get("space").is_none(), "{body}");
     assert_eq!(body["items"][1]["space"], grain::space::pool(GROUP));
+    assert!(body["items"][1].get("privateSpace").is_none(), "{body}");
     let body = w.feed("actor", &query).await;
     assert_eq!(body["items"], json!([]), "{body}");
     assert_eq!(w.ok(PROFILE, &query).await["galleryCount"], 0);

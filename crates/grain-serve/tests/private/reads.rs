@@ -131,6 +131,7 @@ async fn a_private_accounts_galleries_show_to_it_and_the_followers_it_approved_a
     // to her and bob alone, on her profile, its page, and bob's Following.
     let view = seen(&w, &bob, &rides).await.expect("bob sees it");
     assert_eq!(view["space"], format!("at:space/{}/{KIND}/self", alice.did));
+    assert_eq!(view["privateSpace"], view["space"]);
     assert_eq!(
         (&view["favCount"], &view["commentCount"]),
         (&json!(1), &json!(1))
