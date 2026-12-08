@@ -3015,112 +3015,113 @@
 																	},
 																	"children": [
 																		{
-																			"component": "Stack",
+																			"component": "Gallery",
 																			"props": {
-																				"gap": "sm"
-																			},
-																			"children": [
-																				{
-																					"component": "Gallery",
-																					"props": {
-																						"items": {
-																							"$": "items"
+																				"items": {
+																					"$": "items"
+																				},
+																				"src": {
+																					"$": "thumb"
+																				},
+																				"srcset": [
+																					{
+																						"src": {
+																							"$": "small"
 																						},
+																						"width": 640
+																					},
+																					{
 																						"src": {
 																							"$": "thumb"
 																						},
-																						"srcset": [
-																							{
-																								"src": {
-																									"$": "small"
-																								},
-																								"width": 640
-																							},
-																							{
-																								"src": {
-																									"$": "thumb"
-																								},
-																								"width": 1000
-																							},
-																							{
-																								"src": {
-																									"$": "large"
-																								},
-																								"width": 1440
-																							},
-																							{
-																								"src": {
-																									"$": "panorama"
-																								},
-																								"width": 6000
-																							}
-																						],
-																						"alt": {
-																							"$": "alt"
+																						"width": 1000
+																					},
+																					{
+																						"src": {
+																							"$": "large"
 																						},
-																						"aspectRatio": {
-																							"$": "aspectRatio"
+																						"width": 1440
+																					},
+																					{
+																						"src": {
+																							"$": "panorama"
 																						},
-																						"style": "carousel",
-																						"bleed": true,
-																						"like": {
-																							"$w": "feed.gallery.like"
-																						},
-																						"showAlt": true,
-																						"info": [
+																						"width": 6000
+																					}
+																				],
+																				"alt": {
+																					"$": "alt"
+																				},
+																				"aspectRatio": {
+																					"$": "aspectRatio"
+																				},
+																				"style": "carousel",
+																				"bleed": true,
+																				"like": {
+																					"$w": "feed.gallery.like"
+																				},
+																				"showAlt": true,
+																				"info": [
+																					{
+																						"parts": [
 																							{
-																								"parts": [
-																									{
-																										"value": {
-																											"$": "exif.make"
-																										},
-																										"omitRepeated": true
-																									},
-																									{
-																										"value": {
-																											"$": "exif.model"
-																										}
-																									}
-																								]
+																								"value": {
+																									"$": "exif.make"
+																								},
+																								"omitRepeated": true
 																							},
 																							{
-																								"parts": [
-																									{
-																										"value": {
-																											"$": ["exif.lensModel", "exif.lensMake"]
-																										}
-																									}
-																								]
-																							},
-																							{
-																								"parts": [
-																									{
-																										"value": {
-																											"$": "exif.focalLengthIn35mmFormat"
-																										}
-																									},
-																									{
-																										"value": {
-																											"$": "exif.fNumber"
-																										}
-																									},
-																									{
-																										"value": {
-																											"$": "exif.exposureTime"
-																										}
-																									},
-																									{
-																										"value": {
-																											"$": "exif.iSO"
-																										},
-																										"prefix": "ISO "
-																									}
-																								],
-																								"join": " · "
+																								"value": {
+																									"$": "exif.model"
+																								}
 																							}
 																						]
+																					},
+																					{
+																						"parts": [
+																							{
+																								"value": {
+																									"$": ["exif.lensModel", "exif.lensMake"]
+																								}
+																							}
+																						]
+																					},
+																					{
+																						"parts": [
+																							{
+																								"value": {
+																									"$": "exif.focalLengthIn35mmFormat"
+																								}
+																							},
+																							{
+																								"value": {
+																									"$": "exif.fNumber"
+																								}
+																							},
+																							{
+																								"value": {
+																									"$": "exif.exposureTime"
+																								}
+																							},
+																							{
+																								"value": {
+																									"$": "exif.iSO"
+																								},
+																								"prefix": "ISO "
+																							}
+																						],
+																						"join": " · "
 																					}
-																				},
+																				]
+																			}
+																		},
+																		{
+																			"component": "Row",
+																			"props": {
+																				"gap": "lg",
+																				"align": "center"
+																			},
+																			"children": [
 																				{
 																					"component": "Row",
 																					"props": {
@@ -3295,95 +3296,95 @@
 																									"sheet": true
 																								}
 																							}
-																						},
-																						{
-																							"component": "Stack",
-																							"props": {
-																								"when": {
-																									"$kit": ">=0.22.0"
-																								},
-																								"unless": "space"
-																							},
-																							"children": [
-																								{
-																									"component": "Use",
-																									"props": {
-																										"part": "#share"
-																									}
-																								}
-																							]
-																						},
-																						{
-																							"component": "Stack",
-																							"props": {
-																								"when": "inGroup"
-																							},
-																							"children": [
-																								{
-																									"component": "Use",
-																									"props": {
-																										"part": "#share"
-																									}
-																								}
-																							]
 																						}
 																					]
 																				},
 																				{
-																					"component": "Faces",
+																					"component": "Stack",
 																					"props": {
-																						"items": {
-																							"$": "favedByFollowing"
+																						"when": {
+																							"$kit": ">=0.22.0"
 																						},
-																						"src": {
-																							"$": ["avatarThumb", "avatar"]
-																						},
-																						"name": {
-																							"$": "displayName"
-																						},
-																						"handle": {
-																							"$": "handle"
-																						},
-																						"lead": {
-																							"$w": "feed.favorited.lead"
-																						},
-																						"others": {
-																							"$w": "feed.favorited.others"
-																						},
-																						"strong": true,
-																						"open": {
-																							"query": "social.grain.gallery.getFavorites",
-																							"params": {
-																								"gallery": {
-																									"$": "uri"
-																								}
+																						"unless": "space"
+																					},
+																					"children": [
+																						{
+																							"component": "Use",
+																							"props": {
+																								"part": "#share"
 																							}
 																						}
-																					}
+																					]
 																				},
 																				{
-																					"component": "Text",
+																					"component": "Stack",
 																					"props": {
-																						"value": {
-																							"$": "title"
-																						},
-																						"style": "strong"
-																					}
-																				},
-																				{
-																					"component": "RichText",
-																					"props": {
-																						"value": {
-																							"$": "description"
-																						},
-																						"format": "facets",
-																						"facets": {
-																							"$": "record.facets"
-																						},
-																						"clamp": 2
-																					}
+																						"when": "inGroup"
+																					},
+																					"children": [
+																						{
+																							"component": "Use",
+																							"props": {
+																								"part": "#share"
+																							}
+																						}
+																					]
 																				}
 																			]
+																		},
+																		{
+																			"component": "Faces",
+																			"props": {
+																				"items": {
+																					"$": "favedByFollowing"
+																				},
+																				"src": {
+																					"$": ["avatarThumb", "avatar"]
+																				},
+																				"name": {
+																					"$": "displayName"
+																				},
+																				"handle": {
+																					"$": "handle"
+																				},
+																				"lead": {
+																					"$w": "feed.favorited.lead"
+																				},
+																				"others": {
+																					"$w": "feed.favorited.others"
+																				},
+																				"strong": true,
+																				"open": {
+																					"query": "social.grain.gallery.getFavorites",
+																					"params": {
+																						"gallery": {
+																							"$": "uri"
+																						}
+																					}
+																				}
+																			}
+																		},
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": "title"
+																				},
+																				"style": "strong"
+																			}
+																		},
+																		{
+																			"component": "RichText",
+																			"props": {
+																				"value": {
+																					"$": "description"
+																				},
+																				"format": "facets",
+																				"facets": {
+																					"$": "record.facets"
+																				},
+																				"clamp": 2
+																			}
 																		}
 																	]
 																}
