@@ -2887,8 +2887,7 @@
 					},
 					"badge": [
 						{
-							"when": "space",
-							"unless": "inGroup",
+							"when": "privateSpace",
 							"icon": "lock",
 							"label": {
 								"$w": "app.covers.badge.followers.label"

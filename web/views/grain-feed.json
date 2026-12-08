@@ -2368,19 +2368,7 @@
 																												"$rkey": "uri"
 																											},
 																											"privatespace": {
-																												"$first": [
-																													{
-																														"$unless": [
-																															{
-																																"$": "inGroup"
-																															},
-																															{
-																																"$": "space"
-																															}
-																														]
-																													},
-																													null
-																												]
+																												"$first": [{ "$": "privateSpace" }, null]
 																											}
 																										},
 																										"fields": [
@@ -2540,19 +2528,7 @@
 																												"$rkey": "uri"
 																											},
 																											"privatespace": {
-																												"$first": [
-																													{
-																														"$unless": [
-																															{
-																																"$": "inGroup"
-																															},
-																															{
-																																"$": "space"
-																															}
-																														]
-																													},
-																													null
-																												]
+																												"$first": [{ "$": "privateSpace" }, null]
 																											}
 																										},
 																										"fields": [
@@ -3134,7 +3110,7 @@
 																						{
 																							"component": "Stack",
 																							"props": {
-																								"unless": "space"
+																								"unless": "privateSpace"
 																							},
 																							"children": [
 																								{
@@ -3148,23 +3124,7 @@
 																						{
 																							"component": "Stack",
 																							"props": {
-																								"when": "inGroup",
-																								"unless": "inGroup.submission"
-																							},
-																							"children": [
-																								{
-																									"component": "Use",
-																									"props": {
-																										"part": "grain.social#galleryFavoritePublic"
-																									}
-																								}
-																							]
-																						},
-																						{
-																							"component": "Stack",
-																							"props": {
-																								"when": "space",
-																								"unless": "inGroup"
+																								"when": "privateSpace"
 																							},
 																							"children": [
 																								{
@@ -3185,7 +3145,7 @@
 																											"space": {
 																												"type": "social.grain.actor.private",
 																												"at": {
-																													"$": "space"
+																													"$": "privateSpace"
 																												}
 																											},
 																											"record": {
@@ -3219,19 +3179,7 @@
 																										"$": "uri"
 																									},
 																									"privatespace": {
-																										"$first": [
-																											{
-																												"$unless": [
-																													{
-																														"$": "inGroup"
-																													},
-																													{
-																														"$": "space"
-																													}
-																												]
-																											},
-																											null
-																										]
+																										"$first": [{ "$": "privateSpace" }, null]
 																									}
 																								},
 																								"fields": [

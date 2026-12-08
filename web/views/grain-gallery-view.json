@@ -294,19 +294,7 @@
 																"$rkey": "response.gallery.uri"
 															},
 															"privatespace": {
-																"$first": [
-																	{
-																		"$unless": [
-																			{
-																				"$": "response.gallery.inGroup"
-																			},
-																			{
-																				"$": "response.gallery.space"
-																			}
-																		]
-																	},
-																	null
-																]
+																"$first": [{ "$": "response.gallery.privateSpace" }, null]
 															}
 														},
 														"fields": [
@@ -466,19 +454,7 @@
 																"$rkey": "response.gallery.uri"
 															},
 															"privatespace": {
-																"$first": [
-																	{
-																		"$unless": [
-																			{
-																				"$": "response.gallery.inGroup"
-																			},
-																			{
-																				"$": "response.gallery.space"
-																			}
-																		]
-																	},
-																	null
-																]
+																"$first": [{ "$": "response.gallery.privateSpace" }, null]
 															}
 														},
 														"fields": [
@@ -1182,19 +1158,7 @@
 														"$": "response.gallery.uri"
 													},
 													"privatespace": {
-														"$first": [
-															{
-																"$unless": [
-																	{
-																		"$": "response.gallery.inGroup"
-																	},
-																	{
-																		"$": "response.gallery.space"
-																	}
-																]
-															},
-															null
-														]
+														"$first": [{ "$": "response.gallery.privateSpace" }, null]
 													}
 												},
 												"fields": [
