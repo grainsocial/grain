@@ -1,0 +1,36 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.gallery.getGalleries",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Get gallery views by their AT URIs, as app.bsky.feed.getPosts gets posts: each as a feed's items carry it, in the order asked. One not found, deleted, or that a feed would not show the viewer (its author not shown, blocking or blocked by them or muted, hidden by a label, in the pool of a group they muted, or holding no photos) is left out, as is one in a group's members-only pool.",
+      "parameters": {
+        "type": "params",
+        "required": ["uris"],
+        "properties": {
+          "uris": {
+            "type": "array",
+            "description": "The galleries' AT URIs. One named twice is answered once, where it is first named.",
+            "items": { "type": "string", "format": "at-uri" },
+            "minLength": 1,
+            "maxLength": 25
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["galleries"],
+          "properties": {
+            "galleries": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.gallery.defs#galleryView" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -593,6 +593,99 @@ async fn a_gallery_titled_past_its_lexicon_is_shown_cut() {
 }
 
 #[tokio::test]
+async fn galleries_are_got_by_uri_as_the_feeds_show_them() {
+    let w = world().await;
+    let me = w.did.clone();
+    let first = w.posted(ALICE, "g1", &before(1), json!({}));
+    let second = w.posted(BOB, "g2", &before(2), json!({}));
+    let carol = w.posted(CAROL, "g3", &before(3), json!({}));
+    let erin = w.posted(ERIN, "g4", &before(4), json!({}));
+    let hidden = w.posted(ALICE, "g5", &before(5), json!({}));
+    w.label(&hidden, "spam", false, NOW);
+    let empty = w.put(
+        ALICE,
+        "social.grain.gallery",
+        "empty",
+        json!({"title": "Empty", "createdAt": before(6)}),
+    );
+    let deleted = w.posted(ALICE, "g7", &before(7), json!({}));
+    w.index.delete(&deleted).unwrap();
+    let dave = w.posted(DAVE, "g8", &before(8), json!({}));
+    w.index.take_down(DAVE).unwrap();
+    let missing = format!("at://{ALICE}/social.grain.gallery/nope");
+    // The viewer blocks Carol, mutes Erin, and favorited Bob's.
+    w.put(
+        &me,
+        "social.grain.graph.block",
+        "b1",
+        json!({"subject": CAROL, "createdAt": NOW}),
+    );
+    w.sql(
+        "INSERT INTO mute VALUES (?1, ?2, ?3)",
+        &[me.as_str(), ERIN, NOW],
+    );
+    let fav = w.put(
+        &me,
+        "social.grain.favorite",
+        "v1",
+        json!({"subject": second, "createdAt": NOW}),
+    );
+
+    let path = |uris: &[&str]| {
+        let query: Vec<String> = uris.iter().map(|u| format!("uris={u}")).collect();
+        format!(
+            "/xrpc/social.grain.gallery.getGalleries?{}",
+            query.join("&")
+        )
+    };
+    let got = |body: &Value| -> Vec<String> {
+        let galleries = body["galleries"].as_array();
+        let galleries = galleries.unwrap_or_else(|| panic!("{body}"));
+        let each = galleries
+            .iter()
+            .map(|g| g["uri"].as_str().unwrap().to_string());
+        each.collect()
+    };
+    let asked = [
+        second.as_str(),
+        &missing,
+        &carol,
+        "at://alice.test/social.grain.gallery/g1",
+        &hidden,
+        &empty,
+        &deleted,
+        &dave,
+        &erin,
+        &second,
+    ];
+
+    // To no one, in the order asked, each once: none blocked or muted.
+    let (status, body) = w.get(&path(&asked)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(got(&body), [second.as_str(), &carol, &first, &erin]);
+    assert!(body["galleries"][0].get("viewer").is_none());
+
+    // To the viewer, less whom they block and mute, as Recent has them.
+    let (status, body) = w.get_as(&path(&asked)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(got(&body), [second.as_str(), &first]);
+    assert_eq!(body["galleries"][0]["viewer"]["fav"], fav);
+    let recent = w.feed_as("recent", "").await;
+    has(&recent, &[&second, &first]);
+    assert_eq!(body["galleries"], recent["items"]);
+
+    // None found is no galleries; more than 25 is refused.
+    let (status, body) = w.get(&path(&[&missing])).await;
+    assert_eq!((status, body), (200, json!({"galleries": []})));
+    let many: Vec<&str> = std::iter::repeat_n(first.as_str(), 26).collect();
+    let (status, body) = w.get(&path(&many)).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (400, Some("InvalidRequest"))
+    );
+}
+
+#[tokio::test]
 async fn who_favorited_a_gallery_is_paged() {
     let w = world().await;
     let me = w.did.clone();

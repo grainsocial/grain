@@ -123,3 +123,15 @@ fn parameters_are_held_to_their_formats() {
         (vec!["a", "b"], Some(50))
     );
 }
+
+#[test]
+fn galleries_are_asked_for_one_to_twenty_five_at_a_time() {
+    let method = "social.grain.gallery.getGalleries";
+    let uri = |n: usize| format!("uris=at://did:plc:a/social.grain.gallery/g{n}");
+    let query = |n: usize| (0..n).map(uri).collect::<Vec<_>>().join("&");
+    let p = asked(method, &query(25)).unwrap();
+    assert_eq!(p.all("uris").len(), 25);
+    assert!(asked(method, &query(26)).unwrap_err().contains("uris"));
+    assert!(asked(method, "").unwrap_err().contains("uris"));
+    assert!(asked(method, "uris=nope").unwrap_err().contains("uris"));
+}

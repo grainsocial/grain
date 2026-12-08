@@ -1,13 +1,17 @@
-//! `social.grain.gallery.*`: one gallery, and who favorited it.
+//! `social.grain.gallery.*`: one gallery, a batch of them, and who
+//! favorited one.
 
+use super::feed::seen;
 use super::moderation::{not_taken_down, shown, unblocked};
 use super::views::put;
-use super::{Params, Reader, graph, page};
+use super::{Params, Reader, graph, list, page};
+use crate::index::Row;
 use crate::index::records::Gallery;
 use crate::xrpc::Failure;
 use axum::http::StatusCode;
 use rusqlite::params;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 /// The gallery `?1`, of an account shown, that no admin took down.
 pub fn gallery_sql() -> String {
@@ -42,6 +46,33 @@ pub fn get_gallery(r: &Reader, p: &Params) -> Result<Value, Failure> {
             "Gallery not found",
         )),
     }
+}
+
+/// The galleries of `?2`, a JSON list of URIs, that a feed would show the
+/// viewer `?1` ([`seen`]).
+pub fn galleries_sql() -> String {
+    format!(
+        "SELECT * FROM gallery g WHERE g.uri IN (SELECT value FROM json_each(?2)) AND {}",
+        seen("g")
+    )
+}
+
+/// `social.grain.gallery.getGalleries`: the galleries `uris` names, as a
+/// feed's items carry them, in the order asked, as Bluesky's
+/// `app.bsky.feed.getPosts` answers posts. One a feed would not show the
+/// viewer is left out, as is one found nowhere, and one in a members-only
+/// pool, which no index of public records holds.
+pub fn get_galleries(r: &Reader, p: &Params) -> Result<Value, Failure> {
+    let uris = p
+        .all("uris")
+        .into_iter()
+        .map(|uri| r.did_uri(uri))
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    let found = r.rows::<Gallery>(&galleries_sql(), params![r.viewer, list(&uris)])?;
+    let mut found: HashMap<String, Row<Gallery>> =
+        found.into_iter().map(|g| (g.uri.clone(), g)).collect();
+    let ordered = uris.iter().filter_map(|u| found.remove(u)).collect();
+    Ok(json!({ "galleries": r.galleries(ordered)? }))
 }
 
 /// A page of who favorited `?1`, the latest first, and how many they are:
@@ -84,5 +115,5 @@ pub fn get_favorites(r: &Reader, p: &Params) -> Result<Value, Failure> {
 #[cfg(test)]
 pub fn queries() -> Vec<String> {
     let (rows, count) = favorites_sql();
-    vec![gallery_sql(), rows, count]
+    vec![gallery_sql(), galleries_sql(), rows, count]
 }

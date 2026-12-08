@@ -85,6 +85,7 @@
             "social.grain.gallery.getCrossPost",
             "social.grain.gallery.getDeletionPlan",
             "social.grain.gallery.getFavorites",
+            "social.grain.gallery.getGalleries",
             "social.grain.gallery.getGallery",
             "social.grain.gallery.getLocations",
             "social.grain.gallery.getMovePlan",

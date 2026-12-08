@@ -98,6 +98,7 @@ pub const METHODS: &[(&str, Method)] = &[
     ("social.grain.actor.getProfile", actor::get_profile),
     ("social.grain.actor.getFavorites", actor::get_favorites),
     ("social.grain.gallery.getGallery", gallery::get_gallery),
+    ("social.grain.gallery.getGalleries", gallery::get_galleries),
     ("social.grain.gallery.getFavorites", gallery::get_favorites),
     (
         "social.grain.gallery.getDeletionPlan",
@@ -232,6 +233,7 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/gallery/getCrossPost.json"),
     include_str!("../../../../lexicons/social/grain/gallery/getDeletionPlan.json"),
     include_str!("../../../../lexicons/social/grain/gallery/getFavorites.json"),
+    include_str!("../../../../lexicons/social/grain/gallery/getGalleries.json"),
     include_str!("../../../../lexicons/social/grain/gallery/getGallery.json"),
     include_str!("../../../../lexicons/social/grain/gallery/getLocations.json"),
     include_str!("../../../../lexicons/social/grain/gallery/getMovePlan.json"),
@@ -468,10 +470,14 @@ impl Reader<'_> {
             .ok_or_else(|| Failure::invalid("Profile not found"))
     }
 
-    /// The `at-uri` parameter `name`, its authority made a DID where it is
-    /// a handle the index knows, as records are kept by their DID's URI.
+    /// The `at-uri` parameter `name`, as [`Reader::did_uri`] has it.
     pub fn record_uri(&self, params: &Params, name: &str) -> Result<String, Failure> {
-        let uri = params.required(name)?;
+        Ok(self.did_uri(params.required(name)?)?)
+    }
+
+    /// The record `uri`, its authority made a DID where it is a handle the
+    /// index knows, as records are kept by their DID's URI.
+    pub fn did_uri(&self, uri: &str) -> rusqlite::Result<String> {
         let at = AtUri::parse(uri)
             .ok()
             .filter(|at| at.collection().is_some());
