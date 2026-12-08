@@ -104,6 +104,9 @@
 				"name": {
 					"$": ["items.0.creator.displayName", "items.0.creator.handle"]
 				},
+				"open": {
+					"$": "items.0.creator.did"
+				},
 				"start": "uri",
 				"reverse": true,
 				"empty": {

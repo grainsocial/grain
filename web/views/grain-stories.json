@@ -106,6 +106,10 @@
 						"joins.who.handle"
 					]
 				},
+				"open": {
+					"$": ["items.0.creator.did", "joins.who.did"]
+				},
+				"seen": "viewer.viewed",
 				"empty": {
 					"$w": "stories.noStoriesRightNow.empty"
 				},
