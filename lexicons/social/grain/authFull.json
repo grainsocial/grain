@@ -5,7 +5,7 @@
     "main": {
       "type": "permission-set",
       "title": "Grain",
-      "detail": "Post, edit and delete your galleries, photos, stories, comments, favorites, follows, blocks and profile on Grain and in your groups, message people on Grain (with Grain's moderation in each conversation, to act on what breaks its rules), and use Grain as you",
+      "detail": "Post, edit and delete your photos, galleries, profile and messages.",
       "description": "Everything a Grain app does as an account: write and delete Grain's records in its repository, in its own repo of each group's pool it is in and of each conversation it is in, start conversations as their spaces' authority and name who is in them (the other account, Grain's appview reading, and Grain's moderation account writing its labels), and call Grain's methods at the service the include names (`include:social.grain.authFull?aud=did:web:grain.social%23grain_appview`). Grows as Grain does: a collection or method added here reaches signed-in accounts as their tokens are refreshed.",
       "permissions": [
         {
