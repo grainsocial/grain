@@ -1,24 +1,26 @@
-//! A conversation's space, read as a member of it: grain-serve is in each
-//! conversation's member list under its own DID, reading, and buys each
-//! credential with a delegation token it signs itself ([`AsGrain`]), with
-//! the key its DID document names `#atproto` ([`crate::did`]), as a PDS
-//! takes one from any DID whose document names a key so. No member's
-//! session is asked for anything.
+//! A space read as a member of it, the part conversations
+//! ([`crate::chat`]) and private accounts ([`crate::private`]) share:
+//! grain-serve is in each such space's member list under its own DID,
+//! reading, and buys each credential with a delegation token it signs
+//! itself ([`AsGrain`]), with the key its DID document names `#atproto`
+//! ([`crate::did`]), as a PDS takes one from any DID whose document names
+//! a key so. No member's session is asked for anything.
 //!
 //! Each credential registers grain-serve's notify endpoint
 //! ([`crate::spaces::sync`]), and is kept with the groups' by space. With
-//! it, a conversation's members are read from its authority's repo, as its
+//! it, a space's members are read from its authority's repo, as its
 //! memberspace policy publishes them (`com.atproto.memberspace.member`,
 //! a record a member keyed by their DID); its writers from its authority's
-//! PDS; and each member's messages from their own PDS: their writes since
-//! the revision last read (`listRepoOps`), else their repo whole
+//! PDS; and each writer's records of the collections its type holds
+//! ([`Reading::new`]'s `collections`) from their own PDS: their writes
+//! since the revision last read (`listRepoOps`), else their repo whole
 //! (`getRepo`), each vouched for by a MAC under a secret agreed with the
 //! repo's KEM key (`#atproto_kem`), or, for a repo whose DID document
 //! names none, its records as listed (`listRecords`).
 
 use crate::App;
-use crate::index::chat::{MESSAGE, Member, RepoAt};
-use crate::spaces::sync::{Syncer, all, xrpc_at};
+use crate::index::chat::{Member, RepoAt};
+use crate::spaces::sync::{Syncer, all, refusal, xrpc_at};
 use anyhow::{Context, Result};
 use atproto::keys::{Keypair, PublicKey};
 use atproto::space::{LtHash, SpaceLabel, SpaceRef, WriterUpdate, standing_labels};
@@ -85,7 +87,7 @@ impl Delegate for AsGrain {
     }
 }
 
-/// What a read of a member's repo found of their messages.
+/// What a read of a writer's repo found of its records there.
 pub enum Read {
     /// Every one of them, and where the read came to, if it says.
     Whole {
@@ -98,7 +100,7 @@ pub enum Read {
 }
 
 impl Read {
-    /// None of them: a repo with no messages there, or taken out.
+    /// None of them: a repo with no records there, or taken out.
     pub fn none() -> Read {
         Read::Whole {
             records: Vec::new(),
@@ -107,7 +109,28 @@ impl Read {
     }
 }
 
-/// A conversation, as grain-serve reads it now.
+/// Whether a repo's records in a space need no reading: its writer set
+/// entry (`listed`, none where it lists none, `Some(None)` where taken
+/// out) at the revision `kept` was read to, or it never wrote there and
+/// nothing of it is kept.
+pub fn unchanged(listed: Option<&Option<String>>, kept: Option<&RepoAt>) -> bool {
+    match (listed, kept) {
+        (Some(Some(rev)), Some(kept)) => *rev == kept.rev,
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// The CID `value`, a record's, comes to.
+pub fn cid_of(value: &serde_json::Value) -> String {
+    let record = atproto::drisl::Value::from_json(value);
+    let bytes = record
+        .map(|r| atproto::drisl::encode(&r))
+        .unwrap_or_default();
+    atproto::cid::Cid::of_cbor(&bytes).to_string()
+}
+
+/// A space, as grain-serve reads it now.
 pub struct Reading<'a> {
     app: &'a App,
     spaces: &'a Syncer,
@@ -116,12 +139,19 @@ pub struct Reading<'a> {
     /// Its authority's PDS.
     host: String,
     reader: Reader,
+    /// The collections of its type read of each writer.
+    collections: &'static [&'static str],
 }
 
 impl<'a> Reading<'a> {
-    /// `space`, read by `app` as grain-serve: refused for a server with no
-    /// DID, no `#atproto` key or no notify endpoint (it reads no groups).
-    pub async fn new(app: &'a App, space: &SpaceRef) -> Result<Reading<'a>> {
+    /// `space`, its writers' records of `collections` read by `app` as
+    /// grain-serve: refused for a server with no DID, no `#atproto` key or
+    /// no notify endpoint (it reads no groups).
+    pub async fn new(
+        app: &'a App,
+        space: &SpaceRef,
+        collections: &'static [&'static str],
+    ) -> Result<Reading<'a>> {
         let did = app.did.as_deref().context("this server has no DID")?;
         let key = app.admission.key.as_ref();
         let key = key.context("this server keeps no #atproto key")?;
@@ -140,15 +170,21 @@ impl<'a> Reading<'a> {
             named,
             host,
             reader,
+            collections,
         })
     }
 
-    /// Where `self` read the conversation: its authority's PDS.
+    /// Where `self` read the space: its authority's PDS.
     pub fn host(&self) -> &str {
         &self.host
     }
 
-    /// The authority's records of `collection` in the conversation.
+    /// Whether `collection` is one of those read.
+    fn wanted(&self, collection: &str) -> bool {
+        self.collections.contains(&collection)
+    }
+
+    /// The authority's records of `collection` in the space.
     async fn authority_records(&self, collection: &str) -> Result<Vec<space::Record>> {
         let at = xrpc_at(self.app, &self.host);
         let authority = &self.space.authority;
@@ -157,8 +193,8 @@ impl<'a> Reading<'a> {
         listed.context(format!("{collection} of {}", self.named))
     }
 
-    /// The conversation's member list, as its authority publishes it in
-    /// its own repo there, and only there: empty where it publishes none.
+    /// The space's member list, as its authority publishes it in its own
+    /// repo there, and only there: empty where it publishes none.
     pub async fn members(&self) -> Result<Vec<Member>> {
         let member = |r: space::Record| Member {
             did: member_did(&r.rkey),
@@ -170,19 +206,19 @@ impl<'a> Reading<'a> {
     }
 
     /// The labels Grain's moderation account, `repo`, wrote in its own
-    /// repo in the conversation, at its PDS: none where it wrote none.
+    /// repo in the space, at its PDS: none where it wrote none.
     async fn labels_of(&self, repo: &str) -> Result<Vec<space::Record>> {
         let (at, _) = self.server_of(repo).await?;
         let listed = all(self.reader.records(&at, repo, Some(LABEL)), LABEL).await;
         listed.context(format!("{LABEL} of {repo} in {}", self.named))
     }
 
-    /// What the `!takedown` labels standing in the conversation hide, as
-    /// `standing_labels` reads them: a message by its URI, an account by
-    /// its DID, the conversation by its space. Those in the authority's
-    /// repo there, and in `moderation`'s, Grain's moderation account's,
-    /// where its member list names it writing; labels in any other repo
-    /// are not read.
+    /// What the `!takedown` labels standing in the space hide, as
+    /// `standing_labels` reads them: a record by its URI, an account by
+    /// its DID, the space by its URI. Those in the authority's repo there,
+    /// and in `moderation`'s, Grain's moderation account's, where its
+    /// member list names it writing; labels in any other repo are not
+    /// read.
     pub async fn takedowns(&self, moderation: Option<&str>) -> Result<Vec<String>> {
         let mut listed = self.authority_records(LABEL).await?;
         if let Some(moderation) = moderation {
@@ -203,9 +239,8 @@ impl<'a> Reading<'a> {
         Ok(hidden)
     }
 
-    /// Each repo that wrote in the conversation, and the revision it is
-    /// at, none for one taken out; the space read as at the newest
-    /// revision listed.
+    /// Each repo that wrote in the space, and the revision it is at, none
+    /// for one taken out; the space read as at the newest revision listed.
     pub async fn writers(&self) -> Result<HashMap<String, Option<String>>> {
         let listed = all(self.reader.writers(None), "the writers").await;
         let listed = listed.context(format!("the writers of {}", self.named))?;
@@ -229,9 +264,37 @@ impl<'a> Reading<'a> {
         Ok((xrpc_at(self.app, &pds), kem))
     }
 
-    /// `repo`'s messages, read whole: its repo as its PDS vouches for it
+    /// `repo`'s records read again: from `kept`, the revision read before,
+    /// where that read vouched for one, else whole, as is one whose writes
+    /// since cannot be read; none for a repo its writer set entry says was
+    /// taken out (`listed`), as `listWriters` confirms, or its PDS says
+    /// has none there.
+    pub async fn repo(
+        &self,
+        repo: &str,
+        kept: Option<&RepoAt>,
+        listed: Option<&Option<String>>,
+    ) -> Result<Read> {
+        let since = match kept.filter(|k| k.hash.is_some()) {
+            Some(from) if listed != Some(&None) => self.since(repo, from).await.ok(),
+            _ => None,
+        };
+        match since {
+            Some(read) => Ok(read),
+            None if listed == Some(&None) => Ok(Read::none()),
+            None => {
+                let rev = listed.cloned().flatten();
+                match self.whole(repo, rev.as_deref()).await {
+                    Err(e) if refusal(&e) == Some("RepoNotFound") => Ok(Read::none()),
+                    other => other,
+                }
+            }
+        }
+    }
+
+    /// `repo`'s records, read whole: its repo as its PDS vouches for it
     /// ([`Reading::vouched`]), or, where its document names no KEM key, its
-    /// messages as listed ([`Reading::listed`]).
+    /// records as listed ([`Reading::listed`]).
     pub async fn whole(&self, repo: &str, listed: Option<&str>) -> Result<Read> {
         let (at, kem) = self.server_of(repo).await?;
         match kem {
@@ -241,14 +304,15 @@ impl<'a> Reading<'a> {
     }
 
     /// `repo`'s repo whole at `at`, its PDS, as it vouches for it under a
-    /// secret agreed with `kem`, its KEM key (`getRepo`): its messages,
-    /// and its revision and set hash, to read its writes since from.
+    /// secret agreed with `kem`, its KEM key (`getRepo`): its records of
+    /// the collections read, and its revision and set hash, to read its
+    /// writes since from.
     pub async fn vouched(&self, at: &Xrpc, repo: &str, kem: &PublicKey) -> Result<Read> {
         let got = self.reader.repo(at, (repo, kem)).await;
         let got = got.context(format!("{} of {repo}", self.named))?;
         let records = got.records.into_iter();
         Ok(Read::Whole {
-            records: records.filter(|r| r.collection == MESSAGE).collect(),
+            records: records.filter(|r| self.wanted(&r.collection)).collect(),
             at: Some(RepoAt {
                 rev: got.commit.rev,
                 hash: Some(got.hash.state()),
@@ -256,14 +320,17 @@ impl<'a> Reading<'a> {
         })
     }
 
-    /// `repo`'s messages at `at`, its PDS, as it lists them
-    /// (`listRecords`), vouched for by nothing but the credential, at
-    /// `listed`, the revision its writer set entry says: with no set hash,
-    /// so read whole the next time too.
+    /// `repo`'s records of the collections read at `at`, its PDS, as it
+    /// lists them (`listRecords`), vouched for by nothing but the
+    /// credential, at `listed`, the revision its writer set entry says:
+    /// with no set hash, so read whole the next time too.
     pub async fn listed(&self, at: &Xrpc, repo: &str, listed: Option<&str>) -> Result<Read> {
-        let listing = self.reader.records(at, repo, Some(MESSAGE));
-        let records = all(listing, "the messages").await;
-        let records = records.context(format!("{} of {repo}", self.named))?;
+        let mut records = Vec::new();
+        for collection in self.collections {
+            let listing = self.reader.records(at, repo, Some(collection));
+            let read = all(listing, collection).await;
+            records.extend(read.context(format!("{} of {repo}", self.named))?);
+        }
         let at = listed.map(|rev| RepoAt {
             rev: rev.to_string(),
             hash: None,
@@ -271,11 +338,11 @@ impl<'a> Reading<'a> {
         Ok(Read::Whole { records, at })
     }
 
-    /// `repo`'s messages changed since `from`, a read before that kept
-    /// its set hash: refused where its document names no KEM key, or its
+    /// `repo`'s records changed since `from`, a read before that kept its
+    /// set hash: refused where its document names no KEM key, or its
     /// writes run past [`MOST_OPS_PAGES`] pages (a log its PDS writes, read
-    /// under the conversation's turn), for it to be read whole. A write
-    /// whose value does not come to its CID reads as a deletion.
+    /// under the space's turn), for it to be read whole. A write whose
+    /// value does not come to its CID reads as a deletion.
     pub async fn since(&self, repo: &str, from: &RepoAt) -> Result<Read> {
         let hash = from.hash.as_deref().unwrap_or_default();
         let hash = LtHash::from_state(hash)?;
@@ -289,12 +356,22 @@ impl<'a> Reading<'a> {
         let log = self.reader.ops(&at, (repo, &kem), &from, MOST_OPS_PAGES);
         let log = log.await?;
         anyhow::ensure!(log.next.is_none(), "writes past {MOST_OPS_PAGES} pages");
-        let (changes, _) = log.changes(|c| c == MESSAGE)?;
+        let (changes, _) = log.changes(|c| self.wanted(c))?;
         let at = RepoAt {
             rev: log.commit.rev,
             hash: Some(log.hash.state()),
         };
         Ok(Read::Changes { changes, at })
+    }
+
+    /// The file `cid` that `repo` holds in the space, at its PDS: its type
+    /// and bytes, which are what the CID says.
+    pub async fn blob(&self, repo: &str, cid: &str) -> Result<(String, axum::body::Bytes)> {
+        let cid = atproto::cid::Cid::parse(cid).map_err(|e| anyhow::anyhow!("{cid}: {e}"))?;
+        let (at, _) = self.server_of(repo).await?;
+        let blob = self.reader.blob(&at, repo, &cid).await?;
+        let mime = blob.mime_type.unwrap_or("application/octet-stream".into());
+        Ok((mime, blob.bytes))
     }
 }
 
@@ -312,10 +389,67 @@ pub fn member_did(rkey: &str) -> String {
     rkey.to_string()
 }
 
+/// The accounts in a space started by `authority`, as its `members` list
+/// says: its authority, reading and writing, and each account it names
+/// but Grain's own (`grain`: its appview, and its moderation account),
+/// which are no people in it.
+pub fn accounts(authority: &str, grain: &[&str], members: &[Member]) -> Vec<Member> {
+    let theirs = Member {
+        did: authority.to_string(),
+        read: true,
+        write: true,
+    };
+    let others = members
+        .iter()
+        .filter(|m| !grain.contains(&m.did.as_str()) && m.did != authority);
+    std::iter::once(theirs).chain(others.cloned()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use atproto::space_auth::{Expect, verify};
+
+    fn member(did: &str, read: bool, write: bool) -> Member {
+        Member {
+            did: did.into(),
+            read,
+            write,
+        }
+    }
+
+    #[test]
+    fn a_conversations_accounts_are_its_authority_and_those_it_names() {
+        let (a, b, c, g, m) = (
+            "did:plc:a",
+            "did:plc:b",
+            "did:plc:c",
+            "did:web:grain.social",
+            "did:plc:moderation",
+        );
+        let listed = [
+            member(b, true, true),
+            member(g, true, false),
+            member(c, true, false),
+            member(m, false, true),
+        ];
+        let found = accounts(a, &[g, m], &listed);
+        assert_eq!(
+            found,
+            [
+                member(a, true, true),
+                member(b, true, true),
+                member(c, true, false)
+            ]
+        );
+        // The authority named too is the authority.
+        let named = [member(a, false, false), member(b, true, true)];
+        assert_eq!(
+            accounts(a, &[g], &named),
+            [member(a, true, true), member(b, true, true)]
+        );
+        assert_eq!(accounts(a, &[g], &[]), [member(a, true, true)]);
+    }
 
     #[test]
     fn grain_signs_its_own_delegation_tokens_with_its_p256_key() {
@@ -368,5 +502,27 @@ mod tests {
             "did:web:localhost%3A2583"
         );
         assert_eq!(member_did("did:web:a.test:x"), "did:web:a.test:x");
+    }
+
+    #[test]
+    fn a_repo_is_read_again_only_where_its_writer_set_entry_moved() {
+        let at = |rev: &str| RepoAt {
+            rev: rev.into(),
+            hash: None,
+        };
+        let listed = |rev: &str| Some(rev.to_string());
+        assert!(unchanged(Some(&listed("a")), Some(&at("a"))));
+        assert!(!unchanged(Some(&listed("b")), Some(&at("a"))));
+        assert!(unchanged(None, None), "never wrote there");
+        assert!(!unchanged(Some(&listed("a")), None));
+        assert!(!unchanged(Some(&None), Some(&at("a"))), "taken out");
+        assert!(!unchanged(None, Some(&at("a"))));
+    }
+
+    #[test]
+    fn a_record_comes_to_its_cid() {
+        let value = serde_json::json!({"text": "hi", "createdAt": "2026-01-01T00:00:00Z"});
+        assert!(cid_of(&value).starts_with("bafyrei"));
+        assert_ne!(cid_of(&value), cid_of(&serde_json::json!({"text": "ho"})));
     }
 }

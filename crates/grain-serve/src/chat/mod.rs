@@ -7,7 +7,7 @@
 //! stay in its own repo in the space.
 //!
 //! grain-serve is a member, and reads each conversation under its own DID
-//! ([`space`]), keeps a copy of it in the index ([`sync`]), answers what it
+//! ([`crate::spaces::member`]), keeps a copy of it in the index ([`sync`]), answers what it
 //! shows of it to whom ([`read`]), and pushes each new message to the
 //! accounts it shows to ([`read::pushes`]). Here:
 //!
@@ -30,7 +30,6 @@
 //! log ([`crate::read::log`]).
 
 pub mod read;
-pub mod space;
 pub mod sync;
 
 use crate::App;

@@ -162,12 +162,14 @@ records! {
         model: Option<String> = "model",
     }
 
-    /// An account's grain profile.
+    /// An account's grain profile, and who sees what it posts while
+    /// private (`visibility`: `followers`, or none for `public`).
     Profile: "social.grain.actor.profile" => "profile" {
         display_name: Option<String> = "displayName",
         description: Option<String> = "description",
         avatar: Option<Json> = "avatar",
         created_at: Option<String> = "createdAt",
+        visibility: Option<String> = "visibility",
     }
 
     Follow: "social.grain.graph.follow" => "follow" {

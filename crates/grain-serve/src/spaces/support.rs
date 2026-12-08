@@ -153,12 +153,15 @@ pub(crate) fn index(app: &App) -> Result<&crate::index::Index, Failure> {
 }
 
 /// `social.grain.server.getSpaceSupport`: whether the caller's
-/// PDS, as its DID document names it, serves spaces.
+/// PDS, as its DID document names it, serves spaces; beside it, Grain's
+/// moderation account, which a private account's space names writing,
+/// and the caller's own private space, where Grain holds it read with
+/// its member list published, whatever its profile and the flag say.
 pub async fn get_space_support(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
     Query(params): Query<HashMap<String, String>>,
-) -> Result<Json<Support>, Failure> {
+) -> Result<Json<Value>, Failure> {
     let did = crate::viewer::viewer(&app, &headers, GET).await?;
     let did = did.ok_or_else(Failure::authentication_required)?;
     let force = match params.get("force").map(String::as_str) {
@@ -171,7 +174,16 @@ pub async fn get_space_support(
     };
     let pds = grain::identity::resolve_pds(&app.ctx, &did).await;
     let pds = pds.map_err(|e| super::upstream(format!("finding {did}'s PDS: {e:#}")))?;
-    Ok(Json(support(&app, &pds, force).await?))
+    let found = support(&app, &pds, force).await?;
+    let mut out = serde_json::to_value(found).expect("a support serializes");
+    if let Some(moderation) = &app.moderation {
+        out["moderation"] = moderation.as_str().into();
+    }
+    if index(&app)?.private_read(&did)? {
+        let (kind, key) = (crate::private::KIND, crate::private::KEY);
+        out["private"] = format!("at:space/{did}/{kind}/{key}").into();
+    }
+    Ok(Json(out))
 }
 
 #[cfg(test)]

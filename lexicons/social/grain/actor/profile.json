@@ -26,7 +26,13 @@
             "accept": ["image/png", "image/jpeg"],
             "maxSize": 1000000
           },
-          "createdAt": { "type": "string", "format": "datetime" }
+          "createdAt": { "type": "string", "format": "datetime" },
+          "visibility": {
+            "type": "string",
+            "description": "Who sees what the account posts from now on: public, everyone, as any record; followers, only the followers it approves, each post kept in its social.grain.actor.private space. Left out, public. What it posted while public stays public, and what it posted while private stays in the space.",
+            "knownValues": ["public", "followers"],
+            "maxLength": 64
+          }
         }
       }
     }

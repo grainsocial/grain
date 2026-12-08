@@ -6,7 +6,10 @@
 //! found as it is asked for. Each [`ARMS`] is one way a record does:
 //!
 //! - a favorite of the account's gallery, story or comment;
-//! - a follow of it;
+//! - a follow of it: a `follow-request` while it asks to follow a private
+//!   account, as `getFollowRequests` lists one, and left out once denied;
+//!   approved, the plain `follow` it reads as from then on, approval
+//!   itself notifying no one;
 //! - a reply to its comment;
 //! - a top-level comment on its gallery (a `gallery-comment-mention` if
 //!   it mentions the account too) or its story;
@@ -24,6 +27,15 @@
 //!   its record given or taken back, of grain (its own DID) as the author,
 //!   with the label named (`label`). They are pushed as they are kept.
 //!
+//! Beside them, [`PRIVATE_ARMS`]: a favorite or comment kept in a private
+//! account's space ([`crate::index::private`]), of a gallery, story or
+//! comment there, notifies the record's author as the public arms would,
+//! by the same reasons, under its `at:space/` URI, its gallery or story
+//! (`on`) one there too. Only while the account is private and its space
+//! shows both to the recipient and to the author
+//! ([`crate::index::private::sees`]), and neither record is hidden there
+//! ([`crate::index::private::shown`]). Mentions in them are not read.
+//!
 //! None is of the account's own doing, and each leaves out what reads
 //! leave out ([`moderation`]): an author not shown, one blocking or
 //! blocked by the account, one it muted, and a record carrying a label
@@ -33,7 +45,9 @@
 //!
 //! They run the latest first by `indexedAt`: when the index first held
 //! the record, or when the record says it was made if that is earlier,
-//! as Bluesky sorts them. One is read where the viewer's `seenAt`
+//! as Bluesky sorts them; a private space's records, which the index
+//! keeps no time of holding, by when they say they were made, as their
+//! other reads page them. One is read where the viewer's `seenAt`
 //! ([`crate::notification`]) is at or past it, and the unread count is
 //! of those past it.
 //!
@@ -43,18 +57,21 @@
 //! account: [`arising`] is who the record notifies, with the push
 //! preference in place of the in-app one. The step that sends pushes
 //! calls it for each record the stream creates (not backfill's, which are
-//! old news), and [`unread_count`] for the badge.
+//! old news), and [`unread_count`] for the badge; [`private_arising`] for
+//! each favorite or comment a read of a private space keeps new.
 //!
 //! [`schema`]: crate::index::schema
 //! [`moderation`]: super::moderation
 
 use super::moderation::{shown, unblocked, unhidden, unhidden_by_author, unmuted};
-use super::views::{galleries_at_sql, gallery_title, put};
+use super::views::{TITLE, galleries_at_sql, gallery_title, put};
 use super::{Params, Reader, list, page};
 use crate::cdn::AVATAR;
 use crate::index::moderation::notice;
+use crate::index::private::{private, record_uri, sees};
 use crate::index::records::{Gallery, GalleryItem, Story};
 use crate::xrpc::Failure;
+use atproto::space::SpaceRecordUri;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -114,12 +131,13 @@ const ARMS: &[Arm] = &[
     Arm {
         from: "follow a",
         recipient: "a.subject",
-        reason: "'follow'",
+        // `{asked}` and `{denied}` stand for [`asked`] and [`DENIED`].
+        reason: "CASE WHEN {asked} THEN 'follow-request' ELSE 'follow' END",
         kind: "follows",
         on: "NULL",
         text: "NULL",
         reply_text: "NULL",
-        only: "1",
+        only: "NOT ({asked} AND {denied})",
     },
     Arm {
         from: "comment a JOIN comment s ON s.uri = a.reply_to",
@@ -200,12 +218,122 @@ const ARMS: &[Arm] = &[
     },
 ];
 
+/// One way a favorite or comment kept in a private account's space
+/// notifies an account: `a`, the record, of `s`, the record there it is
+/// of, whose author it notifies.
+struct PrivateArm {
+    /// The collection of `a`.
+    collection: &'static str,
+    /// The collection of `s`.
+    of: &'static str,
+    /// Whether `a` answers `s` by its `replyTo`, as a reply does, rather
+    /// than by its `subject`.
+    reply: bool,
+    reason: &'static str,
+    kind: &'static str,
+    on: &'static str,
+    text: &'static str,
+    reply_text: &'static str,
+    only: &'static str,
+}
+
+/// Each way a favorite or comment in a private account's space notifies
+/// an account ([the module](self)).
+const PRIVATE_ARMS: &[PrivateArm] = &[
+    PrivateArm {
+        collection: "social.grain.favorite",
+        of: "social.grain.gallery",
+        reply: false,
+        reason: "'gallery-favorite'",
+        kind: "favorites",
+        on: "a.subject",
+        text: "NULL",
+        reply_text: "NULL",
+        only: "1",
+    },
+    PrivateArm {
+        collection: "social.grain.favorite",
+        of: "social.grain.story",
+        reply: false,
+        reason: "'story-favorite'",
+        kind: "favorites",
+        on: "a.subject",
+        text: "NULL",
+        reply_text: "NULL",
+        only: "1",
+    },
+    PrivateArm {
+        collection: "social.grain.favorite",
+        of: "social.grain.comment",
+        reply: false,
+        reason: "'comment-favorite'",
+        kind: "favorites",
+        on: "s.subject",
+        text: "json_extract(s.value, '$.text')",
+        reply_text: "NULL",
+        only: "1",
+    },
+    PrivateArm {
+        collection: "social.grain.comment",
+        of: "social.grain.comment",
+        reply: true,
+        reason: "'reply'",
+        kind: "comments",
+        on: "a.subject",
+        text: "json_extract(a.value, '$.text')",
+        reply_text: "json_extract(s.value, '$.text')",
+        only: "1",
+    },
+    PrivateArm {
+        collection: "social.grain.comment",
+        of: "social.grain.gallery",
+        reply: false,
+        reason: "'gallery-comment'",
+        kind: "comments",
+        on: "a.subject",
+        text: "json_extract(a.value, '$.text')",
+        reply_text: "NULL",
+        only: "json_extract(a.value, '$.replyTo') IS NULL",
+    },
+    PrivateArm {
+        collection: "social.grain.comment",
+        of: "social.grain.story",
+        reply: false,
+        reason: "'story-comment'",
+        kind: "comments",
+        on: "a.subject",
+        text: "json_extract(a.value, '$.text')",
+        reply_text: "NULL",
+        only: "json_extract(a.value, '$.replyTo') IS NULL",
+    },
+];
+
+/// SQL that holds where the follow `a` asks to follow a private account,
+/// as `getFollowRequests` lists one ([`super::graph::requests_sql`]): its
+/// subject private, its member list not naming the follow's author.
+fn asked() -> String {
+    format!(
+        "({} AND NOT EXISTS (SELECT 1 FROM private_member pm
+           WHERE pm.account = a.subject AND pm.did = a.did))",
+        private("a.subject")
+    )
+}
+
+/// SQL that holds where the account the follow `a` is of denied its
+/// author since it was made, by the earlier of when its record says and
+/// when the index first held it, as `getFollowRequests` judges it.
+const DENIED: &str = "EXISTS (SELECT 1 FROM follow_denied pd
+  WHERE pd.did = a.subject AND pd.follower = a.did
+  AND pd.created_at >= min(coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', a.created_at),
+    a.indexed_at), a.indexed_at))";
+
 /// Which notifications a query finds.
 #[derive(Clone, Copy)]
 pub enum Of {
     /// Those of the account `?1`.
     Recipient,
-    /// Those the record `?1` gives rise to.
+    /// Those the record `?1` gives rise to; of [`private_union`], the
+    /// record `?4` of `?2`'s `?3` in `?1`'s private space.
     Record,
 }
 
@@ -222,14 +350,32 @@ pub enum Way {
 const SORT_AT: &str =
     "min(coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', a.created_at), a.indexed_at), a.indexed_at)";
 
-/// The notifications `of` names, reaching their recipients `way`: a row
-/// each, of `recipient, uri, did, created_at, sort_at, reason, on_uri,
-/// text, reply_text`.
-pub fn union(of: Of, way: Way) -> String {
+/// A private space's record's `indexedAt`: when it says it was made, in
+/// UTC, as the index keeps no time it first held it.
+const PRIVATE_SORT_AT: &str =
+    "coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', a.created_at), a.created_at)";
+
+/// SQL that holds where the recipient `r` wants a notification of `kind`
+/// by the author `a.did` reaching it `way`, as its preferences say.
+fn wanted(r: &str, kind: &str, way: Way) -> String {
     let wanted = match way {
         Way::InApp => "in_app",
         Way::Push => "push",
     };
+    format!(
+        "NOT EXISTS (SELECT 1 FROM notification_pref p
+           WHERE p.did = {r} AND p.kind = '{kind}' AND (p.{wanted} = 0
+             OR (p.from_follows = 1 AND NOT EXISTS
+               (SELECT 1 FROM follow o WHERE o.did = {r} AND o.subject = a.did))))"
+    )
+}
+
+/// The notifications `of` names, reaching their recipients `way`: a row
+/// each, of `recipient, uri, did, created_at, sort_at, reason, on_uri,
+/// text, reply_text`.
+pub fn union(of: Of, way: Way) -> String {
+    let (asked, denied) = (asked(), DENIED);
+    let requests = |sql: &str| sql.replace("{asked}", &asked).replace("{denied}", denied);
     ARMS.iter()
         .map(|arm| {
             let r = arm.recipient;
@@ -249,27 +395,84 @@ pub fn union(of: Of, way: Way) -> String {
                    {reply_text} AS reply_text
                  FROM {from}
                  WHERE {pick} AND a.did <> {r} AND ({only}) AND {flagged} AND {shown} AND {unblocked}
-                   AND {unmuted} AND {unhidden} AND {unhidden_by_author}
-                   AND NOT EXISTS (SELECT 1 FROM notification_pref p
-                     WHERE p.did = {r} AND p.kind = '{kind}' AND (p.{wanted} = 0
-                       OR (p.from_follows = 1 AND NOT EXISTS
-                         (SELECT 1 FROM follow o WHERE o.did = {r} AND o.subject = a.did))))",
-                reason = arm.reason,
+                   AND {unmuted} AND {unhidden} AND {unhidden_by_author} AND {wanted}",
+                reason = requests(arm.reason),
                 on = arm.on,
                 text = arm.text,
                 reply_text = arm.reply_text,
                 from = arm.from,
-                only = arm.only,
-                kind = arm.kind,
+                only = requests(arm.only),
                 shown = shown("a.did"),
                 unblocked = unblocked("a.did", r),
                 unmuted = unmuted("a.did", r),
                 unhidden = unhidden("a.uri"),
                 unhidden_by_author = unhidden_by_author("a.uri"),
+                wanted = wanted(r, arm.kind, way),
             )
         })
         .collect::<Vec<_>>()
         .join("\nUNION ALL\n")
+}
+
+/// The notifications `of` names of favorites and comments in private
+/// accounts' spaces ([`PRIVATE_ARMS`]), reaching their recipients `way`,
+/// in the rows [`union`] gives: each while its space shows to both its
+/// recipient and its author, neither record hidden there.
+pub fn private_union(of: Of, way: Way) -> String {
+    let of_s = record_uri("s");
+    PRIVATE_ARMS
+        .iter()
+        .map(|arm| {
+            let pick = match of {
+                Of::Recipient => "m.did = ?1 AND s.did = ?1",
+                Of::Record => "a.account = ?1 AND a.did = ?2 AND a.collection = ?3 AND a.rkey = ?4",
+            };
+            let answers = match arm.reply {
+                false => format!("a.subject = {of_s}"),
+                true => {
+                    format!("s.subject = a.subject AND json_extract(a.value, '$.replyTo') = {of_s}")
+                }
+            };
+            format!(
+                "SELECT s.did AS recipient, {uri} AS uri, a.did AS did, a.created_at AS created_at,
+                   {PRIVATE_SORT_AT} AS sort_at, {reason} AS reason, {on} AS on_uri, {text} AS text,
+                   {reply_text} AS reply_text
+                 FROM private_record a
+                   JOIN private_record s ON s.account = a.account AND s.collection = '{of}'
+                     AND {answers}
+                   JOIN private_member m ON m.account = s.account AND m.did = s.did
+                 WHERE {pick} AND a.collection = '{collection}' AND a.did <> s.did AND ({only})
+                   AND {shown_a} AND {shown_s} AND {sees_recipient} AND {sees_author}
+                   AND {unblocked} AND {unmuted} AND {wanted}",
+                uri = record_uri("a"),
+                reason = arm.reason,
+                on = arm.on,
+                text = arm.text,
+                reply_text = arm.reply_text,
+                of = arm.of,
+                collection = arm.collection,
+                only = arm.only,
+                shown_a = crate::index::private::shown("a"),
+                shown_s = crate::index::private::shown("s"),
+                sees_recipient = sees("a.account", "s.did"),
+                sees_author = sees("a.account", "a.did"),
+                unblocked = unblocked("a.did", "s.did"),
+                unmuted = unmuted("a.did", "s.did"),
+                wanted = wanted("s.did", arm.kind, way),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\nUNION ALL\n")
+}
+
+/// The notifications of the account `?1`, reaching it `way`: [`union`]'s
+/// and [`private_union`]'s.
+fn of_recipient(way: Way) -> String {
+    format!(
+        "{}\nUNION ALL\n{}",
+        union(Of::Recipient, way),
+        private_union(Of::Recipient, way)
+    )
 }
 
 /// A page of `?1`'s notifications, the latest first, from past
@@ -278,7 +481,7 @@ pub fn list_sql() -> String {
     format!(
         "SELECT uri, did, created_at, sort_at, reason, on_uri, text, reply_text
          FROM ({}) WHERE (sort_at, uri) < (?2, ?3) ORDER BY sort_at DESC, uri DESC LIMIT ?4",
-        union(Of::Recipient, Way::InApp)
+        of_recipient(Way::InApp)
     )
 }
 
@@ -286,7 +489,7 @@ pub fn list_sql() -> String {
 pub fn count_sql() -> String {
     format!(
         "SELECT count(*) FROM ({}) WHERE sort_at > ?2",
-        union(Of::Recipient, Way::InApp)
+        of_recipient(Way::InApp)
     )
 }
 
@@ -295,6 +498,15 @@ pub fn arising_sql() -> String {
     format!(
         "SELECT recipient, reason FROM ({}) ORDER BY recipient, reason",
         union(Of::Record, Way::Push)
+    )
+}
+
+/// Whom the favorite or comment `?4` of `?2`'s `?3` in `?1`'s private
+/// space notifies, by push, and why.
+pub fn private_arising_sql() -> String {
+    format!(
+        "SELECT recipient, reason FROM ({}) ORDER BY recipient, reason",
+        private_union(Of::Record, Way::Push)
     )
 }
 
@@ -317,6 +529,19 @@ pub fn unread_count(db: &Connection, did: &str) -> rusqlite::Result<i64> {
 pub fn arising(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, String)>> {
     let mut stmt = db.prepare_cached(&arising_sql())?;
     let rows = stmt.query_map([uri], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect()
+}
+
+/// Whom `at`, a favorite or comment in a private account's space,
+/// notifies, and why, where they want it pushed: a `(recipient, reason)`
+/// each.
+pub fn private_arising(
+    db: &Connection,
+    at: &SpaceRecordUri,
+) -> rusqlite::Result<Vec<(String, String)>> {
+    let mut stmt = db.prepare_cached(&private_arising_sql())?;
+    let parts = [&at.space.authority, &at.author, &at.collection, &at.rkey];
+    let rows = stmt.query_map(parts, |r| Ok((r.get(0)?, r.get(1)?)))?;
     rows.collect()
 }
 
@@ -350,6 +575,42 @@ fn stories_sql() -> String {
 const ITEMS_SQL: &str = "SELECT * FROM gallery_item i
   WHERE i.gallery IN (SELECT value FROM json_each(?1)) ORDER BY i.position, i.uri";
 
+/// The story `?3` of `?2`'s in `?1`'s private space, its value, where it
+/// shows to `?4`.
+fn private_story_sql() -> String {
+    format!(
+        "SELECT s.value FROM private_record s
+         WHERE s.account = ?1 AND s.did = ?2 AND s.collection = 'social.grain.story'
+           AND s.rkey = ?3 AND {} AND {}",
+        crate::index::private::shown("s"),
+        sees("?1", "?4")
+    )
+}
+
+/// Whether `uri` is a story in a private account's space that shows to
+/// `viewer`: if so, its picture's signed URL, if this server draws one.
+fn private_story(r: &Reader, viewer: &str, uri: &str) -> rusqlite::Result<Option<Option<String>>> {
+    let Some(at) = SpaceRecordUri::parse(uri)
+        .ok()
+        .filter(|at| at.collection == "social.grain.story")
+    else {
+        return Ok(None);
+    };
+    let account = at.space.authority.as_str();
+    let found: Option<String> =
+        r.db.query_row(
+            &private_story_sql(),
+            params![account, at.author, at.rkey, viewer],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(found.map(|value| {
+        let value: Value = serde_json::from_str(&value).unwrap_or_default();
+        let cid = value["media"]["ref"]["$link"].as_str();
+        cid.and_then(|cid| r.cdn.space_url(account, "private", &at.author, cid))
+    }))
+}
+
 /// `social.grain.notification.listNotifications`: a page of the viewer's
 /// notifications, the latest first, each said read or not.
 pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
@@ -377,9 +638,17 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
     dids.sort_unstable();
     dids.dedup();
     let authors = r.profiles(&dids)?;
+    // Those of private accounts' spaces, drawn as the viewer sees them.
+    let mut spaced: Vec<&str> = rows
+        .iter()
+        .filter_map(|n| n.on.as_deref())
+        .filter(|on| on.starts_with("at:space/"))
+        .collect();
+    spaced.sort_unstable();
+    spaced.dedup();
     let on: Vec<&str> = rows.iter().filter_map(|n| n.on.as_deref()).collect();
     let on = list(&on);
-    let galleries: HashMap<String, String> = r
+    let mut galleries: HashMap<String, String> = r
         .rows::<Gallery>(&galleries_at_sql(), [&on])?
         .into_iter()
         .map(|g| {
@@ -390,7 +659,7 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let items = r.rows::<GalleryItem>(ITEMS_SQL, [&on])?;
     let photo_uris: Vec<&str> = items.iter().map(|i| i.record.item.as_str()).collect();
     let photos = r.photos(&photo_uris)?;
-    let mut covers: HashMap<&str, String> = HashMap::new();
+    let mut covers: HashMap<String, String> = HashMap::new();
     for item in &items {
         let gallery = item.record.gallery.as_str();
         if covers.contains_key(gallery) {
@@ -398,10 +667,10 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
         }
         let photo = photos.get(&item.record.item);
         if let Some(thumb) = photo.and_then(|p| r.cdn.url(&p.did, &p.record.photo.0, AVATAR)) {
-            covers.insert(gallery, thumb);
+            covers.insert(gallery.to_string(), thumb);
         }
     }
-    let stories: HashMap<String, Option<String>> = r
+    let mut stories: HashMap<String, Option<String>> = r
         .rows::<Story>(&stories_sql(), [&on])?
         .into_iter()
         .map(|s| {
@@ -409,6 +678,23 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
             (s.uri, thumb)
         })
         .collect();
+    for view in r.private_galleries_at(&spaced)? {
+        // Each view has its URI, as the lexicon requires.
+        let uri = view["uri"].as_str().unwrap_or_default();
+        let title = view["title"].as_str().unwrap_or_default();
+        galleries.insert(
+            uri.to_string(),
+            grain::lexicon::cut(title, TITLE).to_string(),
+        );
+        if let Some(thumb) = view["items"][0]["thumb"].as_str() {
+            covers.insert(uri.to_string(), thumb.to_string());
+        }
+    }
+    for uri in spaced {
+        if let Some(thumb) = private_story(r, viewer, uri)? {
+            stories.insert(uri.to_string(), thumb);
+        }
+    }
     // A group's notices are of the group, named and pictured as its host
     // gives them.
     let mut grouped: Vec<&str> = rows
@@ -490,8 +776,10 @@ pub fn queries() -> Vec<String> {
         list_sql(),
         count_sql(),
         arising_sql(),
+        private_arising_sql(),
         SEEN_SQL.to_string(),
         stories_sql(),
+        private_story_sql(),
         ITEMS_SQL.to_string(),
     ]
 }

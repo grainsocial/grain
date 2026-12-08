@@ -31,7 +31,7 @@ const REFRESH: &str = "/xrpc/social.grain.sync.refreshRecords";
 const MESSAGE: &str = "social.grain.chat.message";
 
 /// Until `holds` does, asking every quarter second, for at most fifteen.
-async fn eventually(what: &str, holds: impl AsyncFn() -> bool) {
+pub(crate) async fn eventually(what: &str, holds: impl AsyncFn() -> bool) {
     for _ in 0..60 {
         if holds().await {
             return;
@@ -43,23 +43,23 @@ async fn eventually(what: &str, holds: impl AsyncFn() -> bool) {
 
 /// grain-serve as a `did:web` the PDS resolves, with its `#atproto` key,
 /// told of changes at the address it serves on.
-struct World {
-    app: Arc<App>,
-    index: Arc<Index>,
-    served: common::Served,
+pub(crate) struct World {
+    pub(crate) app: Arc<App>,
+    pub(crate) index: Arc<Index>,
+    pub(crate) served: common::Served,
     ctx: Ctx,
-    did: String,
+    pub(crate) did: String,
     http: reqwest::Client,
     /// Grain's moderation account, which [`World::start`] names a writer
     /// in each conversation, and an admin, in a [`moderated`] world.
-    moderation: Option<Person>,
-    admin: Option<Person>,
+    pub(crate) moderation: Option<Person>,
+    pub(crate) admin: Option<Person>,
     _dir: tempfile::TempDir,
 }
 
-struct Person {
-    did: String,
-    me: Session,
+pub(crate) struct Person {
+    pub(crate) did: String,
+    pub(crate) me: Session,
 }
 
 /// An account on the PDS, signed in.
@@ -74,12 +74,12 @@ async fn signed_in(ctx: &Ctx) -> Person {
     }
 }
 
-async fn world() -> World {
+pub(crate) async fn world() -> World {
     made(false).await
 }
 
 /// [`world`], with Grain's moderation account and an admin.
-async fn moderated() -> World {
+pub(crate) async fn moderated() -> World {
     made(true).await
 }
 
@@ -109,6 +109,8 @@ async fn made(moderated: bool) -> World {
             ..Default::default()
         },
         moderation: moderation.as_ref().map(|m| m.did.clone()),
+        // Private accounts' pictures, drawn by this server itself.
+        cdn: grain_serve::cdn::Cdn::default().with_spaces(&base, &secret),
         admins: admin.iter().map(|a| a.did.clone()).collect(),
         ..App::bare(ctx.clone())
     };
@@ -127,7 +129,7 @@ async fn made(moderated: bool) -> World {
 }
 
 impl World {
-    async fn person(&self) -> Person {
+    pub(crate) async fn person(&self) -> Person {
         let account = net::account().await;
         let me = session::create(&self.ctx, &account.did, &account.password)
             .await
@@ -144,7 +146,7 @@ impl World {
 
     /// The procedure `nsid` with `input` at `who`'s PDS, as them: its
     /// status and answer.
-    async fn pds(&self, who: &Person, nsid: &str, input: &Value) -> (u16, Value) {
+    pub(crate) async fn pds(&self, who: &Person, nsid: &str, input: &Value) -> (u16, Value) {
         let res = self
             .http
             .post(format!("{}/xrpc/{nsid}", net::net().pds))
@@ -158,10 +160,29 @@ impl World {
     }
 
     /// [`World::pds`], which must succeed.
-    async fn at_pds(&self, who: &Person, nsid: &str, input: Value) -> Value {
+    pub(crate) async fn at_pds(&self, who: &Person, nsid: &str, input: Value) -> Value {
         let (status, out) = self.pds(who, nsid, &input).await;
         assert_eq!(status, 200, "{nsid}: {out}");
         out
+    }
+
+    /// `bytes`, of type `mime`, uploaded as `who` at their PDS: its blob
+    /// ref.
+    pub(crate) async fn upload(&self, who: &Person, bytes: Vec<u8>, mime: &str) -> Value {
+        let res = self
+            .http
+            .post(format!(
+                "{}/xrpc/com.atproto.repo.uploadBlob",
+                net::net().pds
+            ))
+            .bearer_auth(who.me.access_jwt())
+            .header("content-type", mime)
+            .body(bytes)
+            .send()
+            .await
+            .unwrap();
+        let body: Value = res.json().await.unwrap();
+        body["blob"].clone()
     }
 
     async fn token(&self, who: &Person, path: &str) -> String {
@@ -171,20 +192,25 @@ impl World {
     }
 
     /// The query `path` as `who`.
-    async fn get(&self, who: &Person, path: &str) -> (u16, Value) {
+    pub(crate) async fn get(&self, who: &Person, path: &str) -> (u16, Value) {
         let token = self.token(who, path).await;
         self.served.get_with(path, &format!("Bearer {token}")).await
     }
 
     /// [`World::get`], which must succeed.
-    async fn ok(&self, who: &Person, path: &str) -> Value {
+    pub(crate) async fn ok(&self, who: &Person, path: &str) -> Value {
         let (status, out) = self.get(who, path).await;
         assert_eq!(status, 200, "{path}: {out}");
         out
     }
 
+    /// The query `path` signed out.
+    pub(crate) async fn anyone(&self, path: &str) -> (u16, Value) {
+        self.served.get(path).await
+    }
+
     /// The procedure `path` with `body` as `who`.
-    async fn post(&self, who: &Person, path: &str, body: Value) -> (u16, Value) {
+    pub(crate) async fn post(&self, who: &Person, path: &str, body: Value) -> (u16, Value) {
         let token = self.token(who, path).await;
         self.served.post_as(path, &token, &body).await
     }
@@ -290,7 +316,7 @@ impl World {
 
     /// A record of `collection` by `who` about `subject`, put in the index
     /// as the stream would.
-    fn graph(&self, who: &Person, collection: &str, subject: &str) -> String {
+    pub(crate) fn graph(&self, who: &Person, collection: &str, subject: &str) -> String {
         let uri = format!("at://{}/{collection}/{}", who.did, grain::keys::tid());
         let record =
             json!({"$type": collection, "subject": subject, "createdAt": grain::keys::now_iso()});
@@ -314,7 +340,7 @@ impl World {
 
     /// The space's host tells grain-serve of `update` to `space`, as it
     /// would one it registered for: its answer's status.
-    async fn notice(&self, space: &str, update: Value) -> u16 {
+    pub(crate) async fn notice(&self, space: &str, update: Value) -> u16 {
         let token = self.app.groups.as_ref().unwrap().spaces.token(space);
         let body = json!({"space": space, "token": token, "update": update});
         let path = "/xrpc/com.atproto.space.notifySpaceUpdate";
@@ -330,7 +356,7 @@ impl World {
     }
 }
 
-fn q(v: &str) -> String {
+pub(crate) fn q(v: &str) -> String {
     form_urlencoded::byte_serialize(v.as_bytes()).collect()
 }
 
@@ -757,13 +783,13 @@ async fn messages_share_galleries_page_and_push_as_their_lexicons_say() {
 
     // A repo listed comes to the messages its vouched read gives.
     let named = atproto::space::SpaceRef::parse(&space).unwrap();
-    let r = grain_serve::chat::space::Reading::new(&w.app, &named)
+    let r = grain_serve::spaces::member::Reading::new(&w.app, &named, &[MESSAGE])
         .await
         .unwrap();
     let (at, kem) = r.server_of(&alice.did).await.unwrap();
     let count = |read| match read {
-        grain_serve::chat::space::Read::Whole { records, .. } => records.len(),
-        grain_serve::chat::space::Read::Changes { changes, .. } => changes.len(),
+        grain_serve::spaces::member::Read::Whole { records, .. } => records.len(),
+        grain_serve::spaces::member::Read::Changes { changes, .. } => changes.len(),
     };
     let listed = r
         .listed(&at, &alice.did, Some("3l2fhtq5xwk2a"))
@@ -828,14 +854,14 @@ impl World {
     }
 
     /// `who`'s report of `subject` as rude: its status and answer.
-    async fn report(&self, who: &Person, subject: &Value) -> (u16, Value) {
+    pub(crate) async fn report(&self, who: &Person, subject: &Value) -> (u16, Value) {
         let reason = "com.atproto.moderation.defs#reasonRude";
         let input = json!({"reasonType": reason, "reason": "not ok", "subject": subject});
         self.post(who, CREATE_REPORT, input).await
     }
 
     /// The admin's takedown of `subject`, or putting it back.
-    async fn take_down(&self, subject: Value, applied: bool) -> (u16, Value) {
+    pub(crate) async fn take_down(&self, subject: Value, applied: bool) -> (u16, Value) {
         let admin = self.admin.as_ref().unwrap();
         let input = json!({"subject": subject, "takedown": {"applied": applied}});
         self.post(admin, UPDATE_STATUS, input).await

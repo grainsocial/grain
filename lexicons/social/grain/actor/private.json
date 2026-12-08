@@ -1,0 +1,21 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.actor.private",
+  "defs": {
+    "main": {
+      "type": "space",
+      "title": "Grain private account",
+      "key": "literal:self",
+      "description": "What a private account on Grain posts while private, for the followers it approves alone: a memberspace (com.atproto.memberspace.policy) on the account's own PDS, the account its authority, keyed self, publishing its policy and its member list. Its members are each follower the account approved, reading and writing, Grain's appview, did:web:grain.social, reading only, so that Grain can show it to them, and Grain's moderation account, writing only, for its labels. The account's galleries, their items, its photos, their camera details and its stories stay in its own repo in the space; a follower's favorites and comments on them in the follower's own, as in the public repo they would name a private gallery to the whole network. Not end-to-end encrypted: the members' PDSes and every reader the member list names can read it.",
+      "collections": [
+        "social.grain.comment",
+        "social.grain.favorite",
+        "social.grain.gallery",
+        "social.grain.gallery.item",
+        "social.grain.photo",
+        "social.grain.photo.exif",
+        "social.grain.story"
+      ]
+    }
+  }
+}

@@ -27,6 +27,7 @@ pub mod moderation;
 pub mod plan;
 pub mod plans;
 pub mod preferences;
+pub mod private;
 pub mod push;
 pub mod records;
 pub mod schema;
@@ -197,6 +198,31 @@ pub fn migrate(db: &mut Connection, steps: &[&str]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// For a follow or a block (`table`) at `uri`, the private spaces its
+/// change may alter whom they show to ([`log::Spaces::of`]): those of
+/// `dids`, and of the accounts it is between as held now. None for
+/// another record.
+fn between(
+    tx: &Connection,
+    table: &str,
+    uri: &str,
+    dids: &[&str],
+) -> rusqlite::Result<Option<log::Spaces>> {
+    if !matches!(table, "follow" | "block") {
+        return Ok(None);
+    }
+    let sql = format!("SELECT did, subject FROM {table} WHERE uri = ?1");
+    let held: Option<(String, String)> = tx
+        .prepare_cached(&sql)?
+        .query_row([uri], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
+    let mut all = dids.to_vec();
+    if let Some((did, subject)) = &held {
+        all.extend([did.as_str(), subject.as_str()]);
+    }
+    log::Spaces::of(tx, &all).map(Some)
+}
+
 /// Whether a write at `rev` is past what the index has for `uri`. One
 /// that names no revision always is: it is the stream's, as it happens.
 fn newer(tx: &Connection, uri: &str, rev: Option<&str>) -> rusqlite::Result<bool> {
@@ -322,6 +348,15 @@ impl Index {
         self.parsed(collection, record, true).map(drop)
     }
 
+    /// Whether the index takes `record` as one of `collection` from the
+    /// network, as it would put it: one it keeps, of that `$type`, that
+    /// fits its lexicon as one read from a repo must
+    /// ([`Lexicons::validate_indexed`]). For a record kept apart from
+    /// its table, as a private account's are.
+    pub fn fits(&self, collection: &str, record: &Value) -> Result<(), PutError> {
+        self.parsed(collection, record, false).map(drop)
+    }
+
     /// `record`, of `collection`, as a row of its table, and the table:
     /// checked as a write must be if `strict`, or else as one from the
     /// network is taken ([`Lexicons::validate_indexed`]).
@@ -383,6 +418,8 @@ impl Index {
             }
             _ => None,
         };
+        let subject = record["subject"].as_str().unwrap_or_default();
+        let spaces = between(&tx, table, uri, &[did, subject])?;
         // An image the record no longer has, as an avatar replaced, the
         // CDN forgets.
         let had = match was {
@@ -426,6 +463,9 @@ impl Index {
         };
         if let Some(blocking) = blocking {
             blocking.log(&tx, log::Kind::Hidden, false)?;
+        }
+        if let Some(spaces) = spaces {
+            spaces.log(&tx)?;
         }
         // A record new to the index that notifies someone is in their log.
         if was.is_none() && crate::push::send::NOTIFYING.contains(&table) {
@@ -472,12 +512,16 @@ impl Index {
             "block" => chat::before_unblock(&tx, uri)?,
             _ => None,
         };
+        let spaces = between(&tx, table, uri, &[])?;
         let deleted = tx.execute(&format!("DELETE FROM {table} WHERE uri = ?1"), [uri])?;
         if let Some(group) = named {
             groups::rerank(&tx, &group)?;
         }
         if let Some(unblocking) = unblocking {
             unblocking.log(&tx, log::Kind::Hidden, false)?;
+        }
+        if let Some(spaces) = spaces {
+            spaces.log(&tx)?;
         }
         tx.commit()?;
         self.to_purge(images);
@@ -558,7 +602,10 @@ impl Index {
         let sql = "SELECT host_status FROM repo WHERE did = ?1";
         let was: Option<String> = tx.query_row(sql, [did], |r| r.get(0)).optional()?.flatten();
         let before = match was.as_deref() != status {
-            true => Some(chat::before_account(&tx, did)?),
+            true => Some((
+                chat::before_account(&tx, did)?,
+                log::Spaces::of_account(&tx, did)?,
+            )),
             false => None,
         };
         tx.execute(
@@ -567,17 +614,20 @@ impl Index {
              WHERE did = ?1",
             params![did, status],
         )?;
-        if let Some(before) = before {
+        if let Some((before, spaces)) = before {
             before.log(&tx, log::Kind::Hidden, true)?;
+            spaces.log(&tx)?;
         }
         tx.commit()
     }
 
     /// Deletes every record `did` wrote, and what grain keeps for it
     /// ([`KEPT_FOR`]); how many records. The CDN forgets their images
-    /// ([`edge`]). What an admin holds of it stays: its takedown, the
-    /// labels given out and the reports made of it, as do the mutes others
-    /// made of it, which are theirs.
+    /// ([`edge`]). Its records in private accounts' spaces go too, and its
+    /// own space as kept ([`private::PURGED`]). What an admin holds of it
+    /// stays: its takedown, the labels given out and the reports made of
+    /// it, what was taken down in a space, as do the mutes others made of
+    /// it, which are theirs.
     pub fn purge(&self, did: &str) -> rusqlite::Result<usize> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
@@ -596,7 +646,7 @@ impl Index {
         for (_, table) in records::COLLECTIONS {
             purged += tx.execute(&format!("DELETE FROM {table} WHERE did = ?1"), [did])?;
         }
-        for sql in KEPT_FOR {
+        for sql in KEPT_FOR.iter().chain(private::PURGED) {
             tx.execute(sql, [did])?;
         }
         tx.commit()?;
@@ -604,19 +654,28 @@ impl Index {
         Ok(purged)
     }
 
-    /// Takes the account `did` down, by an admin's word.
+    /// Takes the account `did` down, by an admin's word: logged to those
+    /// the private spaces it changes showed to or show to
+    /// ([`log::Spaces::of_account`]).
     pub fn take_down(&self, did: &str) -> rusqlite::Result<()> {
-        let db = self.db.lock().unwrap();
         let sql = "INSERT OR IGNORE INTO takedown VALUES (?1, ?2)";
-        db.execute(sql, [did, &grain::keys::now_iso()])?;
-        Ok(())
+        self.account_changed(did, sql, &[did, &grain::keys::now_iso()])
     }
 
-    /// Lifts an admin's takedown of `did`.
+    /// Lifts an admin's takedown of `did`, logged as [`Index::take_down`].
     pub fn reverse_takedown(&self, did: &str) -> rusqlite::Result<()> {
-        let db = self.db.lock().unwrap();
-        db.execute("DELETE FROM takedown WHERE did = ?1", [did])?;
-        Ok(())
+        self.account_changed(did, "DELETE FROM takedown WHERE did = ?1", &[did])
+    }
+
+    /// Runs `sql`, a change of whether `did` shows, logged to the private
+    /// spaces it changes.
+    fn account_changed(&self, did: &str, sql: &str, params: &[&str]) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let spaces = log::Spaces::of_account(&tx, did)?;
+        tx.execute(sql, rusqlite::params_from_iter(params))?;
+        spaces.log(&tx)?;
+        tx.commit()
     }
 
     pub fn taken_down(&self, did: &str) -> rusqlite::Result<bool> {

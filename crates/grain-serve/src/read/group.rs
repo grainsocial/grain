@@ -325,16 +325,21 @@ pub struct Standing {
     pub pending: bool,
 }
 
-/// A record of a members-only pool.
-struct Pooled {
-    did: String,
-    rkey: String,
-    cid: String,
-    value: Value,
-    created_at: String,
+/// A record kept in a space: a members-only pool's or a private
+/// account's.
+pub(super) struct Pooled {
+    pub did: String,
+    pub rkey: String,
+    pub cid: String,
+    pub value: Value,
+    pub created_at: String,
 }
 
-fn pooled_rows(r: &Reader, sql: &str, p: impl rusqlite::Params) -> rusqlite::Result<Vec<Pooled>> {
+pub(super) fn pooled_rows(
+    r: &Reader,
+    sql: &str,
+    p: impl rusqlite::Params,
+) -> rusqlite::Result<Vec<Pooled>> {
     let rows: Vec<(String, String, String, String, String)> = r.all(sql, p)?;
     Ok(rows
         .into_iter()
@@ -348,8 +353,39 @@ fn pooled_rows(r: &Reader, sql: &str, p: impl rusqlite::Params) -> rusqlite::Res
         .collect())
 }
 
+/// What galleries kept in a space are drawn from
+/// ([`Reader::spaced_galleries`]): the records there of their items,
+/// photos and EXIF, and the favorites and comments of them; and the
+/// space, its pictures signed as `kind` of `authority`'s
+/// ([`crate::cdn::Cdn::space_url`]).
+pub(super) struct Spaced {
+    pub items: Vec<Pooled>,
+    pub photos: Vec<Pooled>,
+    pub exifs: Vec<Pooled>,
+    pub favorites: Vec<Pooled>,
+    pub comments: Vec<Pooled>,
+    pub authority: String,
+    pub kind: &'static str,
+    /// The space's `at:space/` URI, as a `galleryView`'s `space` says it.
+    pub space: String,
+    /// The space its records are named in, by their `at:space/` URIs, as a
+    /// private account's are; none for their authors' `at://` URIs, as a
+    /// pool's are.
+    pub named: Option<atproto::space::SpaceRef>,
+}
+
+impl Spaced {
+    /// The URI of `did`'s record `rkey` of `collection` there.
+    pub fn uri(&self, did: &str, collection: &str, rkey: &str) -> String {
+        match &self.named {
+            Some(space) => grain::space::record(space, did, collection, rkey),
+            None => format!("at://{did}/{collection}/{rkey}"),
+        }
+    }
+}
+
 /// The key a record's URI ends in, or that names it.
-fn rkey_of(uri: &str) -> &str {
+pub(super) fn rkey_of(uri: &str) -> &str {
     uri.rsplit('/').next().unwrap_or_default()
 }
 
@@ -887,12 +923,42 @@ impl Reader<'_> {
             true => POOL_OF_ANY_SQL.to_string(),
             false => pool_of_sql(),
         };
-        let items = pooled_rows(self, &of, params![group, ITEM, by])?;
-        let photos = pooled_rows(self, &of, params![group, PHOTO, by])?;
-        let exifs = pooled_rows(self, &of, params![group, EXIF, by])?;
+        let (favorites, comments) = match left {
+            true => (Vec::new(), Vec::new()),
+            false => {
+                let all = pool_all_sql();
+                let favorites = pooled_rows(self, &all, params![group, FAVORITE])?;
+                (favorites, pooled_rows(self, &all, params![group, COMMENT])?)
+            }
+        };
+        let spaced = Spaced {
+            items: pooled_rows(self, &of, params![group, ITEM, by])?,
+            photos: pooled_rows(self, &of, params![group, PHOTO, by])?,
+            exifs: pooled_rows(self, &of, params![group, EXIF, by])?,
+            favorites,
+            comments,
+            authority: group.to_string(),
+            kind: "pool",
+            space: crate::groups::pool(group),
+            named: None,
+        };
+        self.spaced_galleries(rows, &spaced)
+    }
+
+    /// The galleries of `rows`, kept in the space `s` says, as
+    /// `galleryView`s, their pictures at URLs signed for a while
+    /// ([`crate::cdn::Cdn::space_url`]), each with its space.
+    pub(super) fn spaced_galleries(
+        &self,
+        rows: &[Pooled],
+        s: &Spaced,
+    ) -> rusqlite::Result<Vec<Value>> {
+        let mut dids: Vec<&str> = rows.iter().map(|g| g.did.as_str()).collect();
+        dids.sort_unstable();
+        dids.dedup();
         // A photo's EXIF, as a public photo's view carries it.
         let exif_of = |did: &str, photo: &str| {
-            let e = exifs.iter().filter(|e| e.did == did).find(|e| {
+            let e = s.exifs.iter().filter(|e| e.did == did).find(|e| {
                 names(
                     e.value["photo"].as_str().unwrap_or_default(),
                     did,
@@ -902,63 +968,46 @@ impl Reader<'_> {
             })?;
             let record = serde_json::from_value(e.value.clone()).ok()?;
             Some(super::views::exif_view(&crate::index::Row {
-                uri: format!("at://{did}/{EXIF}/{}", e.rkey),
+                uri: s.uri(did, EXIF, &e.rkey),
                 cid: e.cid.clone(),
                 did: did.to_string(),
                 indexed_at: e.created_at.clone(),
                 record,
             }))
         };
-        let (favorites, comments) = match left {
-            true => (Vec::new(), Vec::new()),
-            false => {
-                let all = pool_all_sql();
-                let favorites = pooled_rows(self, &all, params![group, FAVORITE])?;
-                (favorites, pooled_rows(self, &all, params![group, COMMENT])?)
-            }
-        };
         let creators = self.profiles(&dids)?;
         let subject = |r: &Pooled| r.value["subject"].as_str().unwrap_or_default().to_string();
         Ok(rows
             .iter()
             .map(|g| {
-                let uri = format!("at://{}/{GALLERY}/{}", g.did, g.rkey);
-                let mut held: Vec<&Pooled> = items
+                let uri = s.uri(&g.did, GALLERY, &g.rkey);
+                let mut held: Vec<&Pooled> = s
+                    .items
                     .iter()
                     .filter(|i| i.did == g.did)
-                    .filter(|i| names(i.value["gallery"].as_str().unwrap_or_default(), &g.did, GALLERY, &g.rkey))
+                    .filter(|i| {
+                        names(
+                            i.value["gallery"].as_str().unwrap_or_default(),
+                            &g.did,
+                            GALLERY,
+                            &g.rkey,
+                        )
+                    })
                     .collect();
                 held.sort_by_key(|i| i.value["position"].as_i64().unwrap_or(i64::MAX));
                 let shown: Vec<Value> = held
                     .iter()
                     .filter_map(|i| {
                         let item = i.value["item"].as_str()?;
-                        let photo = photos
+                        let photo = s
+                            .photos
                             .iter()
                             .find(|p| p.did == g.did && p.rkey == rkey_of(item))?;
-                        let blob = BlobRef::from_json(&photo.value["photo"])?;
-                        let cid = blob.cid.to_string();
-                        let url = self.cdn.space_url(group, "pool", &g.did, &cid);
-                        let mut view = json!({
-                            "$type": "social.grain.photo.defs#photoView",
-                            "uri": format!("at://{}/{PHOTO}/{}", g.did, photo.rkey),
-                            "cid": photo.cid,
-                            "thumb": url,
-                            "fullsize": url,
-                            "aspectRatio": photo.value["aspectRatio"],
-                            "gallery": {
-                                "item": format!("at://{}/{ITEM}/{}", g.did, i.rkey),
-                                "itemCreatedAt": i.value["createdAt"].as_str().unwrap_or(&i.created_at),
-                                "itemPosition": i.value["position"].as_i64().unwrap_or(0),
-                            },
-                        });
-                        put(&mut view, "alt", photo.value["alt"].as_str().filter(|a| !a.is_empty()));
-                        put(&mut view, "exif", exif_of(&g.did, &photo.rkey));
-                        Some(view)
+                        self.spaced_photo(s, photo, Some(i), exif_of(&g.did, &photo.rkey))
                     })
                     .collect();
                 let on = |r: &&Pooled| names(&subject(r), &g.did, GALLERY, &g.rkey);
-                let favs: Vec<&Pooled> = favorites.iter().filter(on).collect();
+                let favs: Vec<&Pooled> = s.favorites.iter().filter(on).collect();
                 let mut faved: Vec<&str> = favs.iter().map(|f| f.did.as_str()).collect();
                 faved.sort_unstable();
                 faved.dedup();
@@ -971,21 +1020,73 @@ impl Reader<'_> {
                     "title": grain::lexicon::cut(title, super::views::TITLE),
                     "createdAt": g.value["createdAt"].as_str().unwrap_or(&g.created_at),
                     "favCount": faved.len(),
-                    "commentCount": comments.iter().filter(on).count(),
+                    "commentCount": s.comments.iter().filter(on).count(),
                     "creator": creators[&g.did],
                     "items": shown,
-                    "space": crate::groups::pool(group),
+                    "space": s.space,
                 });
                 let about = g.value["description"].as_str();
-                put(&mut view, "description", about.map(|d| grain::lexicon::cut(d, super::views::DESCRIPTION)));
+                put(
+                    &mut view,
+                    "description",
+                    about.map(|d| grain::lexicon::cut(d, super::views::DESCRIPTION)),
+                );
                 // Where it was, as a public gallery's view says it.
-                let at = |k: &str| g.value.get(k).filter(|v| v.is_object()).cloned().map(crate::index::records::Json);
+                let at = |k: &str| {
+                    g.value
+                        .get(k)
+                        .filter(|v| v.is_object())
+                        .cloned()
+                        .map(crate::index::records::Json)
+                };
                 super::views::locate(&mut view, at("location").as_ref(), at("address").as_ref());
                 let mine = self.viewer.and_then(|v| favs.iter().find(|f| f.did == v));
-                put(&mut view, "viewer", mine.map(|f| json!({"fav": format!("at://{}/{FAVORITE}/{}", f.did, f.rkey)})));
+                put(
+                    &mut view,
+                    "viewer",
+                    mine.map(|f| json!({"fav": s.uri(&f.did, FAVORITE, &f.rkey)})),
+                );
                 view
             })
             .collect())
+    }
+
+    /// `photo`, kept in the space `s` says, as a `photoView`, its picture
+    /// at a URL signed for a while, in the gallery `item` holds it in where
+    /// given; none for one holding no picture.
+    pub(super) fn spaced_photo(
+        &self,
+        s: &Spaced,
+        photo: &Pooled,
+        item: Option<&Pooled>,
+        exif: Option<Value>,
+    ) -> Option<Value> {
+        let blob = BlobRef::from_json(&photo.value["photo"])?;
+        let cid = blob.cid.to_string();
+        let url = self.cdn.space_url(&s.authority, s.kind, &photo.did, &cid);
+        let mut view = json!({
+            "$type": "social.grain.photo.defs#photoView",
+            "uri": s.uri(&photo.did, PHOTO, &photo.rkey),
+            "cid": photo.cid,
+            "thumb": url,
+            "fullsize": url,
+            "aspectRatio": photo.value["aspectRatio"],
+        });
+        let gallery = item.map(|item| {
+            json!({
+                "item": s.uri(&item.did, ITEM, &item.rkey),
+                "itemCreatedAt": item.value["createdAt"].as_str().unwrap_or(&item.created_at),
+                "itemPosition": item.value["position"].as_i64().unwrap_or(0),
+            })
+        });
+        put(&mut view, "gallery", gallery);
+        put(
+            &mut view,
+            "alt",
+            photo.value["alt"].as_str().filter(|a| !a.is_empty()),
+        );
+        put(&mut view, "exif", exif);
+        Some(view)
     }
 
     /// `did`'s gallery `rkey` in a members-only pool the viewer is in, as
@@ -1125,11 +1226,13 @@ fn pool_cursor(after: &str) -> (String, String) {
     }
 }
 
-/// A gallery found for a page: in a public pool, by its URI, or in the
-/// members-only pool of a group.
-enum Found {
+/// A gallery found for a page: in a public pool, by its URI, in the
+/// members-only pool of a group, or in a private account's space
+/// ([`super::private`]).
+pub(super) enum Found {
     Public(String),
     Pooled(String, Pooled),
+    Private(Pooled),
 }
 
 /// The Groups feed: the galleries in the pools of the groups the viewer
@@ -1171,7 +1274,8 @@ fn merged(
 }
 
 /// The actor feed of the viewer `did`, as they alone see it: their public
-/// galleries ([`super::feed::actor_sql`]) and theirs in every group's
+/// galleries ([`super::feed::actor_sql`]), theirs in their private
+/// account's space ([`super::private::page`]) and theirs in every group's
 /// members-only pool, the groups they left among them, the latest first,
 /// each in a pool with its group and where they stand with it. Of a group
 /// they left, their own pictures alone: what its members said is theirs.
@@ -1181,6 +1285,7 @@ pub fn own(r: &Reader, p: &Params, did: &str) -> Result<Value, Failure> {
     let bound = params![r.viewer, at, after, over, did];
     let public: Vec<(String, String, String)> = r.all(&super::feed::actor_sql(), bound)?;
     let mut found = found_public(public);
+    found.extend(super::private::page(r, p, did)?);
     let (_, rkey) = pool_cursor(&after);
     let rows: Vec<(String, String, String, String, String, String)> =
         r.all(&own_pool_sql(), params![did, at, rkey, over])?;
@@ -1200,7 +1305,7 @@ pub fn own(r: &Reader, p: &Params, did: &str) -> Result<Value, Failure> {
 
 /// `public`, a [`super::feed::chronological`] page (`uri`, `key`, `tie`),
 /// as galleries found for a page.
-fn found_public(public: Vec<(String, String, String)>) -> Vec<(String, String, Found)> {
+pub(super) fn found_public(public: Vec<(String, String, String)>) -> Vec<(String, String, Found)> {
     public
         .into_iter()
         .map(|(uri, key, tie)| (key, tie, Found::Public(uri)))
@@ -1217,7 +1322,7 @@ fn found_pooled(group: String, row: Pooled) -> (String, String, Found) {
 /// A page of what was `found`, the latest first, as `galleryView`s, each
 /// in a pool with its group: as its members see them, or, for `own`,
 /// their author, in a group they left as they alone see it.
-fn drawn(
+pub(super) fn drawn(
     r: &Reader,
     p: &Params,
     mut found: Vec<(String, String, Found)>,
@@ -1231,6 +1336,7 @@ fn drawn(
     let mut order = Vec::new();
     let mut public = Vec::new();
     let mut pooled: HashMap<String, Vec<Pooled>> = HashMap::new();
+    let mut private: HashMap<String, Vec<Pooled>> = HashMap::new();
     for (_, tie, f) in found {
         match f {
             Found::Public(uri) => {
@@ -1240,6 +1346,10 @@ fn drawn(
             Found::Pooled(group, row) => {
                 order.push(tie);
                 pooled.entry(group).or_default().push(row);
+            }
+            Found::Private(row) => {
+                order.push(tie);
+                private.entry(row.did.clone()).or_default().push(row);
             }
         }
     }
@@ -1256,6 +1366,11 @@ fn drawn(
             None => false,
         };
         r.pooled_views(&group, rows, left)?
+            .into_iter()
+            .for_each(&mut keep);
+    }
+    for (account, rows) in private {
+        r.private_galleries(&account, rows)?
             .into_iter()
             .for_each(&mut keep);
     }

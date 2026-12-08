@@ -9,14 +9,20 @@
 //!   again, to each account it showed to before or shows to after.
 //! - Its notifications ([`notified`]): a record that notifies it, as
 //!   `listNotifications` counts one, as the record is held, or a group's
-//!   notice; and its notifications marked seen ([`Index::set_seen`]).
+//!   notice, or a favorite or comment kept new in a private account's
+//!   space ([`private_notified`]); and its notifications marked seen
+//!   ([`Index::set_seen`]).
+//! - The private accounts' spaces it sees ([`space_changed`]): what one
+//!   holds, or whom it shows to, changed, inside the space or outside it
+//!   ([`Spaces`]): a follow, a block, a denial, an account taken down or
+//!   gone from its host.
 //!
 //! What goes to everyone (a gallery in a feed) is never in it.
 //!
 //! [`Index::set_seen`]: super::Index::set_seen
 
 use super::Index;
-use crate::read::notification::{Of, Way, union};
+use crate::read::notification::{Of, Way, private_union, union};
 use rusqlite::types::Type;
 use rusqlite::{Connection, params};
 use std::sync::{Arc, LazyLock};
@@ -47,10 +53,12 @@ pub enum Kind {
     Notification,
     /// The account marked its notifications seen.
     NotificationsSeen,
+    /// What a private account's space holds, or whom it shows to, changed.
+    Space,
 }
 
 impl Kind {
-    const ALL: [Kind; 9] = [
+    const ALL: [Kind; 10] = [
         Kind::Message,
         Kind::Read,
         Kind::Members,
@@ -60,6 +68,7 @@ impl Kind {
         Kind::UnmutedConvo,
         Kind::Notification,
         Kind::NotificationsSeen,
+        Kind::Space,
     ];
 
     /// Its `$type`, which the log keeps it by.
@@ -74,6 +83,7 @@ impl Kind {
             Kind::UnmutedConvo => "social.grain.chat.defs#logUnmuteConvo",
             Kind::Notification => "social.grain.notification.defs#logNotification",
             Kind::NotificationsSeen => "social.grain.notification.defs#logNotificationsSeen",
+            Kind::Space => "social.grain.getLog#logSpace",
         }
     }
 
@@ -88,8 +98,9 @@ pub struct Entry {
     /// Its place in the log.
     pub rev: i64,
     pub kind: Kind,
-    /// What it is about: a conversation's space, or the record (or
-    /// notice) that notified; none for notifications seen.
+    /// What it is about: a conversation's space, the record (or notice)
+    /// that notified, or a private account, by DID; none for
+    /// notifications seen.
     pub subject: Option<String>,
     /// A message's author.
     pub author: Option<String>,
@@ -125,6 +136,21 @@ static NOTIFIED_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
         "SELECT recipient, reason FROM ({}) ORDER BY recipient, reason",
         union(Of::Record, Way::InApp)
+    )
+});
+/// Whom the favorite or comment `?4` of `?2`'s `?3` in `?1`'s private
+/// space notifies, in the app, and why.
+static PRIVATE_NOTIFIED_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT recipient, reason FROM ({}) ORDER BY recipient, reason",
+        private_union(Of::Record, Way::InApp)
+    )
+});
+/// The accounts `?1`'s private space shows to, its own among them.
+static SPACE_SHOWN_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT m.did FROM private_member m WHERE m.account = ?1 AND {} ORDER BY m.did",
+        super::private::sees("?1", "m.did")
     )
 });
 
@@ -195,18 +221,131 @@ pub(super) fn notified(db: &Connection, uri: &str) -> rusqlite::Result<()> {
     let mut stmt = db.prepare_cached(&NOTIFIED_SQL)?;
     let found = stmt.query_map([uri], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let found = found.collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+    told(db, uri, found)
+}
+
+/// Logs a notification to each account `did`'s favorite or comment
+/// `collection` `rkey` in `account`'s private space, at `uri`, notifies,
+/// as `listNotifications` would list it to them now ([`notified`]).
+pub(super) fn private_notified(
+    db: &Connection,
+    uri: &str,
+    account: &str,
+    did: &str,
+    collection: &str,
+    rkey: &str,
+) -> rusqlite::Result<()> {
+    let mut stmt = db.prepare_cached(&PRIVATE_NOTIFIED_SQL)?;
+    let parts = [account, did, collection, rkey];
+    let found = stmt.query_map(parts, |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let found = found.collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+    told(db, uri, found)
+}
+
+/// Logs the notification `uri` to each of `found`, a `(recipient,
+/// reason)` each.
+fn told(db: &Connection, uri: &str, found: Vec<(String, String)>) -> rusqlite::Result<()> {
     for (recipient, reason) in found {
+        let reason = Some(reason.as_str());
         put(
             db,
             &recipient,
             Kind::Notification,
             Some(uri),
             None,
-            Some(&reason),
+            reason,
             false,
         )?;
     }
     Ok(())
+}
+
+/// The accounts `account`'s private space shows to now, by DID
+/// ([`super::private::sees`]).
+pub(super) fn space_shown(db: &Connection, account: &str) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = db.prepare_cached(&SPACE_SHOWN_SQL)?;
+    let dids = stmt.query_map([account], |r| r.get(0))?;
+    dids.collect()
+}
+
+/// Logs that `account`'s private space changed to each account it
+/// showed to `before` the change ([`space_shown`]) or shows to after it:
+/// where `always`, whatever changed, else only where whom it shows to
+/// did.
+pub(super) fn space_changed(
+    db: &Connection,
+    account: &str,
+    before: Vec<String>,
+    always: bool,
+) -> rusqlite::Result<()> {
+    let now = space_shown(db, account)?;
+    if !always && now == before {
+        return Ok(());
+    }
+    let mut to = before;
+    for did in now {
+        if !to.contains(&did) {
+            to.push(did);
+        }
+    }
+    for did in &to {
+        put(db, did, Kind::Space, Some(account), None, None, false)?;
+    }
+    Ok(())
+}
+
+/// The private accounts held (`private_space`) among `?1`, a JSON array of
+/// DIDs.
+const HELD_SQL: &str =
+    "SELECT did FROM private_space WHERE did IN (SELECT value FROM json_each(?1))
+  ORDER BY did";
+/// The spaces whose member list names `?1`, but its own.
+const IN_SQL: &str = "SELECT account FROM private_member INDEXED BY private_member_did
+  WHERE did = ?1 AND account <> ?1 ORDER BY account";
+
+/// Whom the private spaces a change outside them may alter showed to
+/// before it ([`space_shown`]): each space, whom it showed to, and
+/// whether it is logged whatever changed ([`space_changed`]). Nothing,
+/// and nothing more asked, where no space is held.
+pub(super) struct Spaces(Vec<(String, Vec<String>, bool)>);
+
+impl Spaces {
+    /// The spaces of `dids` the index holds: those a follow, a block, or a
+    /// denial between them may change whom they show to.
+    pub(super) fn of(db: &Connection, dids: &[&str]) -> rusqlite::Result<Spaces> {
+        let dids = serde_json::to_string(dids).expect("strings serialize");
+        let mut stmt = db.prepare_cached(HELD_SQL)?;
+        let held = stmt.query_map([dids], |r| r.get::<_, String>(0))?;
+        let held = held.collect::<rusqlite::Result<Vec<_>>>()?;
+        let spaces = held.into_iter().map(|a| {
+            let shown = space_shown(db, &a)?;
+            Ok((a, shown, false))
+        });
+        Ok(Spaces(spaces.collect::<rusqlite::Result<_>>()?))
+    }
+
+    /// The spaces an account status change of `did` may alter: its own,
+    /// whom it shows to, and each it is a member of, where its favorites
+    /// and comments hide or show, logged whatever changed.
+    pub(super) fn of_account(db: &Connection, did: &str) -> rusqlite::Result<Spaces> {
+        let mut spaces = Spaces::of(db, &[did])?;
+        let mut stmt = db.prepare_cached(IN_SQL)?;
+        let accounts = stmt.query_map([did], |r| r.get::<_, String>(0))?;
+        for account in accounts {
+            let account = account?;
+            let shown = space_shown(db, &account)?;
+            spaces.0.push((account, shown, true));
+        }
+        Ok(spaces)
+    }
+
+    /// Logs each space changed, now the change is made.
+    pub(super) fn log(self, db: &Connection) -> rusqlite::Result<()> {
+        for (account, before, always) in self.0 {
+            space_changed(db, &account, before, always)?;
+        }
+        Ok(())
+    }
 }
 
 impl Index {
@@ -248,6 +387,10 @@ pub fn queries() -> Vec<String> {
         OLDEST_SQL,
         PRUNE_SQL,
         NOTIFIED_SQL.as_str(),
+        PRIVATE_NOTIFIED_SQL.as_str(),
+        SPACE_SHOWN_SQL.as_str(),
+        HELD_SQL,
+        IN_SQL,
     ]
     .map(str::to_string)
     .to_vec()

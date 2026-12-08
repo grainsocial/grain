@@ -4,9 +4,10 @@ An account whose galleries, photos and stories only the followers it
 approves see, built on permissioned spaces as proposal 0016 has them and
 as the AT Protocol Spaces field guide (atproto.how, "the field guide"
 below) sets out their practice. This is the design a `feature/private`
-branch builds to: neither grain-serve nor the views serve it yet. It
-reuses what conversations do (`docs/chat.md`) for one account and its
-followers rather than two accounts.
+branch builds to: grain-serve reads the spaces and answers follow
+requests ("What grain-serve keeps"); what it shows of them, and the
+views, follow. It reuses what conversations do (`docs/chat.md`) for one
+account and its followers rather than two accounts.
 
 ## The space
 
@@ -117,6 +118,20 @@ account, through HUD, at its own PDS:
 Turning it off is the profile's `visibility` set to `public`; the space
 and its members stay.
 
+Settings knows where it stands from `social.grain.server.getSpaceSupport`,
+which names the viewer's own space as `private` (its `at:space/` URI) once
+grain-serve reads it with its member list published and its PDS not
+refusing Grain, whatever the profile or the flag says, and Grain's
+moderation account as `moderation`. Privacy's Private account row is
+offered only where it says `supported`; its screen says what stays
+public, that it isn't end-to-end encrypted, and that other apps may post
+publicly, then offers Set up private account (step 1, putting
+`moderation` in the space writing and not reading, `optional`) until
+`private` is there, and only then Make account private (step 2), a form
+of one choice writing `visibility` over the profile as Edit profile
+writes it: an `Action` cannot update a record. Make account public writes
+`public` the same way.
+
 HUD's `members` (HUD 0.46.0, its pull
 at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.pull/3n426kzkoakjs) is
 an `Action` managing the members of the account's own space of a type a
@@ -141,10 +156,20 @@ account has not denied.
 - **Deny**: a row of `follow_denied` (the account, the follower, when),
   kept by grain-serve, not as a record, as `chat_left` is: the follow
   record is the follower's, and nothing at the PDS changes. It leaves
-  Follow requests and is not asked again until the follower follows anew.
-  It joins what the appview cannot rebuild (AGENTS.md).
-- **Remove follower**, from the account's followers: `members` `remove`,
-  and a `follow_denied` row.
+  Follow requests and is not asked again until the follower follows anew:
+  a follow made after the denial, by the earlier of the `createdAt` its
+  record says and when Grain first held it, so that no clock set back or
+  ahead outlasts one. Denying asks that the account be private, and that
+  the follower follow it and be no member (`NotRequested` otherwise). It
+  joins what the appview cannot rebuild (AGENTS.md).
+- **Remove follower**, from the account's followers: HUD's `members`
+  `remove`, then `refresh`, and nothing else. grain-serve, reading the
+  member list without someone it named reading before, keeps a
+  `follow_denied` row for them, so that their follow, which still stands,
+  does not come back as a request. In `getFollowers` of the viewer's own
+  followers, while private, each carries `approved` (true where the member
+  list names them reading, false for a request or one denied), and
+  Remove is offered on approved rows alone.
 - **Unfollow**: the follower deletes their follow. Only the authority can
   take a member out (8.3), so the member list still names them; Grain
   shows the space only to members whose follow stands, so they see nothing
@@ -156,7 +181,33 @@ account has not denied.
   blocked account is still a member.
 
 The follow button of a private account reads Request, Requested once
-followed, and Following once approved.
+followed, and Following once approved: `getProfile`'s `viewer.following`
+is the follow either way, and `viewer.followRequested` says it is a
+request, a follow standing that the space would not show its author
+(below).
+
+A request notifies the account as `follow-request` ("asked to follow
+you"), in place of `follow`, and is pushed as a follow is. Approving it
+notifies no one: the request's notification reads as the plain `follow`
+from then on, and the follower learns of it as their follow button turns
+to Following. A denied request is left out of the account's
+notifications. A public account's follows notify as they always did.
+
+## Notifications
+
+A favorite or comment in the space, of a gallery, story or comment there,
+notifies the author of what it is of by the reasons a public one would
+(`gallery-favorite`, `gallery-comment`, `reply`, ...), its `uri` and
+`galleryUri` or `storyUri` their `at:space/` URIs, the gallery drawn as
+the viewer sees it there (`crate::read::notification`). Only while the
+account is private and the space shows to both its recipient and its
+author: a follower blocked, removed, gone from their host or no longer
+following has their favorites and comments notify no more, at once. They
+sort by when they say they were made, the index keeping no time it first
+held them, as the space's other reads do. A read of the space that keeps
+one new to the index logs it (`docs/log.md`) and pushes it, if made
+within the hour, once; one read again, as every hour, is neither.
+Mentions in comments there are not read.
 
 ## Writing
 
@@ -180,9 +231,39 @@ galleries but can't favorite or comment, as with group pools.
   `social.grain.gallery`, `social.grain.gallery.item`,
   `social.grain.photo`, `social.grain.photo.exif` and
   `social.grain.story`, with `manage` `create`, `update` and `delete`;
-- the same type with `authority` `*`, writing `social.grain.favorite` and
-  `social.grain.comment`. Followers need no `read`: Grain reads for them
-  (9.2).
+- the same type with `authority` `*`, writing `social.grain.favorite`,
+  `social.grain.comment`, and the account's own collections too
+  (`social.grain.gallery`, `.gallery.item`, `social.grain.photo`,
+  `.photo.exif`, `social.grain.story`): HUD asks every space write a view
+  makes as `space:<type>?authority=*&collection=…` (HUD's sign-in.md), so
+  only a set granting that covers what Compose writes into the account's
+  own space. Followers need no `read`: Grain reads for them (9.2).
+
+Every write path of the views follows it: New gallery (a composer of its
+own while private, its Post to "Your followers" or a group with a pool;
+public groups take public galleries), Add to your story, Edit gallery,
+and a gallery's Favorite, Comment and replies, a comment's Favorite and
+a story's Favorite, each with `space` `{ type, at }` where `at` reads the
+account's space or nothing. A gallery's `space` names a group's pool too,
+so the gallery's own writes read `{"$unless": [inGroup, space]}`; comment
+and story views, and `getThread` of a subject in a space, carry `space`
+only for a private account's. Wrapped's Add slide to story, which
+uploads its picture into the public repository, is not offered while
+private. A private gallery or story offers no Share: its page opens for
+the account and its approved followers alone, and HUD drew a Link whose
+`share` pointed at the private route as an error; the public Share is
+gated off by `space` (and, for a gallery, kept where it is a group's
+pool's, `inGroup`). A composer's given space value is
+`{"$first": [..., null]}`, since a given value that reads nothing leaves
+its Compose undrawn.
+
+The e2e check's flow (`harness/e2e/flows.spec.mjs`, "a private
+account, …") runs all of it in the production-like world: gina, the one
+account HUD has `privateAccounts` on for (its flags written before it
+starts, `harness/e2e/setup.mjs`), hank her follower and ivy an outsider,
+the space's pictures served from grain-serve's own https front
+(`--group-pictures`). grain-serve there names no HUD, so its own gate
+holds everything on; HUD's gates the views.
 
 ## Grain as a reader
 
@@ -191,15 +272,19 @@ a member under its own DID, signs its own delegation token for the space
 (`aud` the account's `#atproto_pds`), buys a credential with
 `com.atproto.space.authorizeSpaceSync`, registering its notify endpoint,
 then lists the writers and reads each at their own PDS. The credential is
-bought again before it lapses. It is the space reader `spaces/sync.rs`
-holds for groups and conversations; notices go to a reader of this type
+bought again before it lapses. It is the reader conversations have,
+`spaces::member`, given the space type's collections, and its copy is
+kept by `private::sync` as `chat::sync` keeps a conversation's, the parts
+they share in `spaces::sync`; notices go to it by the space's type,
 beside `chat::sync` and `groups::notify`.
 
 Since followers read through Grain and never hold a credential of their
 own, taking one out is seen in Grain at once: Grain reads the member list
-again on every `refresh` the views call after `members`, and on every
-notice. Another app a follower reads the space with keeps reading until
-its credential lapses (an hour at most, field guide 6).
+again on every `refresh` the views call after `members` (HUD's `members`
+names the space's own URI, `at:space/<did>/social.grain.actor.private/self`,
+which reads it whole; a member's record there reads that member's repo),
+and on every notice. Another app a follower reads the space with keeps
+reading until its credential lapses (an hour at most, field guide 6).
 
 ## What Grain shows of it
 
@@ -208,7 +293,10 @@ Grain's to decide (field guide 10, "Access control in applications"):
 
 - Who sees it: the account, and each member with `read` whose follow of
   the account stands, that neither blocks the other and the account has
-  not denied.
+  not denied since that follow (`index::private::sees`, every read of
+  the space's records gated on it, beside the record's own
+  `index::private::shown`). Unfollowing, a block, a denial and being taken
+  off the member list each hide it at once.
 - Whose records count: the account's galleries, items, photos, EXIF and
   stories; members' favorites and comments, where they have `write`, and
   of records in this space. A repo the writer set lists that is neither
@@ -218,21 +306,39 @@ Grain's to decide (field guide 10, "Access control in applications"):
   events say, has its space hidden; a follower so, their favorites and
   comments.
 - `!takedown` labels in the account's repo in the space, or in Grain's
-  moderation account's, and what Grain's admins took down (a row of
-  `takedown`, or a table of its own as `chat_takedown` is for messages),
-  hide their subject, as for conversations.
+  moderation account's, and what Grain's admins took down there
+  (`private_takedown`, as `chat_takedown` is for messages: a record, an
+  account's records there, or the space whole), hide their subject, as for
+  conversations. Every read of a space's records holds to one gate,
+  `index::private::shown`, so a takedown or a label hides a record from
+  each at once.
 
 The space's records are kept apart from the public tables, as a group's
 pool is (`pool_record`): search, explore, For You, cameras, locations,
 places, the sitemap and Open Graph images never read them, so nothing
-there can show them. Where they are read:
+there can show them. A record of the space is named by its `at:space/`
+URI everywhere Grain names it
+(`at:space/<account>/social.grain.actor.private/self/<author>/<collection>/<rkey>`),
+as the favorites and comments of it name it, and a gallery's view says
+its `space`, as a pool's does. Where they are read
+(`crates/grain-serve/src/read/private.rs`):
 
-- the account's profile (its private galleries beside its public ones,
-  each wearing HUD's `space` badge, a lock);
-- the gallery page and its photos, favorites and comments;
+- the account's profile: `getProfile` says `visibility: followers` of an
+  account that is private, to anyone, and counts its private galleries
+  in `galleryCount` to those who see them; its galleries (the actor
+  feed) are its public ones and, to those who see the space, its
+  private ones, newest first, paged by one cursor, each wearing HUD's
+  `space` badge, a lock;
+- the gallery page (`getGallery` of its `at:space/` URI, refused
+  `NotFound` to anyone else), its photos, who favorited it
+  (`getFavorites`) and its comments (`comment.getThread`), the viewer's
+  own favorite of it its `viewer.fav`;
 - the Following timeline, merged and paged with the public galleries as a
-  group's pool is in the feed;
-- stories;
+  group's pool is in the Groups feed, of each private account the viewer
+  sees and did not mute;
+- stories (`getAuthors`, `getStories`, `getStory` of its `at:space/`
+  URI, `getArchive`, merged and paged with the public ones, and
+  `markViewed`);
 - notifications and push of favorites and comments to the account;
 - the account's log (`social.grain.getLog`, `docs/log.md`).
 
@@ -240,8 +346,10 @@ Signed out, a private account's profile shows its public galleries and
 "This account is private". Signed-out pages are cached at the edge 30
 seconds, and an account's never, so a space's records never reach a cache.
 Its pictures are served from short-lived signed URLs, as a pool's are
-(`cdn.space_url`, `groups/image.rs`): a private record's blobs never get a
-CDN URL anyone can share.
+(`cdn.space_url`, kind `private`, drawn by `spaces/picture.rs`, which reads
+the blob as Grain, a member, at its author's PDS): a private record's
+blobs never get a CDN URL anyone can share. The private galleries page by
+the `createdAt` their records say, as a pool's do.
 
 ## Keeping a copy
 
@@ -255,16 +363,129 @@ showing at once and is deleted once the refusals have lasted 72 hours; an
 account moving PDS (an `#identity` event) authorized again at its new
 host and every repo read anew (10.2.5).
 
+## What grain-serve keeps
+
+The index keeps each space apart from the public tables
+(`crates/grain-serve/src/index/private.rs`): `private_space`, as read
+last (its host, whether its member list was published, since when its
+PDS refused Grain); `private_member`, its member list, the account
+among them; `private_record`, what counts there, each record's value as
+JSON and, for a favorite or comment, its subject; `private_label`, what
+its `!takedown` labels hide; `private_repo`, where each writer's repo was
+read to; `private_takedown`, what Grain's admins took down there, which
+nothing reads again and so joins what the appview cannot rebuild
+(AGENTS.md). What does not count is never kept: a record of another
+collection, one that does not fit its lexicon, a gallery or the like by
+anyone but the account, a favorite or comment of a record outside the
+space, and anything of a repo neither the account's nor a writing
+member's. A member taken out has their records dropped with the read
+that finds it. An account the index forgets (deleted at its host, or
+having deleted its data) has its records in every space dropped, and its
+own space forgotten.
+
+`profile.visibility` is indexed from each `social.grain.actor.profile`
+as it is (Jetstream, backfill, `refreshRecords`), so an account is
+private by one query (`index::private::private`): the flag on for it,
+its profile saying `followers`, and its space held, its member list
+published, not refused.
+
+`social.grain.graph.getFollowRequests` lists the follows of the viewer
+by accounts shown and unblocked either way that its member list does not
+name and it has not denied since, the newest first, paged; none for an
+account that is not private. `social.grain.graph.denyFollowRequest`
+keeps a denial.
+
+`follow_denied` is written by `denyFollowRequest`, and by a read of the
+space that finds a follower taken off its member list. `#logSpace` is
+logged for changes from outside the space too (`docs/log.md`): a follow,
+unfollow, block or unblock between the account and another, a denial, or
+an account taken down or put back, or gone from its host or back; to whom
+the space showed or shows, and, for an account's status, in each space
+it is a member of.
+
 ## Deleting
 
-Deleting an account's data (`getAccountDeletionPlan`) plans `applyWrites`
-deletes in its public repository, a shape with no room for a space, so its
-records in its private space need a plan of their own, as a pool's have
-(`getPoolDeletionPlan`): its own space's records, and its favorites and
-comments in others'. Deleting the space itself (`deleteSpace`) is not
-offered: HUD's `members` deletes only a space it made a moment before
-whose members were refused, and the account's records in a space stay
-its own to delete.
+Grain plans the deletes from its copy, as it does a pool's
+(`getPoolDeletionPlan`): only a member's credential reads a space, so
+the account's PDS cannot be listed for them as its repository is. HUD's
+`deletes` commits a plan naming a `space` with
+`com.atproto.space.applyWrites` in the account's repo there, and calls
+`refresh` with what it deleted, which reads that repo again.
+
+- **A gallery.** `social.grain.gallery.getDeletionPlan` given a private
+  gallery's `at:space/` URI (the `uri` its view carries) plans, in the
+  account's space, the gallery, its items, the photos no other gallery of
+  the account's places, their EXIF, and the account's own favorite of it
+  and comments on it, children first, the plan's `space` the account's;
+  the gallery views' Delete gallery Action works unchanged. Followers'
+  favorites and comments of it are theirs, and stay.
+- **An account's data.** `social.grain.server.getAccountDeletionPlan`
+  answers first the account's records in spaces, one space a plan, named
+  by its `space`: its own space whole (favorites and comments, EXIF,
+  items, photos, galleries, then stories), then its favorites and comments
+  in each other private account's space, by its DID; then, as before, its
+  repository, read from its PDS. One method rather than one of its own, as
+  the pool has: Settings' Delete account is one Action, whose `deletes`
+  repeats one plan until it comes back empty and then calls
+  `deleteAccount`, so a private account pressing it loses everything
+  Grain holds of it with no second step; the answer only grows, by an
+  optional `space`, and is as before for an account that holds nothing in
+  a space. `deleteAccount` refuses (`RecordsRemain`) while Grain holds a
+  record of the account's in a space.
+
+Deleting the space itself (`deleteSpace`) is never asked: HUD's `members`
+deletes only a space it made a moment before whose members were refused.
+Once the account's records are gone, its space holds only its followers'
+favorites and comments, which are theirs, and its member list. A record of
+the account's there that Grain does not keep (one not fitting its
+lexicon) is not planned, and stays.
+
+## Moderation
+
+As for a conversation (`docs/chat.md`, "Moderation"), what is done about
+a record in a space is Grain's own, never its labeler's: a label anyone
+may query would say the record exists.
+
+- **Reports.** `com.atproto.moderation.createReport` takes a
+  `social.grain.actor.defs#privateRecordRef` (the record's `at:space/`
+  URI, its CID if the client has it) only from an account the space shows
+  to (`index::private::sees`), of a record Grain holds, shown or not;
+  anything else is `RecordNotFound`, so a report says nothing of what a
+  space holds to one it does not show to. It is kept with the record, and
+  for a gallery the photos it places, as Grain holds them then
+  (`report.records`, `social.grain.admin.defs#reportedRecord`), so that
+  the account deleting them erases nothing a moderator needs. Resolving it
+  takes the record down.
+- **Takedowns.** `com.atproto.admin.updateSubjectStatus` takes down a
+  record (`#privateRecordRef`), an account's records in a space or the
+  space whole (`social.grain.actor.defs#privateSpaceRef`), and
+  `getSubjectStatus` says so of a record or a space by its `at:space/`
+  URI; the `grain admin takedown` and `status` commands, and the MCP
+  server's `takedown` and `moderation_status`, take a private account's
+  record or space by its `at:space/` address, as they take a
+  conversation's.
+
+## The views
+
+- **Settings**: Privacy's Private account row and screen ("Turning it
+  on"); Follow requests, with its count, where there are some.
+- **Follow requests** (`grain-follow-requests.json`): Approve (`members`
+  `put`, reading and writing), Deny (`denyFollowRequest`).
+- **Profile**: Request, Requested (Cancel request) and Following;
+  "This account is private" where the viewer sees none of its private
+  galleries, signed out too; the profile grid's lock, Followers, on each
+  private gallery (`badge` `when: space`, `unless: inGroup`).
+- **Notifications**: `follow-request` reads "asked to follow you", with
+  See follow requests in its row; push opens Follow requests, and private
+  galleries and stories by their `at:space/` URIs.
+- **Reports** of a private gallery, story or comment send
+  `#privateRecordRef` (`{"$first": [{"$unless": [space, strongRef]},
+  privateRecordRef]}`).
+
+Not yet: a notification row about a private record opens its author
+rather than the gallery (HUD opens a row's `at://` URI alone, and a
+List's `opens` takes no binding); "No longer follows you" (the reads do
+not list members no longer following); Remove follower from the blocks.
 
 ## Old and other clients
 
@@ -273,6 +494,35 @@ native shells', which draw the web, so no build of Grain's that would post
 a private account's gallery publicly still runs. Another app writing
 `social.grain.gallery` writes where it writes: a private account posting
 from one posts publicly, and the setting says so.
+
+## The flag
+
+It ships behind HUD's feature flag `privateAccounts`, declared in the app
+file's `flags` (`web/grain.social.json`) and set by HUD's operators
+(`set_flag`): on for everyone, its operators, or accounts by DID. It is
+an author's flag: what it gates is whether an account can be private.
+
+- **The views.** The Private account setting, Follow requests and their
+  row in Settings, and Remove follower are gated
+  `{"when": {"$flag": "privateAccounts"}}`: HUD resolves the gate on the
+  server, so an account it is off for is never sent them. What a private
+  account's privacy shows others (Request and Requested on its follow
+  button, the lock on its galleries, "This account is private") is drawn
+  from what grain-serve answers of it, for every viewer, as the account
+  chose it.
+- **grain-serve.** `PRIVATE_ACCOUNTS` is among `flags::GATED`
+  (`flags.rs`), read from HUD's `place.hud.getFlags`: an account is
+  private, its space read and shown to its members, only where the flag
+  is on for it; `getFollowRequests` and `denyFollowRequest` answer only
+  such an account. Turned off for one that is private, its private
+  galleries show to no one, not to everyone: the gate fails closed, and
+  the space and its members are untouched, shown again once it is on.
+- **Tests** run with no HUD named, where no flag gates anything
+  (`flags.rs`), so they cover the feature on; the gate's own tests set the
+  flag in the index (`Index::set_flags`).
+
+The flag is declared in the app file with the first pull that gates on
+it, as `hud check` warns of a flag nothing gates on.
 
 ## What was confirmed
 
@@ -294,8 +544,20 @@ taken out leaving the writer set. `removeMembers` asks `manage=update`
 - Delegation tokens grain-serve signs as a member with no PDS (field guide
   6.9) are what conversations rest on too; `docs/chat.md` has what is to
   confirm with the spec's authors.
-- grain takes HUD's `members` (landed for 0.46.0) with `just hud-version`.
-- Ship behind a feature flag (`flags.rs`), the setting gated on it.
+- grain takes HUD's `members` (landed for 0.46.0): its preview, on
+  `feature/private` (at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.pull/3n42cfmu2o2aq),
+  and the preview of HUD's fix letting an Action's `existing` be a
+  record's `at:space/` URI (at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.pull/3n42tdcpq6qik,
+  also for 0.46.0), without which a follower's own favorite of a private
+  gallery, comment or story was drawn not done once read again, then
+  HUD's release of both, `just hud-version 0.46.0`.
+- Profiles the index held before `profile.visibility` (V31) have none,
+  and need no backfill: none says `followers` yet, as no client of
+  Grain's writes it before this ships, and an account is private only
+  where Grain also holds its space, which only Grain's views make with
+  Grain a reader, writing the profile as they do, after V31. A profile
+  another app wrote `followers` into earlier, with no space, is not
+  private either way.
 
 ## Not yet
 

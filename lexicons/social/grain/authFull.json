@@ -6,7 +6,7 @@
       "type": "permission-set",
       "title": "Grain",
       "detail": "Post, edit and delete your photos, galleries, profile and messages.",
-      "description": "Everything a Grain app does as an account: write and delete Grain's records in its repository, in its own repo of each group's pool it is in and of each conversation it is in, start conversations as their spaces' authority and name who is in them (the other account, Grain's appview reading, and Grain's moderation account writing its labels), and call Grain's methods at the service the include names (`include:social.grain.authFull?aud=did:web:grain.social%23grain_appview`). Grows as Grain does: a collection or method added here reaches signed-in accounts as their tokens are refreshed.",
+      "description": "Everything a Grain app does as an account: write and delete Grain's records in its repository, in its own repo of each group's pool it is in, of each conversation it is in and of each private account's space it follows, start conversations as their spaces' authority and name who is in them (the other account, Grain's appview reading, and Grain's moderation account writing its labels), make its own private account's space and name its members (the followers it approves, Grain's appview reading, Grain's moderation account writing), and call Grain's methods at the service the include names (`include:social.grain.authFull?aud=did:web:grain.social%23grain_appview`). Grows as Grain does: a collection or method added here reaches signed-in accounts as their tokens are refreshed.",
       "permissions": [
         {
           "type": "permission",
@@ -58,6 +58,36 @@
         },
         {
           "type": "permission",
+          "resource": "space",
+          "spaceType": "social.grain.actor.private",
+          "collection": [
+            "social.grain.gallery",
+            "social.grain.gallery.item",
+            "social.grain.photo",
+            "social.grain.photo.exif",
+            "social.grain.story"
+          ],
+          "action": ["create", "update", "delete"],
+          "manage": ["create", "update", "delete"]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "social.grain.actor.private",
+          "authority": "*",
+          "collection": [
+            "social.grain.comment",
+            "social.grain.favorite",
+            "social.grain.gallery",
+            "social.grain.gallery.item",
+            "social.grain.photo",
+            "social.grain.photo.exif",
+            "social.grain.story"
+          ],
+          "action": ["create", "update", "delete"]
+        },
+        {
+          "type": "permission",
           "resource": "rpc",
           "inheritAud": true,
           "lxm": [
@@ -91,7 +121,9 @@
             "social.grain.gallery.getMovePlan",
             "social.grain.gallery.searchGalleries",
             "social.grain.getLog",
+            "social.grain.graph.denyFollowRequest",
             "social.grain.graph.getBlocks",
+            "social.grain.graph.getFollowRequests",
             "social.grain.graph.getFollowers",
             "social.grain.graph.getFollowing",
             "social.grain.graph.getKnownFollowers",
@@ -125,6 +157,7 @@
             "social.grain.server.deleteAccount",
             "social.grain.server.getAccountDeletionPlan",
             "social.grain.server.getSitemap",
+            "social.grain.server.getSpaceSupport",
             "social.grain.story.getArchive",
             "social.grain.story.getAuthors",
             "social.grain.story.getStories",

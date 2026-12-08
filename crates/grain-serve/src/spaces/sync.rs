@@ -1,27 +1,131 @@
 //! grain-serve as a syncer of permissioned spaces, the part groups'
-//! spaces ([`crate::groups::space`]) and conversations
-//! ([`crate::chat::space`]) share: the credentials it holds, one a space
-//! ([`Credentials`]), each bought registering its notify endpoint with a
-//! token it signs for that space ([`Syncer::notify`]); where it is in each
-//! space it has heard of ([`Syncer::missed`]); listings read to their end
-//! ([`all`]); and the endpoint hosts tell it of each change at
-//! ([`notifications`]), `--groups-url`, each notice handed to the reader
-//! of its space's type.
+//! spaces ([`crate::groups::space`]), conversations ([`crate::chat`]) and
+//! private accounts ([`crate::private`]) share: the credentials it holds,
+//! one a space ([`Credentials`]), each bought registering its notify
+//! endpoint with a token it signs for that space ([`Syncer::notify`]);
+//! where it is in each space it has heard of ([`Syncer::missed`]);
+//! listings read to their end ([`all`]); and the endpoint hosts tell it of
+//! each change at ([`notifications`]), `--groups-url`, each notice handed
+//! to the reader of its space's type.
 //!
 //! A host tells it of a change (`com.atproto.space.notifySpaceUpdate`)
 //! unsigned, the token its only proof. Before registering, the host asks
 //! it to confirm it asked (`com.atproto.space.confirmRegistration`), which
 //! it does for a token it signed. atproto-server's [`Notifications`]
 //! answers both.
+//!
+//! The spaces it reads as a member ([`crate::spaces::member`]),
+//! conversations and private accounts, are kept as docs/chat.md's
+//! "Keeping a copy" has it: each read whole every [`BACKSTOP`], and every
+//! [`EVERY`] those whose authority's identity changed ([`keep_reading`]);
+//! a read failing judged alike ([`judged`]): forgotten only on
+//! `SpaceDeleted`, hidden on any other refusal and forgotten once the
+//! refusals have lasted [`REFUSED_FOR`] ([`lasted`]), and left as it is on
+//! anything else, `UpstreamFailure` among them.
 
 use crate::App;
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use atproto::space::{NotifySpaceUpdate, SpaceCheckpoint, SpaceRef, SpaceUpdate, notify_token};
+use atproto_client::sender::BoxFuture;
 use atproto_client::space::{self, Credential, CredentialStore, Notify};
 use atproto_client::xrpc::Xrpc;
 use atproto_server::space::Notifications;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// How often every space read as a member is read whole, for what its
+/// notices missed.
+pub const BACKSTOP: Duration = Duration::from_secs(60 * 60);
+
+/// How often the spaces read as a member whose authority's identity
+/// changed are read anew.
+pub const EVERY: Duration = Duration::from_secs(60);
+
+/// How long refusals of a space read as a member last before it is
+/// forgotten, in seconds: 72 hours, as long as a host keeps a writer taken
+/// out listed.
+pub const REFUSED_FOR: u64 = 72 * 60 * 60;
+
+/// Reads of some spaces, by `app`.
+pub type Reads = for<'a> fn(&'a App) -> BoxFuture<'a, ()>;
+
+/// Runs `all` now and every [`BACKSTOP`], and `anew` every [`EVERY`], on
+/// the runtime this is called on, for a server that reads spaces as a
+/// member.
+pub fn keep_reading(app: Arc<App>, all: Reads, anew: Reads) {
+    if app.index.is_none() || app.groups.is_none() || app.admission.key.is_none() {
+        return;
+    }
+    let backstop = app.clone();
+    tokio::spawn(async move {
+        loop {
+            all(&backstop).await;
+            tokio::time::sleep(BACKSTOP).await;
+        }
+    });
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(EVERY).await;
+            anew(&app).await;
+        }
+    });
+}
+
+/// The syncer `app` reads spaces as, if it reads them.
+pub fn syncer(app: &App) -> Result<&Syncer> {
+    let groups = app.groups.as_deref();
+    Ok(&groups.context("this server reads no spaces")?.spaces)
+}
+
+/// What a read of a space as a member came to.
+pub enum Judged {
+    /// It was read, or failed in a way that says nothing of the space.
+    Read,
+    /// Its host answered that it was deleted: forget it.
+    Deleted,
+    /// Its host refused grain-serve otherwise, or its authority is gone:
+    /// hide it, as `e` says.
+    Refused(anyhow::Error),
+}
+
+/// What `read`, a read of a space as a member, says of it: a failure that
+/// is neither a deletion nor a refusal is the caller's, the copy left as
+/// it is.
+pub fn judged(read: Result<()>) -> Result<Judged> {
+    match read {
+        Ok(()) => Ok(Judged::Read),
+        Err(e) if refusal(&e) == Some("SpaceDeleted") => Ok(Judged::Deleted),
+        Err(e) if no_such_space(&e) || gone(&e) => Ok(Judged::Refused(e)),
+        Err(e) => Err(e),
+    }
+}
+
+/// Whether refusals since `since`, a time as [`grain::keys::iso`] writes
+/// it, have lasted [`REFUSED_FOR`].
+pub fn lasted(since: &str) -> bool {
+    let long_ago = grain::keys::now_micros().saturating_sub(REFUSED_FOR * 1_000_000);
+    since < grain::keys::iso(long_ago).as_str()
+}
+
+/// The refusal `e` names, if a host gave one.
+pub fn refusal(e: &anyhow::Error) -> Option<&str> {
+    grain::telemetry::refusal(e).map(|x| x.error.as_str())
+}
+
+/// Whether `e` says a space's authority is gone, or switched off at its
+/// PDS, or its DID is no one's: nobody may read the space for now.
+pub fn gone(e: &anyhow::Error) -> bool {
+    use atproto_client::identity::Error;
+    let no_ones = matches!(e.downcast_ref::<Error>(), Some(Error::NoSuchDid(_)));
+    let off = [
+        "RepoDeactivated",
+        "RepoTakendown",
+        "RepoSuspended",
+        "RepoNotFound",
+    ];
+    no_ones || refusal(e).is_some_and(|x| off.contains(&x))
+}
 
 /// The most pages of a listing read: one longer is refused whole
 /// ([`whole`]), as a part of it read as all of it would drop the rest.
@@ -227,8 +331,9 @@ pub fn revision(update: &SpaceUpdate) -> Option<&str> {
 
 /// The notify endpoint of `app`, if it reads spaces (it reads groups):
 /// notices taken for spaces whose token is [`Syncer::token`], each read
-/// apart, a conversation's by [`crate::chat::sync::apply`], any other's
-/// by [`crate::groups::notify::apply`].
+/// apart, a conversation's by [`crate::chat::sync::apply`], a private
+/// account's by [`crate::private::sync::apply`], any other's by
+/// [`crate::groups::notify::apply`].
 pub fn notifications(app: &Arc<App>) -> Option<Notifications> {
     let syncer = app.groups.as_ref()?.spaces.clone();
     let tokens = move |space: &SpaceRef| Some(syncer.token(&space.to_string()));
@@ -241,6 +346,9 @@ pub fn notifications(app: &Arc<App>) -> Option<Notifications> {
                 let applied = match told.space.kind.as_str() {
                     crate::chat::KIND => {
                         crate::chat::sync::apply(&app, &told.space, &told.update).await
+                    }
+                    crate::private::KIND => {
+                        crate::private::sync::apply(&app, &told.space, &told.update).await
                     }
                     _ => crate::groups::notify::apply(&app, &told.space, &told.update).await,
                 };

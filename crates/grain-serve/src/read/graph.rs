@@ -9,6 +9,10 @@
 //! The viewer's own blocks and mutes list every one, shown or not, so
 //! that each can be taken back: a block by its record, the latest first,
 //! a mute as the index keeps it ([`crate::graph`]).
+//!
+//! A private account's follow requests ([`get_follow_requests`]) are the
+//! follows of it by accounts its space's member list does not name, that
+//! it has not denied since they followed, of those shown and unblocked.
 
 use super::moderation::{shown, unblocked};
 use super::views::{put, put_avatar};
@@ -104,12 +108,47 @@ fn listing(r: &Reader, p: &Params, way: Way) -> Result<Value, Failure> {
         r.db.query_row(&count_sql, params![did, r.viewer], |row| row.get(0))?;
     let (rows, cursor) = page(rows, limit, |(_, at, uri)| (at.as_str(), uri.as_str()));
     let dids: Vec<&str> = rows.iter().map(|(did, _, _)| did.as_str()).collect();
-    let mut answer = json!({"totalCount": total, "items": accounts(r, &dids)?});
+    let mut items = accounts(r, &dids)?;
+    if matches!(way, Way::Followers) && r.viewer == Some(did.as_str()) {
+        approve(r, &did, &mut items)?;
+    }
+    let mut answer = json!({"totalCount": total, "items": items});
     put(&mut answer, "cursor", cursor);
     Ok(answer)
 }
 
-/// `social.grain.graph.getFollowers`.
+/// Whether `?1` is private ([`crate::index::private::private`]).
+fn private_sql() -> String {
+    format!("SELECT {}", crate::index::private::private("?1"))
+}
+
+/// Of `?2`, a JSON array of DIDs, those `?1`'s space's member list names
+/// reading.
+const APPROVED_SQL: &str = "SELECT did FROM private_member
+  WHERE account = ?1 AND read = 1 AND did IN (SELECT value FROM json_each(?2))";
+
+/// Marks each of `items`, followers of `did`, the viewer, `approved`
+/// where its space's member list names it reading, as Remove follower
+/// is offered on, and not where it does not: a request, or one denied.
+/// Nothing where `did` is not private.
+fn approve(r: &Reader, did: &str, items: &mut [Value]) -> rusqlite::Result<()> {
+    if !r
+        .db
+        .query_row(&private_sql(), [did], |row| row.get::<_, bool>(0))?
+    {
+        return Ok(());
+    }
+    let dids: Vec<&str> = items.iter().filter_map(|i| i["did"].as_str()).collect();
+    let approved: Vec<(String,)> = r.all(APPROVED_SQL, params![did, list(&dids)])?;
+    for item in items.iter_mut() {
+        let reading = approved.iter().any(|(a,)| item["did"] == a.as_str());
+        item["approved"] = reading.into();
+    }
+    Ok(())
+}
+
+/// `social.grain.graph.getFollowers`: of the viewer's own, where it is
+/// private, whether each is approved.
 pub fn get_followers(r: &Reader, p: &Params) -> Result<Value, Failure> {
     listing(r, p, Way::Followers)
 }
@@ -147,6 +186,53 @@ pub fn get_known_followers(r: &Reader, p: &Params) -> Result<Value, Failure> {
         item.remove("viewer");
     }
     Ok(json!({ "items": items }))
+}
+
+/// The follow requests of `?1`, a private account
+/// ([`crate::index::private::private`]): the latest follow of it by each
+/// account shown, neither blocking the other, that its space's member list
+/// does not name, and that it did not deny
+/// ([`crate::graph::deny_follow_request`]) since that follow was made, by
+/// the earlier of when its record says and when the index first held it,
+/// so that no clock set back or ahead outlasts a denial. The latest first,
+/// after the cursor's `?2` and `?3`.
+pub fn requests_sql() -> String {
+    format!(
+        "SELECT f.did, f.created_at, f.uri FROM follow f
+         WHERE f.subject = ?1 AND {} AND {} AND {}
+           AND NOT EXISTS (SELECT 1 FROM follow g WHERE g.did = f.did AND g.subject = ?1
+             AND (g.created_at, g.uri) > (f.created_at, f.uri))
+           AND NOT EXISTS (SELECT 1 FROM private_member m WHERE m.account = ?1 AND m.did = f.did)
+           AND NOT EXISTS (SELECT 1 FROM follow_denied d WHERE d.did = ?1 AND d.follower = f.did
+             AND d.created_at >= min(coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', f.created_at),
+               f.indexed_at), f.indexed_at))
+           AND (f.created_at, f.uri) < (?2, ?3)
+         ORDER BY f.created_at DESC, f.uri DESC LIMIT ?4",
+        crate::index::private::private("?1"),
+        shown("f.did"),
+        unblocked("f.did", "?1"),
+    )
+}
+
+/// `social.grain.graph.getFollowRequests`: the viewer's follow requests,
+/// none where it is not private, which only an account may ask: an
+/// account following it twice once, by its latest follow.
+pub fn get_follow_requests(r: &Reader, p: &Params) -> Result<Value, Failure> {
+    let viewer = r.signed_in()?;
+    let limit = p.limit();
+    let (at, after) = p.after(false)?;
+    let (sql, more) = (requests_sql(), (limit + 1) as i64);
+    let rows: Vec<(String, String, String)> = r.all(&sql, params![viewer, at, after, more])?;
+    let (rows, cursor) = page(rows, limit, |(_, at, uri)| (at.as_str(), uri.as_str()));
+    let dids: Vec<&str> = rows.iter().map(|(did, _, _)| did.as_str()).collect();
+    let mut items = named(r, &dids)?;
+    for (item, (_, created_at, uri)) in items.iter_mut().zip(&rows) {
+        item["follow"] = uri.as_str().into();
+        item["createdAt"] = created_at.as_str().into();
+    }
+    let mut answer = json!({ "items": items });
+    put(&mut answer, "cursor", cursor);
+    Ok(answer)
 }
 
 /// The blocks `?1` made, the latest first, after the cursor's `?2` and
@@ -216,5 +302,16 @@ pub fn get_mutes(r: &Reader, p: &Params) -> Result<Value, Failure> {
 pub fn queries() -> Vec<String> {
     let (a, b) = Way::Followers.sql();
     let (c, d) = Way::Following.sql();
-    vec![a, b, c, d, known_sql(), BLOCKS_SQL.into(), MUTES_SQL.into()]
+    vec![
+        a,
+        b,
+        c,
+        d,
+        known_sql(),
+        BLOCKS_SQL.into(),
+        MUTES_SQL.into(),
+        requests_sql(),
+        private_sql(),
+        APPROVED_SQL.into(),
+    ]
 }

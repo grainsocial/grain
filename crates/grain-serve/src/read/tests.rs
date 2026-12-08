@@ -22,12 +22,15 @@ fn the_reads_read_by_index() {
     queries.push(crate::gallery::going_sql());
     queries.push(crate::gallery::POOL_MINE_SQL.to_string());
     queries.push(crate::gallery::POOLED_IN_SQL.to_string());
+    queries.extend(crate::index::private::PLANS.iter().map(|q| q.to_string()));
     queries.extend(move_plan::queries());
     queries.extend(wrapped::queries());
     queries.extend(photographer::queries());
+    queries.extend(private::queries());
     queries.extend(crate::chat::read::queries());
     queries.extend(crate::index::chat::queries());
     queries.extend(crate::index::log::queries());
+    queries.extend(crate::index::private::queries());
     index.read(|db| {
         sized(db);
         for sql in &queries {

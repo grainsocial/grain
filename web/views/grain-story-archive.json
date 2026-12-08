@@ -150,6 +150,12 @@
 								},
 								"create": {
 									"collection": "social.grain.favorite",
+									"space": {
+										"type": "social.grain.actor.private",
+										"at": {
+											"$": "space"
+										}
+									},
 									"record": {
 										"subject": {
 											"$": "uri"
@@ -175,26 +181,34 @@
 					},
 					"children": [
 						{
-							"component": "Link",
+							"component": "Stack",
 							"props": {
-								"label": {
-									"$w": "storyArchive.share.label"
-								},
-								"icon": "send",
-								"style": "icon",
-								"share": {
-									"$join": [
-										"https://grain.social/profile/",
-										{
-											"$": ["creator.handle", "creator.did"]
+								"unless": "space"
+							},
+							"children": [
+								{
+									"component": "Link",
+									"props": {
+										"label": {
+											"$w": "storyArchive.share.label"
 										},
-										"/story/",
-										{
-											"$rkey": "uri"
+										"icon": "send",
+										"style": "icon",
+										"share": {
+											"$join": [
+												"https://grain.social/profile/",
+												{
+													"$": ["creator.handle", "creator.did"]
+												},
+												"/story/",
+												{
+													"$rkey": "uri"
+												}
+											]
 										}
-									]
+									}
 								}
-							}
+							]
 						}
 					]
 				},

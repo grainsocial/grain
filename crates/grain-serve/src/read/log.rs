@@ -9,12 +9,13 @@ use crate::xrpc::Failure;
 use serde_json::{Value, json};
 
 /// An entry as the lexicon has it: its `$type`, `rev`, and what it is
-/// about, a conversation's `convo` or a notification's `uri` and
-/// `reason`.
+/// about, a conversation's `convo`, a notification's `uri` and `reason`,
+/// or a private account's space's account, `did`.
 fn entry(e: Entry) -> Value {
     let mut out = json!({ "$type": e.kind.def(), "rev": e.rev.to_string() });
     let about = match e.kind {
         Kind::Notification => "uri",
+        Kind::Space => "did",
         _ => "convo",
     };
     if let Some(subject) = e.subject {

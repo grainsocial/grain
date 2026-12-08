@@ -26,21 +26,35 @@ fn hud_says_each_gated_flags_state() {
     let said = answer(&[
         ("grain.social", MODERATION_INBOX, false, &[ALICE, BOB]),
         ("other.app", MODERATION_INBOX, true, &[]),
+        ("grain.social", PRIVATE_ACCOUNTS, false, &[BOB]),
     ]);
     let states = read(&said).unwrap();
     assert_eq!(
         states,
-        [(
-            MODERATION_INBOX,
-            State {
-                all: false,
-                dids: vec![ALICE.into(), BOB.into()]
-            }
-        )]
+        [
+            (
+                MODERATION_INBOX,
+                State {
+                    all: false,
+                    dids: vec![ALICE.into(), BOB.into()]
+                }
+            ),
+            (
+                PRIVATE_ACCOUNTS,
+                State {
+                    all: false,
+                    dids: vec![BOB.into()]
+                }
+            )
+        ]
     );
     // One HUD does not declare is off: another app's is not Grain's.
     let undeclared = read(&answer(&[("other.app", MODERATION_INBOX, true, &[])])).unwrap();
-    assert_eq!(undeclared, [(MODERATION_INBOX, State::default())]);
+    let off = [
+        (MODERATION_INBOX, State::default()),
+        (PRIVATE_ACCOUNTS, State::default()),
+    ];
+    assert_eq!(undeclared, off);
     let all = read(&answer(&[("grain.social", MODERATION_INBOX, true, &[])])).unwrap();
     assert!(all[0].1.all);
     assert!(read(&json!({"flag": []})).is_err());

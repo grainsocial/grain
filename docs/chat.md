@@ -282,6 +282,9 @@ Both tables are among what the appview cannot rebuild (AGENTS.md).
   conversation, its notify endpoint the groups' (`--groups-url`), an hourly
   read of each conversation besides, as "Keeping a copy" has it. Its tests
   cover a conversation deleted and its authority moving to another PDS.
+  Reading as a member (`spaces::member`, given the collections a space's
+  type holds, here messages alone) and judging what a read failing says
+  (`spaces::sync`) are shared with private accounts (`docs/private.md`).
 - Push of a new message to the other member, as `push::send` pushes the
   rest.
 

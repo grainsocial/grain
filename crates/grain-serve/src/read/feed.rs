@@ -232,20 +232,22 @@ fn recent(r: &Reader, p: &Params) -> Result<Value, Failure> {
     run(r, p, &recent_sql(), vec![])
 }
 
-/// Following: the galleries of the accounts the viewer follows.
+/// Following: the galleries of the accounts the viewer follows, and those
+/// in the spaces of the private accounts they see
+/// ([`super::private::following`]).
 pub fn following_sql() -> String {
     filtered_sql("g.did IN (SELECT subject FROM follow WHERE did = ?1)")
 }
 
 fn following(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    r.signed_in()?;
-    run(r, p, &following_sql(), vec![])
+    super::private::following(r, p)
 }
 
 /// Actor Galleries: the galleries of the account `?5`, by when it says
-/// it posted them, whoever is looking; to the account itself, its own in
-/// groups' members-only pools besides ([`super::group::own`]); of a
-/// group, its pool ([`super::group::pool`]).
+/// it posted them, whoever is looking, and those in its private account's
+/// space to those who see it ([`super::private::actor`]); to the account
+/// itself, its own in groups' members-only pools besides
+/// ([`super::group::own`]); of a group, its pool ([`super::group::pool`]).
 pub fn actor_sql() -> String {
     let filter = format!("g.did = ?5 AND {}", listed("g"));
     chronological("gallery g", "g.uri", "g.created_at", "g.uri", &filter)
@@ -261,7 +263,7 @@ fn actor(r: &Reader, p: &Params) -> Result<Value, Failure> {
     if r.viewer == Some(did.as_str()) {
         return super::group::own(r, p, &did);
     }
-    run(r, p, &actor_sql(), vec![text(did)])
+    super::private::actor(r, p, &did)
 }
 
 /// Hashtag: the galleries whose description, or a comment on which,

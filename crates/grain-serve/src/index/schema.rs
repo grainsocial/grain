@@ -80,13 +80,17 @@
 //!   was made with (`com.atproto.moderation.defs#reasonType`, none for one
 //!   made before grain took them by it) and its `reason`, who made it, and
 //!   whether it is `open`, `resolved` or `dismissed`, by whom and when;
-//!   for a message, the `messages` around it as Grain held them then;
+//!   for a message, the `messages` around it as Grain held them then, and
+//!   for a record in a private account's space, the `records` reported;
 //! - `moderation_notice`, what grain's moderators decided that concerns
 //!   an account, as a notification to it ([`super::moderation`]);
 //! - `chat_takedown`, what an admin took down in a conversation: a
 //!   message, an account's messages there, or the conversation;
 //! - `chat_left` and `chat_muted`, the conversations each account left
 //!   (since when) or muted, for it alone;
+//! - `follow_denied`, the follow requests each private account denied, by
+//!   follower, and when, and `private_takedown`, what an admin took down
+//!   in a private account's space ([`super::private`]);
 //! - `mute`, `preference`, `push_token`, `story_view`, `space_support`;
 //! - `notification_seen`, when each account last saw its notifications
 //!   (`updateSeen`'s `seenAt`, in UTC as [`grain::keys::iso`] writes it),
@@ -135,7 +139,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25, V26, V27, V28, V29, V30,
+    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33,
 ];
 
 const V1: &str = "
@@ -991,4 +995,83 @@ CREATE TRIGGER gallery_genre_update AFTER UPDATE ON gallery BEGIN
       WHERE lower(NEW.description) || ' ' GLOB '*#' || t.tag || '[^a-z0-9_]*');
   DELETE FROM gallery_genre WHERE gallery = OLD.uri AND tagged = 0 AND scored = 0;
 END;
+";
+
+/// Private accounts ([`crate::private`]), each a space of type
+/// `social.grain.actor.private` keyed `self`, its authority the account
+/// ([`super::private`]):
+///
+/// - `profile.visibility`, what an account's profile says of who sees what
+///   it posts while private: `followers`, or none for `public`;
+/// - `private_space`, an account's space as grain-serve last read it: when
+///   Grain first held it, its authority's PDS it was last read at
+///   (`host`), whether its identity changed since (`anew`), whether its
+///   member list was published (`published`), and since when its PDS has
+///   refused Grain (`refused_at`);
+/// - `private_member`, each account its member list names, the account
+///   itself among them, and whether it may `read` and `write` there;
+/// - `private_record`, the records that count there, apart from the public
+///   tables, as `pool_record` is: the account's galleries, items, photos,
+///   their EXIF and its stories, and the favorites and comments of members
+///   who may write of its records there (`subject`), each as JSON;
+/// - `private_label`, what a `!takedown` label standing there hides;
+/// - `private_repo`, where each writer's repo there was last read to;
+/// - `follow_denied`, the follow requests each private account denied, by
+///   follower, and when: a follow made after stands again
+///   (`getFollowRequests`). Nothing on the network says it again.
+///
+/// All but `follow_denied` is read again from the spaces and profiles.
+const V31: &str = "
+ALTER TABLE profile ADD COLUMN visibility TEXT;
+CREATE TABLE private_space (
+  did TEXT PRIMARY KEY, held_at TEXT NOT NULL, host TEXT, anew INTEGER NOT NULL DEFAULT 0,
+  published INTEGER NOT NULL DEFAULT 0, refused_at TEXT) WITHOUT ROWID;
+CREATE INDEX private_space_anew ON private_space (anew) WHERE anew = 1;
+CREATE TABLE private_member (
+  account TEXT NOT NULL, did TEXT NOT NULL, read INTEGER NOT NULL, write INTEGER NOT NULL,
+  PRIMARY KEY (account, did)) WITHOUT ROWID;
+CREATE TABLE private_record (
+  account TEXT NOT NULL, did TEXT NOT NULL, collection TEXT NOT NULL, rkey TEXT NOT NULL,
+  cid TEXT NOT NULL, value TEXT NOT NULL, subject TEXT, created_at TEXT NOT NULL,
+  PRIMARY KEY (account, did, collection, rkey)) WITHOUT ROWID;
+CREATE TABLE private_label (
+  account TEXT NOT NULL, subject TEXT NOT NULL, PRIMARY KEY (account, subject)) WITHOUT ROWID;
+CREATE TABLE private_repo (
+  account TEXT NOT NULL, repo TEXT NOT NULL, rev TEXT NOT NULL, hash BLOB,
+  PRIMARY KEY (account, repo)) WITHOUT ROWID;
+CREATE TABLE follow_denied (
+  did TEXT NOT NULL, follower TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (did, follower)) WITHOUT ROWID;
+";
+
+/// What private accounts' spaces are read by ([`super::private`]): the
+/// spaces each account is in (`private_member_did`), a space's records of
+/// a collection by when they were made, its galleries and stories paged
+/// (`private_record_created`), and the favorites and comments of each of
+/// its records (`private_record_subject`).
+const V32: &str = "
+CREATE INDEX private_member_did ON private_member (did, account);
+CREATE INDEX private_record_created ON private_record (account, collection, created_at);
+CREATE INDEX private_record_subject ON private_record (account, subject, collection);
+";
+
+/// Deleting and moderating private accounts ([`super::private`]):
+///
+/// - `private_takedown`, what an admin took down in a private account's
+///   space (`account`), apart from `private_label`, which the space's own
+///   labels fill anew each read: a record by its `at:space/` URI, an
+///   account's records there by its DID, or the space by its URI; by whom
+///   and when. Not re-derivable;
+/// - `report.records`, for a report of a record in a space, it, and for a
+///   gallery the photos it places, as Grain held them when it was
+///   reported, as JSON (`social.grain.admin.defs#reportedRecord`s), kept
+///   though they go;
+/// - `private_record_did`, an account's records in every space, which its
+///   deletion plans and forgetting it read.
+const V33: &str = "
+CREATE TABLE private_takedown (
+  account TEXT NOT NULL, subject TEXT NOT NULL, taken_by TEXT NOT NULL, taken_at TEXT NOT NULL,
+  PRIMARY KEY (account, subject)) WITHOUT ROWID;
+ALTER TABLE report ADD COLUMN records TEXT;
+CREATE INDEX private_record_did ON private_record (did, account);
 ";

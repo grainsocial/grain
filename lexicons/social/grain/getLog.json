@@ -34,7 +34,8 @@
                   "social.grain.chat.defs#logMuteConvo",
                   "social.grain.chat.defs#logUnmuteConvo",
                   "social.grain.notification.defs#logNotification",
-                  "social.grain.notification.defs#logNotificationsSeen"
+                  "social.grain.notification.defs#logNotificationsSeen",
+                  "#logSpace"
                 ]
               }
             },
@@ -48,6 +49,19 @@
             }
           }
         }
+      }
+    },
+    "logSpace": {
+      "type": "object",
+      "description": "What a private account's space the viewer sees holds, or whom it shows to, changed: a gallery, story or photo of the account's, or a favorite or comment there, kept or dropped; its members; its labels; it hidden, shown again or forgotten. To each account it showed to before the change or shows to after. A hint to read the account's profile, galleries, stories and feeds again.",
+      "required": ["did", "rev"],
+      "properties": {
+        "did": {
+          "type": "string",
+          "format": "did",
+          "description": "The private account whose space changed."
+        },
+        "rev": { "type": "string", "description": "This entry's place in the log." }
       }
     }
   }

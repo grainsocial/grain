@@ -267,6 +267,7 @@
 															"story-favorite": "heart",
 															"comment-favorite": "heart",
 															"follow": "follow",
+															"follow-request": "follow",
 															"group-admitted": "people",
 															"group-removed": "shield",
 															"gallery-comment": "comment",
@@ -291,6 +292,7 @@
 															"story-favorite": "red",
 															"comment-favorite": "red",
 															"follow": "blue",
+															"follow-request": "blue",
 															"group-admitted": "blue",
 															"group-removed": "red",
 															"gallery-comment": "blue",
@@ -337,6 +339,29 @@
 																"max": 5,
 																"expand": true
 															}
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"where": {
+																	"reason": {
+																		"$is": "follow-request"
+																	}
+																}
+															},
+															"children": [
+																{
+																	"component": "Link",
+																	"props": {
+																		"label": {
+																			"$w": "notifications.seeFollowRequests.label"
+																		},
+																		"open": {
+																			"query": "social.grain.graph.getFollowRequests"
+																		}
+																	}
+																}
+															]
 														},
 														{
 															"component": "Stack",
@@ -889,6 +914,9 @@
 										},
 										"follow": {
 											"$w": "notifications.byline.text.value.reason.follow"
+										},
+										"follow-request": {
+											"$w": "notifications.byline.text.value.reason.followRequest"
 										},
 										"group-admitted": {
 											"$w": "notifications.byline.text.value.reason.groupAdmitted"

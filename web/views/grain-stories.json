@@ -230,10 +230,38 @@
 												]
 											}
 										],
+										"given": {
+											"private": {
+												"$first": [
+													{
+														"$unless": [
+															{
+																"$unless": [
+																	{
+																		"$root": "joins.who.visibility"
+																	},
+																	"public"
+																]
+															},
+															{
+																"$root": "joins.who.did"
+															}
+														]
+													},
+													null
+												]
+											}
+										},
 										"writes": [
 											{
 												"each": "photos",
 												"collection": "social.grain.story",
+												"space": {
+													"type": "social.grain.actor.private",
+													"at": {
+														"$value": "private"
+													}
+												},
 												"record": {
 													"media": {
 														"$item": "blob"
@@ -304,6 +332,12 @@
 								},
 								"create": {
 									"collection": "social.grain.favorite",
+									"space": {
+										"type": "social.grain.actor.private",
+										"at": {
+											"$": "space"
+										}
+									},
 									"record": {
 										"subject": {
 											"$": "uri"
@@ -329,26 +363,34 @@
 					},
 					"children": [
 						{
-							"component": "Link",
+							"component": "Stack",
 							"props": {
-								"label": {
-									"$w": "stories.share.label"
-								},
-								"icon": "send",
-								"style": "icon",
-								"share": {
-									"$join": [
-										"https://grain.social/profile/",
-										{
-											"$": ["creator.handle", "creator.did"]
+								"unless": "space"
+							},
+							"children": [
+								{
+									"component": "Link",
+									"props": {
+										"label": {
+											"$w": "stories.share.label"
 										},
-										"/story/",
-										{
-											"$rkey": "uri"
+										"icon": "send",
+										"style": "icon",
+										"share": {
+											"$join": [
+												"https://grain.social/profile/",
+												{
+													"$": ["creator.handle", "creator.did"]
+												},
+												"/story/",
+												{
+													"$rkey": "uri"
+												}
+											]
 										}
-									]
+									}
 								}
-							}
+							]
 						}
 					]
 				},
@@ -453,10 +495,38 @@
 										]
 									}
 								],
+								"given": {
+									"private": {
+										"$first": [
+											{
+												"$unless": [
+													{
+														"$unless": [
+															{
+																"$": "joins.who.visibility"
+															},
+															"public"
+														]
+													},
+													{
+														"$": "joins.who.did"
+													}
+												]
+											},
+											null
+										]
+									}
+								},
 								"writes": [
 									{
 										"each": "photos",
 										"collection": "social.grain.story",
+										"space": {
+											"type": "social.grain.actor.private",
+											"at": {
+												"$value": "private"
+											}
+										},
 										"record": {
 											"media": {
 												"$item": "blob"

@@ -171,6 +171,7 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
             let pooled = r.own_pool_count(&did)?;
             view["galleryCount"] = (galleries + pooled).into();
         }
+        r.put_private(&mut view, &mut stand, &did)?;
     }
     put(&mut view, "viewer", (!stand.is_empty()).then_some(stand));
     Ok(view)

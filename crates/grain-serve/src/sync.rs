@@ -34,7 +34,11 @@
 //! writers' changes alone. One of the caller's message in a conversation
 //! (`at:space/<authority>/social.grain.chat.convo/<key>/<caller>/…`) has
 //! the conversation read, learnt of if new, as grain-serve reads it
-//! ([`crate::chat::sync::refreshed`]).
+//! ([`crate::chat::sync::refreshed`]). A private account's space
+//! (`at:space/<caller>/social.grain.actor.private/self`, as HUD's
+//! `members` names it after changing its members) is read whole, and one
+//! of the caller's records in another's has the caller's records there
+//! read ([`crate::private::sync::refreshed`]).
 
 use crate::App;
 use crate::index::{Index, PutError, record_uri, records};
@@ -353,6 +357,7 @@ pub async fn refresh_records(
         let _ = read.inspect_err(|e| tracing::info!(%did, %group, error = %format!("{e:#}"), "refreshRecords: a pool failed to be read"));
     }
     crate::chat::sync::refreshed(&app, &did, &pooled).await;
+    crate::private::sync::refreshed(&app, &did, &pooled).await;
     let records = match uris.is_empty() {
         true => Vec::new(),
         false => refresh(&app, index, &did, &uris, Method::Refresh).await?,

@@ -1,8 +1,8 @@
 // Before the flows: a world of their own, run as production runs grain.social.
 // The reference PDS and a PLC directory (harness/pds.mjs) with alice, bob,
-// carol, dave, erin and frank on it, alice and erin with a Bluesky profile
-// and the others with none, so the flows running side by side each write as
-// accounts of their own (flows.spec.mjs, push.spec.mjs);
+// carol, dave, erin, frank, gina, hank and ivy on it, alice and erin with a
+// Bluesky profile and the others with none, so the flows running side by
+// side each write as accounts of their own (flows.spec.mjs, push.spec.mjs);
 // grain-serve over an index of its own, as did:web:grain.social, the
 // appview the views call; a HUD server drawing Grain's views in web/, its
 // sign-in on, handing every request it does not answer itself to the web's
@@ -220,12 +220,14 @@ const certificates = (dir, host) => {
 	return { ca: at('ca.pem'), cert: at('cert.pem'), key: at('key.pem') };
 };
 
-/// The https fronts of HUD (on `hud`), the image CDN (on `img`) and the
+/// The https fronts of HUD (on `hud`), the image CDN (on `img`), the
 /// group host (on `groups`), whose page for starting a group the Groups
-/// page links to, as HUD links only to https, either way (above): `{ ca,
-/// base, cdn, groups, open, stop }`, `open` putting them up once their
-/// servers listen.
-const fronts = async (dir, hud, img, groups, children) => {
+/// page links to, as HUD links only to https, and grain-serve (on
+/// `serve`) for the signed pictures of private accounts' spaces, which a
+/// browser fetches from it (`--group-pictures`), either way (above): `{ ca,
+/// base, cdn, groups, pictures, open, stop }`, `open` putting them up once
+/// their servers listen.
+const fronts = async (dir, hud, img, groups, serve, children) => {
 	if (PORTLESS) {
 		const state = process.env.PORTLESS_STATE_DIR ?? join(homedir(), '.portless');
 		const port = (() => {
@@ -239,13 +241,19 @@ const fronts = async (dir, hud, img, groups, children) => {
 			throw new Error(
 				`E2E_PORTLESS: no portless proxy on 443 (${PORTLESS}, ${state}): start it as harness/README.md says`
 			);
-		const names = { 'grain-e2e': hud, 'grain-e2e-img': img, 'grain-e2e-groups': groups };
+		const names = {
+			'grain-e2e': hud,
+			'grain-e2e-img': img,
+			'grain-e2e-groups': groups,
+			'grain-e2e-pictures': serve
+		};
 		const portless = (...args) => execFileSync(PORTLESS, args, { stdio: 'ignore' });
 		return {
 			ca: join(state, 'ca.pem'),
 			base: 'https://grain-e2e.localtest.me',
 			cdn: 'https://grain-e2e-img.localtest.me',
 			groups: 'https://grain-e2e-groups.localtest.me',
+			pictures: 'https://grain-e2e-pictures.localtest.me',
 			open: async () => {
 				for (const [name, at] of Object.entries(names))
 					portless('alias', name, String(at), '--force');
@@ -274,16 +282,18 @@ const fronts = async (dir, hud, img, groups, children) => {
 		children.push(front.child);
 		return (await front.line).trim();
 	};
-	const [cdnPort, groupsPort] = await Promise.all([free(), free()]);
+	const [cdnPort, groupsPort, picturesPort] = await Promise.all([free(), free(), free()]);
 	return {
 		ca: tls.ca,
 		base: `https://${HOST}`,
 		cdn: `https://${HOST}:${cdnPort}`,
 		groups: `https://${HOST}:${groupsPort}`,
+		pictures: `https://${HOST}:${picturesPort}`,
 		open: async () => {
 			await proxy('tls-proxy', hud, 443);
 			await proxy('tls-proxy-images', img, cdnPort);
 			await proxy('tls-proxy-groups', groups, groupsPort);
+			await proxy('tls-proxy-pictures', serve, picturesPort);
 		},
 		stop: () => {}
 	};
@@ -305,7 +315,7 @@ export default async function setup() {
 	try {
 		const dir = mkdtempSync(join(tmpdir(), 'grain-e2e-'));
 		const [serve, hud, web, img, groups] = await Promise.all(Array.from({ length: 5 }, free));
-		const front = await fronts(dir, hud, img, groups, children);
+		const front = await fronts(dir, hud, img, groups, serve, children);
 		stops.push(front.stop);
 		const services = [
 			`${APPVIEW}=http://127.0.0.1:${serve}`,
@@ -345,8 +355,10 @@ export default async function setup() {
 			[
 				'harness/pds.mjs',
 				// moderation: Grain's moderation account, which each
-				// conversation's first send names a writer (docs/chat.md).
-				...['--accounts', 'alice,bob,carol,dave,erin,frank,moderation'],
+				// conversation's first send names a writer (docs/chat.md), and a
+				// private account's space too (docs/private.md); gina, hank and
+				// ivy: the private account, its follower and an outsider.
+				...['--accounts', 'alice,bob,carol,dave,erin,frank,gina,hank,ivy,moderation'],
 				...['--services', services],
 				...['--lexicons', join(root, 'web/lexicons')]
 			],
@@ -390,6 +402,8 @@ export default async function setup() {
 				['--backfill', net.pds],
 				['--backfill-mirror', ''],
 				['--cdn', `${front.cdn}/`],
+				// Private accounts' pictures, signed URLs of its own, at its front.
+				['--group-pictures', front.pictures],
 				// Conversations (docs/chat.md): the PDS tells grain-serve of a
 				// conversation's writes at its notify endpoint, the groups' own
 				// address, here its port (which the PDS reaches, as pds.mjs lets
@@ -427,6 +441,17 @@ export default async function setup() {
 		// HUD, as hud-grain runs it: Grain's apps alone, sign-in on at its
 		// https origin, the web behind it.
 		const hudData = join(dir, 'hud');
+		// HUD's feature flags, as its operators set them (set_flag), read as
+		// it starts: private accounts on for gina alone, so no other flow's
+		// account can turn private. grain-serve names no HUD here, so its own
+		// gate holds everything on (flags.rs); HUD's gates the views.
+		mkdirSync(join(hudData, 'flags'), { recursive: true });
+		const gina = net.accounts.find((a) => a.handle.startsWith('gina.')).did;
+		writeFileSync(
+			join(hudData, 'flags/grain.social.json'),
+			JSON.stringify({ privateAccounts: { all: false, operators: false, dids: [gina] } }),
+			{ mode: 0o600 }
+		);
 		const hudServer = start('hud', HUD, ['serve'], {
 			env: {
 				HUD_APPS: join(root, 'web'),
@@ -447,8 +472,9 @@ export default async function setup() {
 				// Accounts suggested as a handle is typed, from grain-serve's own
 				// typeahead: the network's knows no one here.
 				HUD_TYPEAHEAD: `http://127.0.0.1:${serve}/xrpc/social.grain.actor.searchActorsTypeahead`,
-				// grain-serve's pictures, at the image CDN here.
-				HUD_ORIGINS: front.cdn,
+				// grain-serve's pictures, at the image CDN here, and private
+				// accounts' signed ones at grain-serve's own front.
+				HUD_ORIGINS: [front.cdn, front.pictures].join(','),
 				HUD_IMAGE_CDN: '',
 				HUD_SIGN_UP_PDS: net.pds,
 				HUD_BACKLINKS: 'none',
@@ -472,6 +498,7 @@ export default async function setup() {
 			plc: net.plc,
 			accounts: net.accounts,
 			groupHost: front.groups,
+			pictures: front.pictures,
 			// grain-serve's index, which flows read reports from.
 			index: join(dir, 'index.db')
 		});

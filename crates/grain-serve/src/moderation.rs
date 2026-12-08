@@ -17,7 +17,10 @@
 //! author unsending it erases nothing a moderator needs, and they see it
 //! in context. Grain's labeler never labels what a space holds, as a
 //! label anyone may query would say it exists: what is done about one is
-//! Grain's own (`chat_takedown`).
+//! Grain's own (`chat_takedown`). So too for a record in a private
+//! account's space (`social.grain.actor.defs#privateRecordRef`), kept with
+//! what a moderator needs of it, and taken down by `private_takedown`
+//! ([`private`]).
 //!
 //! The admins, the accounts `GRAIN_ADMIN_DIDS` names, each calling with a
 //! service token for the method from their own PDS, and only so:
@@ -49,6 +52,7 @@ use crate::chat;
 use crate::index::chat::{Held, MESSAGE, message_uri};
 use crate::index::moderation::{APPEALS, Filter, NewReport, Report, TAKEDOWN};
 use crate::index::{Index, Label, record_uri};
+use crate::private::moderation as private;
 use crate::read::Params;
 use crate::xrpc::Failure;
 use atproto::space::{SpaceRecordUri, SpaceRef};
@@ -302,6 +306,10 @@ pub fn report_view(report: &Report) -> Value {
     if let Some(Ok(messages)) = messages {
         view["messages"] = messages;
     }
+    let records = report.records.as_deref().map(serde_json::from_str::<Value>);
+    if let Some(Ok(records)) = records {
+        view["records"] = records;
+    }
     view
 }
 
@@ -313,6 +321,15 @@ pub fn label_view(label: &Label) -> Value {
         ..atproto::label::Label::new(&label.src, &label.uri, &label.val, &label.cts)
     };
     view.to_value().to_json()
+}
+
+/// What a report keeps of what it is about, as Grain held it.
+enum Kept {
+    /// A message and those around it, as a JSON array.
+    Messages(String),
+    /// A record in a private account's space, and what of it a moderator
+    /// needs, as a JSON array.
+    Records(String),
 }
 
 #[derive(Deserialize)]
@@ -335,10 +352,14 @@ pub async fn create_report(
     let index = index(&app)?;
     let by = crate::viewer::writer(&app, &headers, CREATE_REPORT).await?;
     let input: ReportInput = parse(&body)?;
-    let (subject_key, subject_did, messages) = match input.subject["$type"].as_str() {
+    let (subject_key, subject_did, kept) = match input.subject["$type"].as_str() {
         Some(MESSAGE_REF) => {
             let (uri, author, messages) = reported_message(&app, index, &by, &input.subject)?;
-            (uri, author, Some(messages))
+            (uri, author, Some(Kept::Messages(messages)))
+        }
+        Some(private::RECORD_REF) => {
+            let (uri, author, records) = private::reported(index, &by, &input.subject)?;
+            (uri, author, Some(Kept::Records(records)))
         }
         _ => {
             let (key, did) = subject(&input.subject)?;
@@ -374,8 +395,9 @@ pub async fn create_report(
         reported_by: &by,
         created_at: &created_at,
     };
-    let filed = match &messages {
-        Some(messages) => index.file_message_report(&new, messages)?,
+    let filed = match &kept {
+        Some(Kept::Messages(messages)) => index.file_message_report(&new, messages)?,
+        Some(Kept::Records(records)) => index.file_private_report(&new, records)?,
         None => index.file_report(&new)?,
     };
     let mut out = json!({
@@ -441,8 +463,9 @@ struct StatusAttr {
 /// down, its images purged from the CDN as well ([`Index::uncache`]), the
 /// reports open on it resolved, and who made them and whose it is told
 /// ([`crate::index::moderation`]); or put back; or in a conversation
-/// ([`chat_subject`]), what it names, by Grain's word alone. A blob, or an
-/// account's deactivation, is not grain's to change.
+/// ([`chat_subject`]) or a private account's space ([`private::subject`]),
+/// what it names, by Grain's word alone. A blob, or an account's
+/// deactivation, is not grain's to change.
 pub async fn update_subject_status(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -455,6 +478,13 @@ pub async fn update_subject_status(
     if let Some((space, named)) = chat_subject(&input.subject)? {
         if let Some(takedown) = input.takedown {
             index.take_down_in_convo(&space, &named, &by, takedown.applied)?;
+            out["takedown"] = json!({ "applied": takedown.applied });
+        }
+        return Ok(Json(out));
+    }
+    if let Some((account, named)) = private::subject(&input.subject)? {
+        if let Some(takedown) = input.takedown {
+            index.take_down_private(&account, &named, &by, takedown.applied)?;
             out["takedown"] = json!({ "applied": takedown.applied });
         }
         return Ok(Json(out));
@@ -475,7 +505,8 @@ pub async fn update_subject_status(
 }
 
 /// `com.atproto.admin.getSubjectStatus`: whether an account (`did`) or a
-/// record (`uri`) is taken down.
+/// record (`uri`) is taken down; a record in a private account's space, or
+/// the space, by its `at:space/` URI ([`private::status`]).
 pub async fn get_subject_status(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -491,6 +522,11 @@ pub async fn get_subject_status(
             }
             let subject = json!({"$type": REPO_REF, "did": did});
             (subject, index.taken_down(did)?)
+        }
+        (None, Some(uri))
+            if private::named(uri).is_some() || private::space_named(uri).is_some() =>
+        {
+            private::status(index, uri)?
         }
         (None, Some(_)) => {
             let uri = params.required("uri")?;
@@ -569,8 +605,9 @@ struct Resolution {
 }
 
 /// `social.grain.admin.resolveReport`: an open report closed, resolving it
-/// giving out the label it asked for on its subject, or, for a message,
-/// taking it down by Grain's word alone; dismissing it not. Its reporter is
+/// giving out the label it asked for on its subject, or, for a message or
+/// a record in a private account's space, taking it down by Grain's word
+/// alone; dismissing it not. Its reporter is
 /// told which ([`crate::index::moderation`]). An appeal resolved is
 /// granted, what it appealed undone; dismissed, denied
 /// ([`Index::decide_appeal`]).
@@ -602,7 +639,9 @@ pub async fn resolve_report(
         };
     }
     let message = report.as_ref().and_then(|r| chat_message(&r.subject));
-    let label = report.filter(|_| message.is_none()).map(|r| Label {
+    let private = report.as_ref().and_then(|r| private::named(&r.subject));
+    let spaced = message.is_some() || private.is_some();
+    let label = report.filter(|_| !spaced).map(|r| Label {
         src: src.into(),
         uri: r.subject,
         val: r.label,
@@ -615,6 +654,10 @@ pub async fn resolve_report(
         Some(_) => {
             if let Some((space, uri)) = message.filter(|_| status == "resolved") {
                 index.take_down_in_convo(&space, &uri, &by, true)?;
+            }
+            if let Some(at) = private.filter(|_| status == "resolved") {
+                let uri = private::uri_of(&at);
+                index.take_down_private(&at.space.authority, &uri, &by, true)?;
             }
             Ok(Json(json!({})))
         }

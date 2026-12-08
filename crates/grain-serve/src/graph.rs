@@ -11,6 +11,11 @@
 //! blocked, it lists with `getMutes` and `getBlocks`
 //! ([`crate::read::graph`]).
 //!
+//! A private account denies a follow request with
+//! `social.grain.graph.denyFollowRequest`, kept as a mute is
+//! (`follow_denied`, [`crate::index::private`]): the follow is the other
+//! account's, and nothing at either PDS changes.
+//!
 //! The apps and the web call them with a service token
 //! ([`crate::viewer::writer`]).
 
@@ -28,6 +33,7 @@ use std::sync::Arc;
 pub const MUTE: &str = "social.grain.graph.muteActor";
 pub const UNMUTE: &str = "social.grain.graph.unmuteActor";
 pub const MUTE_GROUP: &str = "social.grain.group.muteGroup";
+pub const DENY: &str = "social.grain.graph.denyFollowRequest";
 
 /// The account calling `lxm` and the account its input names as `field`,
 /// or why not.
@@ -101,4 +107,22 @@ pub async fn mute_group(
     }
     index.mute(&did, &group, &grain::keys::now_iso())?;
     Ok(Json(json!({})))
+}
+
+/// `social.grain.graph.denyFollowRequest`: `subject`'s request to follow
+/// the caller, a private account, denied until `subject` follows anew.
+/// Refused `NotRequested` where `subject` does not follow it, is already
+/// in its space's member list, or it is not private.
+pub async fn deny_follow_request(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, Failure> {
+    let (did, subject) = asked(&app, &headers, &body, DENY, "subject").await?;
+    let index = app.index.as_ref().expect("asked holds an index");
+    if !index.deny_follow(&did, &subject)? {
+        let why = "the account does not ask to follow the viewer";
+        return Err(Failure::new(StatusCode::BAD_REQUEST, "NotRequested", why));
+    }
+    Ok(Json(json!({ "subject": subject })))
 }

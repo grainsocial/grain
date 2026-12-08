@@ -6903,6 +6903,49 @@
   },
   {
     "answer": {
+      "items": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.graph.getFollowRequests",
+    "from": "next: /settings/follow-requests (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "items": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.graph.getFollowRequests?limit=100",
+    "from": "next: Settings' Follow requests row (views/grain-settings.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "error": "NotRequested",
+      "message": "the account does not ask to follow the viewer"
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.graph.denyFollowRequest",
+    "from": "next: Deny, a follow request (views/grain-follow-requests.json)",
+    "input": {
+      "subject": "did:plc:bob"
+    },
+    "status": 400
+  },
+  {
+    "answer": {
+      "checkedAt": "{recent}",
+      "missing": [],
+      "pds": "{pds}",
+      "supported": true
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.server.getSpaceSupport",
+    "from": "next: Settings' Privacy and Private account (views/grain-settings.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "reports": []
     },
     "as": "app",

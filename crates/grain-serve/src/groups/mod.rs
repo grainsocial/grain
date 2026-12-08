@@ -44,12 +44,11 @@
 //! - members-only galleries: a member's gallery, photos and items in their
 //!   own repo inside the group's `social.grain.group.pool` space. A viewer
 //!   reads them only as a member, and their pictures only through
-//!   [`image`], at URLs grain-serve signs for a while.
+//!   [`crate::spaces::picture`], at URLs grain-serve signs for a while.
 
 pub mod connect;
 pub mod gallery_mode;
 pub mod host;
-pub mod image;
 pub mod notify;
 pub mod session;
 pub mod space;
@@ -185,12 +184,11 @@ impl Groups {
     }
 }
 
-/// `router` with the pictures of groups' spaces ([`image`]) and
-/// connecting a group ([`connect`]); and, where `app` reads groups,
-/// hearing of the spaces it reads ([`crate::spaces::sync::notifications`]).
+/// `router` with connecting a group ([`connect`]); and, where `app` reads
+/// groups, hearing of the spaces it reads
+/// ([`crate::spaces::sync::notifications`]).
 pub fn routes(router: Router<Arc<App>>, app: &Arc<App>) -> Router<Arc<App>> {
     let router = router
-        .route(image::PATH, get(image::picture))
         .route(connect::METADATA, get(connect::client_metadata))
         .route(connect::PATH, get(connect::connect))
         .route(connect::CALLBACK, get(connect::callback));

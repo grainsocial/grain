@@ -29,7 +29,11 @@
               "items": { "type": "ref", "ref": "social.grain.comment.defs#commentView" }
             },
             "cursor": { "type": "string" },
-            "totalCount": { "type": "integer" }
+            "totalCount": { "type": "integer" },
+            "space": {
+              "type": "string",
+              "description": "The private account's space (social.grain.actor.private) the subject, a gallery or story, is in, as an at:space/ URI, even with no comments: where a new comment and its replies are written. Absent for a public subject."
+            }
           }
         }
       }

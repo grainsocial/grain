@@ -1779,33 +1779,123 @@
 															},
 															"children": [
 																{
-																	"component": "Action",
+																	"component": "Stack",
 																	"props": {
-																		"label": {
-																			"$w": "app.follow.label"
-																		},
-																		"done": {
-																			"$w": "app.follow.done"
-																		},
-																		"undo": {
-																			"$w": "app.follow.undo"
-																		},
-																		"create": {
-																			"collection": "social.grain.graph.follow",
-																			"record": {
-																				"subject": {
-																					"$": "actor.did"
+																		"unless": "joins.profile.visibility"
+																	},
+																	"children": [
+																		{
+																			"component": "Action",
+																			"props": {
+																				"label": {
+																					"$w": "app.follow.label"
 																				},
-																				"createdAt": {
-																					"$now": true
-																				}
+																				"done": {
+																					"$w": "app.follow.done"
+																				},
+																				"undo": {
+																					"$w": "app.follow.undo"
+																				},
+																				"create": {
+																					"collection": "social.grain.graph.follow",
+																					"record": {
+																						"subject": {
+																							"$": "actor.did"
+																						},
+																						"createdAt": {
+																							"$now": true
+																						}
+																					}
+																				},
+																				"existing": {
+																					"$": "joins.profile.viewer.following"
+																				},
+																				"style": "button"
 																			}
-																		},
-																		"existing": {
-																			"$": "joins.profile.viewer.following"
-																		},
-																		"style": "button"
-																	}
+																		}
+																	]
+																},
+																{
+																	"component": "Stack",
+																	"props": {
+																		"when": "joins.profile.visibility",
+																		"unless": "joins.profile.viewer.following"
+																	},
+																	"children": [
+																		{
+																			"component": "Use",
+																			"props": {
+																				"part": "#requestButton"
+																			}
+																		}
+																	]
+																},
+																{
+																	"component": "Stack",
+																	"props": {
+																		"when": "joins.profile.viewer.followRequested"
+																	},
+																	"children": [
+																		{
+																			"component": "Use",
+																			"props": {
+																				"part": "#requestButton"
+																			}
+																		}
+																	]
+																},
+																{
+																	"component": "Stack",
+																	"props": {
+																		"when": "joins.profile.visibility",
+																		"unless": "joins.profile.viewer.followRequested"
+																	},
+																	"children": [
+																		{
+																			"component": "Stack",
+																			"props": {
+																				"when": "joins.profile.viewer.following"
+																			},
+																			"children": [
+																				{
+																					"component": "Action",
+																					"props": {
+																						"label": {
+																							"$w": "app.follow.label"
+																						},
+																						"done": {
+																							"$w": "app.follow.done"
+																						},
+																						"undo": {
+																							"$w": "app.follow.undo"
+																						},
+																						"confirm": {
+																							"$w": "app.follow.confirm"
+																						},
+																						"answer": {
+																							"$w": "app.follow.answer"
+																						},
+																						"create": {
+																							"collection": "social.grain.graph.follow",
+																							"record": {
+																								"subject": {
+																									"$": "actor.did"
+																								},
+																								"createdAt": {
+																									"$now": true
+																								}
+																							}
+																						},
+																						"existing": {
+																							"$": "joins.profile.viewer.following"
+																						},
+																						"style": "button",
+																						"reload": true
+																					}
+																				}
+																			]
+																		}
+																	]
 																}
 															]
 														},
@@ -2044,6 +2134,61 @@
 						{
 							"component": "Stack",
 							"props": {
+								"when": "joins.profile.visibility",
+								"unless": "mine"
+							},
+							"children": [
+								{
+									"component": "Stack",
+									"props": {
+										"unless": "joins.profile.viewer.following"
+									},
+									"children": [
+										{
+											"component": "Empty",
+											"props": {
+												"icon": "lock",
+												"title": {
+													"$w": "app.privateAccount.title"
+												},
+												"text": {
+													"$w": "app.privateAccount.text",
+													"displayName": {
+														"$": ["joins.profile.displayName", "actor.handle"]
+													}
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": "joins.profile.viewer.followRequested"
+									},
+									"children": [
+										{
+											"component": "Empty",
+											"props": {
+												"icon": "lock",
+												"title": {
+													"$w": "app.requested.title"
+												},
+												"text": {
+													"$w": "app.requested.text",
+													"displayName": {
+														"$": ["joins.profile.displayName", "actor.handle"]
+													}
+												}
+											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
 								"unless": "joins.profile.group"
 							},
 							"children": [
@@ -2060,95 +2205,40 @@
 											},
 											"children": [
 												{
-													"component": "Covers",
+													"component": "Stack",
 													"props": {
-														"style": "tiles",
-														"select": {
-															"mine": "actor.did",
-															"action": "Delete",
-															"noun": ["gallery", "galleries"],
-															"confirm": {
-																"$w": "app.covers.select.confirm"
+														"when": "joins.galleries.items"
+													},
+													"children": [
+														{
+															"component": "Use",
+															"props": {
+																"part": "#profileGalleries"
+															}
+														}
+													]
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"unless": "joins.galleries.items"
+													},
+													"children": [
+														{
+															"component": "Stack",
+															"props": {
+																"unless": "joins.profile.visibility"
 															},
-															"tone": "danger",
-															"deletes": {
-																"method": "social.grain.gallery.getDeletionPlan",
-																"service": "did:web:grain.social#grain_appview",
-																"params": {
-																	"gallery": {
-																		"$": "uri"
+															"children": [
+																{
+																	"component": "Use",
+																	"props": {
+																		"part": "#profileGalleries"
 																	}
 																}
-															}
-														},
-														"items": {
-															"$": "joins.galleries.items"
-														},
-														"src": {
-															"$": ["items.0.small", "items.0.thumb"]
-														},
-														"srcset": [
-															{
-																"src": {
-																	"$": "items.0.small"
-																},
-																"width": 640
-															},
-															{
-																"src": {
-																	"$": "items.0.thumb"
-																},
-																"width": 1000
-															}
-														],
-														"title": {
-															"$": "title"
-														},
-														"count": {
-															"$": "items"
-														},
-														"labels": {
-															"$": "labels"
-														},
-														"badge": [
-															{
-																"when": "space",
-																"unless": "inGroup.viewer.member",
-																"icon": "lock",
-																"label": {
-																	"$w": "app.covers.badge.left.label",
-																	"displayName": {
-																		"$": ["inGroup.displayName", "inGroup.handle"]
-																	}
-																},
-																"tone": "attention"
-															},
-															{
-																"when": "space",
-																"icon": "lock",
-																"label": {
-																	"$": ["inGroup.displayName", "inGroup.handle"]
-																}
-															},
-															{
-																"when": "space",
-																"icon": "lock",
-																"label": {
-																	"$w": "app.covers.badge.members.label"
-																}
-															}
-														],
-														"open": {
-															"query": "social.grain.gallery.getGallery",
-															"params": {
-																"gallery": {
-																	"$": "uri"
-																}
-															}
-														},
-														"min": "sm",
-														"columns": 3
-													}
+															]
+														}
+													]
 												}
 											]
 										},
@@ -2323,7 +2413,7 @@
 															"when": "space",
 															"icon": "lock",
 															"label": {
-																"$w": "app.covers.badge.label"
+																"$w": "app.covers.badge.members.label"
 															}
 														},
 														"open": {
@@ -2735,6 +2825,141 @@
 							}
 						}
 					}
+				}
+			}
+		},
+		"profileGalleries": {
+			"description": "An account's galleries as tiles, private ones locked; where a private account shows the viewer none, drawn only with public ones, so its notice stands alone",
+			"layout": {
+				"component": "Covers",
+				"props": {
+					"style": "tiles",
+					"select": {
+						"mine": "actor.did",
+						"action": "Delete",
+						"noun": ["gallery", "galleries"],
+						"confirm": {
+							"$w": "app.covers.select.confirm"
+						},
+						"tone": "danger",
+						"deletes": {
+							"method": "social.grain.gallery.getDeletionPlan",
+							"service": "did:web:grain.social#grain_appview",
+							"params": {
+								"gallery": {
+									"$": "uri"
+								}
+							}
+						}
+					},
+					"items": {
+						"$": "joins.galleries.items"
+					},
+					"src": {
+						"$": ["items.0.small", "items.0.thumb"]
+					},
+					"srcset": [
+						{
+							"src": {
+								"$": "items.0.small"
+							},
+							"width": 640
+						},
+						{
+							"src": {
+								"$": "items.0.thumb"
+							},
+							"width": 1000
+						}
+					],
+					"title": {
+						"$": "title"
+					},
+					"count": {
+						"$": "items"
+					},
+					"labels": {
+						"$": "labels"
+					},
+					"badge": [
+						{
+							"when": "space",
+							"unless": "inGroup",
+							"icon": "lock",
+							"label": {
+								"$w": "app.covers.badge.followers.label"
+							}
+						},
+						{
+							"when": "space",
+							"unless": "inGroup.viewer.member",
+							"icon": "lock",
+							"label": {
+								"$w": "app.covers.badge.left.label",
+								"displayName": {
+									"$": ["inGroup.displayName", "inGroup.handle"]
+								}
+							},
+							"tone": "attention"
+						},
+						{
+							"when": "space",
+							"icon": "lock",
+							"label": {
+								"$": ["inGroup.displayName", "inGroup.handle"]
+							}
+						},
+						{
+							"when": "space",
+							"icon": "lock",
+							"label": {
+								"$w": "app.covers.badge.label"
+							}
+						}
+					],
+					"open": {
+						"query": "social.grain.gallery.getGallery",
+						"params": {
+							"gallery": {
+								"$": "uri"
+							}
+						}
+					},
+					"min": "sm",
+					"columns": 3
+				}
+			}
+		},
+		"requestButton": {
+			"description": "A private account's Follow before it approves: Request, Requested once the follow is made, Cancel request taking it back",
+			"layout": {
+				"component": "Action",
+				"props": {
+					"label": {
+						"$w": "app.requestButton.label"
+					},
+					"done": {
+						"$w": "app.requestButton.done"
+					},
+					"undo": {
+						"$w": "app.requestButton.undo"
+					},
+					"create": {
+						"collection": "social.grain.graph.follow",
+						"record": {
+							"subject": {
+								"$": "actor.did"
+							},
+							"createdAt": {
+								"$now": true
+							}
+						}
+					},
+					"existing": {
+						"$": "joins.profile.viewer.following"
+					},
+					"style": "button",
+					"reload": true
 				}
 			}
 		},

@@ -670,6 +670,178 @@ const convoOptions = (page) =>
 const option = (page, label) =>
 	page.getByRole('button', { name: label, exact: true }).filter({ visible: true }).first();
 
+/// `page` shot as a pull shows a screen, anything open on it left open:
+/// desktop (1440 wide) in the light theme beside phone (390 wide) in the
+/// dark, as one picture, `<name>`: a run keeps 32 outputs, and the other
+/// flows' pictures take some.
+const shots = async (page, name) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.waitForTimeout(500);
+	const desktop = await page.screenshot();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await page.waitForTimeout(800);
+	const phone = await page.screenshot();
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const sheet = await page.context().newPage();
+	await sheet.setViewportSize({ width: 1440 + 390 + 48, height: 900 + 32 });
+	const img = (png) => `<img src="data:image/png;base64,${png.toString('base64')}">`;
+	await sheet.setContent(
+		`<body style="margin:0;padding:16px;display:flex;gap:16px;align-items:flex-start;background:#8a8f98">${img(desktop)}${img(phone)}</body>`
+	);
+	await sheet.waitForFunction(() => [...document.images].every((i) => i.complete));
+	await shot(sheet, name);
+	await sheet.close();
+};
+
+// A private account (docs/private.md), gina's, the one account HUD has
+// privateAccounts on for (setup.mjs): set up and made private, hank's
+// request approved, a gallery posted to her followers alone, which hank
+// sees with its lock, favorites and comments on, while ivy, not approved,
+// sees "This account is private" and not the gallery; then hank removed,
+// and it gone for him. Each screen shot for the pull.
+test('a private account, shown to the followers it approves alone', async ({ browser }) => {
+	test.setTimeout(360_000);
+	const TITLE = 'Salt marsh at first light';
+	const gina = await signedInAs(browser, 'gina');
+	await go(gina, '/settings/privacy');
+	await anew(gina, (expect) => expect(gina.getByText('Private account').first()).toBeVisible());
+	await shots(gina, 'private-01-privacy');
+
+	// Set up, then Make account private once the space is there.
+	await go(gina, '/settings/private');
+	const setUp = gina.getByRole('button', { name: 'Set up private account' });
+	await expect(setUp).toBeVisible();
+	await shots(gina, 'private-02-setting-public');
+	await setUp.click();
+	const makePrivate = gina.getByRole('button', { name: 'Make account private' });
+	await anew(gina, (expect) => expect(makePrivate.first()).toBeVisible());
+	await makePrivate.first().click();
+	const form = gina.getByRole('dialog');
+	await form.getByText('Followers you approve', { exact: true }).click();
+	await shots(gina, 'private-03-make-private');
+	await form.getByRole('button', { name: 'Save' }).click();
+	await expect(form).toBeHidden({ timeout: 30_000 });
+	const profile = await record('gina', 'social.grain.actor.profile', 'self');
+	expect(profile?.value.visibility).toBe('followers');
+	await anew(gina, (expect) =>
+		expect(gina.getByText('Your account is private', { exact: true })).toBeVisible()
+	);
+	await shots(gina, 'private-04-setting-private');
+
+	// hank asks to follow her.
+	const hank = await signedInAs(browser, 'hank');
+	await go(hank, '/profile/gina.test');
+	const request = hank.getByRole('button', { name: 'Request', exact: true });
+	await anew(hank, (expect) => expect(request.first()).toBeVisible());
+	await shots(hank, 'private-05-profile-request');
+	await request.first().click();
+	await expect(hank.getByRole('button', { name: 'Requested' }).first()).toBeVisible();
+	// The screen is read again: the notice says he asked, not to follow.
+	await expect(hank.getByText('You asked to follow', { exact: false })).toBeVisible();
+	await expect(hank.getByText('to see the galleries and stories')).toHaveCount(0);
+	await shots(hank, 'private-06-profile-requested');
+
+	// She approves him.
+	await go(gina, '/settings/follow-requests');
+	const approve = gina.getByRole('button', { name: 'Approve' });
+	await anew(gina, (expect) => expect(approve.first()).toBeVisible());
+	await shots(gina, 'private-07-follow-requests');
+	await approve.first().click();
+	await go(hank, '/profile/gina.test');
+	await anew(hank, (expect) =>
+		expect(hank.getByRole('button', { name: 'Following' }).first()).toBeVisible()
+	);
+
+	// She posts to her followers: into her space, not her repository.
+	await go(gina, '/');
+	await nav(gina).getByRole('button', { name: 'Create' }).click();
+	const compose = gina.getByRole('dialog', { name: 'New gallery' });
+	await compose.locator('input[type="file"]').setInputFiles(await photo(gina, 'marsh.jpg'));
+	await compose.getByRole('textbox', { name: 'Title' }).fill(TITLE);
+	await compose.getByRole('combobox', { name: 'Post to' }).click();
+	await gina.getByRole('option', { name: 'Your followers' }).click();
+	await shots(gina, 'private-08-new-gallery');
+	await compose.getByRole('button', { name: 'Post', exact: true }).click();
+	await expect(compose).toBeHidden({ timeout: 30_000 });
+	const galleries = await records('gina', 'social.grain.gallery');
+	expect(galleries.filter((r) => r.value.title === TITLE)).toEqual([]);
+
+	// hank sees it, locked, and favorites and comments on it.
+	const card = (page) =>
+		page
+			.getByRole('main')
+			.getByRole('link', { name: `${TITLE}, Followers` })
+			.first();
+	await go(hank, '/profile/gina.test');
+	await anew(hank, (expect) => expect(card(hank)).toBeVisible(), 60_000);
+	await shots(hank, 'private-09-profile-follower');
+	await card(hank).click();
+	await hank.waitForURL((u) => u.pathname.includes('/private/gallery/'));
+	const gallery = new URL(hank.url()).pathname;
+	await expect(heading(hank, TITLE)).toBeVisible();
+	// Its picture, from grain-serve's signed URL, drawn.
+	const picture = hank.getByRole('main').getByRole('listitem').locator('img').first();
+	await expect.poll(() => drawn(picture)).toBe(true);
+	// No Share: its page is for followers alone.
+	await expect(hank.getByRole('main').getByRole('button', { name: 'Share' })).toHaveCount(0);
+	await hank
+		.getByRole('main')
+		.getByRole('button', { name: /^Favorite/ })
+		.first()
+		.click();
+	await hank.getByRole('main').getByRole('button', { name: 'Add a comment…' }).click();
+	const box = hank.getByRole('dialog', { name: 'Comment' });
+	await box.getByRole('textbox', { name: 'Add a comment…' }).fill('The light on the water');
+	await shots(hank, 'private-10-comment');
+	await box.getByRole('button', { name: 'Post', exact: true }).click();
+	await expect(box).toBeHidden({ timeout: 30_000 });
+	await go(hank, gallery);
+	// Read again, his favorite is drawn as his: done, its undo at hand.
+	const favorite = hank
+		.getByRole('main')
+		.getByRole('button', { name: /^Favorite, / })
+		.first();
+	await anew(hank, async (expect) => {
+		await expect(hank.getByRole('main').getByText('The light on the water')).toBeVisible();
+		await expect(favorite).toHaveAttribute('aria-pressed', 'true');
+	});
+	await expect(favorite).toHaveAccessibleName('Favorite, 1');
+	await shots(hank, 'private-11-gallery-follower');
+	expect(await records('hank', 'social.grain.comment')).toEqual([]);
+	expect(await records('hank', 'social.grain.favorite')).toEqual([]);
+	// Pressed again, it is taken back from his repo in her space.
+	await favorite.click();
+	await expect(favorite).toHaveAttribute('aria-pressed', 'false');
+	await anew(hank, async (expect) => {
+		await expect(favorite).toHaveAttribute('aria-pressed', 'false');
+		await expect(favorite).toHaveAccessibleName('Favorite, 0');
+	});
+
+	// ivy, not approved, sees it is private, and not the gallery.
+	const ivy = await signedInAs(browser, 'ivy');
+	await go(ivy, '/profile/gina.test');
+	await anew(ivy, (expect) => expect(ivy.getByText('This account is private')).toBeVisible());
+	await expect(card(ivy)).toHaveCount(0);
+	// The notice stands alone: no empty grid's words under it.
+	await expect(ivy.getByText('Nothing here yet.')).toHaveCount(0);
+	await shots(ivy, 'private-12-profile-outsider');
+
+	// gina removes hank, and it is gone for him.
+	await go(gina, '/profile/gina.test/followers');
+	const remove = gina.getByRole('button', { name: 'Remove', exact: true });
+	await anew(gina, (expect) => expect(remove.first()).toBeVisible());
+	await remove.first().click();
+	await shots(gina, 'private-13-remove-follower');
+	// The question's answer, drawn over the row's own Remove.
+	await remove.filter({ visible: true }).last().click();
+	await go(hank, '/profile/gina.test');
+	await anew(hank, (expect) => expect(card(hank)).toHaveCount(0), 60_000);
+	await shots(hank, 'private-14-profile-removed');
+	for (const page of [gina, hank, ivy]) await page.context().close();
+});
+
 // Signing out revokes the session at HUD: the cookie the browser held,
 // were it kept, signs in no one. dave's alone, as it ends the session
 // every browser of his shares.

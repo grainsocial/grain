@@ -54,10 +54,71 @@
 					},
 					"children": [
 						{
-							"component": "Use",
+							"component": "Row",
 							"props": {
-								"part": "grain.social#actor"
-							}
+								"gap": "sm",
+								"align": "start"
+							},
+							"children": [
+								{
+									"component": "Use",
+									"props": {
+										"part": "grain.social#actor"
+									}
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": {
+											"$flag": "privateAccounts"
+										}
+									},
+									"children": [
+										{
+											"component": "Stack",
+											"props": {
+												"when": "approved"
+											},
+											"children": [
+												{
+													"component": "Action",
+													"props": {
+														"label": {
+															"$w": "followers.remove.label"
+														},
+														"done": {
+															"$w": "followers.remove.done"
+														},
+														"style": "outline",
+														"confirm": {
+															"$w": "followers.remove.confirm",
+															"displayName": {
+																"$": ["displayName", "handle"]
+															}
+														},
+														"answer": {
+															"$w": "followers.remove.answer"
+														},
+														"members": {
+															"space": {
+																"type": "social.grain.actor.private",
+																"at": {
+																	"$root": "me.did"
+																}
+															},
+															"remove": [
+																{
+																	"$": "did"
+																}
+															]
+														}
+													}
+												}
+											]
+										}
+									]
+								}
+							]
 						}
 					]
 				}

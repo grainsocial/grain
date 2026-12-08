@@ -14,8 +14,9 @@
 //! the type `Accept` takes. An OpenGraph twin's URL ends bare: it is
 //! JPEG whatever is asked.
 //!
-//! A picture in a group's space, which no CDN can fetch, is drawn by
-//! grain-serve itself ([`crate::groups::image`]), at a URL it signs for a
+//! A picture in a permissioned space, a group's or a private account's,
+//! which no CDN can fetch, is drawn by
+//! grain-serve itself ([`crate::spaces::picture`]), at a URL it signs for a
 //! while ([`Cdn::space_url`]).
 
 use anyhow::{Context, bail};
@@ -120,7 +121,7 @@ impl Cdn {
         })
     }
 
-    /// This CDN, with the pictures of groups' spaces drawn at `url`, their
+    /// This CDN, with the pictures of spaces drawn at `url`, their
     /// URLs signed under a key made from `secret`.
     pub fn with_spaces(mut self, url: &str, secret: &[u8]) -> Cdn {
         let key = hmac_sha256(secret, &[b"grain-serve space pictures"]).to_vec();
@@ -130,22 +131,23 @@ impl Cdn {
     }
 
     /// The URL, signed until a while from now, of the picture `cid` that
-    /// `repo` holds in `group`'s space `kind` (`meta` or `pool`); none
-    /// where this server draws none.
-    pub fn space_url(&self, group: &str, kind: &str, repo: &str, cid: &str) -> Option<String> {
+    /// `repo` holds in `authority`'s space `kind`: a group's (`meta` or
+    /// `pool`) or a private account's (`private`); none where this server
+    /// draws none.
+    pub fn space_url(&self, authority: &str, kind: &str, repo: &str, cid: &str) -> Option<String> {
         let spaces = self.spaces.as_ref()?;
         let now = grain::keys::now_secs();
         let until = (now / SPACE_HOUR + 2) * SPACE_HOUR;
-        let path = format!("{group}/{kind}/{repo}/{cid}/{until}");
+        let path = format!("{authority}/{kind}/{repo}/{cid}/{until}");
         let mac = URL_SAFE_NO_PAD.encode(hmac_sha256(&spaces.key, &[path.as_bytes()]));
         Some(format!(
             "{}{}/{path}/{mac}",
             spaces.url,
-            crate::groups::image::PREFIX
+            crate::spaces::picture::PREFIX
         ))
     }
 
-    /// Whether `mac` signs `path` (`group/kind/repo/cid/until`) as
+    /// Whether `mac` signs `path` (`authority/kind/repo/cid/until`) as
     /// [`Cdn::space_url`] does.
     pub fn space_signed(&self, path: &str, mac: &str) -> bool {
         let Some(spaces) = &self.spaces else {

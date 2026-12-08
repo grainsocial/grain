@@ -26,7 +26,9 @@ pub fn gallery_sql() -> String {
 /// DID or handle, labels and all; none where its author is not shown or
 /// an admin took it down, as a link to it must not show what no feed
 /// does. One in a members-only pool, which no index of public records
-/// holds, to a member of its group ([`Reader::pool_gallery`]).
+/// holds, to a member of its group ([`Reader::pool_gallery`]); one in a
+/// private account's space, by its `at:space/` URI, to those who see it
+/// ([`Reader::private_galleries_at`]).
 pub fn get_gallery(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let uri = r.record_uri(p, "gallery")?;
     let rows = r.rows::<Gallery>(&gallery_sql(), [&uri])?;
@@ -34,11 +36,11 @@ pub fn get_gallery(r: &Reader, p: &Params) -> Result<Value, Failure> {
         let gallery = r.galleries(vec![row])?.remove(0);
         return Ok(json!({ "gallery": gallery }));
     }
-    let pooled = match crate::index::record_uri(&uri) {
+    let kept = match crate::index::record_uri(&uri) {
         Some((did, "social.grain.gallery", rkey)) => r.pool_gallery(did, rkey)?,
-        _ => None,
+        _ => r.private_galleries_at(&[&uri])?.pop(),
     };
-    match pooled {
+    match kept {
         Some(gallery) => Ok(json!({ "gallery": gallery })),
         None => Err(Failure::new(
             StatusCode::BAD_REQUEST,
@@ -93,9 +95,13 @@ pub fn favorites_sql() -> (String, String) {
     )
 }
 
-/// `social.grain.gallery.getFavorites`: who favorited the gallery.
+/// `social.grain.gallery.getFavorites`: who favorited the gallery; of one
+/// in a private account's space, those there ([`super::private::favorites`]).
 pub fn get_favorites(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let uri = r.record_uri(p, "gallery")?;
+    if let Some((account, _)) = super::private::gallery_of(&uri) {
+        return super::private::favorites(r, p, &account, &uri);
+    }
     let limit = p.limit();
     let (at, after) = p.after(false)?;
     let (rows_sql, count_sql) = favorites_sql();

@@ -1,57 +1,83 @@
-//! The pictures in groups' spaces, which no CDN can fetch and no one but a
-//! reader of the space may see: a group's avatar in its meta space, and the
-//! photos of its members-only pool. A view names each by a URL grain-serve
+//! The pictures in permissioned spaces, which no CDN can fetch and no one
+//! but a reader of the space may see: a group's avatar in its meta space,
+//! the photos of its members-only pool, and those of a private account's
+//! space ([`crate::private`]). A view names each by a URL grain-serve
 //! signed for a while ([`crate::cdn::Cdn::space_url`]), given only to a
 //! viewer the query let read it; this draws the picture behind it, read
 //! with a credential for the space (`com.atproto.space.getBlob`) where it
-//! is, at the group's host or its author's PDS ([`super::space`]), for
-//! whoever holds the URL until it lapses.
+//! is: a group's at its host or its author's PDS
+//! ([`crate::groups::space`]), a private account's at its author's PDS as
+//! Grain, a member ([`super::member`]); for whoever holds the URL until it
+//! lapses.
 
-use super::space::Reading;
 use crate::App;
+use anyhow::Result;
+use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use std::sync::Arc;
 
-/// Where the pictures are, before `group/kind/repo/cid/until/mac`.
+/// Where the pictures are, before `authority/kind/repo/cid/until/mac`.
 pub const PREFIX: &str = "/group-picture";
 
 /// The route.
-pub const PATH: &str = "/group-picture/{group}/{kind}/{repo}/{cid}/{until}/{mac}";
+pub const PATH: &str = "/group-picture/{authority}/{kind}/{repo}/{cid}/{until}/{mac}";
 
-/// The space of `group` that `kind` names: its meta space or its pool.
-fn space_of(group: &str, kind: &str) -> Option<String> {
-    match kind {
-        "pool" => Some(super::pool(group)),
-        "meta" => Some(super::meta(group)),
-        _ => None,
-    }
+/// The file `cid` that `repo` holds in `authority`'s space of `kind`: a
+/// group's meta space (`meta`) or pool (`pool`), or a private account's
+/// (`private`); none for any other kind.
+async fn blob(
+    app: &App,
+    authority: &str,
+    kind: &str,
+    repo: &str,
+    cid: &str,
+) -> Option<Result<(String, Bytes)>> {
+    let group = match kind {
+        "pool" => crate::groups::pool(authority),
+        "meta" => crate::groups::meta(authority),
+        "private" => {
+            let space = crate::private::sync::space_of(authority);
+            let read = async {
+                let reading = super::member::Reading::new(app, &space, &[]).await?;
+                reading.blob(repo, cid).await
+            };
+            return Some(read.await);
+        }
+        _ => return None,
+    };
+    let read = async {
+        let reading = crate::groups::space::Reading::new(app, authority).await?;
+        reading.blob(&group, repo, cid).await
+    };
+    Some(read.await)
 }
 
 /// The picture a signed URL names, while it lasts.
 pub async fn picture(
     State(app): State<Arc<App>>,
-    Path((group, kind, repo, cid, until, mac)): Path<(String, String, String, String, u64, String)>,
+    Path((authority, kind, repo, cid, until, mac)): Path<(
+        String,
+        String,
+        String,
+        String,
+        u64,
+        String,
+    )>,
 ) -> Response {
     let gone = || (StatusCode::NOT_FOUND, "no such picture").into_response();
-    let path = format!("{group}/{kind}/{repo}/{cid}/{until}");
+    let path = format!("{authority}/{kind}/{repo}/{cid}/{until}");
     if !app.cdn.space_signed(&path, &mac) || until < grain::keys::now_secs() {
         return gone();
     }
-    let Some(space) = space_of(&group, &kind) else {
-        return gone();
-    };
-    let read = async {
-        let reading = Reading::new(&app, &group).await?;
-        reading.blob(&space, &repo, &cid).await
-    };
-    let (mime, bytes) = match read.await {
-        Ok(got) => got,
-        Err(e) => {
-            tracing::info!(%group, %cid, error = %format!("{e:#}"), "a space's picture failed to come");
+    let (mime, bytes) = match blob(&app, &authority, &kind, &repo, &cid).await {
+        Some(Ok(got)) => got,
+        Some(Err(e)) => {
+            tracing::info!(%authority, %kind, %cid, error = %format!("{e:#}"), "a space's picture failed to come");
             return gone();
         }
+        None => return gone(),
     };
     if !drawable(&mime) {
         return gone();

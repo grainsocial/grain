@@ -31,6 +31,10 @@
 		"text": "Copy handle",
 		"note": "A link or menu item."
 	},
+	"app.covers.badge.followers.label": {
+		"text": "Followers",
+		"note": "A grid of covers' words: on a gallery only a private account's approved followers see."
+	},
 	"app.covers.badge.label": {
 		"text": "Members",
 		"note": "A grid of covers' words."
@@ -83,6 +87,14 @@
 	"app.favorites.label": {
 		"text": "Favorites",
 		"note": "A tab's name."
+	},
+	"app.follow.answer": {
+		"text": "Unfollow",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"app.follow.confirm": {
+		"text": "Unfollow? This account is private: you stop seeing what it posts to followers, and to follow again you ask anew.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"app.follow.done": {
 		"text": "Following",
@@ -245,6 +257,14 @@
 	"app.noGalleriesYet.text": "Galleries members add show up here.",
 	"app.noGalleriesYet.title": "No galleries yet",
 	"app.openGroupHost.label": "Open on group host",
+	"app.privateAccount.text": {
+		"text": "Follow {displayName} to see the galleries and stories they share with the followers they approve.",
+		"note": "Under app.privateAccount.title. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"app.privateAccount.title": {
+		"text": "This account is private",
+		"note": "Over a private account's profile, to someone who doesn't follow it."
+	},
 	"app.report.label": {
 		"text": "Report",
 		"note": "A button opening a form, or a part of that form."
@@ -263,6 +283,26 @@
 		"note": "The button that sends this form."
 	},
 	"app.reportGroup.title": "Report this group",
+	"app.requestButton.done": {
+		"text": "Requested",
+		"note": "A button's words once its action is done."
+	},
+	"app.requestButton.label": {
+		"text": "Request",
+		"note": "A button that acts at once: asks a private account to let you follow it."
+	},
+	"app.requestButton.undo": {
+		"text": "Cancel request",
+		"note": "A button's words for undoing what it did."
+	},
+	"app.requested.text": {
+		"text": "You asked to follow {displayName}. Once they approve, you'll see what they share with followers.",
+		"note": "Under app.requested.title. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"app.requested.title": {
+		"text": "This account is private",
+		"note": "Over a private account's profile, to someone who asked to follow it."
+	},
 	"app.rules.label": {
 		"one": "{n} rule ›",
 		"other": "{n} rules ›",
@@ -890,6 +930,14 @@
 		"text": "Post to",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
+	"feed.newGallery.fields.to.options.followers.label": {
+		"text": "Your followers",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice. Where a private account posts by default."
+	},
+	"feed.newGallery.fields.to.options.group.reason": {
+		"text": "Public groups take public galleries: post to them while your account is public",
+		"note": "Why a public group can't be chosen while your account is private."
+	},
 	"feed.newGallery.fields.to.options.profile.label": {
 		"text": "Your profile",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
@@ -897,6 +945,10 @@
 	"feed.newGallery.label": {
 		"text": "New gallery",
 		"note": "A button opening a form, or a part of that form."
+	},
+	"feed.newGallery.privateAbout": {
+		"text": "Only you and the followers you approve see what you post to your followers. To share with a group's members, choose it under Post to.",
+		"note": "Under the form, while your account is private."
 	},
 	"feed.newGallery.send": {
 		"text": "Post",
@@ -994,6 +1046,44 @@
 		"text": "Your {year} Wrapped is here",
 		"note": "{year}: a year, as 2026."
 	},
+	"followRequests.about.value": {
+		"text": "Followers you approve see the galleries and stories you post while your account is private. Denied, a request leaves this list until they follow you again.",
+		"note": "Over the list of follow requests: what approving one does."
+	},
+	"followRequests.approve.done": {
+		"text": "Approved",
+		"note": "A button's words once its action is done."
+	},
+	"followRequests.approve.label": {
+		"text": "Approve",
+		"note": "A button that acts at once."
+	},
+	"followRequests.deny.done": {
+		"text": "Denied",
+		"note": "A button's words once its action is done."
+	},
+	"followRequests.deny.label": {
+		"text": "Deny",
+		"note": "A button that acts at once."
+	},
+	"followRequests.head.title": {
+		"text": "Follow requests on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"followRequests.list.empty": {
+		"text": "No follow requests",
+		"note": "Shown where a list has nothing in it."
+	},
+	"followRequests.signIn": {
+		"text": "Sign in to see your follow requests",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"followRequests.summary.noun.one": "follow request",
+	"followRequests.summary.noun.other": "follow requests",
+	"followRequests.title": {
+		"text": "Follow requests",
+		"note": "A screen's title."
+	},
 	"followers.head.title": {
 		"text": "Followers of {actor} on Grain",
 		"note": "The page's title, in a browser's tab and in search results. {actor}: an account's handle or DID, as the page's address names it."
@@ -1001,6 +1091,22 @@
 	"followers.noFollowersYet.empty": {
 		"text": "No followers yet",
 		"note": "Shown where a list has nothing in it."
+	},
+	"followers.remove.answer": {
+		"text": "Remove",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"followers.remove.confirm": {
+		"text": "Remove {displayName} as a follower? They stop seeing what you post to followers, and aren't told. To follow you again they ask anew.",
+		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"followers.remove.done": {
+		"text": "Removed",
+		"note": "A button's words once its action is done."
+	},
+	"followers.remove.label": {
+		"text": "Remove",
+		"note": "A button that acts at once. Takes a follower off a private account."
 	},
 	"followers.summary.noun.one": "follower",
 	"followers.summary.noun.other": "followers",
@@ -1109,14 +1215,6 @@
 	"galleryView.editGallery.send": {
 		"text": "Save",
 		"note": "The button that sends this form."
-	},
-	"galleryView.favorite.done": {
-		"text": "Favorited",
-		"note": "A button's words once its action is done."
-	},
-	"galleryView.favorite.label": {
-		"text": "Favorite",
-		"note": "A button that acts at once."
 	},
 	"galleryView.favorited.lead": "Favorited by",
 	"galleryView.favorited.others": "others you follow",
@@ -1510,6 +1608,7 @@
 	},
 	"notifications.byline.text.value.reason.commentFavorite": "favorited your comment",
 	"notifications.byline.text.value.reason.follow": "followed you",
+	"notifications.byline.text.value.reason.followRequest": "asked to follow you",
 	"notifications.byline.text.value.reason.galleryComment": "commented on your gallery",
 	"notifications.byline.text.value.reason.galleryCommentMention": "mentioned you in a comment",
 	"notifications.byline.text.value.reason.galleryFavorite": "favorited your gallery",
@@ -1544,6 +1643,10 @@
 	"notifications.noNotificationsYet.empty": {
 		"text": "No notifications yet",
 		"note": "Shown where a list has nothing in it."
+	},
+	"notifications.seeFollowRequests.label": {
+		"text": "See follow requests",
+		"note": "A link or menu item."
 	},
 	"notifications.signIn": {
 		"text": "Sign in to see your notifications",
@@ -1665,6 +1768,14 @@
 		"note": "A button that acts at once."
 	},
 	"parts.galleryByline.text.value": "and",
+	"parts.galleryFavorite.done": {
+		"text": "Favorited",
+		"note": "A button's words once its action is done."
+	},
+	"parts.galleryFavorite.label": {
+		"text": "Favorite",
+		"note": "A button that acts at once: favorites a gallery."
+	},
 	"parts.galleryReport.report.label": {
 		"text": "Report",
 		"note": "A button opening a form, or a part of that form."
@@ -1816,6 +1927,11 @@
 		"note": "The name of Grain's feed of wildlife photography, among the feeds to pin."
 	},
 	"settings.feeds.title": "Feeds",
+	"settings.followRequests.count": {
+		"one": "{n} request",
+		"other": "{n} requests",
+		"note": "Beside Follow requests: how many are waiting. {n}: a number of requests."
+	},
 	"settings.from.label": {
 		"text": "From",
 		"note": "A choice and its options."
@@ -1848,6 +1964,7 @@
 	"settings.list.items.copyrightPolicy.label": "Copyright Policy",
 	"settings.list.items.dID.label": "DID",
 	"settings.list.items.feeds.label": "Feeds",
+	"settings.list.items.followRequests.label": "Follow requests",
 	"settings.list.items.following.label": "Following",
 	"settings.list.items.forYou.label": "For You",
 	"settings.list.items.handle.label": "Handle",
@@ -1859,12 +1976,63 @@
 	"settings.list.items.notifications.label": "Notifications",
 	"settings.list.items.privacy.label": "Privacy",
 	"settings.list.items.privacyPolicy.label": "Privacy Policy",
+	"settings.list.items.privateAccount.label": "Private account",
 	"settings.list.items.protocol.label": "AT Protocol",
 	"settings.list.items.recent.label": "Recent",
 	"settings.list.items.reports.about": "What you reported, and what came of it",
 	"settings.list.items.reports.label": "Your reports",
 	"settings.list.items.signOut.label": "Sign out",
 	"settings.list.items.termsService.label": "Terms of Service",
+	"settings.makePrivate.about": "From now on, only the followers you approve see the galleries and stories you post on Grain. What you posted while public stays public.",
+	"settings.makePrivate.fields.visibility.label": {
+		"text": "Who sees what you post",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"settings.makePrivate.fields.visibility.options.followers.label": {
+		"text": "Followers you approve",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"settings.makePrivate.fields.visibility.options.public.label": {
+		"text": "Everyone",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"settings.makePrivate.label": {
+		"text": "Make account private",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"settings.makePrivate.send": {
+		"text": "Save",
+		"note": "The button that sends this form."
+	},
+	"settings.makePrivate.title": {
+		"text": "Make your account private?",
+		"note": "The form's title: a question its send answers."
+	},
+	"settings.makePublic.about": "From now on, anyone sees the galleries and stories you post. What you posted while private stays with the followers you approved.",
+	"settings.makePublic.fields.visibility.label": {
+		"text": "Who sees what you post",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"settings.makePublic.fields.visibility.options.followers.label": {
+		"text": "Followers you approve",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"settings.makePublic.fields.visibility.options.public.label": {
+		"text": "Everyone",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"settings.makePublic.label": {
+		"text": "Make account public",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"settings.makePublic.send": {
+		"text": "Save",
+		"note": "The button that sends this form."
+	},
+	"settings.makePublic.title": {
+		"text": "Make your account public?",
+		"note": "The form's title: a question its send answers."
+	},
 	"settings.mentions.value": "Mentions",
 	"settings.messages.title": {
 		"text": "Messages",
@@ -1913,10 +2081,41 @@
 		"text": "Unpin",
 		"note": "A button that acts at once."
 	},
+	"settings.privacy.noSpaces.value": "Private accounts need your account's server to keep permissioned spaces, and yours doesn't yet.",
 	"settings.privacy.title": {
 		"text": "Privacy",
 		"note": "A screen's title."
 	},
+	"settings.privateAccount.isPrivate.value": "Your account is private",
+	"settings.privateAccount.isPublic.value": "Your account is public",
+	"settings.privateAccount.items.followRequests.label": "Follow requests",
+	"settings.privateAccount.items.followers.label": "Followers",
+	"settings.privateAccount.noSpaces.value": "Private accounts need your account's server to keep permissioned spaces, and yours doesn't yet.",
+	"settings.privateAccount.notEncrypted.value": "It isn't end-to-end encrypted: your server, your approved followers' servers and Grain can read what you post to followers.",
+	"settings.privateAccount.otherApps.value": "Other apps may still post publicly for you. Only Grain posts to your followers.",
+	"settings.privateAccount.postedWhilePublic.value": "What you posted while public stays public.",
+	"settings.privateAccount.setUp.done": {
+		"text": "Set up",
+		"note": "A button's words once its action is done."
+	},
+	"settings.privateAccount.setUp.label": {
+		"text": "Set up private account",
+		"note": "A button that acts at once."
+	},
+	"settings.privateAccount.setUp.value": "First, Grain sets up where your private posts are kept: on your account's server, readable by you, the followers you approve and Grain.",
+	"settings.privateAccount.text.words.followers": {
+		"text": "On",
+		"note": "Beside Private account: it is on."
+	},
+	"settings.privateAccount.text.words.public": {
+		"text": "Off",
+		"note": "Beside Private account: it is off."
+	},
+	"settings.privateAccount.title": {
+		"text": "Private account",
+		"note": "A screen's title."
+	},
+	"settings.privateAccount.whilePrivate.value": "While your account is private, only you and the followers you approve see the galleries and stories you post on Grain. Anyone can still see your profile, who you follow and who follows you, and your favorites and comments on public galleries.",
 	"settings.push.label": {
 		"text": "Push",
 		"note": "A switch's label."
@@ -1953,6 +2152,7 @@
 	"settings.whenSomeoneMentions.value": "When someone mentions you",
 	"settings.whoCanMessage.value": "Who can message you",
 	"settings.whoCanStartConversation.value": "Who can start a conversation with you. One you have written in stays, whatever you choose.",
+	"settings.whoSeesPosts.value": "Who sees your posts",
 	"settings.youvePinnedNoFeeds.empty": {
 		"text": "You've pinned no feeds",
 		"note": "Shown where a list has nothing in it."

@@ -46,7 +46,7 @@ export const browse = async (browser, name, options = {}) => {
 	const state = name ? { storageState: kept(name) } : {};
 	const context = await browser.newContext({ ...state, ...options });
 	const local = new Set(
-		['127.0.0.1', 'localhost', world.base, world.cdn, world.groupHost].map((at) =>
+		['127.0.0.1', 'localhost', world.base, world.cdn, world.groupHost, world.pictures].map((at) =>
 			at.includes('//') ? new URL(at).hostname : at
 		)
 	);

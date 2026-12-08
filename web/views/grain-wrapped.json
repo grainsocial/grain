@@ -107,34 +107,44 @@
 									}
 								},
 								{
-									"component": "Action",
+									"component": "Stack",
 									"props": {
-										"label": {
-											"$w": "wrapped.addSlideStory.label"
-										},
-										"icon": "plus",
-										"confirm": {
-											"$w": "wrapped.addSlideStory.confirm"
-										},
-										"done": {
-											"$w": "wrapped.addSlideStory.done"
-										},
-										"create": {
-											"collection": "social.grain.story",
-											"record": {
-												"$merge": [
-													{
-														"$": "story"
-													},
-													{
-														"createdAt": {
-															"$now": true
-														}
+										"unless": {
+											"$root": "joins.me.visibility"
+										}
+									},
+									"children": [
+										{
+											"component": "Action",
+											"props": {
+												"label": {
+													"$w": "wrapped.addSlideStory.label"
+												},
+												"icon": "plus",
+												"confirm": {
+													"$w": "wrapped.addSlideStory.confirm"
+												},
+												"done": {
+													"$w": "wrapped.addSlideStory.done"
+												},
+												"create": {
+													"collection": "social.grain.story",
+													"record": {
+														"$merge": [
+															{
+																"$": "story"
+															},
+															{
+																"createdAt": {
+																	"$now": true
+																}
+															}
+														]
 													}
-												]
+												}
 											}
 										}
-									}
+									]
 								}
 							]
 						}
@@ -142,6 +152,18 @@
 				}
 			]
 		},
+		"join": [
+			{
+				"as": "me",
+				"query": "social.grain.actor.getProfile",
+				"params": {
+					"actor": {
+						"$": "me.did"
+					}
+				},
+				"when": "me"
+			}
+		],
 		"head": {
 			"title": {
 				"$w": "wrapped.head.title",

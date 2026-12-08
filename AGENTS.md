@@ -548,13 +548,17 @@ members-only again), `chat_left` (the conversations each account left,
 and when: lose it and they are back in its Messages with all that was
 said), `chat_muted` (those each muted: lose it and they push and count
 again), `chat_takedown` (what an admin took down in a
-conversation: lose it and those messages show again), and `takedown`,
+conversation: lose it and those messages show again), `follow_denied`
+(the follow requests each private account denied: lose it and they ask
+again), `private_takedown` (what an admin took down in a private
+account's space: lose it and those records show again), and `takedown`,
 which is where an admin takedown lives.
 
 `takedown` is the trap: it reads as moderation bookkeeping beside tables
 backfill fills again, but each row is administrator intent that nothing
 reconstructs. Lose it and the accounts it names come back. `chat_takedown`
-is the same beside the `chat_*` tables a read of each space fills again.
+and `private_takedown` are the same beside the `chat_*` and `private_*`
+tables a read of each space fills again.
 
 Backups run nightly to `/var/backups/grain` and offsite to Bunny; the PDS blob
 bucket mirrors from R2 to Bunny weekly.

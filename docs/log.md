@@ -54,13 +54,46 @@ Its notifications (`social.grain.notification.defs`):
   notification's `reason`, as `listNotifications` has them. It goes to the
   recipient alone, and only where `listNotifications` would list it then
   (`union(Of::Record, Way::InApp)`): an author they muted or block, or a
-  kind they turned off, is not logged.
+  kind they turned off, is not logged. A favorite or comment a read of a
+  private account's space keeps new (docs/private.md) is logged so too,
+  by its `at:space/` URI (`private_union`), in the transaction that keeps
+  it; one read again, already held, is not. A follow of a private account
+  not yet approved is logged with the reason `follow-request`; approving
+  it logs no notification.
 - `#logNotificationsSeen`: the account marked its notifications seen
   (`updateSeen`), for its other clients to count them again.
 
 A record deleted, as a favorite taken back, is not logged: the count it
 lowers is read again with the next entry, or the next time the screen is
 read.
+
+Its private accounts' spaces (`social.grain.getLog#logSpace`, carrying the
+account, `did`): what one holds or whom it shows to changed, in the
+transaction that changes it:
+
+- a record of the account's, or a favorite or comment there, kept anew,
+  changed or dropped by a read of the space;
+- its member list changed (a follower approved or removed), or it was
+  held for the first time;
+- its `!takedown` labels changed;
+- it hidden by its authority's PDS refusing Grain, shown again by a read
+  after, or forgotten;
+- whom it shows to changed from outside it (`index::log::Spaces`): a
+  follow or unfollow, a block or unblock, between the account and
+  another (the space of each of the two Grain holds), a denial of a
+  request (the denying account's), or an account taken down or put back
+  by an admin, or gone from its host or back (Jetstream's `#account`):
+  that account's own space, and each space it is a member of, where its
+  favorites and comments hide or show, logged there whatever changed.
+
+Each goes to the accounts the space showed to before the change or shows
+to after it, by the rules docs/private.md's "What Grain shows of it"
+keeps (`index::private::sees`): the account itself and the approved
+followers it shows to, never one it never showed to. A refusal or a
+forgetting, and a change from outside the space but an account's status
+in a space it is a member of, is logged only where it changed whom the
+space shows to. A follow or block between two accounts neither of which
+has a space Grain holds costs one indexed lookup of `private_space`.
 
 ## Cursor and gap
 

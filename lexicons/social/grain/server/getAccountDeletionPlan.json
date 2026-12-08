@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Plan the next part of deleting the viewer's grain data, for an app to delete at the viewer's own PDS: the deletes of one com.atproto.repo.applyWrites, of the viewer's records in every social.grain.* collection their PDS lists, read from the PDS rather than grain's index, so that records grain never indexed go too. Collections go in the order social.grain.server.deleteAccount deletes them, what hangs off a gallery before the gallery and the profile last, and one is exhausted before the next begins. The app commits each plan at the viewer's PDS and asks again; an empty plan means nothing is left, and the app then calls social.grain.server.deleteAccount with a service token. Requires auth.",
+      "description": "Plan the next part of deleting the viewer's grain data, for an app to delete at the viewer's own PDS. First the viewer's records in private accounts' spaces (social.grain.actor.private), as Grain holds them, since only a member reads a space: their own space's galleries, items, photos, EXIF, stories and their own favorites and comments there, then their favorites and comments in each other private account's space, one space per plan, the deletes of one com.atproto.space.applyWrites in the viewer's repo there, which the plan's space names. Then the deletes of one com.atproto.repo.applyWrites, of the viewer's records in every social.grain.* collection their PDS lists, read from the PDS rather than grain's index, so that records grain never indexed go too. Collections go in the order social.grain.server.deleteAccount deletes them, what hangs off a gallery before the gallery and the profile last, and one is exhausted before the next begins. The app commits each plan where it says and asks again; an empty plan means nothing is left, and the app then calls social.grain.server.deleteAccount with a service token. A space itself is never deleted. Requires auth.",
       "output": {
         "encoding": "application/json",
         "schema": {
@@ -13,9 +13,13 @@
           "properties": {
             "writes": {
               "type": "array",
-              "description": "The next deletes, in the order they go: each a com.atproto.repo.applyWrites#delete in the viewer's repository. Empty once nothing is left.",
+              "description": "The next deletes, in the order they go: each a com.atproto.repo.applyWrites#delete in the viewer's repository, or, with space, a com.atproto.space.applyWrites#delete in the viewer's repo in that space. Empty once nothing is left.",
               "maxLength": 200,
               "items": { "type": "ref", "ref": "#delete" }
+            },
+            "space": {
+              "type": "string",
+              "description": "The private account's space the deletes are in, as an at:space/ URI: commit them there, as one com.atproto.space.applyWrites. Absent for the viewer's repository."
             }
           }
         }

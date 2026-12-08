@@ -29,7 +29,8 @@ struct Input {
 }
 
 /// `social.grain.story.markViewed`: each of `stories` the index holds
-/// marked watched by the caller. Marking one twice changes nothing, and
+/// marked watched by the caller, a private account's by its `at:space/`
+/// URI where the caller sees it. Marking one twice changes nothing, and
 /// one the index does not hold, deleted since it was read, is passed over.
 pub async fn mark_viewed(
     State(app): State<Arc<App>>,

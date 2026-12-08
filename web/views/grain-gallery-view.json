@@ -32,6 +32,33 @@
 		}
 	],
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"parts": {
+		"share": {
+			"description": "Share, the gallery's public page: a gallery in no private account's space",
+			"layout": {
+				"component": "Link",
+				"props": {
+					"label": {
+						"$w": "galleryView.share.label"
+					},
+					"icon": "send",
+					"style": "icon",
+					"share": {
+						"$join": [
+							"https://grain.social/profile/",
+							{
+								"$": ["response.gallery.creator.handle", "response.gallery.creator.did"]
+							},
+							"/gallery/",
+							{
+								"$rkey": "response.gallery.uri"
+							}
+						]
+					}
+				}
+			}
+		}
+	},
 	"query": {
 		"join": [
 			{
@@ -265,6 +292,21 @@
 														"given": {
 															"rkey": {
 																"$rkey": "response.gallery.uri"
+															},
+															"privatespace": {
+																"$first": [
+																	{
+																		"$unless": [
+																			{
+																				"$": "response.gallery.inGroup"
+																			},
+																			{
+																				"$": "response.gallery.space"
+																			}
+																		]
+																	},
+																	null
+																]
 															}
 														},
 														"fields": [
@@ -364,6 +406,12 @@
 														"writes": [
 															{
 																"collection": "social.grain.gallery",
+																"space": {
+																	"type": "social.grain.actor.private",
+																	"at": {
+																		"$value": "privatespace"
+																	}
+																},
 																"update": {
 																	"$value": "rkey"
 																},
@@ -416,6 +464,21 @@
 														"given": {
 															"rkey": {
 																"$rkey": "response.gallery.uri"
+															},
+															"privatespace": {
+																"$first": [
+																	{
+																		"$unless": [
+																			{
+																				"$": "response.gallery.inGroup"
+																			},
+																			{
+																				"$": "response.gallery.space"
+																			}
+																		]
+																	},
+																	null
+																]
 															}
 														},
 														"fields": [
@@ -464,6 +527,12 @@
 														"writes": [
 															{
 																"collection": "social.grain.gallery",
+																"space": {
+																	"type": "social.grain.actor.private",
+																	"at": {
+																		"$value": "privatespace"
+																	}
+																},
 																"update": {
 																	"$value": "rkey"
 																},
@@ -1092,32 +1161,10 @@
 									},
 									"children": [
 										{
-											"component": "Action",
+											"component": "Use",
 											"props": {
-												"label": {
-													"$w": "galleryView.favorite.label"
-												},
-												"icon": "heart",
-												"count": {
-													"$": "response.gallery.favCount"
-												},
-												"done": {
-													"$w": "galleryView.favorite.done"
-												},
-												"create": {
-													"collection": "social.grain.favorite",
-													"record": {
-														"subject": {
-															"$": "response.gallery.uri"
-														},
-														"createdAt": {
-															"$now": true
-														}
-													}
-												},
-												"existing": {
-													"$": "response.gallery.viewer.fav"
-												}
+												"part": "grain.social#galleryFavorite",
+												"scope": "response.gallery"
 											}
 										},
 										{
@@ -1133,6 +1180,21 @@
 												"given": {
 													"subject": {
 														"$": "response.gallery.uri"
+													},
+													"privatespace": {
+														"$first": [
+															{
+																"$unless": [
+																	{
+																		"$": "response.gallery.inGroup"
+																	},
+																	{
+																		"$": "response.gallery.space"
+																	}
+																]
+															},
+															null
+														]
 													}
 												},
 												"fields": [
@@ -1162,6 +1224,12 @@
 												"writes": [
 													{
 														"collection": "social.grain.comment",
+														"space": {
+															"type": "social.grain.actor.private",
+															"at": {
+																"$value": "privatespace"
+															}
+														},
 														"record": {
 															"subject": {
 																"$value": "subject"
@@ -1195,29 +1263,32 @@
 											},
 											"children": [
 												{
-													"component": "Link",
+													"component": "Stack",
 													"props": {
-														"label": {
-															"$w": "galleryView.share.label"
-														},
-														"icon": "send",
-														"style": "icon",
-														"share": {
-															"$join": [
-																"https://grain.social/profile/",
-																{
-																	"$": [
-																		"response.gallery.creator.handle",
-																		"response.gallery.creator.did"
-																	]
-																},
-																"/gallery/",
-																{
-																	"$rkey": "response.gallery.uri"
-																}
-															]
+														"unless": "response.gallery.space"
+													},
+													"children": [
+														{
+															"component": "Use",
+															"props": {
+																"part": "#share"
+															}
 														}
-													}
+													]
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"when": "response.gallery.inGroup"
+													},
+													"children": [
+														{
+															"component": "Use",
+															"props": {
+																"part": "#share"
+															}
+														}
+													]
 												}
 											]
 										}
@@ -1318,6 +1389,21 @@
 											},
 											"replyTo": {
 												"$": "uri"
+											},
+											"privatespace": {
+												"$first": [
+													{
+														"$unless": [
+															{
+																"$root": "response.gallery.inGroup"
+															},
+															{
+																"$root": "response.gallery.space"
+															}
+														]
+													},
+													null
+												]
 											}
 										},
 										"fields": [
@@ -1356,6 +1442,12 @@
 										"writes": [
 											{
 												"collection": "social.grain.comment",
+												"space": {
+													"type": "social.grain.actor.private",
+													"at": {
+														"$value": "privatespace"
+													}
+												},
 												"record": {
 													"subject": {
 														"$value": "subject"

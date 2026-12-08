@@ -8,6 +8,10 @@
       "properties": {
         "uri": { "type": "string", "format": "at-uri" },
         "cid": { "type": "string", "format": "cid" },
+        "space": {
+          "type": "string",
+          "description": "The permissioned space the story is in, as an at:space/ URI: a private account's space (social.grain.actor.private), which the account and the followers it approved alone see, the story's uri then its at:space/ URI. Absent for a public one."
+        },
         "creator": { "type": "ref", "ref": "social.grain.actor.defs#profileView" },
         "thumb": {
           "type": "string",

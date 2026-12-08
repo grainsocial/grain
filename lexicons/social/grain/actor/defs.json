@@ -80,6 +80,12 @@
           "items": { "type": "ref", "ref": "social.grain.group.defs#groupViewBasic" }
         },
         "viewer": { "type": "ref", "ref": "#viewerState" },
+        "visibility": {
+          "type": "string",
+          "description": "Who sees what the account posts while private: followers, only the followers it approved, where it is a private account Grain reads (its profile says so and its social.grain.actor.private space is read). Absent for a public account.",
+          "knownValues": ["public", "followers"],
+          "maxLength": 64
+        },
         "yearInReview": {
           "type": "ref",
           "ref": "#yearInReview",
@@ -132,7 +138,11 @@
         "followedBy": { "type": "string", "format": "at-uri" },
         "blocking": { "type": "string", "format": "at-uri" },
         "blockedBy": { "type": "boolean" },
-        "muted": { "type": "boolean" }
+        "muted": { "type": "boolean" },
+        "followRequested": {
+          "type": "boolean",
+          "description": "True where the account is private and the viewer follows it, but it has not approved them: their follow is a request. following is its URI."
+        }
       }
     },
     "profileSearchResult": {
@@ -321,6 +331,40 @@
           "maxLength": 64,
           "knownValues": ["groups"],
           "description": "The announcement dismissed: groups, the Home feed's card introducing groups; yearInReview-<year>, its card offering the account's year on Grain; groupAvatar-<a group's DID>, its card asking an admin of the group to give it a picture."
+        }
+      }
+    },
+    "privateRecordRef": {
+      "type": "object",
+      "description": "A record in a private account's space (social.grain.actor.private), as a report names it (com.atproto.moderation.createReport's subject) and an admin takes it down (com.atproto.admin.updateSubjectStatus's): its space address and the version reported.",
+      "required": ["uri"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "The record, as an at:space/ URI (its view's uri)."
+        },
+        "cid": {
+          "type": "string",
+          "format": "cid",
+          "description": "The version of it reported, as its view has it; a takedown need not name one."
+        }
+      }
+    },
+    "privateSpaceRef": {
+      "type": "object",
+      "description": "A private account's space (social.grain.actor.private), or one account's records in it, as an admin takes them down (com.atproto.admin.updateSubjectStatus's subject).",
+      "required": ["space"],
+      "properties": {
+        "space": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "The space, as an at:space/ URI."
+        },
+        "author": {
+          "type": "string",
+          "format": "did",
+          "description": "The account whose records in it are meant, where not the space whole."
         }
       }
     }

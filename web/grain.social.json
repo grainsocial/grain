@@ -559,6 +559,20 @@
 			}
 		},
 		{
+			"path": "/settings/private",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.actor.getPreferences", "at": "private" }
+			}
+		},
+		{
+			"path": "/settings/follow-requests",
+			"call": {
+				"name": "query",
+				"args": { "method": "social.grain.graph.getFollowRequests" }
+			}
+		},
+		{
 			"path": "/settings",
 			"call": {
 				"name": "query",
@@ -679,6 +693,30 @@
 			}
 		},
 		{
+			"path": "/profile/{actor}/private/gallery/{rkey}",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.gallery.getGallery",
+					"params": {
+						"gallery": "at:space/{actor:did}/social.grain.actor.private/self/{actor:did}/social.grain.gallery/{rkey}"
+					}
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/private/gallery/{rkey}/favorited-by",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.gallery.getFavorites",
+					"params": {
+						"gallery": "at:space/{actor:did}/social.grain.actor.private/self/{actor:did}/social.grain.gallery/{rkey}"
+					}
+				}
+			}
+		},
+		{
 			"path": "/profile/{actor}/stories",
 			"pager": true,
 			"under": "/profile/{actor}",
@@ -700,6 +738,19 @@
 					"method": "social.grain.story.getArchive",
 					"params": { "actor": "{actor:did}" },
 					"at": "at://{actor:did}/social.grain.story/{rkey}"
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/private/story/{rkey}",
+			"pager": true,
+			"under": "/profile/{actor}",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.story.getArchive",
+					"params": { "actor": "{actor:did}" },
+					"at": "at:space/{actor:did}/social.grain.actor.private/self/{actor:did}/social.grain.story/{rkey}"
 				}
 			}
 		},
@@ -881,6 +932,9 @@
 	"flags": {
 		"moderationInbox": {
 			"description": "The Moderation inbox: your reports, what was done to your posts, and their notices"
+		},
+		"privateAccounts": {
+			"description": "Private accounts: the Private account setting, Follow requests and Remove follower, so an account can post to the followers it approves alone"
 		}
 	},
 	"labels": {
@@ -931,6 +985,7 @@
 			{ "when": { "type": "moderation-unlabeled" }, "path": "/settings/moderation/actions" },
 			{ "when": { "type": "appeal-granted" }, "path": "/settings/moderation/actions" },
 			{ "when": { "type": "appeal-denied" }, "path": "/settings/moderation/actions" },
+			{ "when": { "type": "follow-request" }, "path": "/settings/follow-requests" },
 			{
 				"when": { "uri": "at://{actor}/social.grain.gallery/{rkey}" },
 				"path": "/profile/{actor}/gallery/{rkey}"
@@ -938,6 +993,18 @@
 			{
 				"when": { "uri": "at://{actor}/social.grain.story/{rkey}" },
 				"path": "/profile/{actor}/story/{rkey}"
+			},
+			{
+				"when": {
+					"uri": "at:space/{actor}/social.grain.actor.private/self/{actor}/social.grain.gallery/{rkey}"
+				},
+				"path": "/profile/{actor}/private/gallery/{rkey}"
+			},
+			{
+				"when": {
+					"uri": "at:space/{actor}/social.grain.actor.private/self/{actor}/social.grain.story/{rkey}"
+				},
+				"path": "/profile/{actor}/private/story/{rkey}"
 			},
 			{ "when": { "did": "{actor}" }, "path": "/profile/{actor}" }
 		]

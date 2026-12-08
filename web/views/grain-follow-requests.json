@@ -1,0 +1,177 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.45.1/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.graph.getFollowRequests",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "The accounts asking to follow your private Grain account, the newest first, each approved or denied in place (no params; signed in)",
+	"signIn": {
+		"$w": "followRequests.signIn"
+	},
+	"origins": ["https://cdn.grain.social"],
+	"query": {
+		"fresh": true,
+		"items": "items",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				{
+					"$w": "followRequests.summary.noun.one"
+				},
+				{
+					"$w": "followRequests.summary.noun.other"
+				}
+			],
+			"label": {
+				"$": ["displayName", "handle"]
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							{
+								"$w": "followRequests.title"
+							}
+						]
+					}
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"gap": "md",
+						"when": {
+							"$flag": "privateAccounts"
+						}
+					},
+					"children": [
+						{
+							"component": "Text",
+							"props": {
+								"value": {
+									"$w": "followRequests.about.value"
+								},
+								"style": "muted"
+							}
+						},
+						{
+							"component": "List",
+							"props": {
+								"items": {
+									"$": "items"
+								},
+								"style": "rows",
+								"empty": {
+									"$w": "followRequests.list.empty"
+								},
+								"open": {
+									"$": "did"
+								}
+							},
+							"children": [
+								{
+									"component": "Row",
+									"props": {
+										"gap": "sm",
+										"align": "start"
+									},
+									"children": [
+										{
+											"component": "Image",
+											"props": {
+												"src": {
+													"$": ["avatarThumb", "avatar"]
+												},
+												"alt": {
+													"$": "handle"
+												},
+												"size": "face"
+											}
+										},
+										{
+											"component": "Use",
+											"props": {
+												"part": "grain.social#actorAbout"
+											}
+										},
+										{
+											"component": "Row",
+											"props": {
+												"gap": "sm",
+												"align": "center"
+											},
+											"children": [
+												{
+													"component": "Action",
+													"props": {
+														"label": {
+															"$w": "followRequests.approve.label"
+														},
+														"done": {
+															"$w": "followRequests.approve.done"
+														},
+														"style": "button",
+														"members": {
+															"space": {
+																"type": "social.grain.actor.private",
+																"at": {
+																	"$root": "me.did"
+																}
+															},
+															"put": [
+																{
+																	"did": {
+																		"$": "did"
+																	},
+																	"read": true,
+																	"write": true
+																}
+															]
+														}
+													}
+												},
+												{
+													"component": "Action",
+													"props": {
+														"label": {
+															"$w": "followRequests.deny.label"
+														},
+														"done": {
+															"$w": "followRequests.deny.done"
+														},
+														"style": "outline",
+														"call": {
+															"method": "social.grain.graph.denyFollowRequest",
+															"service": "did:web:grain.social#grain_appview",
+															"input": {
+																"subject": {
+																	"$": "did"
+																}
+															}
+														}
+													}
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": {
+				"$w": "followRequests.head.title"
+			},
+			"noindex": true
+		}
+	}
+}

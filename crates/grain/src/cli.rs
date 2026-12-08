@@ -35,11 +35,13 @@ as an admin, an account grain's appview names in GRAIN_ADMIN_DIDS:
                                         messages around it, the one reported
                                         marked >
   admin resolve <id>                   close a report, giving out its label (a
-                                        message: taking it down)
+                                        message or a private account's record:
+                                        taking it down)
   admin dismiss <id>                   close a report, giving out nothing
-  admin takedown <subject> [--undo]    take an account, a record, or a message or
-                                        conversation (its at:space/ address)
-                                        down, or put it back
+  admin takedown <subject> [--undo]    take an account, a record, or a message,
+                                        conversation, or a private account's
+                                        record or space (its at:space/
+                                        address) down, or put it back
   admin status <subject>               whether it is taken down
   admin label <subject> <label> [--negate]
                                        give out a label, or negate it

@@ -14,9 +14,11 @@ use crate::cdn::{
     AVATAR, AVATAR_THUMBNAIL, Cdn, FULLSIZE, LARGE, PANORAMA, SMALL, THUMBNAIL, is_panorama,
 };
 use crate::index::Row;
+use crate::index::private;
 use crate::index::records::{
     Comment, Gallery, GalleryItem, Json, Photo, PhotoExif, Profile, Story,
 };
+use atproto::blob::BlobRef;
 use atproto::label::Label;
 use grain::lexicon;
 use rusqlite::params;
@@ -463,6 +465,93 @@ impl Reader<'_> {
             })
             .collect())
     }
+
+    /// Each of `rows`, stories in private accounts' spaces (their URIs
+    /// `at:space/`, their `did` the account), as a `storyView`: its
+    /// picture at a URL signed for a while, and its favorites and comments
+    /// those written in the same space.
+    pub fn private_stories(&self, rows: Vec<Row<Story>>) -> rusqlite::Result<Vec<Value>> {
+        let uris: Vec<&str> = rows.iter().map(|s| s.uri.as_str()).collect();
+        let viewed: Vec<(String,)> = self.all(VIEWED_SQL, params![self.viewer, list(&uris)])?;
+        let mut accounts: Vec<&str> = rows.iter().map(|s| s.did.as_str()).collect();
+        accounts.sort_unstable();
+        accounts.dedup();
+        let mut favorites: HashMap<String, String> = HashMap::new();
+        let mut comment_counts: HashMap<String, i64> = HashMap::new();
+        let mut latest: HashMap<String, Row<Comment>> = HashMap::new();
+        for account in accounts {
+            let theirs: Vec<&str> = rows
+                .iter()
+                .filter(|s| s.did == account)
+                .map(|s| s.uri.as_str())
+                .collect();
+            let of = list(&theirs);
+            let faved = params![account, of, self.viewer];
+            favorites.extend(self.all::<(String, String)>(&private_favorites_sql(), faved)?);
+            let counted =
+                self.all::<(String, i64)>(&private_comment_counts_sql(), params![account, of])?;
+            comment_counts.extend(counted);
+            let sql = private_latest_comments_sql();
+            let said: Vec<Said> = self.all(&sql, params![account, of, self.viewer])?;
+            for (subject, at, uri, cid, did, value) in said {
+                if let Ok(record) = serde_json::from_str(&value) {
+                    let comment = Row {
+                        uri,
+                        cid,
+                        did,
+                        indexed_at: at,
+                        record,
+                    };
+                    latest.insert(subject, comment);
+                }
+            }
+        }
+        let mut dids: Vec<&str> = rows
+            .iter()
+            .map(|s| s.did.as_str())
+            .chain(latest.values().map(|c| c.did.as_str()))
+            .collect();
+        dids.sort_unstable();
+        dids.dedup();
+        let creators = self.profiles(&dids)?;
+        let expired_before = ago(STORY_MICROS);
+        Ok(rows
+            .iter()
+            .map(|s| {
+                let r = &s.record;
+                let cid = BlobRef::from_json(&r.media.0).map(|b| b.cid.to_string());
+                let url = cid.and_then(|cid| self.cdn.space_url(&s.did, "private", &s.did, &cid));
+                let mut view = json!({
+                    "uri": s.uri,
+                    "cid": s.cid,
+                    "creator": creators[&s.did],
+                    "thumb": url,
+                    "fullsize": url,
+                    "aspectRatio": r.aspect_ratio.0,
+                    "createdAt": r.created_at,
+                    "expired": r.created_at < expired_before,
+                    "commentCount": comment_counts.get(&s.uri).copied().unwrap_or(0),
+                    "space": crate::private::sync::space_of(&s.did).to_string(),
+                });
+                locate(&mut view, r.location.as_ref(), r.address.as_ref());
+                let comment = latest.get(&s.uri).map(|c| {
+                    let mut said = comment_view(c, &creators[&c.did]);
+                    said["space"] = crate::private::sync::space_of(&s.did).to_string().into();
+                    said
+                });
+                put(&mut view, "latestComment", comment);
+                let mut viewer = Map::new();
+                if let Some(fav) = favorites.get(&s.uri) {
+                    viewer.insert("fav".into(), fav.as_str().into());
+                }
+                if viewed.iter().any(|(v,)| *v == s.uri) {
+                    viewer.insert("viewed".into(), true.into());
+                }
+                put(&mut view, "viewer", (!viewer.is_empty()).then_some(viewer));
+                view
+            })
+            .collect())
+    }
 }
 
 /// A comment as the `commentView` a story's line draws: its author,
@@ -622,6 +711,49 @@ pub fn facepile_sql() -> String {
         )
 }
 
+/// The viewer `?3`'s favorite of each of `?2`, records in `?1`'s space.
+pub fn private_favorites_sql() -> String {
+    format!(
+        "SELECT f.subject, {} FROM private_record f
+         WHERE f.account = ?1 AND f.subject IN (SELECT value FROM json_each(?2))
+           AND f.collection = 'social.grain.favorite' AND f.did = ?3 AND {}",
+        private::record_uri("f"),
+        private::shown("f")
+    )
+}
+
+/// How many comments shown are of each of `?2`, records in `?1`'s space.
+pub fn private_comment_counts_sql() -> String {
+    format!(
+        "SELECT c.subject, count(*) FROM private_record c
+         WHERE c.account = ?1 AND c.subject IN (SELECT value FROM json_each(?2))
+           AND c.collection = 'social.grain.comment' AND {}
+         GROUP BY c.subject",
+        private::shown("c")
+    )
+}
+
+/// A comment [`private_latest_comments_sql`] selects: its subject, time,
+/// URI, CID, author and value.
+type Said = (String, String, String, String, String, String);
+
+/// The newest comment on each of `?2`, records in `?1`'s space, that the
+/// viewer `?3` sees: shown, of an account neither blocking nor blocked by
+/// the viewer nor muted by them. Its subject and time, then its URI, CID,
+/// author and value, of the row `max` picks.
+pub fn private_latest_comments_sql() -> String {
+    format!(
+        "SELECT c.subject, max(c.created_at), {}, c.cid, c.did, c.value FROM private_record c
+         WHERE c.account = ?1 AND c.subject IN (SELECT value FROM json_each(?2))
+           AND c.collection = 'social.grain.comment' AND {} AND {} AND {}
+         GROUP BY c.subject",
+        private::record_uri("c"),
+        private::shown("c"),
+        unblocked("c.did", "?3"),
+        unmuted("c.did", "?3")
+    )
+}
+
 #[cfg(test)]
 pub fn queries() -> Vec<String> {
     let mut queries: Vec<String> = [
@@ -645,6 +777,9 @@ pub fn queries() -> Vec<String> {
         latest_comments_sql(),
         galleries_at_sql(),
         facepile_sql(),
+        private_favorites_sql(),
+        private_comment_counts_sql(),
+        private_latest_comments_sql(),
     ]);
     queries
 }

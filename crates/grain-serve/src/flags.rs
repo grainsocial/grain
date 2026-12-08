@@ -29,8 +29,13 @@ use std::time::Duration;
 /// moderators' decisions, as notifications and pushes.
 pub const MODERATION_INBOX: &str = "moderationInbox";
 
+/// The flag private accounts are behind ([`crate::private`]): an account
+/// is private, its space read and shown to its members, and its follow
+/// requests answered, only where it is on for it.
+pub const PRIVATE_ACCOUNTS: &str = "privateAccounts";
+
 /// The flags grain-serve gates on.
-pub const GATED: [&str; 1] = [MODERATION_INBOX];
+pub const GATED: [&str; 2] = [MODERATION_INBOX, PRIVATE_ACCOUNTS];
 
 /// The app whose flags grain-serve reads: Grain's, as its app file is
 /// named (`web/grain.social.json`).

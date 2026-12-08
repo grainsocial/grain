@@ -19,11 +19,17 @@
 //! - pushes it to each of the recipient's devices, each on its own task,
 //!   trying one again [`Retry::tries`] times in all; a device its service
 //!   says is gone is forgotten.
+//!
+//! A favorite or comment a read of a private account's space keeps new
+//! ([`crate::index::private`]) is said to arrive too, by its `at:space/`
+//! URI, and pushed the same way ([`private_pushes`]): recent, once, to
+//! whom it notifies ([`notification::private_arising`]).
 
 use super::{Message, Outcome, Transports};
 use crate::index::{Index, record_uri, records};
 use crate::read::notification;
-use rusqlite::{Connection, OptionalExtension};
+use atproto::space::SpaceRecordUri;
+use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -180,6 +186,11 @@ const NAME_SQL: &str = "SELECT display_name FROM profile WHERE did = ?1 AND disp
 const SUBJECT_SQL: &str = "SELECT subject FROM favorite WHERE uri = ?1
     UNION ALL SELECT subject FROM comment WHERE uri = ?1";
 const NOTICE_SQL: &str = "SELECT on_uri FROM moderation_notice WHERE uri = ?1 LIMIT 1";
+/// Whether the record `?4` of `?2`'s `?3` in `?1`'s private space says it
+/// was made within `?5`, and what it is of.
+const PRIVATE_RECENT_SQL: &str = "SELECT coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at)
+    >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?5), 0), subject
+  FROM private_record WHERE account = ?1 AND did = ?2 AND collection = ?3 AND rkey = ?4";
 
 /// Keeps that the record at `uri` was pushed, as of now, forgetting those
 /// pushed more than [`KEPT`] ago: whether it was not pushed before.
@@ -191,8 +202,14 @@ pub fn first_push(db: &Connection, uri: &str) -> rusqlite::Result<bool> {
 /// What the record at `uri` pushes, to whom: none if it is not recent,
 /// was pushed already, or notifies no one who wants it pushed. A message
 /// in a conversation, as [`crate::chat::read::pushes`] has it; a
-/// moderator's decision, as [`notice_pushes`].
+/// favorite or comment in a private account's space, as
+/// [`private_pushes`]; a moderator's decision, as [`notice_pushes`].
 pub fn pushes(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Message)>> {
+    if let Ok(at) = SpaceRecordUri::parse(uri)
+        && at.space.kind == crate::private::KIND
+    {
+        return private_pushes(db, uri, &at);
+    }
     if uri.starts_with("at:space/") {
         return crate::chat::read::pushes(db, uri);
     }
@@ -222,18 +239,66 @@ pub fn pushes(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Messa
     if arising.is_empty() {
         return Ok(Vec::new());
     }
+    let subject: Option<String> = db.query_row(SUBJECT_SQL, [uri], |r| r.get(0)).optional()?;
+    messages(db, uri, author, subject.as_deref(), arising)
+}
+
+/// What `at`, a favorite or comment kept in a private account's space at
+/// `uri`, pushes, to whom, as a record's ([`pushes`]): none if the index
+/// does not hold it, it is not recent, was pushed already, or notifies no
+/// one who wants it pushed. Its tap goes to its subject, by its
+/// `at:space/` URI.
+fn private_pushes(
+    db: &Connection,
+    uri: &str,
+    at: &SpaceRecordUri,
+) -> rusqlite::Result<Vec<(String, Message)>> {
+    let found: Option<(bool, Option<String>)> = db
+        .query_row(
+            PRIVATE_RECENT_SQL,
+            params![
+                at.space.authority,
+                at.author,
+                at.collection,
+                at.rkey,
+                RECENT
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((true, subject)) = found else {
+        return Ok(Vec::new());
+    };
+    if !first_push(db, uri)? {
+        return Ok(Vec::new());
+    }
+    let arising = notification::private_arising(db, at)?;
+    messages(db, uri, &at.author, subject.as_deref(), arising)
+}
+
+/// The pushes of each of `arising` (`(recipient, reason)`), of the record
+/// at `uri` by `author`, of `subject` if it is of one: by the author's
+/// name, a tap going to the account a follow is of, the gallery a mention
+/// is, or else the record's subject, with the recipient's unread count.
+fn messages(
+    db: &Connection,
+    uri: &str,
+    author: &str,
+    subject: Option<&str>,
+    arising: Vec<(String, String)>,
+) -> rusqlite::Result<Vec<(String, Message)>> {
     let name: Option<String> = db.query_row(NAME_SQL, [author], |r| r.get(0)).optional()?;
     let name = name.as_deref().unwrap_or("Someone");
-    let subject: Option<String> = db.query_row(SUBJECT_SQL, [uri], |r| r.get(0)).optional()?;
     let mut pushes = Vec::new();
-    for (recipient, reason) in arising {
-        let Some(mut message) = message(&reason, name) else {
-            continue;
-        };
+    // Each with a message: a reason none is pushed for is left out.
+    let messaged = arising
+        .into_iter()
+        .filter_map(|(recipient, reason)| Some((message(&reason, name)?, recipient, reason)));
+    for (mut message, recipient, reason) in messaged {
         let about = match reason.as_str() {
-            "follow" => ("did", author),
+            "follow" | "follow-request" => ("did", author),
             "gallery-mention" => ("uri", uri),
-            _ => ("uri", subject.as_deref().unwrap_or(uri)),
+            _ => ("uri", subject.unwrap_or(uri)),
         };
         message.data.insert(about.0.into(), about.1.into());
         message.badge = Some(notification::unread_count(db, &recipient)?);
@@ -286,6 +351,7 @@ pub fn message(reason: &str, name: &str) -> Option<Message> {
         "story-favorite" => ("New favorite", "favorited your story", reason),
         "comment-favorite" => ("New favorite", "favorited your comment", reason),
         "follow" => ("New follower", "followed you", reason),
+        "follow-request" => ("Follow request", "asked to follow you", reason),
         "reply" => ("New reply", "replied to your comment", "comment-reply"),
         "gallery-comment" => ("New comment", "commented on your gallery", reason),
         "story-comment" => ("New comment", "commented on your story", reason),
@@ -327,6 +393,16 @@ pub fn queries() -> Vec<String> {
         .iter()
         .map(|table| RECENT_SQL.replace("{table}", table))
         .collect();
-    all.extend([PUSHED_SQL, FORGET_SQL, NAME_SQL, SUBJECT_SQL, NOTICE_SQL].map(str::to_string));
+    all.extend(
+        [
+            PUSHED_SQL,
+            FORGET_SQL,
+            NAME_SQL,
+            SUBJECT_SQL,
+            NOTICE_SQL,
+            PRIVATE_RECENT_SQL,
+        ]
+        .map(str::to_string),
+    );
     all
 }

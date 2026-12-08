@@ -87,14 +87,16 @@ pub fn reason_type(reason: &str) -> Result<String> {
 /// (`com.atproto.admin.defs#repoRef`) by its handle or DID, or a record as
 /// its PDS has it now (`com.atproto.repo.strongRef`) by its `at://` URI.
 /// A DID is taken as it is, so an account gone from its host can still be
-/// named. In a conversation, by its `at:space/` address, which only its
-/// members' PDSes and readers can read: a message
-/// (`social.grain.chat.defs#messageRef`), or a conversation itself
-/// (`social.grain.chat.defs#convoRef`), as named.
+/// named. In a space, by its `at:space/` address, which only its members'
+/// PDSes and readers can read: in a conversation, a message
+/// (`social.grain.chat.defs#messageRef`), or the conversation itself
+/// (`social.grain.chat.defs#convoRef`); in a private account's space, a
+/// record (`social.grain.actor.defs#privateRecordRef`), or the space
+/// itself (`social.grain.actor.defs#privateSpaceRef`); as named.
 pub async fn subject(ctx: &Ctx, target: &str) -> Result<Value> {
     let target = target.trim().trim_start_matches('@');
     if target.starts_with("at:space/") {
-        return chat_subject(target);
+        return space_subject(target);
     }
     if !target.starts_with("at://") {
         let did = account(ctx, target).await?;
@@ -122,17 +124,28 @@ pub async fn subject(ctx: &Ctx, target: &str) -> Result<Value> {
     Ok(json!({"$type": "com.atproto.repo.strongRef", "uri": found.uri, "cid": found.cid}))
 }
 
-/// A message or a conversation by its `at:space/` address ([`subject`]).
-pub fn chat_subject(target: &str) -> Result<Value> {
+/// The type of a private account's space.
+const PRIVATE: &str = "social.grain.actor.private";
+
+/// A record or a space by its `at:space/` address ([`subject`]): a
+/// private account's, or else a conversation's.
+pub fn space_subject(target: &str) -> Result<Value> {
     use atproto::space::{SpaceRecordUri, SpaceRef};
-    if SpaceRecordUri::parse(target).is_ok() {
-        return Ok(json!({"$type": "social.grain.chat.defs#messageRef", "uri": target}));
+    if let Ok(at) = SpaceRecordUri::parse(target) {
+        let kind = match at.space.kind == PRIVATE {
+            true => "social.grain.actor.defs#privateRecordRef",
+            false => "social.grain.chat.defs#messageRef",
+        };
+        return Ok(json!({"$type": kind, "uri": target}));
     }
-    if SpaceRef::parse(target).is_ok() {
-        return Ok(json!({"$type": "social.grain.chat.defs#convoRef", "convo": target}));
+    if let Ok(space) = SpaceRef::parse(target) {
+        return Ok(match space.kind == PRIVATE {
+            true => json!({"$type": "social.grain.actor.defs#privateSpaceRef", "space": target}),
+            false => json!({"$type": "social.grain.chat.defs#convoRef", "convo": target}),
+        });
     }
     bail!(
-        "{target}: a message is at:space/<authority>/<type>/<key>/<author>/<collection>/<key>, a conversation at:space/<authority>/<type>/<key>"
+        "{target}: a record is at:space/<authority>/<type>/<key>/<author>/<collection>/<key>, a space at:space/<authority>/<type>/<key>"
     )
 }
 
@@ -146,11 +159,13 @@ pub async fn account(ctx: &Ctx, account: &str) -> Result<String> {
 }
 
 /// The account or record a subject names: an account's bare DID, or a
-/// record's AT-URI, as grain's reports and labels name them.
+/// record's AT-URI, as grain's reports and labels name them; a private
+/// account's space, its `at:space/` URI.
 pub fn subject_key(subject: &Value) -> &str {
     subject["did"]
         .as_str()
         .or(subject["uri"].as_str())
+        .or(subject["space"].as_str())
         .unwrap_or_default()
 }
 
@@ -335,17 +350,25 @@ mod tests {
     }
 
     #[test]
-    fn a_message_or_a_conversation_by_its_space_address() {
+    fn a_record_or_a_space_by_its_space_address() {
         let space = "at:space/did:plc:a/social.grain.chat.convo/3l2fhtq5xwk2a";
         let message = format!("{space}/did:plc:b/social.grain.chat.message/3l2fhtq5xwk2b");
-        let found = chat_subject(&message).unwrap();
+        let found = space_subject(&message).unwrap();
         assert_eq!(found["$type"], "social.grain.chat.defs#messageRef");
         assert_eq!(found["uri"], message.as_str());
-        let found = chat_subject(space).unwrap();
+        let found = space_subject(space).unwrap();
         assert_eq!(found["$type"], "social.grain.chat.defs#convoRef");
         assert_eq!(found["convo"], space);
-        let why = chat_subject("at:space/nope").unwrap_err().to_string();
-        assert!(why.starts_with("at:space/nope: a message is"), "{why}");
+        let private = "at:space/did:plc:a/social.grain.actor.private/self";
+        let gallery = format!("{private}/did:plc:a/social.grain.gallery/3l2fhtq5xwk2b");
+        let found = space_subject(&gallery).unwrap();
+        assert_eq!(found["$type"], "social.grain.actor.defs#privateRecordRef");
+        assert_eq!(found["uri"], gallery.as_str());
+        let found = space_subject(private).unwrap();
+        assert_eq!(found["$type"], "social.grain.actor.defs#privateSpaceRef");
+        assert_eq!(subject_key(&found), private);
+        let why = space_subject("at:space/nope").unwrap_err().to_string();
+        assert!(why.starts_with("at:space/nope: a record is"), "{why}");
     }
 
     #[test]

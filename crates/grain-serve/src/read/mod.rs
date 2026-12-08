@@ -28,6 +28,7 @@ pub mod move_plan;
 pub mod notification;
 pub mod photographer;
 pub mod place;
+pub mod private;
 pub mod search;
 pub mod sitemap;
 pub mod story;
@@ -113,6 +114,10 @@ pub const METHODS: &[(&str, Method)] = &[
         graph::get_known_followers,
     ),
     ("social.grain.graph.getBlocks", graph::get_blocks),
+    (
+        "social.grain.graph.getFollowRequests",
+        graph::get_follow_requests,
+    ),
     ("social.grain.graph.getMutes", graph::get_mutes),
     ("social.grain.story.getStories", story::get_stories),
     ("social.grain.story.getStory", story::get_story),
@@ -240,6 +245,7 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/gallery/searchGalleries.json"),
     include_str!("../../../../lexicons/social/grain/graph/getBlocks.json"),
     include_str!("../../../../lexicons/social/grain/graph/getFollowers.json"),
+    include_str!("../../../../lexicons/social/grain/graph/getFollowRequests.json"),
     include_str!("../../../../lexicons/social/grain/graph/getFollowing.json"),
     include_str!("../../../../lexicons/social/grain/graph/getKnownFollowers.json"),
     include_str!("../../../../lexicons/social/grain/graph/getMutes.json"),

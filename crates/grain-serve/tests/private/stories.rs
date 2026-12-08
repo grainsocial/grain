@@ -1,0 +1,340 @@
+//! A private account's stories, as docs/private.md's "What Grain shows of
+//! it" has them: written in its space, shown beside its public ones, merged
+//! in order and paged by one cursor, to the account and the followers it
+//! approved alone, and hidden at once from one who unfollows, blocks or is
+//! blocked, is denied or taken out. Every answer goes through `common`, so
+//! `harness/answers.mjs` holds it to its lexicon.
+
+use super::super::chat::{Person, World, q, world};
+use super::{approve, comment, favorite, follow, profile, refresh, start, write};
+use grain_serve::flags::{GATED, PRIVATE_ACCOUNTS, State};
+use serde_json::{Value, json};
+
+const STORIES: &str = "/xrpc/social.grain.story.getStories";
+const STORY: &str = "/xrpc/social.grain.story.getStory";
+const ARCHIVE: &str = "/xrpc/social.grain.story.getArchive";
+const AUTHORS: &str = "/xrpc/social.grain.story.getAuthors";
+const MARK: &str = "/xrpc/social.grain.story.markViewed";
+
+/// A tiny PNG: one red pixel.
+fn png() -> Vec<u8> {
+    let b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .unwrap()
+}
+
+/// `secs` ago.
+fn ago(secs: u64) -> String {
+    grain::keys::iso(grain::keys::now_micros() - secs * 1_000_000)
+}
+
+fn record(media: &Value, secs: u64) -> Value {
+    json!({
+        "$type": "social.grain.story",
+        "media": media,
+        "aspectRatio": {"width": 9, "height": 16},
+        "createdAt": ago(secs),
+    })
+}
+
+/// A story `who` made `secs` ago in their space, of `media`: its URI,
+/// grain-serve told of it.
+async fn private_story(w: &World, who: &Person, space: &str, media: &Value, secs: u64) -> String {
+    let made = write(w, who, space, "social.grain.story", record(media, secs)).await;
+    refresh(w, who, &made).await;
+    made
+}
+
+/// A public story `who` made `secs` ago, put in the index as the stream
+/// would: its URI.
+fn public_story(w: &World, who: &Person, secs: u64) -> String {
+    let uri = format!("at://{}/social.grain.story/{}", who.did, grain::keys::tid());
+    let media = json!({"$type": "blob", "ref": {"$link": "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy"}, "mimeType": "image/jpeg", "size": 1000});
+    let cid = atproto::Cid::of_cbor(uri.as_bytes()).to_string();
+    w.index.put(&uri, &cid, &record(&media, secs)).unwrap();
+    uri
+}
+
+/// Each story's URI in `out`.
+fn uris(out: &Value) -> Vec<String> {
+    let stories = out["stories"].as_array().unwrap().iter();
+    stories
+        .map(|s| s["uri"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// `account`'s stories as `who` reads them, or signed out.
+async fn stories(w: &World, who: Option<&Person>, account: &Person) -> Vec<String> {
+    let path = format!("{STORIES}?actor={}", account.did);
+    uris(&answer(w, who, &path).await)
+}
+
+/// The story `uri` as `who` reads it, or signed out: none where none.
+async fn story(w: &World, who: Option<&Person>, uri: &str) -> Option<String> {
+    let out = answer(w, who, &format!("{STORY}?story={}", q(uri))).await;
+    out["story"]["uri"].as_str().map(String::from)
+}
+
+/// `account`'s archive as `who` reads it, a page of `limit` at a time.
+async fn archive(w: &World, who: &Person, account: &Person, limit: usize) -> Vec<String> {
+    let mut all = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut path = format!("{ARCHIVE}?actor={}&limit={limit}", account.did);
+        if let Some(c) = &cursor {
+            path.push_str(&format!("&cursor={}", q(c)));
+        }
+        let out = w.ok(who, &path).await;
+        let page = uris(&out);
+        assert!(page.len() <= limit);
+        all.extend(page);
+        match out["cursor"].as_str() {
+            Some(c) => cursor = Some(c.to_string()),
+            None => return all,
+        }
+    }
+}
+
+/// `account` among the authors `who` reads, or signed out.
+async fn author(w: &World, who: Option<&Person>, account: &Person) -> Option<Value> {
+    let out = answer(w, who, AUTHORS).await;
+    let mut authors = out["authors"].as_array().unwrap().iter();
+    authors
+        .find(|a| a["profile"]["did"] == account.did)
+        .cloned()
+}
+
+/// The query `path` as `who`, or signed out, which must succeed.
+async fn answer(w: &World, who: Option<&Person>, path: &str) -> Value {
+    let (status, out) = match who {
+        Some(who) => w.get(who, path).await,
+        None => w.anyone(path).await,
+    };
+    assert_eq!(status, 200, "{path}: {out}");
+    out
+}
+
+/// Whether `who` sees `uri` among `account`'s stories, and by itself.
+async fn sees(w: &World, who: &Person, account: &Person, uri: &str) -> bool {
+    let listed = stories(w, Some(who), account)
+        .await
+        .iter()
+        .any(|s| s == uri);
+    let alone = story(w, Some(who), uri).await.is_some();
+    assert_eq!(listed, alone, "{uri}");
+    listed
+}
+
+#[tokio::test]
+async fn a_private_accounts_stories_show_beside_its_public_ones_to_its_followers() {
+    let w = world().await;
+    let (alice, bob, carol, dave) = (
+        w.person().await,
+        w.person().await,
+        w.person().await,
+        w.person().await,
+    );
+    profile(&w, &alice, "followers").await;
+    let space = start(&w, &alice).await;
+    follow(&w, &bob, &alice).await;
+    follow(&w, &carol, &alice).await;
+    approve(&w, &alice, &space, &bob).await;
+    let media = w.upload(&alice, png(), "image/png").await;
+    let expired = private_story(&w, &alice, &space, &media, 2 * 24 * 60 * 60).await;
+    let old = public_story(&w, &alice, 3 * 60 * 60);
+    let mid = private_story(&w, &alice, &space, &media, 2 * 60 * 60).await;
+    let new = public_story(&w, &alice, 60 * 60);
+    // dave's public story, so that the authors are more than one.
+    public_story(&w, &dave, 30 * 60);
+    assert!(mid.starts_with(&format!(
+        "at:space/{}/social.grain.actor.private/self/",
+        alice.did
+    )));
+
+    // alice and bob see both, merged, the oldest first; carol, not
+    // approved, dave, a stranger, and anyone signed out, the public ones.
+    let both = [old.clone(), mid.clone(), new.clone()];
+    let public = [old.clone(), new.clone()];
+    for who in [&alice, &bob] {
+        assert_eq!(stories(&w, Some(who), &alice).await, both);
+        assert_eq!(
+            story(&w, Some(who), &mid).await.as_deref(),
+            Some(mid.as_str())
+        );
+        assert_eq!(
+            story(&w, Some(who), &expired).await.as_deref(),
+            Some(expired.as_str())
+        );
+    }
+    for who in [Some(&carol), Some(&dave), None] {
+        assert_eq!(stories(&w, who, &alice).await, public);
+        assert_eq!(story(&w, who, &mid).await, None);
+    }
+    // Drawn from a URL signed for a while, as a pool's pictures are.
+    let out = w.ok(&bob, &format!("{STORY}?story={}", q(&mid))).await;
+    let view = &out["story"];
+    assert_eq!(view["creator"]["did"], alice.did);
+    assert!(
+        view["thumb"].as_str().unwrap().contains("/private/"),
+        "{view}"
+    );
+    assert_eq!(view["expired"], false);
+    // A story of another collection's URI, or not of the space's
+    // authority, is none.
+    let elsewhere = mid.replace("social.grain.story", "social.grain.gallery");
+    assert_eq!(story(&w, Some(&bob), &elsewhere).await, None);
+
+    // The archive, the latest first, paged by one cursor across both.
+    let every = [new.clone(), mid.clone(), old.clone(), expired.clone()];
+    for limit in [1, 2, 3, 10] {
+        assert_eq!(archive(&w, &bob, &alice, limit).await, every, "{limit}");
+    }
+    assert_eq!(
+        archive(&w, &carol, &alice, 1).await,
+        [new.clone(), old.clone()]
+    );
+
+    // The authors: alice's private stories counted for bob alone.
+    let theirs = author(&w, Some(&bob), &alice).await.expect("alice");
+    assert_eq!(
+        (
+            theirs["storyCount"].as_i64(),
+            theirs["unviewedCount"].as_i64()
+        ),
+        (Some(3), Some(3))
+    );
+    let hers = author(&w, Some(&carol), &alice).await.expect("alice");
+    assert_eq!(hers["storyCount"], 2);
+    assert_eq!(author(&w, None, &alice).await.unwrap()["storyCount"], 2);
+
+    // bob watches the private one: kept, and counted; carol's marking it,
+    // who does not see it, keeps nothing.
+    let (status, out) = w.post(&bob, MARK, json!({"stories": [mid]})).await;
+    assert_eq!(status, 200, "{out}");
+    let theirs = author(&w, Some(&bob), &alice).await.unwrap();
+    assert_eq!(theirs["unviewedCount"], 2);
+    let watched = w.ok(&bob, &format!("{STORY}?story={}", q(&mid))).await;
+    assert_eq!(theirs["lastViewedAt"], watched["story"]["createdAt"]);
+    assert_eq!(watched["story"]["viewer"]["viewed"], true);
+    let (status, _) = w.post(&carol, MARK, json!({"stories": [mid]})).await;
+    assert_eq!(status, 200);
+    let kept = w.index.read(|db| {
+        let sql = "SELECT count(*) FROM story_view WHERE did = ?1 AND subject = ?2";
+        db.query_row(sql, [&carol.did, &mid], |r| r.get::<_, i64>(0))
+    });
+    assert_eq!(kept.unwrap(), 0);
+
+    // Behind the flag, off for alice: her private stories show to no one;
+    // on for her, as before.
+    w.index.gate(&GATED).unwrap();
+    assert_eq!(stories(&w, Some(&bob), &alice).await, public);
+    assert_eq!(story(&w, Some(&alice), &mid).await, None);
+    assert_eq!(
+        archive(&w, &bob, &alice, 2).await,
+        [new.clone(), old.clone()]
+    );
+    assert_eq!(
+        author(&w, Some(&bob), &alice).await.unwrap()["storyCount"],
+        2
+    );
+    let on = State {
+        all: false,
+        dids: vec![alice.did.clone()],
+    };
+    w.index.set_flags(&[(PRIVATE_ACCOUNTS, on)]).unwrap();
+    assert_eq!(stories(&w, Some(&bob), &alice).await, both);
+}
+
+#[tokio::test]
+async fn a_private_story_hides_at_once_from_whom_it_no_longer_shows() {
+    let w = world().await;
+    let (alice, bob, carol) = (w.person().await, w.person().await, w.person().await);
+    profile(&w, &alice, "followers").await;
+    let space = start(&w, &alice).await;
+    let followed = follow(&w, &bob, &alice).await;
+    follow(&w, &carol, &alice).await;
+    approve(&w, &alice, &space, &bob).await;
+    approve(&w, &alice, &space, &carol).await;
+    let media = w.upload(&alice, png(), "image/png").await;
+    let mine = private_story(&w, &alice, &space, &media, 60).await;
+    assert!(sees(&w, &bob, &alice, &mine).await);
+
+    // carol favorites and comments: alice sees them on her story, until
+    // carol deactivates.
+    let faved = write(&w, &carol, &space, "social.grain.favorite", favorite(&mine)).await;
+    let said = write(
+        &w,
+        &carol,
+        &space,
+        "social.grain.comment",
+        comment(&mine, "lovely"),
+    )
+    .await;
+    let (status, out) = w
+        .post(
+            &carol,
+            "/xrpc/social.grain.sync.refreshRecords",
+            json!({"uris": [faved, said]}),
+        )
+        .await;
+    assert_eq!(status, 200, "{out}");
+    let read = w.ok(&alice, &format!("{STORY}?story={}", q(&mine))).await;
+    assert_eq!(read["story"]["commentCount"], 1);
+    assert_eq!(read["story"]["latestComment"]["uri"], said);
+    assert_eq!(read["story"]["space"], space.as_str());
+    assert_eq!(read["story"]["latestComment"]["space"], space.as_str());
+    let hers = w.ok(&carol, &format!("{STORY}?story={}", q(&mine))).await;
+    assert_eq!(hers["story"]["viewer"]["fav"], faved);
+    w.at_pds(&carol, "com.atproto.server.deactivateAccount", json!({}))
+        .await;
+    w.index
+        .set_host_status(&carol.did, Some("deactivated"))
+        .unwrap();
+    let read = w.ok(&alice, &format!("{STORY}?story={}", q(&mine))).await;
+    assert_eq!(read["story"]["commentCount"], 0);
+    assert!(read["story"].get("latestComment").is_none(), "{read}");
+
+    // bob unfollows: hidden at once, and again once he follows anew.
+    w.index.delete(&followed).unwrap();
+    assert!(!sees(&w, &bob, &alice, &mine).await);
+    assert!(author(&w, Some(&bob), &alice).await.is_none());
+    follow(&w, &bob, &alice).await;
+    assert!(sees(&w, &bob, &alice, &mine).await);
+    assert!(author(&w, Some(&bob), &alice).await.is_some());
+
+    // A block either way hides it.
+    for (by, of) in [(&alice, &bob), (&bob, &alice)] {
+        let block = w.graph(by, "social.grain.graph.block", &of.did);
+        assert!(!sees(&w, &bob, &alice, &mine).await);
+        assert!(author(&w, Some(&bob), &alice).await.is_none());
+        w.index.delete(&block).unwrap();
+        assert!(sees(&w, &bob, &alice, &mine).await);
+    }
+
+    // Denied since he followed, as Remove follower denies him: hidden.
+    w.index
+        .read(|db| {
+            let sql = "INSERT INTO follow_denied (did, follower, created_at) VALUES (?1, ?2, ?3)";
+            db.execute(sql, [&alice.did, &bob.did, &grain::keys::now_iso()])
+        })
+        .unwrap();
+    assert!(!sees(&w, &bob, &alice, &mine).await);
+    w.index
+        .read(|db| {
+            let sql = "DELETE FROM follow_denied WHERE did = ?1 AND follower = ?2";
+            db.execute(sql, [&alice.did, &bob.did])
+        })
+        .unwrap();
+    assert!(sees(&w, &bob, &alice, &mine).await);
+
+    // Taken out of her member list: hidden at once.
+    let off = json!({"space": space, "dids": [bob.did]});
+    w.at_pds(&alice, "com.atproto.memberspace.removeMembers", off)
+        .await;
+    refresh(&w, &alice, &space).await;
+    assert!(!sees(&w, &bob, &alice, &mine).await);
+    assert!(author(&w, Some(&bob), &alice).await.is_none());
+    assert!(sees(&w, &alice, &alice, &mine).await);
+}

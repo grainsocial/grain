@@ -20,17 +20,22 @@
 //! token once the asker has deleted its records at its own PDS: it
 //! deletes nothing, and forgets the account ([`Index::purge`], and the
 //! account no longer tracked) only once its PDS lists no grain
-//! collection. The atproto account, and other apps' records in it, a
-//! Bluesky cross-post among them, stay.
+//! collection and Grain holds none of its records in a private account's
+//! space. The atproto account, and other apps' records in it, a Bluesky
+//! cross-post among them, stay, as does its private account's space,
+//! emptied of its records: deleting a space is never Grain's to ask.
 //!
 //! **Planning it for an app.** `social.grain.server.getAccountDeletionPlan`
-//! answers the asking account the next deletes of one
-//! `com.atproto.repo.applyWrites`, read from its PDS as anyone reads it,
-//! not from the index, so that what grain never indexed goes too: the
-//! same collections in the same order as above, one exhausted before the
-//! next begins. The app commits them at its own PDS and asks again, until
-//! a plan comes back empty; then it calls `deleteAccount` with a service
-//! token.
+//! answers the asking account the next deletes: first of its records in
+//! private accounts' spaces, its own and others', as Grain holds them, one
+//! space at a time, as the deletes of one `com.atproto.space.applyWrites`
+//! there, which the plan names, since only a member's credential reads a
+//! space; then of one `com.atproto.repo.applyWrites`, read from its PDS
+//! as anyone reads it, not from the index, so that what grain never
+//! indexed goes too: the same collections in the same order as above, one
+//! exhausted before the next begins. The app commits them where each
+//! names and asks again, until a plan comes back empty; then it calls
+//! `deleteAccount` with a service token.
 
 use crate::App;
 use crate::index::Index;
@@ -282,8 +287,11 @@ async fn rkeys(pages: &mut Pages<Listed>) -> Result<Option<Vec<String>>, Failure
 
 /// `social.grain.server.getAccountDeletionPlan`: the next deletes, at most
 /// [`crate::gallery::MOST_WRITES`] as one commit takes, of the asker's
-/// records in every grain collection its PDS lists, in the order they go,
-/// read from the PDS as anyone reads it; none once nothing is left.
+/// records in private accounts' spaces as Grain holds them, one space at a
+/// time, which the plan names ([`crate::gallery::private_deletion_plan`]);
+/// once none is left, of its records in every grain collection its PDS
+/// lists, in the order they go, read from the PDS as anyone reads it; none
+/// once nothing is left.
 pub async fn get_account_deletion_plan(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -291,6 +299,13 @@ pub async fn get_account_deletion_plan(
     let did = crate::viewer::viewer(&app, &headers, GET_ACCOUNT_DELETION_PLAN).await?;
     let did = did.ok_or_else(Failure::authentication_required)?;
     crate::viewer::unshared();
+    if let Some(index) = &app.index {
+        let did = did.as_str();
+        let plan = index.read(|db| crate::gallery::private_deletion_plan(db, did))?;
+        if let Some(plan) = plan {
+            return Ok(Json(plan));
+        }
+    }
     let pds = pds_of(&app.ctx, &did).await?;
     let most = crate::gallery::MOST_WRITES;
     let mut writes: Vec<Value> = Vec::new();
@@ -339,7 +354,8 @@ pub async fn delete_account(
         let why = format!("{did} asks, but names {}", input.did);
         return Err(Failure::new(StatusCode::FORBIDDEN, "Forbidden", why));
     }
-    if holds_any(&app.ctx, &did).await? {
+    let index = app.index.as_deref().expect("deleteAccount holds an index");
+    if index.holds_private_of(&did)? || holds_any(&app.ctx, &did).await? {
         let why = format!("{did} still holds grain records: delete them first");
         return Err(Failure::new(StatusCode::BAD_REQUEST, "RecordsRemain", why));
     }

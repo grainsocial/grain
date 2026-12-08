@@ -73,5 +73,6 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     let app = Arc::new(app);
     grain_serve::groups::sync::start(app.clone());
     grain_serve::chat::sync::start(app.clone());
+    grain_serve::private::sync::start(app.clone());
     grain_serve::serve(listener, app).await
 }

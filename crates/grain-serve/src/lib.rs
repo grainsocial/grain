@@ -35,6 +35,7 @@ pub mod moderation;
 pub mod notification;
 pub mod og;
 pub mod preferences;
+pub mod private;
 pub mod push;
 pub mod read;
 pub mod spaces;
@@ -119,7 +120,7 @@ pub struct Settings {
     /// paths with ([`cdn::Cdn`]). None draws images from Bluesky's CDN.
     pub cdn: [Option<String>; 3],
     /// `--group-pictures`: where clients fetch the pictures of groups'
-    /// spaces, which grain-serve draws itself ([`groups::image`]): its
+    /// spaces, which grain-serve draws itself ([`spaces::picture`]): its
     /// public URL unless this names another address of it.
     pub group_pictures: Option<String>,
     /// `--groups-url`: where group hosts and browsers reach grain-serve
@@ -588,6 +589,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route(
             &format!("/xrpc/{}", graph::MUTE_GROUP),
             post(graph::mute_group),
+        )
+        .route(
+            &format!("/xrpc/{}", graph::DENY),
+            post(graph::deny_follow_request),
         )
         .route(
             &format!("/xrpc/{}", groups::gallery_mode::LXM),

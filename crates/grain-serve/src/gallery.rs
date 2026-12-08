@@ -14,12 +14,14 @@
 //! all or none, then calls `social.grain.sync.refreshRecords`. A plan one
 //! commit cannot hold is refused rather than split. A gallery of the
 //! account's in a group's members-only pool, not in its repo, is planned
-//! there ([`pool_going`]): the same records of the account's in the pool,
+//! there ([`space_going`]): the same records of the account's in the pool,
 //! as the deletes of one `com.atproto.space.applyWrites` in that space,
-//! which the answer names.
+//! which the answer names. So is one in its private account's space,
+//! named by its `at:space/` URI ([`crate::private`]).
 
 use crate::read::{Params, Reader};
 use crate::xrpc::Failure;
+use atproto::space::SpaceRecordUri;
 use axum::http::StatusCode;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
@@ -84,18 +86,16 @@ fn pool_mine(
     rows.collect()
 }
 
-/// The records of `did`'s in `group`'s members-only pool that go with its
-/// gallery `rkey` there, as [`going`] finds them in its repo, each by its
+/// Of `mine`, `did`'s records in a space, those that go with its gallery
+/// `rkey` there, as [`going`] finds them in its repo, each by its
 /// collection and key, children first, the gallery last; none of the
-/// gallery's where the pool holds no such gallery of `did`'s.
-pub fn pool_going(
-    db: &Connection,
-    group: &str,
+/// gallery's where the space holds no such gallery of `did`'s.
+pub fn space_going(
+    mine: &[(String, String, Value)],
     did: &str,
     rkey: &str,
-) -> rusqlite::Result<Vec<(String, String)>> {
+) -> Vec<(String, String)> {
     const GALLERY: &str = "social.grain.gallery";
-    let mine = pool_mine(db, group, did)?;
     let of = |c: &'static str| {
         mine.iter()
             .filter(move |(collection, _, _)| collection == c)
@@ -141,7 +141,7 @@ pub fn pool_going(
             .map(|k| ("social.grain.photo".to_string(), k.to_string())),
     );
     going.extend(said.chain(gallery).map(|(c, k, _)| (c.clone(), k.clone())));
-    Ok(going)
+    going
 }
 
 /// The group whose members-only pool holds `?1`'s gallery `?2`.
@@ -152,8 +152,9 @@ pub(crate) const POOLED_IN_SQL: &str = "SELECT group_did FROM pool_record
 /// `applyWrites` that take the viewer's gallery `gallery` and what goes
 /// with it, children first; at most [`MOST_WRITES`], as a
 /// PDS takes in one commit. A gallery of theirs in a group's members-only
-/// pool, not in their repo, in that space, which the answer names
-/// ([`pool_going`]).
+/// pool, not in their repo, or in their private account's space, named by
+/// its `at:space/` URI, in that space, which the answer names
+/// ([`space_going`]).
 pub fn get_deletion_plan(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let Some(did) = r.viewer else {
         return Err(Failure::authentication_required());
@@ -161,22 +162,47 @@ pub fn get_deletion_plan(r: &Reader, p: &Params) -> Result<Value, Failure> {
     crate::viewer::unshared();
     let gallery = r.record_uri(p, "gallery")?;
     let not_found = || Failure::new(StatusCode::BAD_REQUEST, "NotFound", "Gallery not found");
-    let in_repo = going(r.db, &gallery, did)?;
-    let (going, space) = match in_repo.last() == Some(&gallery) {
-        true => {
-            let keyed = in_repo
+    let (going, space) = match SpaceRecordUri::parse(&gallery) {
+        Ok(at) => {
+            let ours = at.space.kind == crate::private::KIND
+                && at.space.skey == crate::private::KEY
+                && at.space.authority == did
+                && at.author == did
+                && at.collection == "social.grain.gallery";
+            let mine = match ours {
+                true => crate::index::private::mine(r.db, did, did)?,
+                false => Vec::new(),
+            };
+            let held = mine
                 .iter()
-                .filter_map(|uri| crate::index::record_uri(uri));
-            let keyed = keyed.map(|(_, c, k)| (c.to_string(), k.to_string()));
-            (keyed.collect(), None)
+                .any(|(c, k, _)| *c == at.collection && *k == at.rkey);
+            if !held {
+                return Err(not_found());
+            }
+            (
+                space_going(&mine, did, &at.rkey),
+                Some(at.space.to_string()),
+            )
         }
-        false => {
-            let mine = format!("at://{did}/social.grain.gallery/");
-            let rkey = gallery.strip_prefix(&mine).ok_or_else(not_found)?;
-            let pooled: Vec<(String,)> = r.all(POOLED_IN_SQL, [did, rkey])?;
-            let (group,) = pooled.into_iter().next().ok_or_else(not_found)?;
-            let going = pool_going(r.db, &group, did, rkey)?;
-            (going, Some(grain::space::pool(&group)))
+        Err(_) => {
+            let in_repo = going(r.db, &gallery, did)?;
+            match in_repo.last() == Some(&gallery) {
+                true => {
+                    let keyed = in_repo
+                        .iter()
+                        .filter_map(|uri| crate::index::record_uri(uri));
+                    let keyed = keyed.map(|(_, c, k)| (c.to_string(), k.to_string()));
+                    (keyed.collect(), None)
+                }
+                false => {
+                    let mine = format!("at://{did}/social.grain.gallery/");
+                    let rkey = gallery.strip_prefix(&mine).ok_or_else(not_found)?;
+                    let pooled: Vec<(String,)> = r.all(POOLED_IN_SQL, [did, rkey])?;
+                    let (group,) = pooled.into_iter().next().ok_or_else(not_found)?;
+                    let going = space_going(&pool_mine(r.db, &group, did)?, did, rkey);
+                    (going, Some(grain::space::pool(&group)))
+                }
+            }
         }
     };
     let most = MOST_WRITES;
@@ -249,4 +275,40 @@ pub fn get_pool_deletion_plan(r: &Reader, p: &Params) -> Result<Value, Failure> 
         plan["space"] = grain::space::pool(group).into();
     }
     Ok(plan)
+}
+
+/// The order an account's records in private accounts' spaces go in when
+/// it deletes its data: [`POOL_ORDER`], then its stories.
+const PRIVATE_ORDER: [&str; 7] = [
+    "social.grain.favorite",
+    "social.grain.comment",
+    "social.grain.photo.exif",
+    "social.grain.gallery.item",
+    "social.grain.photo",
+    "social.grain.gallery",
+    "social.grain.story",
+];
+
+/// The next deletes of `did`'s data in private accounts' spaces, as
+/// `social.grain.server.getAccountDeletionPlan` answers them before those
+/// of its repository: at most [`MOST_WRITES`] as one commit takes, in one
+/// space, which it names, as the deletes of one
+/// `com.atproto.space.applyWrites` there. Its own space first, every
+/// record of its there in [`PRIVATE_ORDER`], then its favorites and
+/// comments in each other's, as Grain holds them, shown or not; none once
+/// no space holds any.
+pub fn private_deletion_plan(db: &Connection, did: &str) -> rusqlite::Result<Option<Value>> {
+    let Some(account) = crate::index::private::holding(db, did)? else {
+        return Ok(None);
+    };
+    let mine = crate::index::private::mine(db, &account, did)?;
+    let ordered = PRIVATE_ORDER
+        .iter()
+        .flat_map(|collection| mine.iter().filter(move |(c, _, _)| c == collection));
+    let writes: Vec<Value> = ordered
+        .take(MOST_WRITES)
+        .map(|(c, k, _)| json!({ "collection": c, "rkey": k }))
+        .collect();
+    let space = crate::private::sync::space_of(&account).to_string();
+    Ok(Some(json!({ "writes": writes, "space": space })))
 }

@@ -903,6 +903,75 @@
 									]
 								}
 							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": {
+									"$flag": "privateAccounts"
+								}
+							},
+							"children": [
+								{
+									"component": "Stack",
+									"props": {
+										"when": "joins.requests.items"
+									},
+									"children": [
+										{
+											"component": "List",
+											"props": {
+												"style": "rows",
+												"chevrons": true,
+												"items": [
+													{
+														"label": {
+															"$w": "settings.list.items.followRequests.label"
+														},
+														"requests": {
+															"$root": "joins.requests.items"
+														},
+														"open": {
+															"query": "social.grain.graph.getFollowRequests"
+														}
+													}
+												]
+											},
+											"children": [
+												{
+													"component": "Row",
+													"props": {
+														"gap": "sm",
+														"align": "center"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "label"
+																}
+															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$w": "settings.followRequests.count",
+																	"n": {
+																		"$": "requests"
+																	}
+																},
+																"style": "muted"
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
 						}
 					]
 				},
@@ -2265,6 +2334,109 @@
 							}
 						},
 						{
+							"component": "Stack",
+							"props": {
+								"gap": "md",
+								"when": {
+									"$flag": "privateAccounts"
+								}
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$w": "settings.whoSeesPosts.value"
+										},
+										"style": "heading"
+									}
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": "joins.space.supported"
+									},
+									"children": [
+										{
+											"component": "List",
+											"props": {
+												"style": "rows",
+												"chevrons": true,
+												"items": [
+													{
+														"label": {
+															"$w": "settings.list.items.privateAccount.label"
+														},
+														"value": {
+															"$root": "joins.me.visibility"
+														},
+														"unset": "public",
+														"open": {
+															"query": "social.grain.actor.getPreferences",
+															"at": "private"
+														}
+													}
+												]
+											},
+											"children": [
+												{
+													"component": "Row",
+													"props": {
+														"gap": "sm",
+														"align": "center"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "label"
+																}
+															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": ["value", "unset"]
+																},
+																"style": "muted",
+																"words": {
+																	"followers": {
+																		"$w": "settings.privateAccount.text.words.followers"
+																	},
+																	"public": {
+																		"$w": "settings.privateAccount.text.words.public"
+																	}
+																}
+															}
+														}
+													]
+												}
+											]
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"unless": "joins.space.supported"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "settings.privacy.noSpaces.value"
+												},
+												"style": "muted"
+											}
+										}
+									]
+								}
+							]
+						},
+						{
 							"component": "Text",
 							"props": {
 								"value": {
@@ -2350,6 +2522,388 @@
 									}
 								}
 							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"where": {
+							"at": {
+								"$is": "private"
+							}
+						},
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									{
+										"$w": "settings.privateAccount.title"
+									}
+								]
+							}
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"gap": "md",
+								"when": {
+									"$flag": "privateAccounts"
+								}
+							},
+							"children": [
+								{
+									"component": "Stack",
+									"props": {
+										"when": "joins.me.visibility"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "settings.privateAccount.isPrivate.value"
+												},
+												"style": "strong"
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"unless": "joins.me.visibility"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "settings.privateAccount.isPublic.value"
+												},
+												"style": "strong"
+											}
+										}
+									]
+								},
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$w": "settings.privateAccount.whilePrivate.value"
+										}
+									}
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"gap": "xs"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "settings.privateAccount.postedWhilePublic.value"
+												},
+												"style": "muted"
+											}
+										},
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "settings.privateAccount.notEncrypted.value"
+												},
+												"style": "muted"
+											}
+										},
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "settings.privateAccount.otherApps.value"
+												},
+												"style": "muted"
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"unless": "joins.space.supported"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "settings.privateAccount.noSpaces.value"
+												},
+												"style": "muted"
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": "joins.space.supported"
+									},
+									"children": [
+										{
+											"component": "Stack",
+											"props": {
+												"unless": "joins.space.private",
+												"gap": "sm"
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$w": "settings.privateAccount.setUp.value"
+														},
+														"style": "muted"
+													}
+												},
+												{
+													"component": "Action",
+													"props": {
+														"label": {
+															"$w": "settings.privateAccount.setUp.label"
+														},
+														"done": {
+															"$w": "settings.privateAccount.setUp.done"
+														},
+														"style": "button",
+														"reload": true,
+														"members": {
+															"space": {
+																"type": "social.grain.actor.private",
+																"at": {
+																	"$root": "me.did"
+																}
+															},
+															"start": true,
+															"put": [
+																{
+																	"did": "did:web:grain.social",
+																	"read": true,
+																	"write": false
+																},
+																{
+																	"did": {
+																		"$root": "joins.space.moderation"
+																	},
+																	"read": false,
+																	"write": true,
+																	"optional": true
+																}
+															]
+														}
+													}
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"when": "joins.space.private",
+												"unless": "joins.me.visibility"
+											},
+											"children": [
+												{
+													"component": "Compose",
+													"props": {
+														"label": {
+															"$w": "settings.makePrivate.label"
+														},
+														"style": "button",
+														"send": {
+															"$w": "settings.makePrivate.send"
+														},
+														"title": {
+															"$w": "settings.makePrivate.title"
+														},
+														"about": {
+															"$w": "settings.makePrivate.about"
+														},
+														"fields": [
+															{
+																"name": "visibility",
+																"kind": "choice",
+																"label": {
+																	"$w": "settings.makePrivate.fields.visibility.label"
+																},
+																"required": true,
+																"options": [
+																	{
+																		"label": {
+																			"$w": "settings.makePrivate.fields.visibility.options.followers.label"
+																		},
+																		"value": "followers"
+																	},
+																	{
+																		"label": {
+																			"$w": "settings.makePrivate.fields.visibility.options.public.label"
+																		},
+																		"value": "public"
+																	}
+																]
+															}
+														],
+														"writes": [
+															{
+																"collection": "social.grain.actor.profile",
+																"update": "self",
+																"record": {
+																	"visibility": {
+																		"$value": "visibility"
+																	},
+																	"createdAt": {
+																		"$first": [
+																			{
+																				"$stored": "createdAt"
+																			},
+																			{
+																				"$now": true
+																			}
+																		]
+																	}
+																}
+															}
+														]
+													}
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"when": "joins.me.visibility"
+											},
+											"children": [
+												{
+													"component": "Compose",
+													"props": {
+														"label": {
+															"$w": "settings.makePublic.label"
+														},
+														"style": "secondary",
+														"send": {
+															"$w": "settings.makePublic.send"
+														},
+														"title": {
+															"$w": "settings.makePublic.title"
+														},
+														"about": {
+															"$w": "settings.makePublic.about"
+														},
+														"fields": [
+															{
+																"name": "visibility",
+																"kind": "choice",
+																"label": {
+																	"$w": "settings.makePublic.fields.visibility.label"
+																},
+																"required": true,
+																"options": [
+																	{
+																		"label": {
+																			"$w": "settings.makePublic.fields.visibility.options.public.label"
+																		},
+																		"value": "public"
+																	},
+																	{
+																		"label": {
+																			"$w": "settings.makePublic.fields.visibility.options.followers.label"
+																		},
+																		"value": "followers"
+																	}
+																]
+															}
+														],
+														"writes": [
+															{
+																"collection": "social.grain.actor.profile",
+																"update": "self",
+																"record": {
+																	"visibility": {
+																		"$value": "visibility"
+																	},
+																	"createdAt": {
+																		"$first": [
+																			{
+																				"$stored": "createdAt"
+																			},
+																			{
+																				"$now": true
+																			}
+																		]
+																	}
+																}
+															}
+														]
+													}
+												}
+											]
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": "joins.space.private"
+									},
+									"children": [
+										{
+											"component": "List",
+											"props": {
+												"style": "rows",
+												"chevrons": true,
+												"items": [
+													{
+														"label": {
+															"$w": "settings.privateAccount.items.followRequests.label"
+														},
+														"open": {
+															"query": "social.grain.graph.getFollowRequests"
+														}
+													},
+													{
+														"label": {
+															"$w": "settings.privateAccount.items.followers.label"
+														},
+														"open": {
+															"query": "social.grain.graph.getFollowers",
+															"params": {
+																"actor": {
+																	"$root": "me.did"
+																}
+															}
+														}
+													}
+												]
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "label"
+														}
+													}
+												}
+											]
+										}
+									]
+								}
+							]
 						}
 					]
 				},
@@ -2576,6 +3130,22 @@
 						"$": "me.did"
 					}
 				}
+			},
+			{
+				"as": "requests",
+				"query": "social.grain.graph.getFollowRequests",
+				"params": {
+					"limit": 100
+				},
+				"unless": "at",
+				"fresh": true
+			},
+			{
+				"as": "space",
+				"query": "social.grain.server.getSpaceSupport",
+				"params": {},
+				"when": "at",
+				"fresh": true
 			}
 		],
 		"head": {

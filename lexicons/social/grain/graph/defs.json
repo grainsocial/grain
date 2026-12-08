@@ -15,7 +15,36 @@
           "type": "string",
           "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
         },
-        "viewer": { "type": "ref", "ref": "#viewerState" }
+        "viewer": { "type": "ref", "ref": "#viewerState" },
+        "approved": {
+          "type": "boolean",
+          "description": "In getFollowers of the viewer's own followers, where the viewer is private: whether its space's member list names this follower reading (true), or not, a request or one denied (false). Absent in every other listing."
+        }
+      }
+    },
+    "followRequestItem": {
+      "type": "object",
+      "description": "An account asking to follow a private account: its follow, and how it shows.",
+      "required": ["did", "follow", "createdAt"],
+      "properties": {
+        "did": { "type": "string", "format": "did" },
+        "follow": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "The account's social.grain.graph.follow record of the viewer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When the follow was made, as its record says."
+        },
+        "handle": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatar": { "type": "string" },
+        "avatarThumb": {
+          "type": "string",
+          "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
+        }
       }
     },
     "viewerState": {

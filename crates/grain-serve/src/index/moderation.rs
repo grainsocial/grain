@@ -49,6 +49,10 @@ pub struct Report {
     /// For a report of a message: it and those around it, as Grain held
     /// them when it was reported, as a JSON array.
     pub messages: Option<String>,
+    /// For a report of a record in a private account's space: it, and for
+    /// a gallery the photos it places, as Grain held them when it was
+    /// reported, as a JSON array.
+    pub records: Option<String>,
 }
 
 impl Report {
@@ -85,7 +89,7 @@ fn reports_where(rest: &str) -> String {
     format!(
         "SELECT r.id, r.subject_uri, r.subject_did, r.label, r.reason_type, r.reason,
            r.reported_by, h.handle, r.status, r.resolved_by, r.resolved_at, r.created_at,
-           r.messages
+           r.messages, r.records
          FROM report r LEFT JOIN repo h ON h.did = r.reported_by {rest}"
     )
 }
@@ -125,6 +129,7 @@ fn report(r: &rusqlite::Row) -> rusqlite::Result<Report> {
         resolved_at: r.get(10)?,
         created_at: r.get(11)?,
         messages: r.get(12)?,
+        records: r.get(13)?,
     })
 }
 
@@ -330,15 +335,19 @@ fn settle_appeals(
 }
 
 /// Takes the account `did` down, or puts it back, in `db`, its
-/// conversations' logs told where that changed it: whether it did.
+/// conversations' logs, and those of the private spaces it changes
+/// ([`super::log::Spaces::of_account`]), told where that changed it:
+/// whether it did.
 fn account_down(db: &Connection, did: &str, applied: bool, cts: &str) -> rusqlite::Result<bool> {
     let before = super::chat::before_account(db, did)?;
+    let spaces = super::log::Spaces::of_account(db, did)?;
     let changed = match applied {
         true => db.execute("INSERT OR IGNORE INTO takedown VALUES (?1, ?2)", [did, cts])?,
         false => db.execute("DELETE FROM takedown WHERE did = ?1", [did])?,
     } == 1;
     if changed {
         before.log(db, super::log::Kind::Hidden, true)?;
+        spaces.log(db)?;
     }
     Ok(changed)
 }
@@ -428,7 +437,7 @@ fn child_safety_on(db: &Connection, did: &str) -> rusqlite::Result<bool> {
 impl Index {
     /// Keeps `new`, open; the report as kept.
     pub fn file_report(&self, new: &NewReport) -> rusqlite::Result<Report> {
-        let filed = self.file(new, false, None)?;
+        let filed = self.file(new, false, None, None)?;
         Ok(filed.expect("a report is filed when none is asked to be open"))
     }
 
@@ -436,14 +445,22 @@ impl Index {
     /// label is open: a second would only split the review. The report
     /// kept, if one was.
     pub fn file_report_once(&self, new: &NewReport) -> rusqlite::Result<Option<Report>> {
-        self.file(new, true, None)
+        self.file(new, true, None, None)
     }
 
     /// Keeps `new`, a report of a message, open, with `messages`, it and
     /// those around it as Grain holds them now, as a JSON array; the report
     /// as kept.
     pub fn file_message_report(&self, new: &NewReport, messages: &str) -> rusqlite::Result<Report> {
-        let filed = self.file(new, false, Some(messages))?;
+        let filed = self.file(new, false, Some(messages), None)?;
+        Ok(filed.expect("a report is filed when none is asked to be open"))
+    }
+
+    /// Keeps `new`, a report of a record in a private account's space,
+    /// open, with `records`, it and what hangs off it as Grain holds them
+    /// now, as a JSON array; the report as kept.
+    pub fn file_private_report(&self, new: &NewReport, records: &str) -> rusqlite::Result<Report> {
+        let filed = self.file(new, false, None, Some(records))?;
         Ok(filed.expect("a report is filed when none is asked to be open"))
     }
 
@@ -452,13 +469,14 @@ impl Index {
         new: &NewReport,
         once: bool,
         messages: Option<&str>,
+        records: Option<&str>,
     ) -> rusqlite::Result<Option<Report>> {
         let db = self.db.lock().unwrap();
         let id: Option<i64> = db
             .query_row(
                 "INSERT INTO report (subject_uri, subject_did, label, reason_type, reason,
-                   reported_by, created_at, messages)
-                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9 WHERE NOT ?8 OR NOT EXISTS (
+                   reported_by, created_at, messages, records)
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10 WHERE NOT ?8 OR NOT EXISTS (
                    SELECT 1 FROM report WHERE subject_uri = ?1 AND label = ?3
                      AND status = 'open')
                  RETURNING id",
@@ -471,7 +489,8 @@ impl Index {
                     new.reported_by,
                     new.created_at,
                     once,
-                    messages
+                    messages,
+                    records
                 ],
                 |r| r.get(0),
             )

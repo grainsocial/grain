@@ -70,6 +70,14 @@
 											},
 											"replyTo": {
 												"$": "uri"
+											},
+											"privatespace": {
+												"$first": [
+													{
+														"$root": "response.space"
+													},
+													null
+												]
 											}
 										},
 										"fields": [
@@ -108,6 +116,12 @@
 										"writes": [
 											{
 												"collection": "social.grain.comment",
+												"space": {
+													"type": "social.grain.actor.private",
+													"at": {
+														"$value": "privatespace"
+													}
+												},
 												"record": {
 													"subject": {
 														"$value": "subject"
@@ -149,6 +163,14 @@
 						"given": {
 							"subject": {
 								"$": "params.subject"
+							},
+							"privatespace": {
+								"$first": [
+									{
+										"$": "response.space"
+									},
+									null
+								]
 							}
 						},
 						"fields": [
@@ -178,6 +200,12 @@
 						"writes": [
 							{
 								"collection": "social.grain.comment",
+								"space": {
+									"type": "social.grain.actor.private",
+									"at": {
+										"$value": "privatespace"
+									}
+								},
 								"record": {
 									"subject": {
 										"$value": "subject"

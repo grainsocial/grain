@@ -10,7 +10,7 @@
         "subject": {
           "type": "string",
           "format": "uri",
-          "description": "An account's bare DID, a record's at:// URI, or a message's at:space/ URI (a report of a social.grain.chat.defs#messageRef)."
+          "description": "An account's bare DID, a record's at:// URI, or a message's or a private account's record's at:space/ URI (a report of a social.grain.chat.defs#messageRef or a social.grain.actor.defs#privateRecordRef)."
         },
         "subjectDid": { "type": "string", "format": "did" },
         "label": { "type": "string", "description": "The label the report asks for." },
@@ -29,6 +29,29 @@
           "type": "array",
           "description": "For a report of a message: that message and those around it in its conversation, the oldest first, as Grain held them when it was reported, kept though they are deleted since.",
           "items": { "type": "ref", "ref": "#reportedMessage" }
+        },
+        "records": {
+          "type": "array",
+          "description": "For a report of a record in a private account's space: that record, and for a gallery the photos it places, as Grain held them when it was reported, kept though they are deleted since.",
+          "items": { "type": "ref", "ref": "#reportedRecord" }
+        }
+      }
+    },
+    "reportedRecord": {
+      "type": "object",
+      "description": "A record in a private account's space, as Grain held it when a record there was reported.",
+      "required": ["uri", "cid", "author", "value", "reported"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "Its record, as an at:space/ URI."
+        },
+        "cid": { "type": "string", "format": "cid" },
+        "author": { "type": "string", "format": "did" },
+        "value": { "type": "unknown", "description": "The record as its author wrote it." },
+        "reported": {
+          "type": "boolean",
+          "description": "Whether it is the record reported."
         }
       }
     },

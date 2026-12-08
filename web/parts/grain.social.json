@@ -3,7 +3,7 @@
 	"$type": "place.hud.parts",
 	"parts": {
 		"comment": {
-			"description": "A comment as a thread lists it: its author's face and name, when, its text, Favorite, and More to delete or report it; reply, its Reply",
+			"description": "A comment as a thread lists it: face, name, when, text, Favorite, More to delete or report it; reply, its Reply. One in a private account's space (space) is favorited and reported there",
 			"layout": {
 				"component": "Row",
 				"props": {
@@ -109,6 +109,12 @@
 											},
 											"create": {
 												"collection": "social.grain.favorite",
+												"space": {
+													"type": "social.grain.actor.private",
+													"at": {
+														"$": "space"
+													}
+												},
 												"record": {
 													"subject": {
 														"$": "uri"
@@ -250,13 +256,33 @@
 												"input": {
 													"reasonType": "com.atproto.moderation.defs#reasonOther",
 													"subject": {
-														"$type": "com.atproto.repo.strongRef",
-														"uri": {
-															"$": "uri"
-														},
-														"cid": {
-															"$": "cid"
-														}
+														"$first": [
+															{
+																"$unless": [
+																	{
+																		"$": "space"
+																	},
+																	{
+																		"$type": "com.atproto.repo.strongRef",
+																		"uri": {
+																			"$": "uri"
+																		},
+																		"cid": {
+																			"$": "cid"
+																		}
+																	}
+																]
+															},
+															{
+																"$type": "social.grain.actor.defs#privateRecordRef",
+																"uri": {
+																	"$": "uri"
+																},
+																"cid": {
+																	"$": "cid"
+																}
+															}
+														]
 													}
 												}
 											}
@@ -394,13 +420,33 @@
 										"input": {
 											"reasonType": "com.atproto.moderation.defs#reasonOther",
 											"subject": {
-												"$type": "com.atproto.repo.strongRef",
-												"uri": {
-													"$": "uri"
-												},
-												"cid": {
-													"$": "cid"
-												}
+												"$first": [
+													{
+														"$unless": [
+															{
+																"$": "space"
+															},
+															{
+																"$type": "com.atproto.repo.strongRef",
+																"uri": {
+																	"$": "uri"
+																},
+																"cid": {
+																	"$": "cid"
+																}
+															}
+														]
+													},
+													{
+														"$type": "social.grain.actor.defs#privateRecordRef",
+														"uri": {
+															"$": "uri"
+														},
+														"cid": {
+															"$": "cid"
+														}
+													}
+												]
 											}
 										}
 									}
@@ -790,13 +836,33 @@
 						"input": {
 							"reasonType": "com.atproto.moderation.defs#reasonOther",
 							"subject": {
-								"$type": "com.atproto.repo.strongRef",
-								"uri": {
-									"$": "uri"
-								},
-								"cid": {
-									"$": "cid"
-								}
+								"$first": [
+									{
+										"$unless": [
+											{
+												"$": "space"
+											},
+											{
+												"$type": "com.atproto.repo.strongRef",
+												"uri": {
+													"$": "uri"
+												},
+												"cid": {
+													"$": "cid"
+												}
+											}
+										]
+									},
+									{
+										"$type": "social.grain.actor.defs#privateRecordRef",
+										"uri": {
+											"$": "uri"
+										},
+										"cid": {
+											"$": "cid"
+										}
+									}
+								]
 							}
 						}
 					}
@@ -897,6 +963,118 @@
 								}
 							}
 						}
+					}
+				}
+			}
+		},
+		"galleryFavorite": {
+			"description": "A gallery's Favorite, its count beside it: in the viewer's repo in the gallery's space where it is a private account's (a space and no group), else in their own repository",
+			"layout": {
+				"component": "Stack",
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"unless": "space"
+						},
+						"children": [
+							{
+								"component": "Use",
+								"props": {
+									"part": "#galleryFavoritePublic"
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": "inGroup"
+						},
+						"children": [
+							{
+								"component": "Use",
+								"props": {
+									"part": "#galleryFavoritePublic"
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": "space",
+							"unless": "inGroup"
+						},
+						"children": [
+							{
+								"component": "Action",
+								"props": {
+									"label": {
+										"$w": "parts.galleryFavorite.label"
+									},
+									"icon": "heart",
+									"count": {
+										"$": "favCount"
+									},
+									"done": {
+										"$w": "parts.galleryFavorite.done"
+									},
+									"create": {
+										"collection": "social.grain.favorite",
+										"space": {
+											"type": "social.grain.actor.private",
+											"at": {
+												"$": "space"
+											}
+										},
+										"record": {
+											"subject": {
+												"$": "uri"
+											},
+											"createdAt": {
+												"$now": true
+											}
+										}
+									},
+									"existing": {
+										"$": "viewer.fav"
+									}
+								}
+							}
+						]
+					}
+				]
+			}
+		},
+		"galleryFavoritePublic": {
+			"description": "A gallery's Favorite in the viewer's own repository, its count beside it",
+			"layout": {
+				"component": "Action",
+				"props": {
+					"label": {
+						"$w": "parts.galleryFavorite.label"
+					},
+					"icon": "heart",
+					"count": {
+						"$": "favCount"
+					},
+					"done": {
+						"$w": "parts.galleryFavorite.done"
+					},
+					"create": {
+						"collection": "social.grain.favorite",
+						"record": {
+							"subject": {
+								"$": "uri"
+							},
+							"createdAt": {
+								"$now": true
+							}
+						}
+					},
+					"existing": {
+						"$": "viewer.fav"
 					}
 				}
 			}
