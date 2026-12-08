@@ -10,7 +10,14 @@
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": ["blocked account", "blocked accounts"],
+			"noun": [
+				{
+					"$w": "blocks.summary.noun.one"
+				},
+				{
+					"$w": "blocks.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": ["displayName", "handle"]
 			}
@@ -24,7 +31,11 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Blocked users"]
+						"title": [
+							{
+								"$w": "blocks.blockedUsers.title"
+							}
+						]
 					}
 				},
 				{
@@ -34,7 +45,9 @@
 							"$": "items"
 						},
 						"style": "rows",
-						"empty": "You've blocked no one",
+						"empty": {
+							"$w": "blocks.youveBlockedNoOne.empty"
+						},
 						"open": {
 							"$": "did"
 						}
@@ -68,8 +81,12 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Unblock",
-										"done": "Unblocked",
+										"label": {
+											"$w": "blocks.unblock.label"
+										},
+										"done": {
+											"$w": "blocks.unblock.done"
+										},
 										"delete": {
 											"uri": {
 												"$": "blockUri"
@@ -84,7 +101,9 @@
 			]
 		},
 		"head": {
-			"title": "Blocked accounts on Grain",
+			"title": {
+				"$w": "blocks.head.title"
+			},
 			"noindex": true
 		}
 	}

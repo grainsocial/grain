@@ -1,0 +1,2109 @@
+{
+	"app.avatarMenu.label": {
+		"text": "Story and profile photo",
+		"note": "The menu a profile's ringed avatar opens, for screen readers."
+	},
+	"app.avatarMenu.viewProfilePhoto.label": {
+		"text": "View profile photo",
+		"note": "In the menu of a profile's avatar: opens the avatar full size."
+	},
+	"app.avatarMenu.viewStory.label": {
+		"text": "View story",
+		"note": "In the menu of a profile's avatar: opens the account's story."
+	},
+	"app.block.confirm": {
+		"text": "Block this account? They won't be able to see or interact with your galleries.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"app.block.done": {
+		"text": "Unblock",
+		"note": "A button's words once its action is done."
+	},
+	"app.block.label": {
+		"text": "Block",
+		"note": "A button that acts at once."
+	},
+	"app.connectGrain.label": {
+		"text": "Connect Grain",
+		"note": "A link or menu item."
+	},
+	"app.copyHandle.label": {
+		"text": "Copy handle",
+		"note": "A link or menu item."
+	},
+	"app.covers.badge.label": {
+		"text": "Members",
+		"note": "A grid of covers' words."
+	},
+	"app.covers.badge.left.label": {
+		"text": "You left {displayName}",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"app.covers.badge.members.label": {
+		"text": "Members",
+		"note": "A grid of covers' words."
+	},
+	"app.covers.select.confirm": {
+		"text": "This cannot be undone.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"app.deleteMyGalleriesHere.confirm": {
+		"text": "Delete your galleries in {displayName}? They go from the group and from your profile. This cannot be undone.",
+		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"app.deleteMyGalleriesHere.label": "Delete my galleries here",
+	"app.editProfile.fields.avatar.label": {
+		"text": "Avatar",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"app.editProfile.fields.description.label": {
+		"text": "Bio",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"app.editProfile.fields.description.placeholder": {
+		"text": "Tell us about yourself",
+		"note": "Shown in an empty field until something is written."
+	},
+	"app.editProfile.fields.name.label": {
+		"text": "Display name",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"app.editProfile.fields.name.placeholder": {
+		"text": "Your name",
+		"note": "Shown in an empty field until something is written."
+	},
+	"app.editProfile.label": {
+		"text": "Edit profile",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"app.editProfile.send": {
+		"text": "Save",
+		"note": "The button that sends this form."
+	},
+	"app.favorites.label": {
+		"text": "Favorites",
+		"note": "A tab's name."
+	},
+	"app.follow.done": {
+		"text": "Following",
+		"note": "A button's words once its action is done."
+	},
+	"app.follow.label": {
+		"text": "Follow",
+		"note": "A button that acts at once."
+	},
+	"app.follow.undo": {
+		"text": "Unfollow",
+		"note": "A button's words for undoing what it did."
+	},
+	"app.followed.countNoun": {
+		"one": "{n} other you follow",
+		"other": "{n} others you follow",
+		"note": "{n} is the count the component draws."
+	},
+	"app.followed.lead": "Followed by",
+	"app.follows.value": "Follows you",
+	"app.galleries.label": {
+		"text": "Galleries",
+		"note": "A tab's name."
+	},
+	"app.grainIsntConnectedYet.text": "A group admin can connect it to show its galleries and members here. Joined already? You'll show as a member once it's connected.",
+	"app.grainIsntConnectedYet.title": {
+		"text": "Grain isn't connected to {displayName} yet",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"app.group.value": "Group",
+	"app.groupActions.accept.label": {
+		"text": "Accept",
+		"note": "A button that acts at once."
+	},
+	"app.groupActions.addGallery.label": "Add a gallery",
+	"app.groupActions.dismiss.label": {
+		"text": "Dismiss",
+		"note": "A button that acts at once."
+	},
+	"app.groupActions.join.label": {
+		"text": "Join",
+		"note": "A button that acts at once."
+	},
+	"app.groupActions.requestJoin.fields.message.label": {
+		"text": "Say something to the admins (optional)",
+		"note": "A form field's label."
+	},
+	"app.groupActions.requestJoin.label": "Request to join",
+	"app.groupActions.requestJoin.send": {
+		"text": "Send request",
+		"note": "The button that sends this form."
+	},
+	"app.groupActions.requestJoin.signIn": {
+		"text": "Sign in to join",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"app.groupActions.requestJoin.title": "Ask to join",
+	"app.groupActions.requested.confirm": {
+		"text": "Cancel your request to join?",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"app.groupActions.requested.label": {
+		"text": "Requested",
+		"note": "A button that acts at once."
+	},
+	"app.groupActions.serverCantPostMembers.value": "Your server can't post to members-only groups yet.",
+	"app.groupActions.youreInvitedJoin.value": "You're invited to join",
+	"app.head.description": {
+		"text": "Photo galleries by {displayName} (@{handle}) on Grain.",
+		"note": "The page's description, in search results and link previews. {displayName}: an account's or a group's display name, else its handle. {handle}: an account's handle, without the @."
+	},
+	"app.head.imageAlt": {
+		"text": "Recent photos by {displayName}",
+		"note": "The page's picture, described for those who can't see it. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"app.head.title": {
+		"text": "{displayName} (@{handle}) on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {displayName}: an account's or a group's display name, else its handle. {handle}: an account's handle, without the @."
+	},
+	"app.leaveGroup.confirm": {
+		"text": "Leave {displayName}? Your galleries stay on your profile, and those only its members see, only you will see.",
+		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"app.leaveGroup.label": {
+		"text": "Leave group",
+		"note": "A button that acts at once."
+	},
+	"app.leaveGroup.reason": "Add another admin on the group host first.",
+	"app.list.items.followers.label": "followers",
+	"app.list.items.following.label": "following",
+	"app.list.items.galleries.label": "galleries",
+	"app.list.items.members.label": "members",
+	"app.list.items.requests.label": "requests",
+	"app.makeGalleriesMembersOnly.answer": {
+		"text": "Continue to host",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"app.makeGalleriesMembersOnly.answer.makeMembersOnly": "Make members-only",
+	"app.makeGalleriesMembersOnly.confirm": {
+		"text": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Galleries already in the group stay, still public.\n\nYou can make galleries public again later. You'll approve this once at your group host.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"app.makeGalleriesMembersOnly.confirm.makeGalleriesMembersOnly": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Public galleries already in the group stay public.\n\nYou can make galleries public again any time.",
+	"app.makeGalleriesMembersOnly.label": "Make galleries members-only",
+	"app.makeGalleriesPublic.answer": {
+		"text": "Make public",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"app.makeGalleriesPublic.confirm": {
+		"text": "Make galleries public?\n\nNew galleries posted here are public, on the poster's profile and the group's page. Members-only galleries already here stay members-only: members still see them.\n\nYou can make galleries members-only again any time.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"app.makeGalleriesPublic.label": "Make galleries public",
+	"app.manageGroupHost.label": "Manage on group host",
+	"app.members.label": {
+		"text": "Members",
+		"note": "A link or menu item."
+	},
+	"app.membersOnly.text": {
+		"text": "Only members of @{handle} can see it.",
+		"note": "{handle}: an account's handle, without the @."
+	},
+	"app.membersOnly.text.joinSeeGalleries": {
+		"text": "Join {displayName} to see its galleries.",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"app.membersOnly.text.onlyMembersInvitedCan": {
+		"text": "Only members invited to {displayName} can see its galleries.",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"app.membersOnly.title": {
+		"text": "Members only",
+		"note": "What an empty screen says."
+	},
+	"app.messageButton.message.label": {
+		"text": "Message",
+		"note": "A link or menu item."
+	},
+	"app.messageGerm.label": "Message on Germ",
+	"app.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"app.mute.done": {
+		"text": "Muted",
+		"note": "A button's words once its action is done."
+	},
+	"app.mute.label": {
+		"text": "Mute",
+		"note": "A button that acts at once."
+	},
+	"app.muteGroup.done": {
+		"text": "Muted",
+		"note": "A button's words once its action is done."
+	},
+	"app.muteGroup.label": {
+		"text": "Mute group",
+		"note": "A button that acts at once."
+	},
+	"app.noGalleriesYet.text": "Galleries members add show up here.",
+	"app.noGalleriesYet.title": "No galleries yet",
+	"app.openGroupHost.label": "Open on group host",
+	"app.report.label": {
+		"text": "Report",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"app.report.send": {
+		"text": "Report",
+		"note": "The button that sends this form."
+	},
+	"app.report.title": "Report this account",
+	"app.reportGroup.label": {
+		"text": "Report group",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"app.reportGroup.send": {
+		"text": "Report",
+		"note": "The button that sends this form."
+	},
+	"app.reportGroup.title": "Report this group",
+	"app.rules.label": {
+		"one": "{n} rule ›",
+		"other": "{n} rules ›",
+		"note": "{n}: a number."
+	},
+	"app.settings.label": {
+		"text": "Settings",
+		"note": "A link or menu item."
+	},
+	"app.shareGroup.label": {
+		"text": "Share group",
+		"note": "A link or menu item."
+	},
+	"app.shareProfile.label": {
+		"text": "Share profile",
+		"note": "A link or menu item."
+	},
+	"app.stories.label": {
+		"text": "Stories",
+		"note": "A tab's name."
+	},
+	"app.text.value.galleries.members": "Members-only galleries",
+	"app.text.value.galleries.public": "Public galleries",
+	"app.unmute.done": {
+		"text": "Unmuted",
+		"note": "A button's words once its action is done."
+	},
+	"app.unmute.label": {
+		"text": "Unmute",
+		"note": "A button that acts at once."
+	},
+	"app.unmuteGroup.done": {
+		"text": "Unmuted",
+		"note": "A button's words once its action is done."
+	},
+	"app.unmuteGroup.label": {
+		"text": "Unmute group",
+		"note": "A button that acts at once."
+	},
+	"app.website.label": {
+		"text": "Website",
+		"note": "A link or menu item."
+	},
+	"app.your.label": {
+		"text": "Your {year}{final}",
+		"note": "A link or menu item. {final}: \" on Grain\" once the year is over, else \" so far\" (app.your.label.final.*). {year}: a year, as 2026."
+	},
+	"app.your.label.final.false": {
+		"text": " so far",
+		"note": "Ends \"Your {year}\" (app.your.label) while the year runs."
+	},
+	"app.your.label.final.true": {
+		"text": " on Grain",
+		"note": "Ends \"Your {year}\" (app.your.label) once the year is over."
+	},
+	"blocks.blockedUsers.title": {
+		"text": "Blocked users",
+		"note": "A screen's title."
+	},
+	"blocks.head.title": {
+		"text": "Blocked accounts on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"blocks.summary.noun.one": "blocked account",
+	"blocks.summary.noun.other": "blocked accounts",
+	"blocks.unblock.done": {
+		"text": "Unblocked",
+		"note": "A button's words once its action is done."
+	},
+	"blocks.unblock.label": {
+		"text": "Unblock",
+		"note": "A button that acts at once."
+	},
+	"blocks.youveBlockedNoOne.empty": {
+		"text": "You've blocked no one",
+		"note": "Shown where a list has nothing in it."
+	},
+	"cameras.covers.countNoun": {
+		"one": "{n} photo",
+		"other": "{n} photos",
+		"note": "{n} is the count the component draws."
+	},
+	"cameras.head.description": {
+		"text": "The cameras Grain's photographers shoot with, and their galleries.",
+		"note": "The page's description, in search results and link previews."
+	},
+	"cameras.head.title": {
+		"text": "Cameras on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"cameras.summary.noun.one": "camera",
+	"cameras.summary.noun.other": "cameras",
+	"cameras.title": {
+		"text": "Cameras",
+		"note": "A screen's title."
+	},
+	"chat.block.confirm": {
+		"text": "Block this account? They won't be able to message you, or see or interact with your galleries.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"chat.block.done": {
+		"text": "Unblock",
+		"note": "A button's words once its action is done."
+	},
+	"chat.block.label": {
+		"text": "Block",
+		"note": "A button that acts at once."
+	},
+	"chat.conversationOptions.label": {
+		"text": "Conversation options",
+		"note": "A menu's button."
+	},
+	"chat.copyText.label": {
+		"text": "Copy text",
+		"note": "A link or menu item."
+	},
+	"chat.head.title": {
+		"text": "Messages on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"chat.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"chat.noMessagesYet.empty": {
+		"text": "No messages yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"chat.sProfile.label": {
+		"text": "@{handle}'s profile",
+		"note": "A link or menu item. {handle}: an account's handle, without the @."
+	},
+	"chat.signIn": {
+		"text": "Sign in to see your messages",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"chat.summary.noun.one": "message",
+	"chat.summary.noun.other": "messages",
+	"chat.unsend.answer": {
+		"text": "Unsend",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"chat.unsend.confirm": {
+		"text": "Unsend this message? It's removed for both of you.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"chat.unsend.label": {
+		"text": "Unsend",
+		"note": "A button that acts at once."
+	},
+	"chatWith.block.confirm": {
+		"text": "Block this account? They won't be able to message you, or see or interact with your galleries.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"chatWith.block.done": {
+		"text": "Unblock",
+		"note": "A button's words once its action is done."
+	},
+	"chatWith.block.label": {
+		"text": "Block",
+		"note": "A button that acts at once."
+	},
+	"chatWith.conversationOptions.label": {
+		"text": "Conversation options",
+		"note": "A menu's button."
+	},
+	"chatWith.copyText.label": {
+		"text": "Copy text",
+		"note": "A link or menu item."
+	},
+	"chatWith.head.title": {
+		"text": "Messages on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"chatWith.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"chatWith.noMessagesYetSay.empty": {
+		"text": "No messages yet. Say hi.",
+		"note": "Shown where a list has nothing in it."
+	},
+	"chatWith.sProfile.label": {
+		"text": "@{handle}'s profile",
+		"note": "A link or menu item. {handle}: an account's handle, without the @."
+	},
+	"chatWith.signIn": {
+		"text": "Sign in to message people",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"chatWith.unsend.answer": {
+		"text": "Unsend",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"chatWith.unsend.confirm": {
+		"text": "Unsend this message? It's removed for both of you.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"chatWith.unsend.label": {
+		"text": "Unsend",
+		"note": "A button that acts at once."
+	},
+	"chats.conversationOptions.label": {
+		"text": "Conversation options",
+		"note": "A menu's button."
+	},
+	"chats.head.title": {
+		"text": "Messages on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"chats.launch.messages": "Messages",
+	"chats.leaveConversation.answer": {
+		"text": "Leave",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"chats.leaveConversation.confirm": {
+		"text": "Leave this conversation? It goes away until {displayName} writes again.",
+		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"chats.leaveConversation.label": {
+		"text": "Leave conversation",
+		"note": "A button that acts at once."
+	},
+	"chats.markRead.done": {
+		"text": "Read",
+		"note": "A button's words once its action is done."
+	},
+	"chats.markRead.label": {
+		"text": "Mark read",
+		"note": "A button that acts at once."
+	},
+	"chats.messages.title": {
+		"text": "Messages",
+		"note": "A screen's title."
+	},
+	"chats.messagesSettings.label": {
+		"text": "Messages settings",
+		"note": "A link or menu item."
+	},
+	"chats.muted.value": "Muted",
+	"chats.noConversationsYet.empty": {
+		"text": "No conversations yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"chats.richText.value": "Messages on Grain aren't end-to-end encrypted. For encrypted messages, use [Germ](https://www.germnetwork.com/).",
+	"chats.signIn": {
+		"text": "Sign in to see your messages",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"chats.summary.noun.one": "conversation",
+	"chats.summary.noun.other": "conversations",
+	"chats.text.prefix": {
+		"text": "You: ",
+		"note": "Drawn right before a value from the data, on the same line: keep its space."
+	},
+	"chats.unreadMessages.label": {
+		"text": "unread messages",
+		"note": "A count's label."
+	},
+	"comments.addComment.fields.text.placeholder": {
+		"text": "Add a comment…",
+		"note": "Shown in an empty field until something is written."
+	},
+	"comments.addComment.label": "Add a comment",
+	"comments.addComment.send": {
+		"text": "Post",
+		"note": "The button that sends this form."
+	},
+	"comments.addComment.signIn": {
+		"text": "Sign in to comment",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"comments.head.title": {
+		"text": "Comments on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"comments.noCommentsYet.empty": {
+		"text": "No comments yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"comments.reply.fields.text.placeholder": {
+		"text": "Write your reply",
+		"note": "Shown in an empty field until something is written."
+	},
+	"comments.reply.label": {
+		"text": "Reply",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"comments.reply.send": {
+		"text": "Post",
+		"note": "The button that sends this form."
+	},
+	"comments.summary.noun.one": "comment",
+	"comments.summary.noun.other": "comments",
+	"comments.title": {
+		"text": "Comments",
+		"note": "A screen's title."
+	},
+	"common.group.joinPolicy.invite": "Invite only",
+	"common.group.joinPolicy.open": "Open to join",
+	"common.group.joinPolicy.request": "Join by request",
+	"common.moderationLabel.copyright": "Copyright Violation",
+	"common.moderationLabel.csae": "Child Safety",
+	"common.moderationLabel.dmcaViolation": "DMCA Violation",
+	"common.moderationLabel.doxxing": "Doxxing",
+	"common.moderationLabel.gore": "Graphic Media",
+	"common.moderationLabel.graphicMedia": "Graphic Media",
+	"common.moderationLabel.harassment": "Harassment",
+	"common.moderationLabel.hide": "Hidden",
+	"common.moderationLabel.misleading": "Misleading",
+	"common.moderationLabel.nsfl": "NSFL",
+	"common.moderationLabel.nudity": "Nudity",
+	"common.moderationLabel.other": "Other",
+	"common.moderationLabel.porn": "Adult Content",
+	"common.moderationLabel.sexual": "Sexual Content",
+	"common.moderationLabel.spam": "Spam",
+	"common.moderationLabel.warn": "Warning",
+	"common.report.anythingElse.label": {
+		"text": "Anything else",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"common.report.anythingElse.placeholder": {
+		"text": "What should the moderators know?",
+		"note": "Shown in an empty field until something is written."
+	},
+	"common.report.reason.copyright": "Copyright",
+	"common.report.reason.misleading": "Misleading",
+	"common.report.reason.nsfw": "Nudity or sexual content",
+	"common.report.reason.nudity": "Nudity",
+	"common.report.reason.other": "Something else",
+	"common.report.reason.rude": "Harassment",
+	"common.report.reason.sexual": "Sexual content",
+	"common.report.reason.spam": "Spam",
+	"common.report.reason.violation": "Breaks a group rule",
+	"common.report.why.label": {
+		"text": "Why",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"crossPost.galleryBlueskyAlready.value": "This gallery is on Bluesky already.",
+	"crossPost.head.title": {
+		"text": "Post to Bluesky",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"crossPost.onlyGallerysPhotographerCan.value": "Only a gallery's photographer can post it to Bluesky.",
+	"crossPost.postBluesky.done": {
+		"text": "Posted to Bluesky",
+		"note": "A button's words once its action is done."
+	},
+	"crossPost.postBluesky.label": "Post to Bluesky",
+	"crossPost.postBluesky.title": "Post to Bluesky",
+	"crossPost.summary.noun.one": "post",
+	"crossPost.summary.noun.other": "posts",
+	"crossPost.viewBluesky.label": "View on Bluesky",
+	"explore.cameras.photos": {
+		"one": "{n} photo",
+		"other": "{n} photos",
+		"note": "Under a camera's name on Explore: how many photos were taken with it. {n} is the count."
+	},
+	"explore.cameras.title": "Cameras",
+	"explore.covers.countNoun": {
+		"one": "{n} gallery",
+		"other": "{n} galleries",
+		"note": "{n} is the count the component draws."
+	},
+	"explore.groups.value": "Groups",
+	"explore.head.description": {
+		"text": "Browse Grain's photo galleries by kind of photography, group, camera and place.",
+		"note": "The page's description, in search results and link previews."
+	},
+	"explore.head.title": {
+		"text": "Explore Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"explore.launch.explore": "Explore",
+	"explore.locations.title": {
+		"text": "Locations",
+		"note": "A screen's title."
+	},
+	"explore.places.galleries": {
+		"one": "{n} gallery",
+		"other": "{n} galleries",
+		"note": "Under a place's name on Explore: how many galleries were made there. {n} is the count."
+	},
+	"explore.places.map.label": {
+		"text": "Map",
+		"note": "A link beside the places on Explore, opening them on a map."
+	},
+	"explore.places.title": "Places",
+	"explore.searchGalleriesAccountsGroups.placeholder": {
+		"text": "Search galleries, accounts and groups",
+		"note": "Shown in an empty field until something is written."
+	},
+	"explore.seeAll.label": {
+		"text": "See all",
+		"note": "A link or menu item."
+	},
+	"explore.summary.noun.one": "place",
+	"explore.summary.noun.other": "places",
+	"feed.addPicture.label": "Add a picture ›",
+	"feed.blockAccount.confirm": {
+		"text": "Block this account? They won't be able to see or interact with your galleries.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"feed.blockAccount.done": {
+		"text": "Unblock account",
+		"note": "A button's words once its action is done."
+	},
+	"feed.blockAccount.label": {
+		"text": "Block account",
+		"note": "A button that acts at once."
+	},
+	"feed.comment.fields.text.placeholder": {
+		"text": "Add a comment…",
+		"note": "Shown in an empty field until something is written."
+	},
+	"feed.comment.label": {
+		"text": "Comment",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"feed.comment.send": {
+		"text": "Post",
+		"note": "The button that sends this form."
+	},
+	"feed.deleteGallery.confirm": {
+		"text": "Delete this gallery? This cannot be undone.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"feed.deleteGallery.label": {
+		"text": "Delete gallery",
+		"note": "A button that acts at once."
+	},
+	"feed.dismiss.label": {
+		"text": "Dismiss",
+		"note": "A button that acts at once."
+	},
+	"feed.editGallery.fields.description.label": {
+		"text": "Description",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"feed.editGallery.fields.description.placeholder": {
+		"text": "Add a description. Supports @mentions, #hashtags, and links.",
+		"note": "Shown in an empty field until something is written."
+	},
+	"feed.editGallery.fields.labels.label": {
+		"text": "Content warning",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"feed.editGallery.fields.labels.options.graphicMedia.label": {
+		"text": "Graphic Media",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"feed.editGallery.fields.labels.options.none.label": {
+		"text": "None",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"feed.editGallery.fields.labels.options.nudity.label": {
+		"text": "Nudity",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"feed.editGallery.fields.labels.options.sexualContent.label": {
+		"text": "Sexual Content",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"feed.editGallery.fields.title.label": {
+		"text": "Title",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"feed.editGallery.fields.title.placeholder": {
+		"text": "Add a title…",
+		"note": "Shown in an empty field until something is written."
+	},
+	"feed.editGallery.label": {
+		"text": "Edit gallery",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"feed.editGallery.send": {
+		"text": "Save",
+		"note": "The button that sends this form."
+	},
+	"feed.favorite.done": {
+		"text": "Favorited",
+		"note": "A button's words once its action is done."
+	},
+	"feed.favorite.label": {
+		"text": "Favorite",
+		"note": "A button that acts at once."
+	},
+	"feed.favorited.lead": "Favorited by",
+	"feed.favorited.others": "others you follow",
+	"feed.follow.done": {
+		"text": "Following",
+		"note": "A button's words once its action is done."
+	},
+	"feed.follow.label": {
+		"text": "Follow",
+		"note": "A button that acts at once."
+	},
+	"feed.gallery.like": {
+		"text": "Favorite",
+		"note": "The label of a favorite button."
+	},
+	"feed.givePicture.value": {
+		"text": "Give {displayName} a picture",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"feed.groupPictureHelpsPeople.value": "A group picture helps people spot it in Explore and beside its galleries. You add it on your group host.",
+	"feed.head.description.byCamera": {
+		"text": "Photo galleries shot on the {camera}, on Grain.",
+		"note": "The page's description, in search results and link previews. {camera}: a camera's make and model."
+	},
+	"feed.head.description.byFeed": {
+		"text": "Photo galleries of {label} photography on Grain.",
+		"note": "The page's description for one of Grain's photography feeds, in search results and link previews. {label}: the feed's name as its record has it, in English (Street, Film)."
+	},
+	"feed.head.description.byName": {
+		"text": "Photo galleries from {name}, on Grain.",
+		"note": "The page's description, in search results and link previews. {name}: a place's name."
+	},
+	"feed.head.description.byTag": {
+		"text": "Photo galleries tagged #{tag} on Grain.",
+		"note": "The page's description, in search results and link previews. {tag}: a hashtag, without the #."
+	},
+	"feed.head.title.byCamera": {
+		"text": "{camera} photos on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {camera}: a camera's make and model."
+	},
+	"feed.head.title.byFeed": {
+		"text": "{label} photography on Grain",
+		"note": "The page's title for one of Grain's photography feeds, in a browser's tab and in search results. {label}: the feed's name as its record has it, in English (Street, Film)."
+	},
+	"feed.head.title.byName": {
+		"text": "Photos from {name} on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {name}: a place's name."
+	},
+	"feed.head.title.byTag": {
+		"text": "#{tag} on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {tag}: a hashtag, without the #."
+	},
+	"feed.head.title.plain": {
+		"text": "Grain: share your photography",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"feed.launch.following": "Following",
+	"feed.launch.forYou": "For you",
+	"feed.launch.galleries": "Galleries",
+	"feed.launch.recent": "Recent",
+	"feed.list.first.label": "Your story",
+	"feed.list.items.groupsHere.text": "Share galleries with your camera club, crew or class.",
+	"feed.list.items.groupsHere.title": "Groups are here",
+	"feed.lookBackYearGrain.value": "A look back at your year on Grain.",
+	"feed.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"feed.muteAccount.done": {
+		"text": "Muted",
+		"note": "A button's words once its action is done."
+	},
+	"feed.muteAccount.label": {
+		"text": "Mute account",
+		"note": "A button that acts at once."
+	},
+	"feed.muteGroup.done": {
+		"text": "Muted",
+		"note": "A button's words once its action is done."
+	},
+	"feed.muteGroup.label": {
+		"text": "Mute group",
+		"note": "A button that acts at once."
+	},
+	"feed.myFeeds.label": {
+		"text": "My feeds",
+		"note": "A link or menu item."
+	},
+	"feed.newGallery.about": {
+		"text": "{galleries} To share with members only, post from your own account and choose the group under Post to.",
+		"note": "{galleries}: a sentence saying posts from the group's account are public, or nothing."
+	},
+	"feed.newGallery.about.galleries.members": "Posts from the group's account are public.",
+	"feed.newGallery.fields.description.label": {
+		"text": "Description",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"feed.newGallery.fields.description.placeholder": {
+		"text": "Add a description. Supports @mentions, #hashtags, and links.",
+		"note": "Shown in an empty field until something is written."
+	},
+	"feed.newGallery.fields.labels.label": {
+		"text": "Content warning",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"feed.newGallery.fields.labels.options.graphicMedia.label": {
+		"text": "Graphic Media",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"feed.newGallery.fields.labels.options.none.label": {
+		"text": "None",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"feed.newGallery.fields.labels.options.nudity.label": {
+		"text": "Nudity",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"feed.newGallery.fields.labels.options.sexualContent.label": {
+		"text": "Sexual Content",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"feed.newGallery.fields.photos.label": {
+		"text": "Photos",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"feed.newGallery.fields.place.label": {
+		"text": "Location",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"feed.newGallery.fields.title.label": {
+		"text": "Title",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"feed.newGallery.fields.title.placeholder": {
+		"text": "Add a title…",
+		"note": "Shown in an empty field until something is written."
+	},
+	"feed.newGallery.fields.to.label": {
+		"text": "Post to",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"feed.newGallery.fields.to.options.profile.label": {
+		"text": "Your profile",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"feed.newGallery.label": {
+		"text": "New gallery",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"feed.newGallery.send": {
+		"text": "Post",
+		"note": "The button that sends this form."
+	},
+	"feed.noGalleries.empty": {
+		"text": "No galleries",
+		"note": "Shown where a list has nothing in it."
+	},
+	"feed.openWrapped.label": "Open Wrapped ›",
+	"feed.pinFeed.label": {
+		"text": "Pin feed",
+		"note": "A button that acts at once."
+	},
+	"feed.postBluesky.label": "Post to Bluesky",
+	"feed.remove.confirm": {
+		"text": "Take this gallery out of {displayName}? It stays on your profile.",
+		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"feed.remove.done": {
+		"text": "Removed",
+		"note": "A button's words once its action is done."
+	},
+	"feed.remove.label": {
+		"text": "Remove from {displayName}",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"feed.report.about": "Breaks the group's rules. Admins will see it was you.",
+	"feed.report.fields.reason.placeholder": {
+		"text": "What should the admins know?",
+		"note": "Shown in an empty field until something is written."
+	},
+	"feed.report.fields.reasonType.label": {
+		"text": "What's wrong with it?",
+		"note": "A form field's label."
+	},
+	"feed.report.fields.reasonType.options.reasonRude.label": {
+		"text": "Rude or harassing",
+		"note": "One option of a form's choice."
+	},
+	"feed.report.fields.rule.label": {
+		"text": "Which rule",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"feed.report.fields.rule.options.noneParticular.label": {
+		"text": "None in particular",
+		"note": "One option of a form's choice."
+	},
+	"feed.report.label": {
+		"text": "Report to {displayName}",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"feed.report.send": {
+		"text": "Report",
+		"note": "The button that sends this form."
+	},
+	"feed.report.title": {
+		"text": "Report to {displayName} admins",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"feed.seeHowGroupsWork.label": "See how groups work ›",
+	"feed.share.label": {
+		"text": "Share",
+		"note": "A link or menu item."
+	},
+	"feed.suggested.value": "Suggested for you",
+	"feed.summary.noun.one": "gallery",
+	"feed.summary.noun.other": "galleries",
+	"feed.tabs.items.following.label": {
+		"text": "Following",
+		"note": "A tab's name."
+	},
+	"feed.tabs.items.forYou.label": {
+		"text": "For You",
+		"note": "A tab's name."
+	},
+	"feed.tabs.items.recent.label": {
+		"text": "Recent",
+		"note": "A tab's name."
+	},
+	"feed.unmuteAccount.done": {
+		"text": "Unmuted",
+		"note": "A button's words once its action is done."
+	},
+	"feed.unmuteAccount.label": {
+		"text": "Unmute account",
+		"note": "A button that acts at once."
+	},
+	"feed.unpinFeed.label": {
+		"text": "Unpin feed",
+		"note": "A button that acts at once."
+	},
+	"feed.viewBluesky.label": "View on Bluesky",
+	"feed.wrappedHere.value": {
+		"text": "Your {year} Wrapped is here",
+		"note": "{year}: a year, as 2026."
+	},
+	"followers.head.title": {
+		"text": "Followers of {actor} on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {actor}: an account's handle or DID, as the page's address names it."
+	},
+	"followers.noFollowersYet.empty": {
+		"text": "No followers yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"followers.summary.noun.one": "follower",
+	"followers.summary.noun.other": "followers",
+	"followers.title": {
+		"text": "Followers",
+		"note": "A screen's title."
+	},
+	"following.followsNoOneYet.empty": {
+		"text": "Follows no one yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"following.head.title": {
+		"text": "Followed by {actor} on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {actor}: an account's handle or DID, as the page's address names it."
+	},
+	"following.summary.noun.one": "account followed",
+	"following.summary.noun.other": "accounts followed",
+	"following.title": {
+		"text": "Following",
+		"note": "A screen's title."
+	},
+	"galleryFavorites.favorited.title": {
+		"text": "Favorited by",
+		"note": "A screen's title."
+	},
+	"galleryFavorites.head.title": {
+		"text": "Favorited by, on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"galleryFavorites.noFavoritesYet.empty": {
+		"text": "No favorites yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"galleryFavorites.summary.noun.one": "favorite",
+	"galleryFavorites.summary.noun.other": "favorites",
+	"galleryView.addComment.label": "Add a comment…",
+	"galleryView.addComment.signIn": {
+		"text": "Sign in to comment",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"galleryView.comment.fields.text.placeholder": {
+		"text": "Add a comment…",
+		"note": "Shown in an empty field until something is written."
+	},
+	"galleryView.comment.label": {
+		"text": "Comment",
+		"note": "The button opening the comment form, and what the comment field under a gallery names as its button, read by screen readers: one word for both, as they must match."
+	},
+	"galleryView.comment.send": {
+		"text": "Post",
+		"note": "The button that sends this form."
+	},
+	"galleryView.comments.empty": {
+		"text": "No comments yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"galleryView.comments.title": "Comments",
+	"galleryView.deleteGallery.confirm": {
+		"text": "Delete this gallery? This cannot be undone.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"galleryView.deleteGallery.label": {
+		"text": "Delete gallery",
+		"note": "A button that acts at once."
+	},
+	"galleryView.editGallery.fields.description.label": {
+		"text": "Description",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"galleryView.editGallery.fields.description.placeholder": {
+		"text": "Add a description. Supports @mentions, #hashtags, and links.",
+		"note": "Shown in an empty field until something is written."
+	},
+	"galleryView.editGallery.fields.labels.label": {
+		"text": "Content warning",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"galleryView.editGallery.fields.labels.options.graphicMedia.label": {
+		"text": "Graphic Media",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"galleryView.editGallery.fields.labels.options.none.label": {
+		"text": "None",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"galleryView.editGallery.fields.labels.options.nudity.label": {
+		"text": "Nudity",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"galleryView.editGallery.fields.labels.options.sexualContent.label": {
+		"text": "Sexual Content",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"galleryView.editGallery.fields.title.label": {
+		"text": "Title",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"galleryView.editGallery.fields.title.placeholder": {
+		"text": "Add a title…",
+		"note": "Shown in an empty field until something is written."
+	},
+	"galleryView.editGallery.label": {
+		"text": "Edit gallery",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"galleryView.editGallery.send": {
+		"text": "Save",
+		"note": "The button that sends this form."
+	},
+	"galleryView.favorite.done": {
+		"text": "Favorited",
+		"note": "A button's words once its action is done."
+	},
+	"galleryView.favorite.label": {
+		"text": "Favorite",
+		"note": "A button that acts at once."
+	},
+	"galleryView.favorited.lead": "Favorited by",
+	"galleryView.favorited.others": "others you follow",
+	"galleryView.gallery.like": {
+		"text": "Favorite",
+		"note": "The label of a favorite button."
+	},
+	"galleryView.gallery.title": {
+		"text": "Gallery",
+		"note": "A screen's title."
+	},
+	"galleryView.head.description.withPlace": {
+		"one": "{n} photo by {displayName} in {locationDisplay} on Grain.",
+		"other": "{n} photos by {displayName} in {locationDisplay} on Grain.",
+		"note": "The page's description, in search results and link previews. {displayName}: an account's or a group's display name, else its handle. {locationDisplay}: a place's name. {n}: a number."
+	},
+	"galleryView.head.description.withoutPlace": {
+		"one": "{n} photo by {displayName} on Grain.",
+		"other": "{n} photos by {displayName} on Grain.",
+		"note": "The page's description, in search results and link previews. {displayName}: an account's or a group's display name, else its handle. {n}: a number."
+	},
+	"galleryView.head.imageAlt": {
+		"one": "{title}, {n} photo by {displayName}",
+		"other": "{title}, {n} photos by {displayName}",
+		"note": "The page's picture, described for those who can't see it. {displayName}: an account's or a group's display name, else its handle. {n}: a number. {title}: a gallery's title (or \"Gallery\" where it has none)."
+	},
+	"galleryView.head.imageAlt.title": {
+		"text": "Gallery",
+		"note": "The page's picture, described for those who can't see it."
+	},
+	"galleryView.head.title": {
+		"text": "Gallery",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"galleryView.head.title.grain": {
+		"text": "{title} by {displayName} on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {displayName}: an account's or a group's display name, else its handle. {title}: a gallery's title (or \"Gallery\" where it has none)."
+	},
+	"galleryView.leftOnlyCanSee.value": {
+		"text": "You left {displayName}. Only you can see this gallery.",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"galleryView.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"galleryView.moveInto.about": {
+		"text": "Only members of {displayName} will see it, and the public gallery is removed. Favorites and comments won't come with it.",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"galleryView.moveInto.fields.title.label": {
+		"text": "Title",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"galleryView.moveInto.label": {
+		"text": "Move into {displayName}",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"galleryView.moveInto.send": {
+		"text": "Move",
+		"note": "The button that sends this form."
+	},
+	"galleryView.postBluesky.done": {
+		"text": "Posted to Bluesky",
+		"note": "A button's words once its action is done."
+	},
+	"galleryView.postBluesky.label": "Post to Bluesky",
+	"galleryView.records.activity.noun.one": "gallery",
+	"galleryView.records.activity.noun.other": "galleries",
+	"galleryView.records.activity.verb": "Posted",
+	"galleryView.remove.confirm": {
+		"text": "Take this gallery out of {displayName}? It stays on your profile.",
+		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"galleryView.remove.done": {
+		"text": "Removed",
+		"note": "A button's words once its action is done."
+	},
+	"galleryView.remove.label": {
+		"text": "Remove from {displayName}",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"galleryView.reply.fields.text.placeholder": {
+		"text": "Write your reply",
+		"note": "Shown in an empty field until something is written."
+	},
+	"galleryView.reply.label": {
+		"text": "Reply",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"galleryView.reply.send": {
+		"text": "Post",
+		"note": "The button that sends this form."
+	},
+	"galleryView.report.about": "Breaks the group's rules. Admins will see it was you.",
+	"galleryView.report.fields.reason.placeholder": {
+		"text": "What should the admins know?",
+		"note": "Shown in an empty field until something is written."
+	},
+	"galleryView.report.fields.reasonType.label": {
+		"text": "What's wrong with it?",
+		"note": "A form field's label."
+	},
+	"galleryView.report.fields.reasonType.options.reasonRude.label": {
+		"text": "Rude or harassing",
+		"note": "One option of a form's choice."
+	},
+	"galleryView.report.fields.rule.label": {
+		"text": "Which rule",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"galleryView.report.fields.rule.options.noneParticular.label": {
+		"text": "None in particular",
+		"note": "One option of a form's choice."
+	},
+	"galleryView.report.label": {
+		"text": "Report to {displayName}",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"galleryView.report.send": {
+		"text": "Report",
+		"note": "The button that sends this form."
+	},
+	"galleryView.report.title": {
+		"text": "Report to {displayName} admins",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"galleryView.share.label": {
+		"text": "Share",
+		"note": "A link or menu item."
+	},
+	"galleryView.summary.noun.one": "gallery",
+	"galleryView.summary.noun.other": "galleries",
+	"galleryView.text.prefix": {
+		"text": "More galleries from @",
+		"note": "Drawn right before a value from the data, on the same line: keep its space."
+	},
+	"galleryView.viewBluesky.label": "View on Bluesky",
+	"groupMembers.admins.value": {
+		"text": "Admins · {admins}",
+		"note": "{admins}: a number of admins."
+	},
+	"groupMembers.head.title": {
+		"text": "Members on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"groupMembers.leaveGroup.confirm": {
+		"text": "Leave {displayName}? Your galleries stay on your profile.",
+		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"groupMembers.leaveGroup.label": {
+		"text": "Leave group",
+		"note": "A button that acts at once."
+	},
+	"groupMembers.leaveGroup.reason": "Add another admin on the group host first.",
+	"groupMembers.manageGroupHost.label": "Manage on group host",
+	"groupMembers.member.value": "You · Member",
+	"groupMembers.members.value": "Members",
+	"groupMembers.members.value.members": {
+		"text": "Members · {members}",
+		"note": "{members}: a number of members."
+	},
+	"groupMembers.membership.label": {
+		"text": "Your membership",
+		"note": "A menu's button."
+	},
+	"groupMembers.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"groupMembers.noMembersMatch.value": "No members match.",
+	"groupMembers.onlyMembersSeeWhos.value": "Only members see who's in this group.",
+	"groupMembers.requests.value": {
+		"text": "Requests ({requests})",
+		"note": "{requests}: a number of requests to join."
+	},
+	"groupMembers.searchMembers.placeholder": {
+		"text": "Search members",
+		"note": "Shown in an empty field until something is written."
+	},
+	"groupMembers.summary.noun.one": "member",
+	"groupMembers.summary.noun.other": "members",
+	"groupMembers.text.prefix": {
+		"text": "You · ",
+		"note": "Drawn right before a value from the data, on the same line: keep its space."
+	},
+	"groupRules.head.title": {
+		"text": "Rules on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"groupRules.membersAgreeTheseWhen.value": "Members agree to these when they join.",
+	"groupRules.noRulesYet.empty": {
+		"text": "No rules yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"groupRules.rules.title": {
+		"text": "Rules",
+		"note": "A screen's title."
+	},
+	"groups.findGroup.value": "Find a group",
+	"groups.getStarted.value": "Get started",
+	"groups.head.description": {
+		"text": "Share galleries with your camera club, crew or class. How groups on Grain work, how to start one, and groups to join.",
+		"note": "The page's description, in search results and link previews."
+	},
+	"groups.head.title": {
+		"text": "Groups on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"groups.howGroupsWork.value": "How groups work",
+	"groups.image.alt": "A crowd of photographers in rows, each behind a camera, and one turned round to shoot you",
+	"groups.list.items.bringPeople.text": "Invite people from the group host, or share the group's page on Grain so they can join or ask to.",
+	"groups.list.items.bringPeople.title": "Bring people in",
+	"groups.list.items.connectGrain.text": "Open your group's page on Grain, press Connect Grain and approve it on the group host. Grain can then show the group's members and galleries. To keep them for members, choose Make galleries members-only from the page's ⋯ menu.",
+	"groups.list.items.connectGrain.title": "Connect Grain",
+	"groups.list.items.groupAccount.text": "Each group has its own handle and profile, like @riders.groups.grain.social. Nobody signs in to it: its admins run it from their own accounts.",
+	"groups.list.items.groupAccount.title": "A group is an account",
+	"groups.list.items.joinWay.text": "Anyone can join, an admin approves who asks, or it's invite only. Each group decides.",
+	"groups.list.items.joinWay.title": "Join your way",
+	"groups.list.items.openDesign.text": "Groups run on [Atmosphere Groups](https://www.atmospheregroups.org), an open standard. Grain hosts them at groups.grain.social, and a group can move to another host with its members.",
+	"groups.list.items.openDesign.title": "Open by design",
+	"groups.list.items.photosStayYours.text": "A gallery you post to a group is kept in your own account, not the group's.",
+	"groups.list.items.photosStayYours.title": "Your photos stay yours",
+	"groups.list.items.publicMembersOnly.text": "A group shows its galleries to everyone, or an admin makes them members-only from the group's page.",
+	"groups.list.items.publicMembersOnly.title": "Public or members-only",
+	"groups.list.items.rulesModerators.text": "Members agree to a group's rules when they join. Its moderators look after them, and anyone can report what breaks them.",
+	"groups.list.items.rulesModerators.title": "Rules and moderators",
+	"groups.list.items.shareGalleries.text": "Members press Add a gallery on the group's page, and the group's galleries show there for everyone it's shared with.",
+	"groups.list.items.shareGalleries.title": "Share galleries",
+	"groups.list.items.startGroup.text": "Once your account is a week old, Grain sends you to groups.grain.social, signed in with the account you use on Grain. Give the group a name, an address and how people join. You're its first admin.",
+	"groups.list.items.startGroup.title": "Start a group",
+	"groups.memberCount.countNoun": {
+		"one": "{n} member",
+		"other": "{n} members",
+		"note": "{n} is the count the component draws."
+	},
+	"groups.noGroupsYetStart.empty": {
+		"text": "No groups yet. Start the first one.",
+		"note": "Shown where a list has nothing in it."
+	},
+	"groups.sharePeople.kicker": "New on Grain",
+	"groups.sharePeople.subtitle": "Groups gather galleries from a camera club, a riding crew, a film class or a trip in one place, with their own members, rules and moderators.",
+	"groups.sharePeople.title": "Share with your people",
+	"groups.start.canStartGroup.value": "You can start a group on",
+	"groups.start.grainCantVouchAccount.value": "Grain can't vouch for this account right now. You can still join groups.",
+	"groups.start.grainCouldntCheckAccount.value": "Grain couldn't check your account just now. Try again in a moment.",
+	"groups.start.grainCouldntSendJust.value": "Grain couldn't send you on just now. Try again in a moment.",
+	"groups.start.minimumAge.countNoun": {
+		"one": "Grain vouches for accounts at least {n} day old.",
+		"other": "Grain vouches for accounts at least {n} days old.",
+		"note": "{n} is the count the component draws."
+	},
+	"groups.start.signStartGroup.value": "Sign in to start a group.",
+	"groups.start.startGroup.label": "Start a group",
+	"groups.start.startingGroupGrainIsnt.value": "Starting a group from Grain isn't open yet. Check back soon.",
+	"groups.start.text.value.accountAge.noHistory": "Grain can't vouch for a did:web account yet.",
+	"groups.start.text.value.accountAge.unknown": "Couldn't check your account's age. Try again soon.",
+	"groups.summary.noun.one": "group",
+	"groups.summary.noun.other": "groups",
+	"groups.title": {
+		"text": "Groups",
+		"note": "A screen's title."
+	},
+	"knownFollowers.followersKnow.title": "Followers you know",
+	"knownFollowers.head.title": {
+		"text": "Followers you know on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"knownFollowers.noFollowersYet.empty": {
+		"text": "No followers yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"knownFollowers.summary.noun.one": "follower",
+	"knownFollowers.summary.noun.other": "followers",
+	"moderationActions.accountSuspendedCanAppeal.value": "Your account is suspended. You can appeal below.",
+	"moderationActions.appeal.fields.reason.label": {
+		"text": "Why",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"moderationActions.appeal.fields.reason.placeholder": {
+		"text": "Tell Grain's moderators why this should be undone",
+		"note": "Shown in an empty field until something is written."
+	},
+	"moderationActions.appeal.label": {
+		"text": "Appeal",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"moderationActions.appeal.send": {
+		"text": "Appeal",
+		"note": "The button that sends this form."
+	},
+	"moderationActions.appeal.title": "Appeal to Grain's moderators",
+	"moderationActions.head.title": {
+		"text": "Moderation of your account on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"moderationActions.moderationAccount.title": "Moderation of your account",
+	"moderationActions.notAvailableYet.title": "Not available yet",
+	"moderationActions.nothingHere.text": "When Grain's moderators act on your account or posts, it shows here.",
+	"moderationActions.nothingHere.title": {
+		"text": "Nothing here",
+		"note": "What an empty screen says."
+	},
+	"moderationActions.postsWereTakenDown.value": {
+		"text": "{strikes} posts were taken down in the last 90 days. More could suspend your account.",
+		"note": "{strikes}: a number of posts, 2 or more."
+	},
+	"moderationActions.signIn": {
+		"text": "Sign in to see the moderation of your account",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"moderationActions.summary.noun.one": "moderation action",
+	"moderationActions.summary.noun.other": "moderation actions",
+	"moderationActions.text.prefix": {
+		"text": "Label: ",
+		"note": "Drawn right before a value from the data, on the same line: keep its space."
+	},
+	"moderationActions.text.value.subjectKind.account": "Your account",
+	"moderationActions.text.value.subjectKind.comment": "Your comment",
+	"moderationActions.text.value.subjectKind.gallery": "Your gallery",
+	"moderationActions.text.value.subjectKind.photo": "Your photo",
+	"moderationActions.text.value.subjectKind.record": "Your post",
+	"moderationActions.text.value.subjectKind.story": "Your story",
+	"moderationActions.text.words.denied": "Appeal turned down",
+	"moderationActions.text.words.granted": "Appeal accepted",
+	"moderationActions.text.words.labeled": "Labeled",
+	"moderationActions.text.words.pending": "Appeal pending",
+	"moderationActions.text.words.restored": "Restored",
+	"moderationActions.text.words.takedown": "Taken down",
+	"moderationActions.text.words.unlabeled": "Label removed",
+	"moderationActions.x1PostWasTaken.value": "1 post was taken down in the last 90 days.",
+	"moderationReports.accountPost.value": "An account or post",
+	"moderationReports.head.title": {
+		"text": "Your reports on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"moderationReports.noReports.text": "Reports you make show here, with what came of them.",
+	"moderationReports.noReports.title": {
+		"text": "No reports",
+		"note": "What an empty screen says."
+	},
+	"moderationReports.notAvailableYet.title": "Not available yet",
+	"moderationReports.reports.title": {
+		"text": "Your reports",
+		"note": "A screen's title."
+	},
+	"moderationReports.signIn": {
+		"text": "Sign in to see your reports",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"moderationReports.summary.noun.one": "report",
+	"moderationReports.summary.noun.other": "reports",
+	"moderationReports.text.prefix": {
+		"text": "Reported for ",
+		"note": "Drawn right before a value from the data, on the same line: keep its space."
+	},
+	"moderationReports.text.words.actionTaken": "Action taken",
+	"moderationReports.text.words.noAction": "No action taken",
+	"moderationReports.text.words.pending": "Pending review",
+	"moderationReports.text.words.resolved": "Reviewed",
+	"mutes.head.title": {
+		"text": "Muted accounts on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"mutes.mutedUsers.title": {
+		"text": "Muted users",
+		"note": "A screen's title."
+	},
+	"mutes.summary.noun.one": "muted account",
+	"mutes.summary.noun.other": "muted accounts",
+	"mutes.unmute.done": {
+		"text": "Unmuted",
+		"note": "A button's words once its action is done."
+	},
+	"mutes.unmute.label": {
+		"text": "Unmute",
+		"note": "A button that acts at once."
+	},
+	"mutes.youveMutedNoOne.empty": {
+		"text": "You've muted no one",
+		"note": "Shown where a list has nothing in it."
+	},
+	"notifications.accept.label": {
+		"text": "Accept",
+		"note": "A button that acts at once."
+	},
+	"notifications.byline.others.countNoun": {
+		"one": "and {n} other",
+		"other": "and {n} others",
+		"note": "{n} is the count the component draws."
+	},
+	"notifications.byline.text.value.reason.commentFavorite": "favorited your comment",
+	"notifications.byline.text.value.reason.follow": "followed you",
+	"notifications.byline.text.value.reason.galleryComment": "commented on your gallery",
+	"notifications.byline.text.value.reason.galleryCommentMention": "mentioned you in a comment",
+	"notifications.byline.text.value.reason.galleryFavorite": "favorited your gallery",
+	"notifications.byline.text.value.reason.galleryMention": "mentioned you in a gallery",
+	"notifications.byline.text.value.reason.groupAdmitted": "let you in",
+	"notifications.byline.text.value.reason.groupRemoved": "took your gallery out of the group",
+	"notifications.byline.text.value.reason.reply": "replied to your comment",
+	"notifications.byline.text.value.reason.storyComment": "commented on your story",
+	"notifications.byline.text.value.reason.storyFavorite": "favorited your story",
+	"notifications.dismiss.label": {
+		"text": "Dismiss",
+		"note": "A button that acts at once."
+	},
+	"notifications.head.title": {
+		"text": "Notifications on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"notifications.invitedJoin.value": {
+		"text": "{displayName} invited you to join",
+		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"notifications.invites.title": "Invites",
+	"notifications.launch.notifications": "Notifications",
+	"notifications.link.label.reason.appealDenied": "See the moderation of your account",
+	"notifications.link.label.reason.appealGranted": "See the moderation of your account",
+	"notifications.link.label.reason.moderationLabeled": "See the moderation of your account",
+	"notifications.link.label.reason.moderationRestored": "See the moderation of your account",
+	"notifications.link.label.reason.moderationTakedown": "See the moderation of your account",
+	"notifications.link.label.reason.moderationUnlabeled": "See the moderation of your account",
+	"notifications.link.label.reason.reportActioned": "See your reports",
+	"notifications.link.label.reason.reportDismissed": "See your reports",
+	"notifications.noNotificationsYet.empty": {
+		"text": "No notifications yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"notifications.signIn": {
+		"text": "Sign in to see your notifications",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"notifications.summary.noun.one": "notification",
+	"notifications.summary.noun.other": "notifications",
+	"notifications.text.prefix": {
+		"text": "accepted your appeal and removed the ",
+		"note": "Drawn right before a value from the data, on the same line: keep its space."
+	},
+	"notifications.text.prefix.label": "Label: ",
+	"notifications.text.suffix": {
+		"text": " label",
+		"note": "Drawn right after a value from the data, on the same line: keep its space."
+	},
+	"notifications.text.value.subjectKind.account": "accepted your appeal and restored your account",
+	"notifications.text.value.subjectKind.comment": "accepted your appeal and restored your comment",
+	"notifications.text.value.subjectKind.gallery": "accepted your appeal and restored your gallery",
+	"notifications.text.value.subjectKind.photo": "accepted your appeal and restored your photo",
+	"notifications.text.value.subjectKind.record": "accepted your appeal and restored your post",
+	"notifications.text.value.subjectKind.story": "accepted your appeal and restored your story",
+	"notifications.text.words.appealDeniedAccount": "turned down your appeal about your account",
+	"notifications.text.words.appealDeniedComment": "turned down your appeal about your comment",
+	"notifications.text.words.appealDeniedGallery": "turned down your appeal about your gallery",
+	"notifications.text.words.appealDeniedPhoto": "turned down your appeal about your photo",
+	"notifications.text.words.appealDeniedRecord": "turned down your appeal about your post",
+	"notifications.text.words.appealDeniedStory": "turned down your appeal about your story",
+	"notifications.text.words.moderationLabeledAccount": "labeled your account",
+	"notifications.text.words.moderationLabeledComment": "labeled your comment",
+	"notifications.text.words.moderationLabeledGallery": "labeled your gallery",
+	"notifications.text.words.moderationLabeledPhoto": "labeled your photo",
+	"notifications.text.words.moderationLabeledRecord": "labeled your post",
+	"notifications.text.words.moderationLabeledStory": "labeled your story",
+	"notifications.text.words.moderationRestoredAccount": "restored your account",
+	"notifications.text.words.moderationRestoredComment": "restored your comment",
+	"notifications.text.words.moderationRestoredGallery": "restored your gallery",
+	"notifications.text.words.moderationRestoredPhoto": "restored your photo",
+	"notifications.text.words.moderationRestoredRecord": "restored your post",
+	"notifications.text.words.moderationRestoredStory": "restored your story",
+	"notifications.text.words.moderationTakedownAccount": "took down your account",
+	"notifications.text.words.moderationTakedownComment": "took down your comment",
+	"notifications.text.words.moderationTakedownGallery": "took down your gallery",
+	"notifications.text.words.moderationTakedownPhoto": "took down your photo",
+	"notifications.text.words.moderationTakedownRecord": "took down your post",
+	"notifications.text.words.moderationTakedownStory": "took down your story",
+	"notifications.text.words.moderationUnlabeledAccount": "removed a label from your account",
+	"notifications.text.words.moderationUnlabeledComment": "removed a label from your comment",
+	"notifications.text.words.moderationUnlabeledGallery": "removed a label from your gallery",
+	"notifications.text.words.moderationUnlabeledPhoto": "removed a label from your photo",
+	"notifications.text.words.moderationUnlabeledRecord": "removed a label from your post",
+	"notifications.text.words.moderationUnlabeledStory": "removed a label from your story",
+	"notifications.text.words.reportActioned": "reviewed your report and took action",
+	"notifications.text.words.reportDismissed": "reviewed your report and took no action",
+	"parts.accountReport.reportAccount.label": {
+		"text": "Report account",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"parts.accountReport.reportAccount.send": {
+		"text": "Report",
+		"note": "The button that sends this form."
+	},
+	"parts.accountReport.reportAccount.title": "Report this account",
+	"parts.comment.deleteComment.confirm": {
+		"text": "Delete this comment?",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"parts.comment.deleteComment.label": {
+		"text": "Delete comment",
+		"note": "A button that acts at once."
+	},
+	"parts.comment.favorite.done": {
+		"text": "Favorited",
+		"note": "A button's words once its action is done."
+	},
+	"parts.comment.favorite.label": {
+		"text": "Favorite",
+		"note": "A button that acts at once."
+	},
+	"parts.comment.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"parts.comment.report.label": {
+		"text": "Report",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"parts.comment.report.send": {
+		"text": "Report",
+		"note": "The button that sends this form."
+	},
+	"parts.comment.report.title": "Report this comment",
+	"parts.convoMenu.leaveConversation.answer": {
+		"text": "Leave",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"parts.convoMenu.leaveConversation.confirm": {
+		"text": "Leave this conversation? It goes away until {displayName} writes again.",
+		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
+	},
+	"parts.convoMenu.leaveConversation.label": {
+		"text": "Leave conversation",
+		"note": "A button that acts at once."
+	},
+	"parts.convoMute.mute.done": {
+		"text": "Muted",
+		"note": "A button's words once its action is done."
+	},
+	"parts.convoMute.mute.label": {
+		"text": "Mute",
+		"note": "A button that acts at once."
+	},
+	"parts.convoMute.unmute.done": {
+		"text": "Unmuted",
+		"note": "A button's words once its action is done."
+	},
+	"parts.convoMute.unmute.label": {
+		"text": "Unmute",
+		"note": "A button that acts at once."
+	},
+	"parts.galleryByline.text.value": "and",
+	"parts.galleryReport.report.label": {
+		"text": "Report",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"parts.galleryReport.report.send": {
+		"text": "Report",
+		"note": "The button that sends this form."
+	},
+	"parts.galleryReport.report.title": "Report this gallery",
+	"parts.galleryReportToGrain.reportGrain.label": "Report to Grain",
+	"parts.galleryReportToGrain.reportGrain.send": {
+		"text": "Report",
+		"note": "The button that sends this form."
+	},
+	"parts.galleryReportToGrain.reportGrain.title": "Report to Grain: breaks Grain's rules",
+	"parts.messageReport.report.label": {
+		"text": "Report",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"parts.messageReport.report.send": {
+		"text": "Report",
+		"note": "The button that sends this form."
+	},
+	"parts.messageReport.report.title": "Report this message",
+	"parts.storyMenu.deleteStory.confirm": {
+		"text": "Delete this story?",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"parts.storyMenu.deleteStory.label": {
+		"text": "Delete story",
+		"note": "A button that acts at once."
+	},
+	"parts.storyMenu.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"parts.storyMenu.report.label": {
+		"text": "Report",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"parts.storyMenu.report.send": {
+		"text": "Report",
+		"note": "The button that sends this form."
+	},
+	"parts.storyMenu.report.title": "Report this story",
+	"search.head.title.byQ": {
+		"text": "“{q}” on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {q}: the words searched for."
+	},
+	"search.head.title.plain": {
+		"text": "Search Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"search.searchGalleriesAccountsGroups.placeholder": {
+		"text": "Search galleries, accounts and groups",
+		"note": "Shown in an empty field until something is written."
+	},
+	"search.summary.noun.one": "gallery",
+	"search.summary.noun.other": "galleries",
+	"search.tabs.items.accounts.label": {
+		"text": "Accounts",
+		"note": "A tab's name."
+	},
+	"search.tabs.items.galleries.label": {
+		"text": "Galleries",
+		"note": "A tab's name."
+	},
+	"searchPeople.head.title.byQ": {
+		"text": "Accounts matching “{q}” on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {q}: the words searched for."
+	},
+	"searchPeople.head.title.plain": {
+		"text": "Search Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"searchPeople.noAccountsFound.empty": {
+		"text": "No accounts found",
+		"note": "Shown where a list has nothing in it."
+	},
+	"searchPeople.searchGalleriesAccountsGroups.placeholder": {
+		"text": "Search galleries, accounts and groups",
+		"note": "Shown in an empty field until something is written."
+	},
+	"searchPeople.summary.noun.one": "account",
+	"searchPeople.summary.noun.other": "accounts",
+	"searchPeople.tabs.items.accounts.label": {
+		"text": "Accounts",
+		"note": "A tab's name."
+	},
+	"searchPeople.tabs.items.galleries.label": {
+		"text": "Galleries",
+		"note": "A tab's name."
+	},
+	"settings.account.title": {
+		"text": "Account",
+		"note": "A screen's title."
+	},
+	"settings.accounts.value": "Accounts",
+	"settings.app.label": "In the app",
+	"settings.appearance.title": {
+		"text": "Appearance",
+		"note": "A screen's title."
+	},
+	"settings.comments.value": "Comments",
+	"settings.copyDID.label": {
+		"text": "Copy DID",
+		"note": "A link or menu item."
+	},
+	"settings.copyHandle.label": {
+		"text": "Copy handle",
+		"note": "A link or menu item."
+	},
+	"settings.defaultsNewUploads.value": "Defaults for new uploads",
+	"settings.deleteAccount.confirm": {
+		"text": "Delete your Grain account?\n\nThis removes all your Grain galleries, stories, photos, favorites, comments, follows, blocks, and profile. Your atproto identity is separate and is not affected. This cannot be undone.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"settings.deleteAccount.label": {
+		"text": "Delete account",
+		"note": "A button that acts at once."
+	},
+	"settings.favorites.value": "Favorites",
+	"settings.feed.value": "Feed",
+	"settings.feeds.items.architecture.label": {
+		"text": "Architecture",
+		"note": "The name of Grain's feed of architecture photography, among the feeds to pin."
+	},
+	"settings.feeds.items.blackAndWhite.label": {
+		"text": "Black & White",
+		"note": "The name of Grain's feed of black & white photography, among the feeds to pin."
+	},
+	"settings.feeds.items.film.label": {
+		"text": "Film",
+		"note": "The name of Grain's feed of film photography, among the feeds to pin."
+	},
+	"settings.feeds.items.following.label": "Following",
+	"settings.feeds.items.forYou.label": "For You",
+	"settings.feeds.items.landscape.label": {
+		"text": "Landscape",
+		"note": "The name of Grain's feed of landscape photography, among the feeds to pin."
+	},
+	"settings.feeds.items.recent.label": "Recent",
+	"settings.feeds.items.street.label": {
+		"text": "Street",
+		"note": "The name of Grain's feed of street photography, among the feeds to pin."
+	},
+	"settings.feeds.items.wildlife.label": {
+		"text": "Wildlife",
+		"note": "The name of Grain's feed of wildlife photography, among the feeds to pin."
+	},
+	"settings.feeds.title": "Feeds",
+	"settings.from.label": {
+		"text": "From",
+		"note": "A choice and its options."
+	},
+	"settings.from.options.all.label": {
+		"text": "Everyone",
+		"note": "A choice and its options."
+	},
+	"settings.from.options.follows.label": "People I follow",
+	"settings.from.options.none.label": {
+		"text": "No one",
+		"note": "A choice and its options."
+	},
+	"settings.head.title": {
+		"text": "Settings on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"settings.includeCameraData.about": "Make, model, and exposure info",
+	"settings.includeCameraData.label": "Include camera data",
+	"settings.includeLocation.about": "Auto-detected from photo metadata",
+	"settings.includeLocation.label": {
+		"text": "Include location",
+		"note": "A switch's label."
+	},
+	"settings.list.items.account.label": "Account",
+	"settings.list.items.appearance.label": "Appearance",
+	"settings.list.items.blockedAccounts.label": "Blocked accounts",
+	"settings.list.items.childSafetyStandards.label": "Child Safety Standards",
+	"settings.list.items.communityGuidelines.label": "Community Guidelines",
+	"settings.list.items.copyrightPolicy.label": "Copyright Policy",
+	"settings.list.items.dID.label": "DID",
+	"settings.list.items.feeds.label": "Feeds",
+	"settings.list.items.following.label": "Following",
+	"settings.list.items.forYou.label": "For You",
+	"settings.list.items.handle.label": "Handle",
+	"settings.list.items.messages.label": "Messages",
+	"settings.list.items.moderation.label": "Moderation",
+	"settings.list.items.moderationAccount.about": "What Grain's moderators did to your account or posts",
+	"settings.list.items.moderationAccount.label": "Moderation of your account",
+	"settings.list.items.mutedAccounts.label": "Muted accounts",
+	"settings.list.items.notifications.label": "Notifications",
+	"settings.list.items.privacy.label": "Privacy",
+	"settings.list.items.privacyPolicy.label": "Privacy Policy",
+	"settings.list.items.protocol.label": "AT Protocol",
+	"settings.list.items.recent.label": "Recent",
+	"settings.list.items.reports.about": "What you reported, and what came of it",
+	"settings.list.items.reports.label": "Your reports",
+	"settings.list.items.signOut.label": "Sign out",
+	"settings.list.items.termsService.label": "Terms of Service",
+	"settings.mentions.value": "Mentions",
+	"settings.messages.title": {
+		"text": "Messages",
+		"note": "A screen's title."
+	},
+	"settings.moderation.title": {
+		"text": "Moderation",
+		"note": "A screen's title."
+	},
+	"settings.moderation.value": "Moderation",
+	"settings.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"settings.myFeeds.title": {
+		"text": "My feeds",
+		"note": "A screen's title."
+	},
+	"settings.newFollowers.value": "New followers",
+	"settings.notifications.title": {
+		"text": "Notifications",
+		"note": "A screen's title."
+	},
+	"settings.overHomeFeedOrder.value": "Over your home feed, in this order",
+	"settings.pin.label": {
+		"text": "Pin",
+		"note": "A button that acts at once."
+	},
+	"settings.pinFromItsPage.value": {
+		"text": "Pin a feed, a camera, a place or a hashtag from its page to add it here.",
+		"note": "Under the pinned feeds: how to pin another."
+	},
+	"settings.pinnedFeed.moveDown.label": {
+		"text": "Move down",
+		"note": "A button that acts at once."
+	},
+	"settings.pinnedFeed.moveUp.label": {
+		"text": "Move up",
+		"note": "A button that acts at once."
+	},
+	"settings.pinnedFeed.text.words.camera": "Camera",
+	"settings.pinnedFeed.text.words.feed": "Feed",
+	"settings.pinnedFeed.text.words.hashtag": "Hashtag",
+	"settings.pinnedFeed.text.words.location": "Place",
+	"settings.pinnedFeed.unpin.label": {
+		"text": "Unpin",
+		"note": "A button that acts at once."
+	},
+	"settings.privacy.title": {
+		"text": "Privacy",
+		"note": "A screen's title."
+	},
+	"settings.push.label": {
+		"text": "Push",
+		"note": "A switch's label."
+	},
+	"settings.summary.noun.one": "setting",
+	"settings.summary.noun.other": "settings",
+	"settings.text.words.dark": "Dark",
+	"settings.text.words.light": "Light",
+	"settings.text.words.system": "System",
+	"settings.theme.label": {
+		"text": "Theme",
+		"note": "A choice and its options."
+	},
+	"settings.theme.options.dark.label": {
+		"text": "Dark",
+		"note": "A choice and its options."
+	},
+	"settings.theme.options.light.label": {
+		"text": "Light",
+		"note": "A choice and its options."
+	},
+	"settings.theme.options.system.label": {
+		"text": "System",
+		"note": "A choice and its options."
+	},
+	"settings.title": {
+		"text": "Settings",
+		"note": "A screen's title."
+	},
+	"settings.whenGrainReviewsReport.value": "When Grain reviews your report, or acts on your account or posts",
+	"settings.whenSomeoneCommentsGallery.value": "When someone comments on your gallery or story",
+	"settings.whenSomeoneFavoritesGallery.value": "When someone favorites your gallery or story",
+	"settings.whenSomeoneFollows.value": "When someone follows you",
+	"settings.whenSomeoneMentions.value": "When someone mentions you",
+	"settings.whoCanMessage.value": "Who can message you",
+	"settings.whoCanStartConversation.value": "Who can start a conversation with you. One you have written in stays, whatever you choose.",
+	"settings.youvePinnedNoFeeds.empty": {
+		"text": "You've pinned no feeds",
+		"note": "Shown where a list has nothing in it."
+	},
+	"stories.addStory.fields.labels.label": {
+		"text": "Content warning",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"stories.addStory.fields.labels.options.graphicMedia.label": {
+		"text": "Graphic Media",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"stories.addStory.fields.labels.options.none.label": {
+		"text": "None",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"stories.addStory.fields.labels.options.nudity.label": {
+		"text": "Nudity",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"stories.addStory.fields.labels.options.sexualContent.label": {
+		"text": "Sexual Content",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"stories.addStory.fields.photos.label": {
+		"text": "Photo",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"stories.addStory.fields.place.label": {
+		"text": "Location",
+		"note": "A button opening a form, or a part of that form. A form field's label."
+	},
+	"stories.addStory.label": "Add to your story",
+	"stories.addStory.send": {
+		"text": "Share",
+		"note": "The button that sends this form."
+	},
+	"stories.addStory.title": {
+		"text": "New story",
+		"note": "A button opening a form, or a part of that form."
+	},
+	"stories.comments.label": {
+		"text": "Comments",
+		"note": "A link or menu item."
+	},
+	"stories.favorite.done": {
+		"text": "Favorited",
+		"note": "A button's words once its action is done."
+	},
+	"stories.favorite.label": {
+		"text": "Favorite",
+		"note": "A button that acts at once."
+	},
+	"stories.head.title.byHandle": {
+		"text": "Stories by @{handle} on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {handle}: an account's handle, without the @."
+	},
+	"stories.head.title.plain": {
+		"text": "Stories on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"stories.noStoriesRightNow.empty": {
+		"text": "No stories right now",
+		"note": "Shown where a list has nothing in it."
+	},
+	"stories.noStoriesRightNow.like": {
+		"text": "Favorite",
+		"note": "The label of a favorite button."
+	},
+	"stories.share.label": {
+		"text": "Share",
+		"note": "A link or menu item."
+	},
+	"stories.summary.noun.one": "story",
+	"stories.summary.noun.other": "stories",
+	"storyArchive.comments.label": {
+		"text": "Comments",
+		"note": "A link or menu item."
+	},
+	"storyArchive.favorite.done": {
+		"text": "Favorited",
+		"note": "A button's words once its action is done."
+	},
+	"storyArchive.favorite.label": {
+		"text": "Favorite",
+		"note": "A button that acts at once."
+	},
+	"storyArchive.head.description": {
+		"text": "Photo story on Grain",
+		"note": "The page's description, in search results and link previews."
+	},
+	"storyArchive.head.title.plain": {
+		"text": "Stories on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"storyArchive.head.title.stories": {
+		"text": "Stories by @{handle} on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {handle}: an account's handle, without the @."
+	},
+	"storyArchive.head.title.story": {
+		"text": "Story by @{handle} on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {handle}: an account's handle, without the @."
+	},
+	"storyArchive.noStoriesYet.empty": {
+		"text": "No stories yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"storyArchive.noStoriesYet.like": {
+		"text": "Favorite",
+		"note": "The label of a favorite button."
+	},
+	"storyArchive.share.label": {
+		"text": "Share",
+		"note": "A link or menu item."
+	},
+	"storyArchive.summary.noun.one": "story",
+	"storyArchive.summary.noun.other": "stories",
+	"wrapped.addSlideStory.confirm": {
+		"text": "Add this slide to your story?",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"wrapped.addSlideStory.done": {
+		"text": "Added to your story",
+		"note": "A button's words once its action is done."
+	},
+	"wrapped.addSlideStory.label": "Add slide to story",
+	"wrapped.head.description": {
+		"text": "A year of photos on Grain.",
+		"note": "The page's description, in search results and link previews."
+	},
+	"wrapped.head.title": {
+		"text": "@{handle}'s Wrapped on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {handle}: an account's handle, without the @."
+	},
+	"wrapped.nothingUnwrap.empty": {
+		"text": "Nothing to unwrap",
+		"note": "Shown where a list has nothing in it."
+	},
+	"wrapped.postBluesky.confirm": {
+		"text": "Post your whole Wrapped to Bluesky?",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"wrapped.postBluesky.done": {
+		"text": "Posted to Bluesky",
+		"note": "A button's words once its action is done."
+	},
+	"wrapped.postBluesky.label": "Post to Bluesky",
+	"wrapped.share.label": {
+		"text": "Share",
+		"note": "A link or menu item."
+	},
+	"wrapped.summary.noun.one": "slide",
+	"wrapped.summary.noun.other": "slides"
+}

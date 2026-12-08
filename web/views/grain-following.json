@@ -10,7 +10,14 @@
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": ["account followed", "accounts followed"],
+			"noun": [
+				{
+					"$w": "following.summary.noun.one"
+				},
+				{
+					"$w": "following.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": ["displayName", "handle"]
 			}
@@ -24,7 +31,11 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Following"]
+						"title": [
+							{
+								"$w": "following.title"
+							}
+						]
 					}
 				},
 				{
@@ -34,7 +45,9 @@
 							"$": "items"
 						},
 						"style": "rows",
-						"empty": "Follows no one yet",
+						"empty": {
+							"$w": "following.followsNoOneYet.empty"
+						},
 						"open": {
 							"$": "did"
 						}
@@ -52,13 +65,10 @@
 		},
 		"head": {
 			"title": {
-				"$join": [
-					"Followed by ",
-					{
-						"$": "params.actor"
-					},
-					" on Grain"
-				]
+				"$w": "following.head.title",
+				"actor": {
+					"$": "params.actor"
+				}
 			},
 			"noindex": true
 		}

@@ -16,13 +16,19 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Rules"]
+						"title": [
+							{
+								"$w": "groupRules.rules.title"
+							}
+						]
 					}
 				},
 				{
 					"component": "Text",
 					"props": {
-						"value": "Members agree to these when they join.",
+						"value": {
+							"$w": "groupRules.membersAgreeTheseWhen.value"
+						},
 						"style": "muted"
 					}
 				},
@@ -33,7 +39,9 @@
 							"$": "response.rules"
 						},
 						"style": "rows",
-						"empty": "No rules yet",
+						"empty": {
+							"$w": "groupRules.noRulesYet.empty"
+						},
 						"open": false
 					},
 					"children": [
@@ -90,7 +98,9 @@
 			]
 		},
 		"head": {
-			"title": "Rules on Grain",
+			"title": {
+				"$w": "groupRules.head.title"
+			},
 			"noindex": true
 		}
 	}

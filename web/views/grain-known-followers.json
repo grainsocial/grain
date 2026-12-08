@@ -10,7 +10,14 @@
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": ["follower", "followers"],
+			"noun": [
+				{
+					"$w": "knownFollowers.summary.noun.one"
+				},
+				{
+					"$w": "knownFollowers.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": ["displayName", "handle"]
 			}
@@ -24,7 +31,11 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Followers you know"]
+						"title": [
+							{
+								"$w": "knownFollowers.followersKnow.title"
+							}
+						]
 					}
 				},
 				{
@@ -34,7 +45,9 @@
 							"$": "items"
 						},
 						"style": "rows",
-						"empty": "No followers yet",
+						"empty": {
+							"$w": "knownFollowers.noFollowersYet.empty"
+						},
 						"open": {
 							"$": "did"
 						}
@@ -51,7 +64,9 @@
 			]
 		},
 		"head": {
-			"title": "Followers you know on Grain",
+			"title": {
+				"$w": "knownFollowers.head.title"
+			},
 			"noindex": true
 		}
 	}

@@ -10,7 +10,14 @@
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": ["follower", "followers"],
+			"noun": [
+				{
+					"$w": "followers.summary.noun.one"
+				},
+				{
+					"$w": "followers.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": ["displayName", "handle"]
 			}
@@ -24,7 +31,11 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Followers"]
+						"title": [
+							{
+								"$w": "followers.title"
+							}
+						]
 					}
 				},
 				{
@@ -34,7 +45,9 @@
 							"$": "items"
 						},
 						"style": "rows",
-						"empty": "No followers yet",
+						"empty": {
+							"$w": "followers.noFollowersYet.empty"
+						},
 						"open": {
 							"$": "did"
 						}
@@ -52,13 +65,10 @@
 		},
 		"head": {
 			"title": {
-				"$join": [
-					"Followers of ",
-					{
-						"$": "params.actor"
-					},
-					" on Grain"
-				]
+				"$w": "followers.head.title",
+				"actor": {
+					"$": "params.actor"
+				}
 			},
 			"noindex": true
 		}

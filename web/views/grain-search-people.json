@@ -11,7 +11,14 @@
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": ["account", "accounts"],
+			"noun": [
+				{
+					"$w": "searchPeople.summary.noun.one"
+				},
+				{
+					"$w": "searchPeople.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": ["displayName", "handle"]
 			}
@@ -42,7 +49,9 @@
 							"params": {}
 						},
 						"param": "q",
-						"placeholder": "Search galleries, accounts and groups",
+						"placeholder": {
+							"$w": "searchPeople.searchGalleriesAccountsGroups.placeholder"
+						},
 						"value": {
 							"$": "params.q"
 						}
@@ -53,7 +62,9 @@
 					"props": {
 						"items": [
 							{
-								"label": "Galleries",
+								"label": {
+									"$w": "searchPeople.tabs.items.galleries.label"
+								},
 								"open": {
 									"query": "social.grain.gallery.searchGalleries",
 									"params": {
@@ -64,7 +75,9 @@
 								}
 							},
 							{
-								"label": "Accounts",
+								"label": {
+									"$w": "searchPeople.tabs.items.accounts.label"
+								},
 								"open": {
 									"query": "social.grain.actor.searchActors",
 									"params": {
@@ -84,7 +97,9 @@
 							"$": "items"
 						},
 						"style": "rows",
-						"empty": "No accounts found",
+						"empty": {
+							"$w": "searchPeople.noAccountsFound.empty"
+						},
 						"open": {
 							"$": "did"
 						}
@@ -104,15 +119,14 @@
 			"title": {
 				"$first": [
 					{
-						"$join": [
-							"Accounts matching “",
-							{
-								"$": "params.q"
-							},
-							"” on Grain"
-						]
+						"$w": "searchPeople.head.title.byQ",
+						"q": {
+							"$": "params.q"
+						}
 					},
-					"Search Grain"
+					{
+						"$w": "searchPeople.head.title.plain"
+					}
 				]
 			},
 			"noindex": true

@@ -10,7 +10,14 @@
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": ["muted account", "muted accounts"],
+			"noun": [
+				{
+					"$w": "mutes.summary.noun.one"
+				},
+				{
+					"$w": "mutes.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": ["displayName", "handle"]
 			}
@@ -24,7 +31,11 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Muted users"]
+						"title": [
+							{
+								"$w": "mutes.mutedUsers.title"
+							}
+						]
 					}
 				},
 				{
@@ -34,7 +45,9 @@
 							"$": "items"
 						},
 						"style": "rows",
-						"empty": "You've muted no one",
+						"empty": {
+							"$w": "mutes.youveMutedNoOne.empty"
+						},
 						"open": {
 							"$": "did"
 						}
@@ -68,8 +81,12 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Unmute",
-										"done": "Unmuted",
+										"label": {
+											"$w": "mutes.unmute.label"
+										},
+										"done": {
+											"$w": "mutes.unmute.done"
+										},
 										"call": {
 											"method": "social.grain.graph.unmuteActor",
 											"service": "did:web:grain.social#grain_appview",
@@ -88,7 +105,9 @@
 			]
 		},
 		"head": {
-			"title": "Muted accounts on Grain",
+			"title": {
+				"$w": "mutes.head.title"
+			},
 			"noindex": true
 		}
 	}

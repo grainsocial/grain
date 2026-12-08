@@ -7,10 +7,14 @@
 	"description": "Your Grain notifications, the latest first, favorites and follows grouped, and Grain's word on your reports and your account; signed in only (params: { limit?: 1 to 100 })",
 	"launch": [
 		{
-			"title": "Notifications"
+			"title": {
+				"$w": "notifications.launch.notifications"
+			}
 		}
 	],
-	"signIn": "Sign in to see your notifications",
+	"signIn": {
+		"$w": "notifications.signIn"
+	},
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"query": {
 		"items": "notifications",
@@ -18,12 +22,23 @@
 		"events": {
 			"everyMs": 30000,
 			"on": [
-				{ "$type": "social.grain.notification.defs#logNotification" },
-				{ "$type": "social.grain.notification.defs#logNotificationsSeen" }
+				{
+					"$type": "social.grain.notification.defs#logNotification"
+				},
+				{
+					"$type": "social.grain.notification.defs#logNotificationsSeen"
+				}
 			]
 		},
 		"summary": {
-			"noun": ["notification", "notifications"],
+			"noun": [
+				{
+					"$w": "notifications.summary.noun.one"
+				},
+				{
+					"$w": "notifications.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": "reason"
 			}
@@ -59,7 +74,9 @@
 						{
 							"component": "List",
 							"props": {
-								"title": "Invites",
+								"title": {
+									"$w": "notifications.invites.title"
+								},
 								"style": "rows",
 								"items": {
 									"$": "joins.invites.invites"
@@ -105,12 +122,10 @@
 													"component": "Text",
 													"props": {
 														"value": {
-															"$join": [
-																{
-																	"$": ["group.displayName", "group.handle"]
-																},
-																" invited you to join"
-															]
+															"$w": "notifications.invitedJoin.value",
+															"displayName": {
+																"$": ["group.displayName", "group.handle"]
+															}
 														},
 														"style": "strong"
 													}
@@ -133,7 +148,9 @@
 														{
 															"component": "Action",
 															"props": {
-																"label": "Accept",
+																"label": {
+																	"$w": "notifications.accept.label"
+																},
 																"style": "button",
 																"reload": true,
 																"call": {
@@ -159,7 +176,9 @@
 														{
 															"component": "Action",
 															"props": {
-																"label": "Dismiss",
+																"label": {
+																	"$w": "notifications.dismiss.label"
+																},
 																"reload": true,
 																"call": {
 																	"method": "social.grain.group.dismissInvite",
@@ -189,7 +208,9 @@
 							"$": "items"
 						},
 						"style": "rows",
-						"empty": "No notifications yet",
+						"empty": {
+							"$w": "notifications.noNotificationsYet.empty"
+						},
 						"open": {
 							"$": ["galleryUri", "storyUri", "author.did"]
 						},
@@ -363,38 +384,102 @@
 																					]
 																				},
 																				"words": {
-																					"report-actioned": "reviewed your report and took action",
-																					"report-dismissed": "reviewed your report and took no action",
-																					"moderation-takedown account": "took down your account",
-																					"moderation-takedown gallery": "took down your gallery",
-																					"moderation-takedown photo": "took down your photo",
-																					"moderation-takedown comment": "took down your comment",
-																					"moderation-takedown story": "took down your story",
-																					"moderation-takedown record": "took down your post",
-																					"moderation-restored account": "restored your account",
-																					"moderation-restored gallery": "restored your gallery",
-																					"moderation-restored photo": "restored your photo",
-																					"moderation-restored comment": "restored your comment",
-																					"moderation-restored story": "restored your story",
-																					"moderation-restored record": "restored your post",
-																					"moderation-labeled account": "labeled your account",
-																					"moderation-labeled gallery": "labeled your gallery",
-																					"moderation-labeled photo": "labeled your photo",
-																					"moderation-labeled comment": "labeled your comment",
-																					"moderation-labeled story": "labeled your story",
-																					"moderation-labeled record": "labeled your post",
-																					"moderation-unlabeled account": "removed a label from your account",
-																					"moderation-unlabeled gallery": "removed a label from your gallery",
-																					"moderation-unlabeled photo": "removed a label from your photo",
-																					"moderation-unlabeled comment": "removed a label from your comment",
-																					"moderation-unlabeled story": "removed a label from your story",
-																					"moderation-unlabeled record": "removed a label from your post",
-																					"appeal-denied account": "turned down your appeal about your account",
-																					"appeal-denied gallery": "turned down your appeal about your gallery",
-																					"appeal-denied photo": "turned down your appeal about your photo",
-																					"appeal-denied comment": "turned down your appeal about your comment",
-																					"appeal-denied story": "turned down your appeal about your story",
-																					"appeal-denied record": "turned down your appeal about your post"
+																					"report-actioned": {
+																						"$w": "notifications.text.words.reportActioned"
+																					},
+																					"report-dismissed": {
+																						"$w": "notifications.text.words.reportDismissed"
+																					},
+																					"moderation-takedown account": {
+																						"$w": "notifications.text.words.moderationTakedownAccount"
+																					},
+																					"moderation-takedown gallery": {
+																						"$w": "notifications.text.words.moderationTakedownGallery"
+																					},
+																					"moderation-takedown photo": {
+																						"$w": "notifications.text.words.moderationTakedownPhoto"
+																					},
+																					"moderation-takedown comment": {
+																						"$w": "notifications.text.words.moderationTakedownComment"
+																					},
+																					"moderation-takedown story": {
+																						"$w": "notifications.text.words.moderationTakedownStory"
+																					},
+																					"moderation-takedown record": {
+																						"$w": "notifications.text.words.moderationTakedownRecord"
+																					},
+																					"moderation-restored account": {
+																						"$w": "notifications.text.words.moderationRestoredAccount"
+																					},
+																					"moderation-restored gallery": {
+																						"$w": "notifications.text.words.moderationRestoredGallery"
+																					},
+																					"moderation-restored photo": {
+																						"$w": "notifications.text.words.moderationRestoredPhoto"
+																					},
+																					"moderation-restored comment": {
+																						"$w": "notifications.text.words.moderationRestoredComment"
+																					},
+																					"moderation-restored story": {
+																						"$w": "notifications.text.words.moderationRestoredStory"
+																					},
+																					"moderation-restored record": {
+																						"$w": "notifications.text.words.moderationRestoredRecord"
+																					},
+																					"moderation-labeled account": {
+																						"$w": "notifications.text.words.moderationLabeledAccount"
+																					},
+																					"moderation-labeled gallery": {
+																						"$w": "notifications.text.words.moderationLabeledGallery"
+																					},
+																					"moderation-labeled photo": {
+																						"$w": "notifications.text.words.moderationLabeledPhoto"
+																					},
+																					"moderation-labeled comment": {
+																						"$w": "notifications.text.words.moderationLabeledComment"
+																					},
+																					"moderation-labeled story": {
+																						"$w": "notifications.text.words.moderationLabeledStory"
+																					},
+																					"moderation-labeled record": {
+																						"$w": "notifications.text.words.moderationLabeledRecord"
+																					},
+																					"moderation-unlabeled account": {
+																						"$w": "notifications.text.words.moderationUnlabeledAccount"
+																					},
+																					"moderation-unlabeled gallery": {
+																						"$w": "notifications.text.words.moderationUnlabeledGallery"
+																					},
+																					"moderation-unlabeled photo": {
+																						"$w": "notifications.text.words.moderationUnlabeledPhoto"
+																					},
+																					"moderation-unlabeled comment": {
+																						"$w": "notifications.text.words.moderationUnlabeledComment"
+																					},
+																					"moderation-unlabeled story": {
+																						"$w": "notifications.text.words.moderationUnlabeledStory"
+																					},
+																					"moderation-unlabeled record": {
+																						"$w": "notifications.text.words.moderationUnlabeledRecord"
+																					},
+																					"appeal-denied account": {
+																						"$w": "notifications.text.words.appealDeniedAccount"
+																					},
+																					"appeal-denied gallery": {
+																						"$w": "notifications.text.words.appealDeniedGallery"
+																					},
+																					"appeal-denied photo": {
+																						"$w": "notifications.text.words.appealDeniedPhoto"
+																					},
+																					"appeal-denied comment": {
+																						"$w": "notifications.text.words.appealDeniedComment"
+																					},
+																					"appeal-denied story": {
+																						"$w": "notifications.text.words.appealDeniedStory"
+																					},
+																					"appeal-denied record": {
+																						"$w": "notifications.text.words.appealDeniedRecord"
+																					}
 																				}
 																			}
 																		}
@@ -428,12 +513,24 @@
 																							"$": "subjectKind"
 																						},
 																						{
-																							"account": "accepted your appeal and restored your account",
-																							"gallery": "accepted your appeal and restored your gallery",
-																							"photo": "accepted your appeal and restored your photo",
-																							"comment": "accepted your appeal and restored your comment",
-																							"story": "accepted your appeal and restored your story",
-																							"record": "accepted your appeal and restored your post"
+																							"account": {
+																								"$w": "notifications.text.value.subjectKind.account"
+																							},
+																							"gallery": {
+																								"$w": "notifications.text.value.subjectKind.gallery"
+																							},
+																							"photo": {
+																								"$w": "notifications.text.value.subjectKind.photo"
+																							},
+																							"comment": {
+																								"$w": "notifications.text.value.subjectKind.comment"
+																							},
+																							"story": {
+																								"$w": "notifications.text.value.subjectKind.story"
+																							},
+																							"record": {
+																								"$w": "notifications.text.value.subjectKind.record"
+																							}
 																						}
 																					]
 																				}
@@ -466,25 +563,61 @@
 																				"value": {
 																					"$": "label"
 																				},
-																				"prefix": "accepted your appeal and removed the ",
-																				"suffix": " label",
+																				"prefix": {
+																					"$w": "notifications.text.prefix"
+																				},
+																				"suffix": {
+																					"$w": "notifications.text.suffix"
+																				},
 																				"words": {
-																					"copyright": "Copyright Violation",
-																					"csae": "Child Safety",
-																					"gore": "Graphic Media",
-																					"graphic-media": "Graphic Media",
-																					"harassment": "Harassment",
-																					"misleading": "Misleading",
-																					"nudity": "Nudity",
-																					"other": "Other",
-																					"sexual": "Sexual Content",
-																					"spam": "Spam",
-																					"porn": "Adult Content",
-																					"nsfl": "NSFL",
-																					"dmca-violation": "DMCA Violation",
-																					"doxxing": "Doxxing",
-																					"!hide": "Hidden",
-																					"!warn": "Warning"
+																					"copyright": {
+																						"$w": "common.moderationLabel.copyright"
+																					},
+																					"csae": {
+																						"$w": "common.moderationLabel.csae"
+																					},
+																					"gore": {
+																						"$w": "common.moderationLabel.gore"
+																					},
+																					"graphic-media": {
+																						"$w": "common.moderationLabel.graphicMedia"
+																					},
+																					"harassment": {
+																						"$w": "common.moderationLabel.harassment"
+																					},
+																					"misleading": {
+																						"$w": "common.moderationLabel.misleading"
+																					},
+																					"nudity": {
+																						"$w": "common.moderationLabel.nudity"
+																					},
+																					"other": {
+																						"$w": "common.moderationLabel.other"
+																					},
+																					"sexual": {
+																						"$w": "common.moderationLabel.sexual"
+																					},
+																					"spam": {
+																						"$w": "common.moderationLabel.spam"
+																					},
+																					"porn": {
+																						"$w": "common.moderationLabel.porn"
+																					},
+																					"nsfl": {
+																						"$w": "common.moderationLabel.nsfl"
+																					},
+																					"dmca-violation": {
+																						"$w": "common.moderationLabel.dmcaViolation"
+																					},
+																					"doxxing": {
+																						"$w": "common.moderationLabel.doxxing"
+																					},
+																					"!hide": {
+																						"$w": "common.moderationLabel.hide"
+																					},
+																					"!warn": {
+																						"$w": "common.moderationLabel.warn"
+																					}
 																				}
 																			}
 																		}
@@ -535,24 +668,58 @@
 																"value": {
 																	"$": "label"
 																},
-																"prefix": "Label: ",
+																"prefix": {
+																	"$w": "notifications.text.prefix.label"
+																},
 																"words": {
-																	"copyright": "Copyright Violation",
-																	"csae": "Child Safety",
-																	"gore": "Graphic Media",
-																	"graphic-media": "Graphic Media",
-																	"harassment": "Harassment",
-																	"misleading": "Misleading",
-																	"nudity": "Nudity",
-																	"other": "Other",
-																	"sexual": "Sexual Content",
-																	"spam": "Spam",
-																	"porn": "Adult Content",
-																	"nsfl": "NSFL",
-																	"dmca-violation": "DMCA Violation",
-																	"doxxing": "Doxxing",
-																	"!hide": "Hidden",
-																	"!warn": "Warning"
+																	"copyright": {
+																		"$w": "common.moderationLabel.copyright"
+																	},
+																	"csae": {
+																		"$w": "common.moderationLabel.csae"
+																	},
+																	"gore": {
+																		"$w": "common.moderationLabel.gore"
+																	},
+																	"graphic-media": {
+																		"$w": "common.moderationLabel.graphicMedia"
+																	},
+																	"harassment": {
+																		"$w": "common.moderationLabel.harassment"
+																	},
+																	"misleading": {
+																		"$w": "common.moderationLabel.misleading"
+																	},
+																	"nudity": {
+																		"$w": "common.moderationLabel.nudity"
+																	},
+																	"other": {
+																		"$w": "common.moderationLabel.other"
+																	},
+																	"sexual": {
+																		"$w": "common.moderationLabel.sexual"
+																	},
+																	"spam": {
+																		"$w": "common.moderationLabel.spam"
+																	},
+																	"porn": {
+																		"$w": "common.moderationLabel.porn"
+																	},
+																	"nsfl": {
+																		"$w": "common.moderationLabel.nsfl"
+																	},
+																	"dmca-violation": {
+																		"$w": "common.moderationLabel.dmcaViolation"
+																	},
+																	"doxxing": {
+																		"$w": "common.moderationLabel.doxxing"
+																	},
+																	"!hide": {
+																		"$w": "common.moderationLabel.hide"
+																	},
+																	"!warn": {
+																		"$w": "common.moderationLabel.warn"
+																	}
 																},
 																"style": "muted"
 															}
@@ -575,8 +742,12 @@
 																					"$": "reason"
 																				},
 																				{
-																					"report-actioned": "See your reports",
-																					"report-dismissed": "See your reports"
+																					"report-actioned": {
+																						"$w": "notifications.link.label.reason.reportActioned"
+																					},
+																					"report-dismissed": {
+																						"$w": "notifications.link.label.reason.reportDismissed"
+																					}
 																				}
 																			]
 																		},
@@ -594,12 +765,24 @@
 																					"$": "reason"
 																				},
 																				{
-																					"moderation-takedown": "See the moderation of your account",
-																					"moderation-restored": "See the moderation of your account",
-																					"moderation-labeled": "See the moderation of your account",
-																					"moderation-unlabeled": "See the moderation of your account",
-																					"appeal-granted": "See the moderation of your account",
-																					"appeal-denied": "See the moderation of your account"
+																					"moderation-takedown": {
+																						"$w": "notifications.link.label.reason.moderationTakedown"
+																					},
+																					"moderation-restored": {
+																						"$w": "notifications.link.label.reason.moderationRestored"
+																					},
+																					"moderation-labeled": {
+																						"$w": "notifications.link.label.reason.moderationLabeled"
+																					},
+																					"moderation-unlabeled": {
+																						"$w": "notifications.link.label.reason.moderationUnlabeled"
+																					},
+																					"appeal-granted": {
+																						"$w": "notifications.link.label.reason.appealGranted"
+																					},
+																					"appeal-denied": {
+																						"$w": "notifications.link.label.reason.appealDenied"
+																					}
 																				}
 																			]
 																		},
@@ -635,7 +818,9 @@
 			]
 		},
 		"head": {
-			"title": "Notifications on Grain",
+			"title": {
+				"$w": "notifications.head.title"
+			},
 			"noindex": true
 		}
 	},
@@ -664,8 +849,9 @@
 							"value": {
 								"$": "group.others"
 							},
-							"prefix": "and ",
-							"countNoun": ["other", "others"]
+							"countNoun": {
+								"$w": "notifications.byline.others.countNoun"
+							}
 						}
 					},
 					{
@@ -677,17 +863,39 @@
 										"$": "reason"
 									},
 									{
-										"gallery-favorite": "favorited your gallery",
-										"gallery-comment": "commented on your gallery",
-										"gallery-comment-mention": "mentioned you in a comment",
-										"gallery-mention": "mentioned you in a gallery",
-										"comment-favorite": "favorited your comment",
-										"story-favorite": "favorited your story",
-										"story-comment": "commented on your story",
-										"reply": "replied to your comment",
-										"follow": "followed you",
-										"group-admitted": "let you in",
-										"group-removed": "took your gallery out of the group"
+										"gallery-favorite": {
+											"$w": "notifications.byline.text.value.reason.galleryFavorite"
+										},
+										"gallery-comment": {
+											"$w": "notifications.byline.text.value.reason.galleryComment"
+										},
+										"gallery-comment-mention": {
+											"$w": "notifications.byline.text.value.reason.galleryCommentMention"
+										},
+										"gallery-mention": {
+											"$w": "notifications.byline.text.value.reason.galleryMention"
+										},
+										"comment-favorite": {
+											"$w": "notifications.byline.text.value.reason.commentFavorite"
+										},
+										"story-favorite": {
+											"$w": "notifications.byline.text.value.reason.storyFavorite"
+										},
+										"story-comment": {
+											"$w": "notifications.byline.text.value.reason.storyComment"
+										},
+										"reply": {
+											"$w": "notifications.byline.text.value.reason.reply"
+										},
+										"follow": {
+											"$w": "notifications.byline.text.value.reason.follow"
+										},
+										"group-admitted": {
+											"$w": "notifications.byline.text.value.reason.groupAdmitted"
+										},
+										"group-removed": {
+											"$w": "notifications.byline.text.value.reason.groupRemoved"
+										}
 									}
 								]
 							}

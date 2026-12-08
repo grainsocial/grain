@@ -10,7 +10,14 @@
 	"query": {
 		"items": "groups",
 		"summary": {
-			"noun": ["group", "groups"],
+			"noun": [
+				{
+					"$w": "groups.summary.noun.one"
+				},
+				{
+					"$w": "groups.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": ["displayName", "handle"]
 			}
@@ -40,7 +47,11 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Groups"]
+						"title": [
+							{
+								"$w": "groups.title"
+							}
+						]
 					}
 				},
 				{
@@ -59,9 +70,15 @@
 								{
 									"component": "Header",
 									"props": {
-										"kicker": "New on Grain",
-										"title": "Share with your people",
-										"subtitle": "Groups gather galleries from a camera club, a riding crew, a film class or a trip in one place, with their own members, rules and moderators."
+										"kicker": {
+											"$w": "groups.sharePeople.kicker"
+										},
+										"title": {
+											"$w": "groups.sharePeople.title"
+										},
+										"subtitle": {
+											"$w": "groups.sharePeople.subtitle"
+										}
 									}
 								},
 								{
@@ -76,7 +93,9 @@
 							"component": "Image",
 							"props": {
 								"src": "https://grain.social/illustrations/groups-shoots.webp",
-								"alt": "A crowd of photographers in rows, each behind a camera, and one turned round to shoot you",
+								"alt": {
+									"$w": "groups.image.alt"
+								},
 								"aspectRatio": {
 									"width": 8,
 									"height": 5
@@ -94,7 +113,9 @@
 						{
 							"component": "Text",
 							"props": {
-								"value": "How groups work",
+								"value": {
+									"$w": "groups.howGroupsWork.value"
+								},
 								"style": "heading"
 							}
 						},
@@ -108,38 +129,62 @@
 									{
 										"icon": "people",
 										"tint": "blue",
-										"title": "A group is an account",
-										"text": "Each group has its own handle and profile, like @riders.groups.grain.social. Nobody signs in to it: its admins run it from their own accounts."
+										"title": {
+											"$w": "groups.list.items.groupAccount.title"
+										},
+										"text": {
+											"$w": "groups.list.items.groupAccount.text"
+										}
 									},
 									{
 										"icon": "photo",
 										"tint": "purple",
-										"title": "Your photos stay yours",
-										"text": "A gallery you post to a group is kept in your own account, not the group's."
+										"title": {
+											"$w": "groups.list.items.photosStayYours.title"
+										},
+										"text": {
+											"$w": "groups.list.items.photosStayYours.text"
+										}
 									},
 									{
 										"icon": "lock",
 										"tint": "green",
-										"title": "Public or members-only",
-										"text": "A group shows its galleries to everyone, or an admin makes them members-only from the group's page."
+										"title": {
+											"$w": "groups.list.items.publicMembersOnly.title"
+										},
+										"text": {
+											"$w": "groups.list.items.publicMembersOnly.text"
+										}
 									},
 									{
 										"icon": "check",
 										"tint": "orange",
-										"title": "Join your way",
-										"text": "Anyone can join, an admin approves who asks, or it's invite only. Each group decides."
+										"title": {
+											"$w": "groups.list.items.joinWay.title"
+										},
+										"text": {
+											"$w": "groups.list.items.joinWay.text"
+										}
 									},
 									{
 										"icon": "shield",
 										"tint": "red",
-										"title": "Rules and moderators",
-										"text": "Members agree to a group's rules when they join. Its moderators look after them, and anyone can report what breaks them."
+										"title": {
+											"$w": "groups.list.items.rulesModerators.title"
+										},
+										"text": {
+											"$w": "groups.list.items.rulesModerators.text"
+										}
 									},
 									{
 										"icon": "globe",
 										"tint": "gray",
-										"title": "Open by design",
-										"text": "Groups run on [Atmosphere Groups](https://www.atmospheregroups.org), an open standard. Grain hosts them at groups.grain.social, and a group can move to another host with its members."
+										"title": {
+											"$w": "groups.list.items.openDesign.title"
+										},
+										"text": {
+											"$w": "groups.list.items.openDesign.text"
+										}
 									}
 								]
 							},
@@ -196,7 +241,9 @@
 						{
 							"component": "Text",
 							"props": {
-								"value": "Get started",
+								"value": {
+									"$w": "groups.getStarted.value"
+								},
 								"style": "heading"
 							}
 						},
@@ -208,8 +255,12 @@
 								"items": [
 									{
 										"step": "1",
-										"title": "Start a group",
-										"text": "Once your account is a week old, Grain sends you to groups.grain.social, signed in with the account you use on Grain. Give the group a name, an address and how people join. You're its first admin.",
+										"title": {
+											"$w": "groups.list.items.startGroup.title"
+										},
+										"text": {
+											"$w": "groups.list.items.startGroup.text"
+										},
 										"start": true,
 										"me": {
 											"$root": "me"
@@ -225,18 +276,30 @@
 									},
 									{
 										"step": "2",
-										"title": "Connect Grain",
-										"text": "Open your group's page on Grain, press Connect Grain and approve it on the group host. Grain can then show the group's members and galleries. To keep them for members, choose Make galleries members-only from the page's ⋯ menu."
+										"title": {
+											"$w": "groups.list.items.connectGrain.title"
+										},
+										"text": {
+											"$w": "groups.list.items.connectGrain.text"
+										}
 									},
 									{
 										"step": "3",
-										"title": "Bring people in",
-										"text": "Invite people from the group host, or share the group's page on Grain so they can join or ask to."
+										"title": {
+											"$w": "groups.list.items.bringPeople.title"
+										},
+										"text": {
+											"$w": "groups.list.items.bringPeople.text"
+										}
 									},
 									{
 										"step": "4",
-										"title": "Share galleries",
-										"text": "Members press Add a gallery on the group's page, and the group's galleries show there for everyone it's shared with."
+										"title": {
+											"$w": "groups.list.items.shareGalleries.title"
+										},
+										"text": {
+											"$w": "groups.list.items.shareGalleries.text"
+										}
 									}
 								]
 							},
@@ -319,7 +382,9 @@
 						{
 							"component": "Text",
 							"props": {
-								"value": "Find a group",
+								"value": {
+									"$w": "groups.findGroup.value"
+								},
 								"style": "heading"
 							}
 						},
@@ -332,7 +397,9 @@
 								"items": {
 									"$": "items"
 								},
-								"empty": "No groups yet. Start the first one.",
+								"empty": {
+									"$w": "groups.noGroupsYetStart.empty"
+								},
 								"open": {
 									"$": "did"
 								}
@@ -381,9 +448,15 @@
 																	"$": "joinPolicy"
 																},
 																{
-																	"open": "Open to join",
-																	"request": "Join by request",
-																	"invite": "Invite only"
+																	"open": {
+																		"$w": "common.group.joinPolicy.open"
+																	},
+																	"request": {
+																		"$w": "common.group.joinPolicy.request"
+																	},
+																	"invite": {
+																		"$w": "common.group.joinPolicy.invite"
+																	}
 																}
 															]
 														},
@@ -439,7 +512,9 @@
 												"value": {
 													"$": "memberCount"
 												},
-												"countNoun": ["member", "members"],
+												"countNoun": {
+													"$w": "groups.memberCount.countNoun"
+												},
 												"style": "muted"
 											}
 										}
@@ -452,8 +527,12 @@
 			]
 		},
 		"head": {
-			"title": "Groups on Grain",
-			"description": "Share galleries with your camera club, crew or class. How groups on Grain work, how to start one, and groups to join.",
+			"title": {
+				"$w": "groups.head.title"
+			},
+			"description": {
+				"$w": "groups.head.description"
+			},
 			"type": "website",
 			"canonical": "/groups"
 		}
@@ -476,7 +555,9 @@
 							{
 								"component": "Text",
 								"props": {
-									"value": "Sign in to start a group.",
+									"value": {
+										"$w": "groups.start.signStartGroup.value"
+									},
 									"style": "muted"
 								}
 							}
@@ -492,7 +573,9 @@
 							{
 								"component": "Text",
 								"props": {
-									"value": "Grain couldn't check your account just now. Try again in a moment.",
+									"value": {
+										"$w": "groups.start.grainCouldntCheckAccount.value"
+									},
 									"style": "muted"
 								}
 							}
@@ -508,7 +591,9 @@
 							{
 								"component": "Text",
 								"props": {
-									"value": "Starting a group from Grain isn't open yet. Check back soon.",
+									"value": {
+										"$w": "groups.start.startingGroupGrainIsnt.value"
+									},
 									"style": "muted"
 								}
 							}
@@ -529,7 +614,9 @@
 									{
 										"component": "Text",
 										"props": {
-											"value": "Grain can't vouch for this account right now. You can still join groups.",
+											"value": {
+												"$w": "groups.start.grainCantVouchAccount.value"
+											},
 											"style": "muted"
 										}
 									}
@@ -556,7 +643,9 @@
 													{
 														"component": "Link",
 														"props": {
-															"label": "Start a group",
+															"label": {
+																"$w": "groups.start.startGroup.label"
+															},
 															"style": "button",
 															"href": {
 																"$": "joins.admission.url"
@@ -576,7 +665,9 @@
 											{
 												"component": "Text",
 												"props": {
-													"value": "Grain couldn't send you on just now. Try again in a moment.",
+													"value": {
+														"$w": "groups.start.grainCouldntSendJust.value"
+													},
 													"style": "muted"
 												}
 											}
@@ -615,7 +706,9 @@
 													{
 														"component": "Text",
 														"props": {
-															"value": "You can start a group on",
+															"value": {
+																"$w": "groups.start.canStartGroup.value"
+															},
 															"style": "muted"
 														}
 													},
@@ -635,9 +728,9 @@
 													"value": {
 														"$": "joins.founder.minimumAgeDays"
 													},
-													"countNoun": ["day", "days"],
-													"prefix": "Grain vouches for accounts at least ",
-													"suffix": " old.",
+													"countNoun": {
+														"$w": "groups.start.minimumAge.countNoun"
+													},
 													"style": "muted"
 												}
 											}
@@ -658,8 +751,12 @@
 																"$": "joins.founder.accountAge"
 															},
 															{
-																"noHistory": "Grain can't vouch for a did:web account yet.",
-																"unknown": "Couldn't check your account's age. Try again soon."
+																"noHistory": {
+																	"$w": "groups.start.text.value.accountAge.noHistory"
+																},
+																"unknown": {
+																	"$w": "groups.start.text.value.accountAge.unknown"
+																}
 															}
 														]
 													},

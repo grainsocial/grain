@@ -10,7 +10,14 @@
 		"items": "members",
 		"cursor": "cursor",
 		"summary": {
-			"noun": ["member", "members"]
+			"noun": [
+				{
+					"$w": "groupMembers.summary.noun.one"
+				},
+				{
+					"$w": "groupMembers.summary.noun.other"
+				}
+			]
 		},
 		"layout": {
 			"component": "Stack",
@@ -37,13 +44,17 @@
 								{
 									"component": "Menu",
 									"props": {
-										"label": "More"
+										"label": {
+											"$w": "groupMembers.more.label"
+										}
 									},
 									"children": [
 										{
 											"component": "Link",
 											"props": {
-												"label": "Manage on group host",
+												"label": {
+													"$w": "groupMembers.manageGroupHost.label"
+												},
 												"href": {
 													"$": "response.viewer.manageUrl"
 												}
@@ -64,7 +75,9 @@
 						{
 							"component": "Text",
 							"props": {
-								"value": "Only members see who's in this group.",
+								"value": {
+									"$w": "groupMembers.onlyMembersSeeWhos.value"
+								},
 								"style": "muted"
 							}
 						}
@@ -108,7 +121,9 @@
 												{
 													"component": "Text",
 													"props": {
-														"value": "Members",
+														"value": {
+															"$w": "groupMembers.members.value"
+														},
 														"style": "strong"
 													}
 												},
@@ -145,7 +160,9 @@
 											}
 										},
 										"param": "q",
-										"placeholder": "Search members",
+										"placeholder": {
+											"$w": "groupMembers.searchMembers.placeholder"
+										},
 										"value": {
 											"$": "params.q"
 										}
@@ -172,7 +189,9 @@
 											}
 										},
 										"param": "q",
-										"placeholder": "Search members",
+										"placeholder": {
+											"$w": "groupMembers.searchMembers.placeholder"
+										},
 										"value": {
 											"$": "params.q"
 										}
@@ -196,7 +215,9 @@
 										{
 											"component": "Text",
 											"props": {
-												"value": "No members match.",
+												"value": {
+													"$w": "groupMembers.noMembersMatch.value"
+												},
 												"style": "muted"
 											}
 										}
@@ -215,13 +236,10 @@
 									"component": "Text",
 									"props": {
 										"value": {
-											"$join": [
-												"Requests (",
-												{
-													"$": "response.counts.requests"
-												},
-												")"
-											]
+											"$w": "groupMembers.requests.value",
+											"requests": {
+												"$": "response.counts.requests"
+											}
 										},
 										"style": "strong"
 									}
@@ -336,12 +354,10 @@
 									"component": "Text",
 									"props": {
 										"value": {
-											"$join": [
-												"Admins · ",
-												{
-													"$": "response.counts.admins"
-												}
-											]
+											"$w": "groupMembers.admins.value",
+											"admins": {
+												"$": "response.counts.admins"
+											}
 										},
 										"style": "strong"
 									}
@@ -420,7 +436,9 @@
 																						"value": {
 																							"$": "role"
 																						},
-																						"prefix": "You · ",
+																						"prefix": {
+																							"$w": "groupMembers.text.prefix"
+																						},
 																						"style": "label"
 																					}
 																				}
@@ -443,7 +461,9 @@
 														{
 															"component": "Menu",
 															"props": {
-																"label": "Your membership"
+																"label": {
+																	"$w": "groupMembers.membership.label"
+																}
 															},
 															"children": [
 																{
@@ -457,16 +477,15 @@
 																		{
 																			"component": "Action",
 																			"props": {
-																				"label": "Leave group",
+																				"label": {
+																					"$w": "groupMembers.leaveGroup.label"
+																				},
 																				"tone": "danger",
 																				"confirm": {
-																					"$join": [
-																						"Leave ",
-																						{
-																							"$root": "response.group.displayName"
-																						},
-																						"? Your galleries stay on your profile."
-																					]
+																					"$w": "groupMembers.leaveGroup.confirm",
+																					"displayName": {
+																						"$root": "response.group.displayName"
+																					}
 																				},
 																				"leave": true,
 																				"call": {
@@ -502,9 +521,13 @@
 																		{
 																			"component": "Action",
 																			"props": {
-																				"label": "Leave group",
+																				"label": {
+																					"$w": "groupMembers.leaveGroup.label"
+																				},
 																				"disabled": true,
-																				"reason": "Add another admin on the group host first.",
+																				"reason": {
+																					"$w": "groupMembers.leaveGroup.reason"
+																				},
 																				"tone": "danger",
 																				"call": {
 																					"method": "org.atgrp.leaveGroup",
@@ -629,12 +652,10 @@
 									"component": "Text",
 									"props": {
 										"value": {
-											"$join": [
-												"Members · ",
-												{
-													"$": "response.counts.members"
-												}
-											]
+											"$w": "groupMembers.members.value.members",
+											"members": {
+												"$": "response.counts.members"
+											}
 										},
 										"style": "strong"
 									}
@@ -704,7 +725,9 @@
 																		{
 																			"component": "Text",
 																			"props": {
-																				"value": "You · Member",
+																				"value": {
+																					"$w": "groupMembers.member.value"
+																				},
 																				"style": "muted"
 																			}
 																		}
@@ -725,22 +748,23 @@
 														{
 															"component": "Menu",
 															"props": {
-																"label": "Your membership"
+																"label": {
+																	"$w": "groupMembers.membership.label"
+																}
 															},
 															"children": [
 																{
 																	"component": "Action",
 																	"props": {
-																		"label": "Leave group",
+																		"label": {
+																			"$w": "groupMembers.leaveGroup.label"
+																		},
 																		"tone": "danger",
 																		"confirm": {
-																			"$join": [
-																				"Leave ",
-																				{
-																					"$root": "response.group.displayName"
-																				},
-																				"? Your galleries stay on your profile."
-																			]
+																			"$w": "groupMembers.leaveGroup.confirm",
+																			"displayName": {
+																				"$root": "response.group.displayName"
+																			}
 																		},
 																		"leave": true,
 																		"call": {
@@ -858,7 +882,9 @@
 			]
 		},
 		"head": {
-			"title": "Members on Grain",
+			"title": {
+				"$w": "groupMembers.head.title"
+			},
 			"noindex": true
 		}
 	}

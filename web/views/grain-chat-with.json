@@ -5,24 +5,47 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "Your Grain conversation with an account, its latest messages, to read and answer; where you have none, its first message starts it; signed in only (params: { member: a DID })",
-	"signIn": "Sign in to message people",
+	"signIn": {
+		"$w": "chatWith.signIn"
+	},
 	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"fresh": true,
-		"events": { "everyMs": 4000, "on": [{ "convo": { "$": "response.convo.convo" } }] },
+		"events": {
+			"everyMs": 4000,
+			"on": [
+				{
+					"convo": {
+						"$": "response.convo.convo"
+					}
+				}
+			]
+		},
 		"join": [
 			{
 				"as": "messages",
 				"query": "social.grain.chat.getMessages",
-				"params": { "convo": { "$": "response.convo.convo" }, "limit": 50 },
+				"params": {
+					"convo": {
+						"$": "response.convo.convo"
+					},
+					"limit": 50
+				},
 				"when": "response.convo",
 				"fresh": true,
-				"say": { "noun": ["message", "messages"], "count": "messages" }
+				"say": {
+					"noun": ["message", "messages"],
+					"count": "messages"
+				}
 			},
 			{
 				"as": "them",
 				"query": "social.grain.actor.getProfile",
-				"params": { "actor": { "$": "params.member" } }
+				"params": {
+					"actor": {
+						"$": "params.member"
+					}
+				}
 			}
 		],
 		"layout": {
@@ -31,45 +54,78 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": [{ "$": ["joins.them.displayName", "joins.them.handle"] }]
+						"title": [
+							{
+								"$": ["joins.them.displayName", "joins.them.handle"]
+							}
+						]
 					},
 					"children": [
 						{
 							"component": "Link",
 							"props": {
-								"label": { "$join": ["@", { "$": "joins.them.handle" }, "'s profile"] },
+								"label": {
+									"$w": "chatWith.sProfile.label",
+									"handle": {
+										"$": "joins.them.handle"
+									}
+								},
 								"icon": "people",
-								"href": { "$": "params.member" }
+								"href": {
+									"$": "params.member"
+								}
 							}
 						},
 						{
 							"component": "Menu",
-							"props": { "label": "Conversation options" },
+							"props": {
+								"label": {
+									"$w": "chatWith.conversationOptions.label"
+								}
+							},
 							"children": [
 								{
 									"component": "Use",
-									"props": { "part": "grain.social#convoMenu", "scope": "response.convo" }
+									"props": {
+										"part": "grain.social#convoMenu",
+										"scope": "response.convo"
+									}
 								},
 								{
 									"component": "Action",
 									"props": {
-										"label": "Block",
-										"done": "Unblock",
+										"label": {
+											"$w": "chatWith.block.label"
+										},
+										"done": {
+											"$w": "chatWith.block.done"
+										},
 										"tone": "danger",
-										"confirm": "Block this account? They won't be able to message you, or see or interact with your galleries.",
+										"confirm": {
+											"$w": "chatWith.block.confirm"
+										},
 										"create": {
 											"collection": "social.grain.graph.block",
 											"record": {
-												"subject": { "$": "params.member" },
-												"createdAt": { "$now": true }
+												"subject": {
+													"$": "params.member"
+												},
+												"createdAt": {
+													"$now": true
+												}
 											}
 										},
-										"existing": { "$": "joins.them.viewer.blocking" }
+										"existing": {
+											"$": "joins.them.viewer.blocking"
+										}
 									}
 								},
 								{
 									"component": "Use",
-									"props": { "part": "grain.social#accountReport", "scope": "joins.them" }
+									"props": {
+										"part": "grain.social#accountReport",
+										"scope": "joins.them"
+									}
 								}
 							]
 						}
@@ -78,28 +134,54 @@
 				{
 					"component": "Messages",
 					"props": {
-						"items": { "$": "joins.messages.messages" },
+						"items": {
+							"$": "joins.messages.messages"
+						},
 						"from": "author",
 						"sent": "sentAt",
-						"people": { "$root": "response.convo.members" },
+						"people": {
+							"$root": "response.convo.members"
+						},
 						"order": "newest-first",
-						"empty": "No messages yet. Say hi.",
+						"empty": {
+							"$w": "chatWith.noMessagesYetSay.empty"
+						},
 						"send": {
 							"collection": "social.grain.chat.message",
 							"record": {
-								"text": { "$text": true },
-								"facets": { "$facets": "text" },
-								"createdAt": { "$now": true }
+								"text": {
+									"$text": true
+								},
+								"facets": {
+									"$facets": "text"
+								},
+								"createdAt": {
+									"$now": true
+								}
 							},
 							"space": {
 								"type": "social.grain.chat.convo",
-								"at": { "$root": "response.convo.convo" }
+								"at": {
+									"$root": "response.convo.convo"
+								}
 							},
 							"members": [
-								{ "did": { "$root": "params.member" }, "read": true, "write": true },
-								{ "did": "did:web:grain.social", "read": true, "write": false },
 								{
-									"did": { "$root": "response.moderation" },
+									"did": {
+										"$root": "params.member"
+									},
+									"read": true,
+									"write": true
+								},
+								{
+									"did": "did:web:grain.social",
+									"read": true,
+									"write": false
+								},
+								{
+									"did": {
+										"$root": "response.moderation"
+									},
 									"read": false,
 									"write": true,
 									"optional": true
@@ -109,41 +191,81 @@
 						"shown": {
 							"method": "social.grain.chat.updateRead",
 							"service": "did:web:grain.social#grain_appview",
-							"input": { "convo": { "$root": "response.convo.convo" } }
+							"input": {
+								"convo": {
+									"$root": "response.convo.convo"
+								}
+							}
 						}
 					},
 					"children": [
-						{ "component": "Use", "props": { "part": "grain.social#chatMessage" } },
+						{
+							"component": "Use",
+							"props": {
+								"part": "grain.social#chatMessage"
+							}
+						},
 						{
 							"component": "Menu",
-							"props": { "label": "More" },
+							"props": {
+								"label": {
+									"$w": "chatWith.more.label"
+								}
+							},
 							"children": [
 								{
 									"component": "Stack",
-									"props": { "mine": "author" },
+									"props": {
+										"mine": "author"
+									},
 									"children": [
 										{
 											"component": "Action",
 											"props": {
-												"label": "Unsend",
+												"label": {
+													"$w": "chatWith.unsend.label"
+												},
 												"tone": "danger",
-												"confirm": "Unsend this message? It's removed for both of you.",
-												"answer": "Unsend",
+												"confirm": {
+													"$w": "chatWith.unsend.confirm"
+												},
+												"answer": {
+													"$w": "chatWith.unsend.answer"
+												},
 												"reload": true,
-												"delete": { "uri": { "$": "uri" } }
+												"delete": {
+													"uri": {
+														"$": "uri"
+													}
+												}
 											}
 										}
 									]
 								},
 								{
 									"component": "Link",
-									"props": { "label": "Copy text", "href": { "$": "text" }, "copy": "" }
+									"props": {
+										"label": {
+											"$w": "chatWith.copyText.label"
+										},
+										"href": {
+											"$": "text"
+										},
+										"copy": ""
+									}
 								},
 								{
 									"component": "Stack",
-									"props": { "others": "author" },
+									"props": {
+										"others": "author"
+									},
 									"children": [
-										{ "component": "Use", "props": { "part": "grain.social#messageReport" } }
+										{
+											"component": "Use",
+											"props": {
+												"part": "grain.social#messageReport"
+											}
+										}
 									]
 								}
 							]
@@ -152,6 +274,11 @@
 				}
 			]
 		},
-		"head": { "title": "Messages on Grain", "noindex": true }
+		"head": {
+			"title": {
+				"$w": "chatWith.head.title"
+			},
+			"noindex": true
+		}
 	}
 }

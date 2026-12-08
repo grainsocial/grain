@@ -21,13 +21,22 @@
 			}
 		],
 		"summary": {
-			"noun": ["post", "posts"],
+			"noun": [
+				{
+					"$w": "crossPost.summary.noun.one"
+				},
+				{
+					"$w": "crossPost.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": "response.post.text"
 			}
 		},
 		"head": {
-			"title": "Post to Bluesky",
+			"title": {
+				"$w": "crossPost.head.title"
+			},
 			"noindex": true
 		},
 		"layout": {
@@ -39,7 +48,11 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Post to Bluesky"]
+						"title": [
+							{
+								"$w": "crossPost.postBluesky.title"
+							}
+						]
 					}
 				},
 				{
@@ -83,8 +96,12 @@
 						{
 							"component": "Action",
 							"props": {
-								"label": "Post to Bluesky",
-								"done": "Posted to Bluesky",
+								"label": {
+									"$w": "crossPost.postBluesky.label"
+								},
+								"done": {
+									"$w": "crossPost.postBluesky.done"
+								},
 								"style": "button",
 								"leave": true,
 								"create": {
@@ -117,14 +134,18 @@
 						{
 							"component": "Text",
 							"props": {
-								"value": "This gallery is on Bluesky already.",
+								"value": {
+									"$w": "crossPost.galleryBlueskyAlready.value"
+								},
 								"style": "muted"
 							}
 						},
 						{
 							"component": "Link",
 							"props": {
-								"label": "View on Bluesky",
+								"label": {
+									"$w": "crossPost.viewBluesky.label"
+								},
 								"style": "button",
 								"href": {
 									"$": "joins.gallery.gallery.crossPost.url"
@@ -142,7 +163,9 @@
 						{
 							"component": "Text",
 							"props": {
-								"value": "Only a gallery's photographer can post it to Bluesky.",
+								"value": {
+									"$w": "crossPost.onlyGallerysPhotographerCan.value"
+								},
 								"style": "muted"
 							}
 						}

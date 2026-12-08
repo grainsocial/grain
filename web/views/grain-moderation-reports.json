@@ -5,13 +5,22 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "The reports you made to Grain, newest first, each with what it was about, what it was for and what came of it; signed in only (params: { limit?: 1 to 100 })",
-	"signIn": "Sign in to see your reports",
+	"signIn": {
+		"$w": "moderationReports.signIn"
+	},
 	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "reports",
 		"cursor": "cursor",
 		"summary": {
-			"noun": ["report", "reports"],
+			"noun": [
+				{
+					"$w": "moderationReports.summary.noun.one"
+				},
+				{
+					"$w": "moderationReports.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": "label"
 			}
@@ -31,7 +40,11 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["Your reports"]
+								"title": [
+									{
+										"$w": "moderationReports.reports.title"
+									}
+								]
 							}
 						},
 						{
@@ -109,7 +122,9 @@
 														{
 															"component": "Text",
 															"props": {
-																"value": "An account or post",
+																"value": {
+																	"$w": "moderationReports.accountPost.value"
+																},
 																"style": "strong"
 															}
 														}
@@ -121,22 +136,52 @@
 														"value": {
 															"$": "label"
 														},
-														"prefix": "Reported for ",
+														"prefix": {
+															"$w": "moderationReports.text.prefix"
+														},
 														"words": {
-															"copyright": "Copyright Violation",
-															"csae": "Child Safety",
-															"gore": "Graphic Media",
-															"graphic-media": "Graphic Media",
-															"harassment": "Harassment",
-															"misleading": "Misleading",
-															"nudity": "Nudity",
-															"other": "Other",
-															"sexual": "Sexual Content",
-															"spam": "Spam",
-															"porn": "Adult Content",
-															"nsfl": "NSFL",
-															"dmca-violation": "DMCA Violation",
-															"doxxing": "Doxxing"
+															"copyright": {
+																"$w": "common.moderationLabel.copyright"
+															},
+															"csae": {
+																"$w": "common.moderationLabel.csae"
+															},
+															"gore": {
+																"$w": "common.moderationLabel.gore"
+															},
+															"graphic-media": {
+																"$w": "common.moderationLabel.graphicMedia"
+															},
+															"harassment": {
+																"$w": "common.moderationLabel.harassment"
+															},
+															"misleading": {
+																"$w": "common.moderationLabel.misleading"
+															},
+															"nudity": {
+																"$w": "common.moderationLabel.nudity"
+															},
+															"other": {
+																"$w": "common.moderationLabel.other"
+															},
+															"sexual": {
+																"$w": "common.moderationLabel.sexual"
+															},
+															"spam": {
+																"$w": "common.moderationLabel.spam"
+															},
+															"porn": {
+																"$w": "common.moderationLabel.porn"
+															},
+															"nsfl": {
+																"$w": "common.moderationLabel.nsfl"
+															},
+															"dmca-violation": {
+																"$w": "common.moderationLabel.dmcaViolation"
+															},
+															"doxxing": {
+																"$w": "common.moderationLabel.doxxing"
+															}
 														}
 													}
 												},
@@ -163,10 +208,18 @@
 																	"$": ["outcome", "status"]
 																},
 																"words": {
-																	"pending": "Pending review",
-																	"resolved": "Reviewed",
-																	"actionTaken": "Action taken",
-																	"noAction": "No action taken"
+																	"pending": {
+																		"$w": "moderationReports.text.words.pending"
+																	},
+																	"resolved": {
+																		"$w": "moderationReports.text.words.resolved"
+																	},
+																	"actionTaken": {
+																		"$w": "moderationReports.text.words.actionTaken"
+																	},
+																	"noAction": {
+																		"$w": "moderationReports.text.words.noAction"
+																	}
 																},
 																"style": "muted"
 															}
@@ -197,8 +250,12 @@
 									"component": "Empty",
 									"props": {
 										"icon": "shield",
-										"title": "No reports",
-										"text": "Reports you make show here, with what came of them."
+										"title": {
+											"$w": "moderationReports.noReports.title"
+										},
+										"text": {
+											"$w": "moderationReports.noReports.text"
+										}
 									}
 								}
 							]
@@ -217,7 +274,9 @@
 							"component": "Empty",
 							"props": {
 								"icon": "shield",
-								"title": "Not available yet"
+								"title": {
+									"$w": "moderationReports.notAvailableYet.title"
+								}
 							}
 						}
 					]
@@ -225,7 +284,9 @@
 			]
 		},
 		"head": {
-			"title": "Your reports on Grain",
+			"title": {
+				"$w": "moderationReports.head.title"
+			},
 			"noindex": true
 		}
 	}

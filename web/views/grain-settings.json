@@ -39,10 +39,18 @@
 									},
 									"style": "muted",
 									"words": {
-										"feed": "Feed",
-										"camera": "Camera",
-										"location": "Place",
-										"hashtag": "Hashtag"
+										"feed": {
+											"$w": "settings.pinnedFeed.text.words.feed"
+										},
+										"camera": {
+											"$w": "settings.pinnedFeed.text.words.camera"
+										},
+										"location": {
+											"$w": "settings.pinnedFeed.text.words.location"
+										},
+										"hashtag": {
+											"$w": "settings.pinnedFeed.text.words.hashtag"
+										}
 									}
 								}
 							}
@@ -51,7 +59,9 @@
 					{
 						"component": "Action",
 						"props": {
-							"label": "Move up",
+							"label": {
+								"$w": "settings.pinnedFeed.moveUp.label"
+							},
 							"icon": "up",
 							"reload": true,
 							"call": {
@@ -104,7 +114,9 @@
 					{
 						"component": "Action",
 						"props": {
-							"label": "Move down",
+							"label": {
+								"$w": "settings.pinnedFeed.moveDown.label"
+							},
 							"icon": "down",
 							"reload": true,
 							"call": {
@@ -157,7 +169,9 @@
 					{
 						"component": "Action",
 						"props": {
-							"label": "Unpin",
+							"label": {
+								"$w": "settings.pinnedFeed.unpin.label"
+							},
 							"reload": true,
 							"call": {
 								"method": "social.grain.actor.setPreference",
@@ -211,7 +225,14 @@
 	},
 	"query": {
 		"summary": {
-			"noun": ["setting", "settings"]
+			"noun": [
+				{
+					"$w": "settings.summary.noun.one"
+				},
+				{
+					"$w": "settings.summary.noun.other"
+				}
+			]
 		},
 		"layout": {
 			"component": "Stack",
@@ -233,13 +254,19 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["My feeds"]
+								"title": [
+									{
+										"$w": "settings.myFeeds.title"
+									}
+								]
 							}
 						},
 						{
 							"component": "Text",
 							"props": {
-								"value": "Over your home feed, in this order",
+								"value": {
+									"$w": "settings.overHomeFeedOrder.value"
+								},
 								"style": "muted"
 							}
 						},
@@ -256,7 +283,9 @@
 										"items": {
 											"$": "response.preferences.@pinnedFeedsPref.items"
 										},
-										"empty": "You've pinned no feeds",
+										"empty": {
+											"$w": "settings.youvePinnedNoFeeds.empty"
+										},
 										"opens": [
 											{
 												"where": {
@@ -363,12 +392,16 @@
 								{
 									"component": "List",
 									"props": {
-										"title": "Feeds",
+										"title": {
+											"$w": "settings.feeds.title"
+										},
 										"style": "rows",
 										"items": [
 											{
 												"id": "recent",
-												"label": "Recent",
+												"label": {
+													"$w": "settings.feeds.items.recent.label"
+												},
 												"type": "feed",
 												"path": "/feeds/recent",
 												"open": {
@@ -381,7 +414,9 @@
 											},
 											{
 												"id": "following",
-												"label": "Following",
+												"label": {
+													"$w": "settings.feeds.items.following.label"
+												},
 												"type": "feed",
 												"path": "/feeds/following",
 												"open": {
@@ -394,7 +429,9 @@
 											},
 											{
 												"id": "foryou",
-												"label": "For You",
+												"label": {
+													"$w": "settings.feeds.items.forYou.label"
+												},
 												"type": "feed",
 												"path": "/feeds/for-you",
 												"open": {
@@ -407,7 +444,9 @@
 											},
 											{
 												"id": "street",
-												"label": "Street",
+												"label": {
+													"$w": "settings.feeds.items.street.label"
+												},
 												"type": "feed",
 												"path": "/feeds/street",
 												"open": {
@@ -419,7 +458,9 @@
 											},
 											{
 												"id": "bw",
-												"label": "Black & White",
+												"label": {
+													"$w": "settings.feeds.items.blackAndWhite.label"
+												},
 												"type": "feed",
 												"path": "/feeds/bw",
 												"open": {
@@ -431,7 +472,9 @@
 											},
 											{
 												"id": "film",
-												"label": "Film",
+												"label": {
+													"$w": "settings.feeds.items.film.label"
+												},
 												"type": "feed",
 												"path": "/feeds/film",
 												"open": {
@@ -443,7 +486,9 @@
 											},
 											{
 												"id": "landscape",
-												"label": "Landscape",
+												"label": {
+													"$w": "settings.feeds.items.landscape.label"
+												},
 												"type": "feed",
 												"path": "/feeds/landscape",
 												"open": {
@@ -455,7 +500,9 @@
 											},
 											{
 												"id": "wildlife",
-												"label": "Wildlife",
+												"label": {
+													"$w": "settings.feeds.items.wildlife.label"
+												},
 												"type": "feed",
 												"path": "/feeds/wildlife",
 												"open": {
@@ -467,7 +514,9 @@
 											},
 											{
 												"id": "architecture",
-												"label": "Architecture",
+												"label": {
+													"$w": "settings.feeds.items.architecture.label"
+												},
 												"type": "feed",
 												"path": "/feeds/architecture",
 												"open": {
@@ -512,7 +561,9 @@
 														{
 															"component": "Text",
 															"props": {
-																"value": "Feed",
+																"value": {
+																	"$w": "settings.feed.value"
+																},
 																"style": "muted"
 															}
 														}
@@ -521,7 +572,9 @@
 												{
 													"component": "Action",
 													"props": {
-														"label": "Pin",
+														"label": {
+															"$w": "settings.pin.label"
+														},
 														"icon": "pin",
 														"reload": true,
 														"call": {
@@ -576,19 +629,25 @@
 										"items": [
 											{
 												"id": "recent",
-												"label": "Recent",
+												"label": {
+													"$w": "settings.list.items.recent.label"
+												},
 												"type": "feed",
 												"path": "/feeds/recent"
 											},
 											{
 												"id": "following",
-												"label": "Following",
+												"label": {
+													"$w": "settings.list.items.following.label"
+												},
 												"type": "feed",
 												"path": "/feeds/following"
 											},
 											{
 												"id": "foryou",
-												"label": "For You",
+												"label": {
+													"$w": "settings.list.items.forYou.label"
+												},
 												"type": "feed",
 												"path": "/feeds/for-you"
 											}
@@ -608,7 +667,9 @@
 						{
 							"component": "Text",
 							"props": {
-								"value": "Pin a feed, a camera, a place or a hashtag from its page to add it here.",
+								"value": {
+									"$w": "settings.pinFromItsPage.value"
+								},
 								"style": "muted"
 							}
 						}
@@ -624,13 +685,19 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["Settings"]
+								"title": [
+									{
+										"$w": "settings.title"
+									}
+								]
 							}
 						},
 						{
 							"component": "Text",
 							"props": {
-								"value": "Accounts",
+								"value": {
+									"$w": "settings.accounts.value"
+								},
 								"style": "heading"
 							}
 						},
@@ -721,7 +788,9 @@
 								"chevrons": true,
 								"items": [
 									{
-										"label": "Appearance",
+										"label": {
+											"$w": "settings.list.items.appearance.label"
+										},
 										"value": {
 											"$root": "response.preferences.@themePref.theme"
 										},
@@ -732,42 +801,54 @@
 										}
 									},
 									{
-										"label": "Account",
+										"label": {
+											"$w": "settings.list.items.account.label"
+										},
 										"open": {
 											"query": "social.grain.actor.getPreferences",
 											"at": "account"
 										}
 									},
 									{
-										"label": "Notifications",
+										"label": {
+											"$w": "settings.list.items.notifications.label"
+										},
 										"open": {
 											"query": "social.grain.actor.getPreferences",
 											"at": "notifications"
 										}
 									},
 									{
-										"label": "Messages",
+										"label": {
+											"$w": "settings.list.items.messages.label"
+										},
 										"open": {
 											"query": "social.grain.actor.getPreferences",
 											"at": "messages"
 										}
 									},
 									{
-										"label": "Moderation",
+										"label": {
+											"$w": "settings.list.items.moderation.label"
+										},
 										"open": {
 											"query": "social.grain.actor.getPreferences",
 											"at": "moderation"
 										}
 									},
 									{
-										"label": "Feeds",
+										"label": {
+											"$w": "settings.list.items.feeds.label"
+										},
 										"open": {
 											"query": "social.grain.actor.getPreferences",
 											"at": "feeds"
 										}
 									},
 									{
-										"label": "Privacy",
+										"label": {
+											"$w": "settings.list.items.privacy.label"
+										},
 										"open": {
 											"query": "social.grain.actor.getPreferences",
 											"at": "privacy"
@@ -807,9 +888,15 @@
 												},
 												"style": "muted",
 												"words": {
-													"system": "System",
-													"light": "Light",
-													"dark": "Dark"
+													"system": {
+														"$w": "settings.text.words.system"
+													},
+													"light": {
+														"$w": "settings.text.words.light"
+													},
+													"dark": {
+														"$w": "settings.text.words.dark"
+													}
 												}
 											}
 										}
@@ -833,19 +920,27 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["Account"]
+								"title": [
+									{
+										"$w": "settings.account.title"
+									}
+								]
 							},
 							"children": [
 								{
 									"component": "Menu",
 									"props": {
-										"label": "More"
+										"label": {
+											"$w": "settings.more.label"
+										}
 									},
 									"children": [
 										{
 											"component": "Link",
 											"props": {
-												"label": "Copy handle",
+												"label": {
+													"$w": "settings.copyHandle.label"
+												},
 												"href": {
 													"$": "me.handle"
 												},
@@ -855,7 +950,9 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "Copy DID",
+												"label": {
+													"$w": "settings.copyDID.label"
+												},
 												"href": {
 													"$": "me.did"
 												},
@@ -873,13 +970,17 @@
 								"open": false,
 								"items": [
 									{
-										"label": "Handle",
+										"label": {
+											"$w": "settings.list.items.handle.label"
+										},
 										"handle": {
 											"$root": "me.handle"
 										}
 									},
 									{
-										"label": "DID",
+										"label": {
+											"$w": "settings.list.items.dID.label"
+										},
 										"did": {
 											"$root": "me.did"
 										}
@@ -937,9 +1038,13 @@
 							"component": "Action",
 							"props": {
 								"style": "row",
-								"label": "Delete account",
+								"label": {
+									"$w": "settings.deleteAccount.label"
+								},
 								"tone": "danger",
-								"confirm": "Delete your Grain account?\n\nThis removes all your Grain galleries, stories, photos, favorites, comments, follows, blocks, and profile. Your atproto identity is separate and is not affected. This cannot be undone.",
+								"confirm": {
+									"$w": "settings.deleteAccount.confirm"
+								},
 								"handle": {
 									"$": "me.handle"
 								},
@@ -988,24 +1093,36 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["Appearance"]
+								"title": [
+									{
+										"$w": "settings.appearance.title"
+									}
+								]
 							}
 						},
 						{
 							"component": "Choice",
 							"props": {
-								"label": "Theme",
+								"label": {
+									"$w": "settings.theme.label"
+								},
 								"options": [
 									{
-										"label": "System",
+										"label": {
+											"$w": "settings.theme.options.system.label"
+										},
 										"value": "system"
 									},
 									{
-										"label": "Light",
+										"label": {
+											"$w": "settings.theme.options.light.label"
+										},
 										"value": "light"
 									},
 									{
-										"label": "Dark",
+										"label": {
+											"$w": "settings.theme.options.dark.label"
+										},
 										"value": "dark"
 									}
 								],
@@ -1043,7 +1160,11 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["Notifications"]
+								"title": [
+									{
+										"$w": "settings.notifications.title"
+									}
+								]
 							}
 						},
 						{
@@ -1055,21 +1176,27 @@
 								{
 									"component": "Text",
 									"props": {
-										"value": "Favorites",
+										"value": {
+											"$w": "settings.favorites.value"
+										},
 										"style": "strong"
 									}
 								},
 								{
 									"component": "Text",
 									"props": {
-										"value": "When someone favorites your gallery or story",
+										"value": {
+											"$w": "settings.whenSomeoneFavoritesGallery.value"
+										},
 										"style": "muted"
 									}
 								},
 								{
 									"component": "Toggle",
 									"props": {
-										"label": "Push",
+										"label": {
+											"$w": "settings.push.label"
+										},
 										"on": {
 											"$": "response.preferences.@notificationsPref.favorites.push"
 										},
@@ -1121,7 +1248,9 @@
 								{
 									"component": "Toggle",
 									"props": {
-										"label": "In the app",
+										"label": {
+											"$w": "settings.app.label"
+										},
 										"on": {
 											"$": "response.preferences.@notificationsPref.favorites.inApp"
 										},
@@ -1173,14 +1302,20 @@
 								{
 									"component": "Choice",
 									"props": {
-										"label": "From",
+										"label": {
+											"$w": "settings.from.label"
+										},
 										"options": [
 											{
-												"label": "Everyone",
+												"label": {
+													"$w": "settings.from.options.all.label"
+												},
 												"value": "all"
 											},
 											{
-												"label": "People I follow",
+												"label": {
+													"$w": "settings.from.options.follows.label"
+												},
 												"value": "follows"
 											}
 										],
@@ -1243,21 +1378,27 @@
 								{
 									"component": "Text",
 									"props": {
-										"value": "New followers",
+										"value": {
+											"$w": "settings.newFollowers.value"
+										},
 										"style": "strong"
 									}
 								},
 								{
 									"component": "Text",
 									"props": {
-										"value": "When someone follows you",
+										"value": {
+											"$w": "settings.whenSomeoneFollows.value"
+										},
 										"style": "muted"
 									}
 								},
 								{
 									"component": "Toggle",
 									"props": {
-										"label": "Push",
+										"label": {
+											"$w": "settings.push.label"
+										},
 										"on": {
 											"$": "response.preferences.@notificationsPref.follows.push"
 										},
@@ -1309,7 +1450,9 @@
 								{
 									"component": "Toggle",
 									"props": {
-										"label": "In the app",
+										"label": {
+											"$w": "settings.app.label"
+										},
 										"on": {
 											"$": "response.preferences.@notificationsPref.follows.inApp"
 										},
@@ -1361,14 +1504,20 @@
 								{
 									"component": "Choice",
 									"props": {
-										"label": "From",
+										"label": {
+											"$w": "settings.from.label"
+										},
 										"options": [
 											{
-												"label": "Everyone",
+												"label": {
+													"$w": "settings.from.options.all.label"
+												},
 												"value": "all"
 											},
 											{
-												"label": "People I follow",
+												"label": {
+													"$w": "settings.from.options.follows.label"
+												},
 												"value": "follows"
 											}
 										],
@@ -1431,21 +1580,27 @@
 								{
 									"component": "Text",
 									"props": {
-										"value": "Comments",
+										"value": {
+											"$w": "settings.comments.value"
+										},
 										"style": "strong"
 									}
 								},
 								{
 									"component": "Text",
 									"props": {
-										"value": "When someone comments on your gallery or story",
+										"value": {
+											"$w": "settings.whenSomeoneCommentsGallery.value"
+										},
 										"style": "muted"
 									}
 								},
 								{
 									"component": "Toggle",
 									"props": {
-										"label": "Push",
+										"label": {
+											"$w": "settings.push.label"
+										},
 										"on": {
 											"$": "response.preferences.@notificationsPref.comments.push"
 										},
@@ -1497,7 +1652,9 @@
 								{
 									"component": "Toggle",
 									"props": {
-										"label": "In the app",
+										"label": {
+											"$w": "settings.app.label"
+										},
 										"on": {
 											"$": "response.preferences.@notificationsPref.comments.inApp"
 										},
@@ -1549,14 +1706,20 @@
 								{
 									"component": "Choice",
 									"props": {
-										"label": "From",
+										"label": {
+											"$w": "settings.from.label"
+										},
 										"options": [
 											{
-												"label": "Everyone",
+												"label": {
+													"$w": "settings.from.options.all.label"
+												},
 												"value": "all"
 											},
 											{
-												"label": "People I follow",
+												"label": {
+													"$w": "settings.from.options.follows.label"
+												},
 												"value": "follows"
 											}
 										],
@@ -1619,21 +1782,27 @@
 								{
 									"component": "Text",
 									"props": {
-										"value": "Mentions",
+										"value": {
+											"$w": "settings.mentions.value"
+										},
 										"style": "strong"
 									}
 								},
 								{
 									"component": "Text",
 									"props": {
-										"value": "When someone mentions you",
+										"value": {
+											"$w": "settings.whenSomeoneMentions.value"
+										},
 										"style": "muted"
 									}
 								},
 								{
 									"component": "Toggle",
 									"props": {
-										"label": "Push",
+										"label": {
+											"$w": "settings.push.label"
+										},
 										"on": {
 											"$": "response.preferences.@notificationsPref.mentions.push"
 										},
@@ -1685,7 +1854,9 @@
 								{
 									"component": "Toggle",
 									"props": {
-										"label": "In the app",
+										"label": {
+											"$w": "settings.app.label"
+										},
 										"on": {
 											"$": "response.preferences.@notificationsPref.mentions.inApp"
 										},
@@ -1737,14 +1908,20 @@
 								{
 									"component": "Choice",
 									"props": {
-										"label": "From",
+										"label": {
+											"$w": "settings.from.label"
+										},
 										"options": [
 											{
-												"label": "Everyone",
+												"label": {
+													"$w": "settings.from.options.all.label"
+												},
 												"value": "all"
 											},
 											{
-												"label": "People I follow",
+												"label": {
+													"$w": "settings.from.options.follows.label"
+												},
 												"value": "follows"
 											}
 										],
@@ -1810,21 +1987,27 @@
 								{
 									"component": "Text",
 									"props": {
-										"value": "Moderation",
+										"value": {
+											"$w": "settings.moderation.value"
+										},
 										"style": "strong"
 									}
 								},
 								{
 									"component": "Text",
 									"props": {
-										"value": "When Grain reviews your report, or acts on your account or posts",
+										"value": {
+											"$w": "settings.whenGrainReviewsReport.value"
+										},
 										"style": "muted"
 									}
 								},
 								{
 									"component": "Toggle",
 									"props": {
-										"label": "Push",
+										"label": {
+											"$w": "settings.push.label"
+										},
 										"on": {
 											"$": "response.preferences.@notificationsPref.moderation.push"
 										},
@@ -1869,7 +2052,9 @@
 								{
 									"component": "Toggle",
 									"props": {
-										"label": "In the app",
+										"label": {
+											"$w": "settings.app.label"
+										},
 										"on": {
 											"$": "response.preferences.@notificationsPref.moderation.inApp"
 										},
@@ -1929,7 +2114,11 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["Moderation"]
+								"title": [
+									{
+										"$w": "settings.moderation.title"
+									}
+								]
 							}
 						},
 						{
@@ -1939,13 +2128,17 @@
 								"chevrons": true,
 								"items": [
 									{
-										"label": "Muted accounts",
+										"label": {
+											"$w": "settings.list.items.mutedAccounts.label"
+										},
 										"open": {
 											"query": "social.grain.graph.getMutes"
 										}
 									},
 									{
-										"label": "Blocked accounts",
+										"label": {
+											"$w": "settings.list.items.blockedAccounts.label"
+										},
 										"open": {
 											"query": "social.grain.graph.getBlocks"
 										}
@@ -1995,15 +2188,23 @@
 										"chevrons": true,
 										"items": [
 											{
-												"label": "Your reports",
-												"about": "What you reported, and what came of it",
+												"label": {
+													"$w": "settings.list.items.reports.label"
+												},
+												"about": {
+													"$w": "settings.list.items.reports.about"
+												},
 												"open": {
 													"query": "social.grain.moderation.listReports"
 												}
 											},
 											{
-												"label": "Moderation of your account",
-												"about": "What Grain's moderators did to your account or posts",
+												"label": {
+													"$w": "settings.list.items.moderationAccount.label"
+												},
+												"about": {
+													"$w": "settings.list.items.moderationAccount.about"
+												},
 												"open": {
 													"query": "social.grain.moderation.listActions"
 												}
@@ -2056,21 +2257,31 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["Privacy"]
+								"title": [
+									{
+										"$w": "settings.privacy.title"
+									}
+								]
 							}
 						},
 						{
 							"component": "Text",
 							"props": {
-								"value": "Defaults for new uploads",
+								"value": {
+									"$w": "settings.defaultsNewUploads.value"
+								},
 								"style": "heading"
 							}
 						},
 						{
 							"component": "Toggle",
 							"props": {
-								"label": "Include location",
-								"about": "Auto-detected from photo metadata",
+								"label": {
+									"$w": "settings.includeLocation.label"
+								},
+								"about": {
+									"$w": "settings.includeLocation.about"
+								},
 								"on": {
 									"$": "response.preferences.@photoMetadataPref.includeLocation"
 								},
@@ -2104,8 +2315,12 @@
 						{
 							"component": "Toggle",
 							"props": {
-								"label": "Include camera data",
-								"about": "Make, model, and exposure info",
+								"label": {
+									"$w": "settings.includeCameraData.label"
+								},
+								"about": {
+									"$w": "settings.includeCameraData.about"
+								},
 								"on": {
 									"$": "response.preferences.@photoMetadataPref.includeExif"
 								},
@@ -2152,7 +2367,11 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["Messages"]
+								"title": [
+									{
+										"$w": "settings.messages.title"
+									}
+								]
 							}
 						},
 						{
@@ -2164,32 +2383,44 @@
 								{
 									"component": "Text",
 									"props": {
-										"value": "Who can message you",
+										"value": {
+											"$w": "settings.whoCanMessage.value"
+										},
 										"style": "strong"
 									}
 								},
 								{
 									"component": "Text",
 									"props": {
-										"value": "Who can start a conversation with you. One you have written in stays, whatever you choose.",
+										"value": {
+											"$w": "settings.whoCanStartConversation.value"
+										},
 										"style": "muted"
 									}
 								},
 								{
 									"component": "Choice",
 									"props": {
-										"label": "From",
+										"label": {
+											"$w": "settings.from.label"
+										},
 										"options": [
 											{
-												"label": "Everyone",
+												"label": {
+													"$w": "settings.from.options.all.label"
+												},
 												"value": "all"
 											},
 											{
-												"label": "People I follow",
+												"label": {
+													"$w": "settings.from.options.follows.label"
+												},
 												"value": "follows"
 											},
 											{
-												"label": "No one",
+												"label": {
+													"$w": "settings.from.options.none.label"
+												},
 												"value": "none"
 											}
 										],
@@ -2229,37 +2460,49 @@
 								"chevrons": true,
 								"items": [
 									{
-										"label": "Privacy Policy",
+										"label": {
+											"$w": "settings.list.items.privacyPolicy.label"
+										},
 										"open": {
 											"url": "https://grain.social/support/privacy"
 										}
 									},
 									{
-										"label": "Terms of Service",
+										"label": {
+											"$w": "settings.list.items.termsService.label"
+										},
 										"open": {
 											"url": "https://grain.social/support/terms"
 										}
 									},
 									{
-										"label": "Copyright Policy",
+										"label": {
+											"$w": "settings.list.items.copyrightPolicy.label"
+										},
 										"open": {
 											"url": "https://grain.social/support/copyright"
 										}
 									},
 									{
-										"label": "Community Guidelines",
+										"label": {
+											"$w": "settings.list.items.communityGuidelines.label"
+										},
 										"open": {
 											"url": "https://grain.social/support/community-guidelines"
 										}
 									},
 									{
-										"label": "Child Safety Standards",
+										"label": {
+											"$w": "settings.list.items.childSafetyStandards.label"
+										},
 										"open": {
 											"url": "https://grain.social/support/child-safety"
 										}
 									},
 									{
-										"label": "AT Protocol",
+										"label": {
+											"$w": "settings.list.items.protocol.label"
+										},
 										"open": {
 											"url": "https://atproto.com"
 										}
@@ -2300,7 +2543,9 @@
 								"style": "rows",
 								"items": [
 									{
-										"label": "Sign out",
+										"label": {
+											"$w": "settings.list.items.signOut.label"
+										},
 										"open": {
 											"host": "signOut"
 										}
@@ -2334,7 +2579,9 @@
 			}
 		],
 		"head": {
-			"title": "Settings on Grain",
+			"title": {
+				"$w": "settings.head.title"
+			},
 			"noindex": true
 		}
 	}

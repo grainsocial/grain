@@ -5,43 +5,89 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "Your Grain conversations, newest first: the other account, the last message and unread count, opening it; its ⋯ mutes or leaves it; signed in only (params: { limit?: 1 to 100 })",
-	"launch": [{ "title": "Messages" }],
-	"signIn": "Sign in to see your messages",
+	"launch": [
+		{
+			"title": {
+				"$w": "chats.launch.messages"
+			}
+		}
+	],
+	"signIn": {
+		"$w": "chats.signIn"
+	},
 	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "convos",
 		"cursor": "cursor",
-		"summary": { "noun": ["conversation", "conversations"] },
+		"summary": {
+			"noun": [
+				{
+					"$w": "chats.summary.noun.one"
+				},
+				{
+					"$w": "chats.summary.noun.other"
+				}
+			]
+		},
 		"events": {
 			"everyMs": 30000,
 			"on": [
-				{ "$type": "social.grain.chat.defs#logMessage" },
-				{ "$type": "social.grain.chat.defs#logRead" },
-				{ "$type": "social.grain.chat.defs#logMembers" },
-				{ "$type": "social.grain.chat.defs#logHidden" },
-				{ "$type": "social.grain.chat.defs#logLeaveConvo" },
-				{ "$type": "social.grain.chat.defs#logMuteConvo" },
-				{ "$type": "social.grain.chat.defs#logUnmuteConvo" }
+				{
+					"$type": "social.grain.chat.defs#logMessage"
+				},
+				{
+					"$type": "social.grain.chat.defs#logRead"
+				},
+				{
+					"$type": "social.grain.chat.defs#logMembers"
+				},
+				{
+					"$type": "social.grain.chat.defs#logHidden"
+				},
+				{
+					"$type": "social.grain.chat.defs#logLeaveConvo"
+				},
+				{
+					"$type": "social.grain.chat.defs#logMuteConvo"
+				},
+				{
+					"$type": "social.grain.chat.defs#logUnmuteConvo"
+				}
 			]
 		},
 		"layout": {
 			"component": "Stack",
-			"props": { "gap": "md" },
+			"props": {
+				"gap": "md"
+			},
 			"children": [
 				{
 					"component": "Bar",
-					"props": { "title": ["Messages"] },
+					"props": {
+						"title": [
+							{
+								"$w": "chats.messages.title"
+							}
+						]
+					},
 					"children": [
 						{
 							"component": "Stack",
-							"props": { "when": "me" },
+							"props": {
+								"when": "me"
+							},
 							"children": [
 								{
 									"component": "Link",
 									"props": {
-										"label": "Messages settings",
+										"label": {
+											"$w": "chats.messagesSettings.label"
+										},
 										"icon": "settings",
-										"open": { "query": "social.grain.actor.getPreferences", "at": "messages" }
+										"open": {
+											"query": "social.grain.actor.getPreferences",
+											"at": "messages"
+										}
 									}
 								}
 							]
@@ -51,7 +97,9 @@
 				{
 					"component": "RichText",
 					"props": {
-						"value": "Messages on Grain aren't end-to-end encrypted. For encrypted messages, use [Germ](https://www.germnetwork.com/).",
+						"value": {
+							"$w": "chats.richText.value"
+						},
 						"format": "markdown",
 						"style": "muted"
 					}
@@ -59,23 +107,36 @@
 				{
 					"component": "List",
 					"props": {
-						"items": { "$": "items" },
+						"items": {
+							"$": "items"
+						},
 						"style": "rows",
-						"empty": "No conversations yet",
+						"empty": {
+							"$w": "chats.noConversationsYet.empty"
+						},
 						"open": {
 							"query": "social.grain.chat.getMessages",
-							"params": { "convo": { "$": "convo" } }
+							"params": {
+								"convo": {
+									"$": "convo"
+								}
+							}
 						}
 					},
 					"children": [
 						{
 							"component": "Row",
-							"props": { "gap": "sm", "align": "start" },
+							"props": {
+								"gap": "sm",
+								"align": "start"
+							},
 							"children": [
 								{
 									"component": "List",
 									"props": {
-										"items": { "$": "members" },
+										"items": {
+											"$": "members"
+										},
 										"others": "did",
 										"limit": 1,
 										"style": "inline",
@@ -85,8 +146,12 @@
 										{
 											"component": "Image",
 											"props": {
-												"src": { "$": ["avatarThumb", "avatar"] },
-												"alt": { "$": "handle" },
+												"src": {
+													"$": ["avatarThumb", "avatar"]
+												},
+												"alt": {
+													"$": "handle"
+												},
 												"size": "face"
 											}
 										}
@@ -94,16 +159,24 @@
 								},
 								{
 									"component": "Stack",
-									"props": { "gap": "xs" },
+									"props": {
+										"gap": "xs"
+									},
 									"children": [
 										{
 											"component": "Row",
-											"props": { "gap": "xs", "align": "center", "wrap": "cut" },
+											"props": {
+												"gap": "xs",
+												"align": "center",
+												"wrap": "cut"
+											},
 											"children": [
 												{
 													"component": "List",
 													"props": {
-														"items": { "$": "members" },
+														"items": {
+															"$": "members"
+														},
 														"others": "did",
 														"limit": 1,
 														"style": "inline",
@@ -113,7 +186,9 @@
 														{
 															"component": "Text",
 															"props": {
-																"value": { "$": ["displayName", "handle"] },
+																"value": {
+																	"$": ["displayName", "handle"]
+																},
 																"style": "strong"
 															}
 														}
@@ -121,13 +196,27 @@
 												},
 												{
 													"component": "Time",
-													"props": { "value": { "$": "lastMessage.sentAt" } }
+													"props": {
+														"value": {
+															"$": "lastMessage.sentAt"
+														}
+													}
 												},
 												{
 													"component": "Stack",
-													"props": { "when": "muted" },
+													"props": {
+														"when": "muted"
+													},
 													"children": [
-														{ "component": "Text", "props": { "value": "Muted", "style": "muted" } }
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$w": "chats.muted.value"
+																},
+																"style": "muted"
+															}
+														}
 													]
 												}
 											]
@@ -135,7 +224,9 @@
 										{
 											"component": "List",
 											"props": {
-												"items": { "$": "members" },
+												"items": {
+													"$": "members"
+												},
 												"others": "did",
 												"limit": 1,
 												"style": "inline",
@@ -144,19 +235,31 @@
 											"children": [
 												{
 													"component": "Text",
-													"props": { "value": { "$": "handle" }, "style": "muted", "prefix": "@" }
+													"props": {
+														"value": {
+															"$": "handle"
+														},
+														"style": "muted",
+														"prefix": "@"
+													}
 												}
 											]
 										},
 										{
 											"component": "Stack",
-											"props": { "mine": "lastMessage.author" },
+											"props": {
+												"mine": "lastMessage.author"
+											},
 											"children": [
 												{
 													"component": "Text",
 													"props": {
-														"value": { "$": "lastMessage.text" },
-														"prefix": "You: ",
+														"value": {
+															"$": "lastMessage.text"
+														},
+														"prefix": {
+															"$w": "chats.text.prefix"
+														},
 														"clamp": 2
 													}
 												}
@@ -164,40 +267,64 @@
 										},
 										{
 											"component": "Stack",
-											"props": { "others": "lastMessage.author" },
+											"props": {
+												"others": "lastMessage.author"
+											},
 											"children": [
 												{
 													"component": "Text",
-													"props": { "value": { "$": "lastMessage.text" }, "clamp": 2 }
+													"props": {
+														"value": {
+															"$": "lastMessage.text"
+														},
+														"clamp": 2
+													}
 												}
 											]
 										},
 										{
 											"component": "Stack",
-											"props": { "when": "unreadCount" },
+											"props": {
+												"when": "unreadCount"
+											},
 											"children": [
 												{
 													"component": "Row",
-													"props": { "gap": "md", "align": "center" },
+													"props": {
+														"gap": "md",
+														"align": "center"
+													},
 													"children": [
 														{
 															"component": "Stat",
 															"props": {
-																"value": { "$": "unreadCount" },
+																"value": {
+																	"$": "unreadCount"
+																},
 																"icon": "comment",
-																"label": "unread messages"
+																"label": {
+																	"$w": "chats.unreadMessages.label"
+																}
 															}
 														},
 														{
 															"component": "Action",
 															"props": {
-																"label": "Mark read",
-																"done": "Read",
+																"label": {
+																	"$w": "chats.markRead.label"
+																},
+																"done": {
+																	"$w": "chats.markRead.done"
+																},
 																"reload": true,
 																"call": {
 																	"method": "social.grain.chat.updateRead",
 																	"service": "did:web:grain.social#grain_appview",
-																	"input": { "convo": { "$": "convo" } }
+																	"input": {
+																		"convo": {
+																			"$": "convo"
+																		}
+																	}
 																}
 															}
 														}
@@ -209,31 +336,49 @@
 								},
 								{
 									"component": "Menu",
-									"props": { "label": "Conversation options" },
+									"props": {
+										"label": {
+											"$w": "chats.conversationOptions.label"
+										}
+									},
 									"children": [
-										{ "component": "Use", "props": { "part": "grain.social#convoMute" } },
+										{
+											"component": "Use",
+											"props": {
+												"part": "grain.social#convoMute"
+											}
+										},
 										{
 											"component": "Stack",
-											"props": { "others": "members.0.did" },
+											"props": {
+												"others": "members.0.did"
+											},
 											"children": [
 												{
 													"component": "Action",
 													"props": {
-														"label": "Leave conversation",
+														"label": {
+															"$w": "chats.leaveConversation.label"
+														},
 														"tone": "danger",
 														"confirm": {
-															"$join": [
-																"Leave this conversation? It goes away until ",
-																{ "$": ["members.0.displayName", "members.0.handle"] },
-																" writes again."
-															]
+															"$w": "chats.leaveConversation.confirm",
+															"displayName": {
+																"$": ["members.0.displayName", "members.0.handle"]
+															}
 														},
-														"answer": "Leave",
+														"answer": {
+															"$w": "chats.leaveConversation.answer"
+														},
 														"reload": true,
 														"call": {
 															"method": "social.grain.chat.leaveConvo",
 															"service": "did:web:grain.social#grain_appview",
-															"input": { "convo": { "$": "convo" } }
+															"input": {
+																"convo": {
+																	"$": "convo"
+																}
+															}
 														}
 													}
 												}
@@ -241,26 +386,35 @@
 										},
 										{
 											"component": "Stack",
-											"props": { "mine": "members.0.did" },
+											"props": {
+												"mine": "members.0.did"
+											},
 											"children": [
 												{
 													"component": "Action",
 													"props": {
-														"label": "Leave conversation",
+														"label": {
+															"$w": "chats.leaveConversation.label"
+														},
 														"tone": "danger",
 														"confirm": {
-															"$join": [
-																"Leave this conversation? It goes away until ",
-																{ "$": ["members.1.displayName", "members.1.handle"] },
-																" writes again."
-															]
+															"$w": "chats.leaveConversation.confirm",
+															"displayName": {
+																"$": ["members.1.displayName", "members.1.handle"]
+															}
 														},
-														"answer": "Leave",
+														"answer": {
+															"$w": "chats.leaveConversation.answer"
+														},
 														"reload": true,
 														"call": {
 															"method": "social.grain.chat.leaveConvo",
 															"service": "did:web:grain.social#grain_appview",
-															"input": { "convo": { "$": "convo" } }
+															"input": {
+																"convo": {
+																	"$": "convo"
+																}
+															}
 														}
 													}
 												}
@@ -274,6 +428,11 @@
 				}
 			]
 		},
-		"head": { "title": "Messages on Grain", "noindex": true }
+		"head": {
+			"title": {
+				"$w": "chats.head.title"
+			},
+			"noindex": true
+		}
 	}
 }

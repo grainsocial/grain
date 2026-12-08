@@ -7,7 +7,9 @@
 	"description": "Grain's Explore: shelves of the photography feeds, groups, cameras and places (no params); with pins, Grain's Locations: every place on a map, over the top places",
 	"launch": [
 		{
-			"title": "Explore",
+			"title": {
+				"$w": "explore.launch.explore"
+			},
 			"params": {}
 		}
 	],
@@ -46,7 +48,9 @@
 							{
 								"component": "Link",
 								"props": {
-									"label": "See all",
+									"label": {
+										"$w": "explore.seeAll.label"
+									},
 									"open": {
 										"query": "social.grain.feed.getFeed",
 										"params": {
@@ -181,7 +185,14 @@
 			}
 		],
 		"summary": {
-			"noun": ["place", "places"],
+			"noun": [
+				{
+					"$w": "explore.summary.noun.one"
+				},
+				{
+					"$w": "explore.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": "name"
 			}
@@ -207,7 +218,9 @@
 									"params": {}
 								},
 								"param": "q",
-								"placeholder": "Search galleries, accounts and groups"
+								"placeholder": {
+									"$w": "explore.searchGalleriesAccountsGroups.placeholder"
+								}
 							}
 						},
 						{
@@ -271,7 +284,9 @@
 												{
 													"component": "Text",
 													"props": {
-														"value": "Groups",
+														"value": {
+															"$w": "explore.groups.value"
+														},
 														"style": "strong"
 													}
 												}
@@ -280,7 +295,9 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "See all",
+												"label": {
+													"$w": "explore.seeAll.label"
+												},
 												"open": {
 													"query": "social.grain.group.listGroups",
 													"params": {}
@@ -356,9 +373,15 @@
 																	"$": "joinPolicy"
 																},
 																{
-																	"open": "Open to join",
-																	"request": "Join by request",
-																	"invite": "Invite only"
+																	"open": {
+																		"$w": "common.group.joinPolicy.open"
+																	},
+																	"request": {
+																		"$w": "common.group.joinPolicy.request"
+																	},
+																	"invite": {
+																		"$w": "common.group.joinPolicy.invite"
+																	}
 																}
 															]
 														},
@@ -390,7 +413,9 @@
 												{
 													"component": "Text",
 													"props": {
-														"value": "Cameras",
+														"value": {
+															"$w": "explore.cameras.title"
+														},
 														"style": "strong"
 													}
 												}
@@ -399,7 +424,9 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "See all",
+												"label": {
+													"$w": "explore.seeAll.label"
+												},
 												"open": {
 													"query": "social.grain.gallery.getCameras",
 													"params": {}
@@ -464,9 +491,11 @@
 													"component": "Text",
 													"props": {
 														"value": {
-															"$": "photoCount"
+															"$w": "explore.cameras.photos",
+															"n": {
+																"$": "photoCount"
+															}
 														},
-														"suffix": " photos",
 														"style": "muted"
 													}
 												}
@@ -495,7 +524,9 @@
 												{
 													"component": "Text",
 													"props": {
-														"value": "Places",
+														"value": {
+															"$w": "explore.places.title"
+														},
 														"style": "strong"
 													}
 												}
@@ -504,7 +535,9 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "Map",
+												"label": {
+													"$w": "explore.places.map.label"
+												},
 												"open": {
 													"query": "social.grain.gallery.getLocations",
 													"params": {
@@ -600,9 +633,11 @@
 													"component": "Text",
 													"props": {
 														"value": {
-															"$": "galleryCount"
+															"$w": "explore.places.galleries",
+															"n": {
+																"$": "galleryCount"
+															}
 														},
-														"suffix": " galleries",
 														"style": "muted"
 													}
 												}
@@ -624,7 +659,11 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["Locations"]
+								"title": [
+									{
+										"$w": "explore.locations.title"
+									}
+								]
 							}
 						},
 						{
@@ -674,7 +713,9 @@
 								"count": {
 									"$": "galleryCount"
 								},
-								"countNoun": ["gallery", "galleries"],
+								"countNoun": {
+									"$w": "explore.covers.countNoun"
+								},
 								"open": {
 									"query": "social.grain.feed.getFeed",
 									"params": {
@@ -694,8 +735,12 @@
 			]
 		},
 		"head": {
-			"title": "Explore Grain",
-			"description": "Browse Grain's photo galleries by kind of photography, group, camera and place.",
+			"title": {
+				"$w": "explore.head.title"
+			},
+			"description": {
+				"$w": "explore.head.description"
+			},
 			"type": "website"
 		}
 	}

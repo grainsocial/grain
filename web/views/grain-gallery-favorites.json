@@ -10,7 +10,14 @@
 		"items": "items",
 		"cursor": "cursor",
 		"summary": {
-			"noun": ["favorite", "favorites"],
+			"noun": [
+				{
+					"$w": "galleryFavorites.summary.noun.one"
+				},
+				{
+					"$w": "galleryFavorites.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": ["displayName", "handle"]
 			}
@@ -24,7 +31,11 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Favorited by"]
+						"title": [
+							{
+								"$w": "galleryFavorites.favorited.title"
+							}
+						]
 					}
 				},
 				{
@@ -34,7 +45,9 @@
 							"$": "items"
 						},
 						"style": "rows",
-						"empty": "No favorites yet",
+						"empty": {
+							"$w": "galleryFavorites.noFavoritesYet.empty"
+						},
 						"open": {
 							"$": "did"
 						}
@@ -72,7 +85,9 @@
 			]
 		},
 		"head": {
-			"title": "Favorited by, on Grain",
+			"title": {
+				"$w": "galleryFavorites.head.title"
+			},
 			"noindex": true
 		}
 	}

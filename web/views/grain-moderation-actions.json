@@ -5,7 +5,9 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "What Grain's moderators did to your account and your posts, latest first, each appealed in place, and where you stand; signed in only (params: { limit?: 1 to 100 })",
-	"signIn": "Sign in to see the moderation of your account",
+	"signIn": {
+		"$w": "moderationActions.signIn"
+	},
 	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "actions",
@@ -19,7 +21,14 @@
 			}
 		],
 		"summary": {
-			"noun": ["moderation action", "moderation actions"],
+			"noun": [
+				{
+					"$w": "moderationActions.summary.noun.one"
+				},
+				{
+					"$w": "moderationActions.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": "action"
 			}
@@ -39,7 +48,11 @@
 						{
 							"component": "Bar",
 							"props": {
-								"title": ["Moderation of your account"]
+								"title": [
+									{
+										"$w": "moderationActions.moderationAccount.title"
+									}
+								]
 							}
 						},
 						{
@@ -61,7 +74,9 @@
 										"words": {
 											"component": "Text",
 											"props": {
-												"value": "1 post was taken down in the last 90 days."
+												"value": {
+													"$w": "moderationActions.x1PostWasTaken.value"
+												}
 											}
 										}
 									}
@@ -88,12 +103,10 @@
 											"component": "Text",
 											"props": {
 												"value": {
-													"$join": [
-														{
-															"$": "joins.standing.strikes"
-														},
-														" posts were taken down in the last 90 days. More could suspend your account."
-													]
+													"$w": "moderationActions.postsWereTakenDown.value",
+													"strikes": {
+														"$": "joins.standing.strikes"
+													}
 												}
 											}
 										}
@@ -120,7 +133,9 @@
 										"words": {
 											"component": "Text",
 											"props": {
-												"value": "Your account is suspended. You can appeal below."
+												"value": {
+													"$w": "moderationActions.accountSuspendedCanAppeal.value"
+												}
 											}
 										}
 									}
@@ -189,10 +204,18 @@
 																	"$": "action"
 																},
 																"words": {
-																	"takedown": "Taken down",
-																	"restored": "Restored",
-																	"labeled": "Labeled",
-																	"unlabeled": "Label removed"
+																	"takedown": {
+																		"$w": "moderationActions.text.words.takedown"
+																	},
+																	"restored": {
+																		"$w": "moderationActions.text.words.restored"
+																	},
+																	"labeled": {
+																		"$w": "moderationActions.text.words.labeled"
+																	},
+																	"unlabeled": {
+																		"$w": "moderationActions.text.words.unlabeled"
+																	}
 																},
 																"style": "strong"
 															}
@@ -230,12 +253,24 @@
 																			"$": "subjectKind"
 																		},
 																		{
-																			"account": "Your account",
-																			"gallery": "Your gallery",
-																			"photo": "Your photo",
-																			"comment": "Your comment",
-																			"story": "Your story",
-																			"record": "Your post"
+																			"account": {
+																				"$w": "moderationActions.text.value.subjectKind.account"
+																			},
+																			"gallery": {
+																				"$w": "moderationActions.text.value.subjectKind.gallery"
+																			},
+																			"photo": {
+																				"$w": "moderationActions.text.value.subjectKind.photo"
+																			},
+																			"comment": {
+																				"$w": "moderationActions.text.value.subjectKind.comment"
+																			},
+																			"story": {
+																				"$w": "moderationActions.text.value.subjectKind.story"
+																			},
+																			"record": {
+																				"$w": "moderationActions.text.value.subjectKind.record"
+																			}
 																		}
 																	]
 																}
@@ -249,24 +284,58 @@
 														"value": {
 															"$": "label"
 														},
-														"prefix": "Label: ",
+														"prefix": {
+															"$w": "moderationActions.text.prefix"
+														},
 														"words": {
-															"copyright": "Copyright Violation",
-															"csae": "Child Safety",
-															"gore": "Graphic Media",
-															"graphic-media": "Graphic Media",
-															"harassment": "Harassment",
-															"misleading": "Misleading",
-															"nudity": "Nudity",
-															"other": "Other",
-															"sexual": "Sexual Content",
-															"spam": "Spam",
-															"porn": "Adult Content",
-															"nsfl": "NSFL",
-															"dmca-violation": "DMCA Violation",
-															"doxxing": "Doxxing",
-															"!hide": "Hidden",
-															"!warn": "Warning"
+															"copyright": {
+																"$w": "common.moderationLabel.copyright"
+															},
+															"csae": {
+																"$w": "common.moderationLabel.csae"
+															},
+															"gore": {
+																"$w": "common.moderationLabel.gore"
+															},
+															"graphic-media": {
+																"$w": "common.moderationLabel.graphicMedia"
+															},
+															"harassment": {
+																"$w": "common.moderationLabel.harassment"
+															},
+															"misleading": {
+																"$w": "common.moderationLabel.misleading"
+															},
+															"nudity": {
+																"$w": "common.moderationLabel.nudity"
+															},
+															"other": {
+																"$w": "common.moderationLabel.other"
+															},
+															"sexual": {
+																"$w": "common.moderationLabel.sexual"
+															},
+															"spam": {
+																"$w": "common.moderationLabel.spam"
+															},
+															"porn": {
+																"$w": "common.moderationLabel.porn"
+															},
+															"nsfl": {
+																"$w": "common.moderationLabel.nsfl"
+															},
+															"dmca-violation": {
+																"$w": "common.moderationLabel.dmcaViolation"
+															},
+															"doxxing": {
+																"$w": "common.moderationLabel.doxxing"
+															},
+															"!hide": {
+																"$w": "common.moderationLabel.hide"
+															},
+															"!warn": {
+																"$w": "common.moderationLabel.warn"
+															}
 														},
 														"style": "muted"
 													}
@@ -278,9 +347,15 @@
 															"$": "appeal.state"
 														},
 														"words": {
-															"pending": "Appeal pending",
-															"granted": "Appeal accepted",
-															"denied": "Appeal turned down"
+															"pending": {
+																"$w": "moderationActions.text.words.pending"
+															},
+															"granted": {
+																"$w": "moderationActions.text.words.granted"
+															},
+															"denied": {
+																"$w": "moderationActions.text.words.denied"
+															}
 														},
 														"style": "muted"
 													}
@@ -300,15 +375,25 @@
 																{
 																	"component": "Compose",
 																	"props": {
-																		"label": "Appeal",
-																		"title": "Appeal to Grain's moderators",
-																		"send": "Appeal",
+																		"label": {
+																			"$w": "moderationActions.appeal.label"
+																		},
+																		"title": {
+																			"$w": "moderationActions.appeal.title"
+																		},
+																		"send": {
+																			"$w": "moderationActions.appeal.send"
+																		},
 																		"fields": [
 																			{
 																				"name": "reason",
 																				"kind": "text",
-																				"label": "Why",
-																				"placeholder": "Tell Grain's moderators why this should be undone",
+																				"label": {
+																					"$w": "moderationActions.appeal.fields.reason.label"
+																				},
+																				"placeholder": {
+																					"$w": "moderationActions.appeal.fields.reason.placeholder"
+																				},
 																				"required": true,
 																				"max": 2000
 																			}
@@ -339,15 +424,25 @@
 																{
 																	"component": "Compose",
 																	"props": {
-																		"label": "Appeal",
-																		"title": "Appeal to Grain's moderators",
-																		"send": "Appeal",
+																		"label": {
+																			"$w": "moderationActions.appeal.label"
+																		},
+																		"title": {
+																			"$w": "moderationActions.appeal.title"
+																		},
+																		"send": {
+																			"$w": "moderationActions.appeal.send"
+																		},
 																		"fields": [
 																			{
 																				"name": "reason",
 																				"kind": "text",
-																				"label": "Why",
-																				"placeholder": "Tell Grain's moderators why this should be undone",
+																				"label": {
+																					"$w": "moderationActions.appeal.fields.reason.label"
+																				},
+																				"placeholder": {
+																					"$w": "moderationActions.appeal.fields.reason.placeholder"
+																				},
 																				"required": true,
 																				"max": 2000
 																			}
@@ -390,8 +485,12 @@
 									"component": "Empty",
 									"props": {
 										"icon": "shield",
-										"title": "Nothing here",
-										"text": "When Grain's moderators act on your account or posts, it shows here."
+										"title": {
+											"$w": "moderationActions.nothingHere.title"
+										},
+										"text": {
+											"$w": "moderationActions.nothingHere.text"
+										}
 									}
 								}
 							]
@@ -410,7 +509,9 @@
 							"component": "Empty",
 							"props": {
 								"icon": "shield",
-								"title": "Not available yet"
+								"title": {
+									"$w": "moderationActions.notAvailableYet.title"
+								}
 							}
 						}
 					]
@@ -418,7 +519,9 @@
 			]
 		},
 		"head": {
-			"title": "Moderation of your account on Grain",
+			"title": {
+				"$w": "moderationActions.head.title"
+			},
 			"noindex": true
 		}
 	},

@@ -9,7 +9,14 @@
 	"query": {
 		"items": "stories",
 		"summary": {
-			"noun": ["story", "stories"],
+			"noun": [
+				{
+					"$w": "stories.summary.noun.one"
+				},
+				{
+					"$w": "stories.summary.noun.other"
+				}
+			],
 			"by": {
 				"$": "items.0.creator.handle"
 			},
@@ -44,8 +51,18 @@
 					"$": "fullsize"
 				},
 				"srcset": [
-					{ "src": { "$": "thumb" }, "width": 1000 },
-					{ "src": { "$": "fullsize" }, "width": 1440 }
+					{
+						"src": {
+							"$": "thumb"
+						},
+						"width": 1000
+					},
+					{
+						"src": {
+							"$": "fullsize"
+						},
+						"width": 1440
+					}
 				],
 				"aspectRatio": {
 					"$": "aspectRatio"
@@ -89,8 +106,12 @@
 						"joins.who.handle"
 					]
 				},
-				"empty": "No stories right now",
-				"like": "Favorite",
+				"empty": {
+					"$w": "stories.noStoriesRightNow.empty"
+				},
+				"like": {
+					"$w": "stories.noStoriesRightNow.like"
+				},
 				"comment": {
 					"$": "latestComment.text"
 				},
@@ -126,16 +147,24 @@
 								{
 									"component": "Compose",
 									"props": {
-										"label": "Add to your story",
+										"label": {
+											"$w": "stories.addStory.label"
+										},
 										"icon": "plus",
 										"form": "photo",
-										"title": "New story",
-										"send": "Share",
+										"title": {
+											"$w": "stories.addStory.title"
+										},
+										"send": {
+											"$w": "stories.addStory.send"
+										},
 										"fields": [
 											{
 												"name": "photos",
 												"kind": "photos",
-												"label": "Photo",
+												"label": {
+													"$w": "stories.addStory.fields.photos.label"
+												},
 												"required": true,
 												"min": 1,
 												"max": 1,
@@ -146,24 +175,32 @@
 											{
 												"name": "place",
 												"kind": "place",
-												"label": "Location",
+												"label": {
+													"$w": "stories.addStory.fields.place.label"
+												},
 												"from": "photos",
 												"locate": false
 											},
 											{
 												"name": "labels",
 												"kind": "choice",
-												"label": "Content warning",
+												"label": {
+													"$w": "stories.addStory.fields.labels.label"
+												},
 												"multiple": true,
 												"style": "select",
 												"options": [
 													{
-														"label": "None",
+														"label": {
+															"$w": "stories.addStory.fields.labels.options.none.label"
+														},
 														"value": null,
 														"only": true
 													},
 													{
-														"label": "Nudity",
+														"label": {
+															"$w": "stories.addStory.fields.labels.options.nudity.label"
+														},
 														"value": [
 															{
 																"val": "nudity"
@@ -171,7 +208,9 @@
 														]
 													},
 													{
-														"label": "Sexual Content",
+														"label": {
+															"$w": "stories.addStory.fields.labels.options.sexualContent.label"
+														},
 														"value": [
 															{
 																"val": "sexual"
@@ -179,7 +218,9 @@
 														]
 													},
 													{
-														"label": "Graphic Media",
+														"label": {
+															"$w": "stories.addStory.fields.labels.options.graphicMedia.label"
+														},
 														"value": [
 															{
 																"val": "gore"
@@ -236,7 +277,9 @@
 						{
 							"component": "Link",
 							"props": {
-								"label": "Comments",
+								"label": {
+									"$w": "stories.comments.label"
+								},
 								"icon": "comment",
 								"open": {
 									"query": "social.grain.comment.getThread",
@@ -252,9 +295,13 @@
 						{
 							"component": "Action",
 							"props": {
-								"label": "Favorite",
+								"label": {
+									"$w": "stories.favorite.label"
+								},
 								"icon": "heart",
-								"done": "Favorited",
+								"done": {
+									"$w": "stories.favorite.done"
+								},
 								"create": {
 									"collection": "social.grain.favorite",
 									"record": {
@@ -284,7 +331,9 @@
 						{
 							"component": "Link",
 							"props": {
-								"label": "Share",
+								"label": {
+									"$w": "stories.share.label"
+								},
 								"icon": "send",
 								"style": "icon",
 								"share": {
@@ -318,17 +367,25 @@
 						{
 							"component": "Compose",
 							"props": {
-								"label": "Add to your story",
+								"label": {
+									"$w": "stories.addStory.label"
+								},
 								"icon": "plus",
 								"style": "button",
 								"form": "photo",
-								"title": "New story",
-								"send": "Share",
+								"title": {
+									"$w": "stories.addStory.title"
+								},
+								"send": {
+									"$w": "stories.addStory.send"
+								},
 								"fields": [
 									{
 										"name": "photos",
 										"kind": "photos",
-										"label": "Photo",
+										"label": {
+											"$w": "stories.addStory.fields.photos.label"
+										},
 										"required": true,
 										"min": 1,
 										"max": 1,
@@ -339,7 +396,9 @@
 									{
 										"name": "place",
 										"kind": "place",
-										"label": "Location",
+										"label": {
+											"$w": "stories.addStory.fields.place.label"
+										},
 										"from": "photos",
 										"locate": {
 											"$": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
@@ -348,17 +407,23 @@
 									{
 										"name": "labels",
 										"kind": "choice",
-										"label": "Content warning",
+										"label": {
+											"$w": "stories.addStory.fields.labels.label"
+										},
 										"multiple": true,
 										"style": "select",
 										"options": [
 											{
-												"label": "None",
+												"label": {
+													"$w": "stories.addStory.fields.labels.options.none.label"
+												},
 												"value": null,
 												"only": true
 											},
 											{
-												"label": "Nudity",
+												"label": {
+													"$w": "stories.addStory.fields.labels.options.nudity.label"
+												},
 												"value": [
 													{
 														"val": "nudity"
@@ -366,7 +431,9 @@
 												]
 											},
 											{
-												"label": "Sexual Content",
+												"label": {
+													"$w": "stories.addStory.fields.labels.options.sexualContent.label"
+												},
 												"value": [
 													{
 														"val": "sexual"
@@ -374,7 +441,9 @@
 												]
 											},
 											{
-												"label": "Graphic Media",
+												"label": {
+													"$w": "stories.addStory.fields.labels.options.graphicMedia.label"
+												},
 												"value": [
 													{
 														"val": "gore"
@@ -434,15 +503,14 @@
 			"title": {
 				"$first": [
 					{
-						"$join": [
-							"Stories by @",
-							{
-								"$": "items.0.creator.handle"
-							},
-							" on Grain"
-						]
+						"$w": "stories.head.title.byHandle",
+						"handle": {
+							"$": "items.0.creator.handle"
+						}
 					},
-					"Stories on Grain"
+					{
+						"$w": "stories.head.title.plain"
+					}
 				]
 			},
 			"image": {

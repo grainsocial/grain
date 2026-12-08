@@ -9,7 +9,14 @@
 	"query": {
 		"items": "slides",
 		"summary": {
-			"noun": ["slide", "slides"],
+			"noun": [
+				{
+					"$w": "wrapped.summary.noun.one"
+				},
+				{
+					"$w": "wrapped.summary.noun.other"
+				}
+			],
 			"by": {
 				"$": "response.actor.handle"
 			}
@@ -30,7 +37,9 @@
 					"$": "aspectRatio"
 				},
 				"seconds": 10,
-				"empty": "Nothing to unwrap"
+				"empty": {
+					"$w": "wrapped.nothingUnwrap.empty"
+				}
 			},
 			"children": [
 				{
@@ -44,7 +53,9 @@
 						{
 							"component": "Link",
 							"props": {
-								"label": "Share",
+								"label": {
+									"$w": "wrapped.share.label"
+								},
 								"icon": "send",
 								"style": "icon",
 								"share": "",
@@ -69,9 +80,15 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Post to Bluesky",
-										"confirm": "Post your whole Wrapped to Bluesky?",
-										"done": "Posted to Bluesky",
+										"label": {
+											"$w": "wrapped.postBluesky.label"
+										},
+										"confirm": {
+											"$w": "wrapped.postBluesky.confirm"
+										},
+										"done": {
+											"$w": "wrapped.postBluesky.done"
+										},
 										"create": {
 											"collection": "app.bsky.feed.post",
 											"record": {
@@ -92,10 +109,16 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Add slide to story",
+										"label": {
+											"$w": "wrapped.addSlideStory.label"
+										},
 										"icon": "plus",
-										"confirm": "Add this slide to your story?",
-										"done": "Added to your story",
+										"confirm": {
+											"$w": "wrapped.addSlideStory.confirm"
+										},
+										"done": {
+											"$w": "wrapped.addSlideStory.done"
+										},
 										"create": {
 											"collection": "social.grain.story",
 											"record": {
@@ -121,13 +144,10 @@
 		},
 		"head": {
 			"title": {
-				"$join": [
-					"@",
-					{
-						"$": "response.actor.handle"
-					},
-					"'s Wrapped on Grain"
-				]
+				"$w": "wrapped.head.title",
+				"handle": {
+					"$": "response.actor.handle"
+				}
 			},
 			"image": {
 				"$": "response.card"
@@ -140,7 +160,9 @@
 					{
 						"$": "response.counts"
 					},
-					"A year of photos on Grain."
+					{
+						"$w": "wrapped.head.description"
+					}
 				]
 			}
 		}

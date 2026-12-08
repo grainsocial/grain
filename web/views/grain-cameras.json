@@ -9,7 +9,14 @@
 	"query": {
 		"items": "cameras",
 		"summary": {
-			"noun": ["camera", "cameras"],
+			"noun": [
+				{
+					"$w": "cameras.summary.noun.one"
+				},
+				{
+					"$w": "cameras.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": "camera"
 			}
@@ -23,7 +30,11 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Cameras"]
+						"title": [
+							{
+								"$w": "cameras.title"
+							}
+						]
 					}
 				},
 				{
@@ -41,7 +52,9 @@
 						"count": {
 							"$": "photoCount"
 						},
-						"countNoun": ["photo", "photos"],
+						"countNoun": {
+							"$w": "cameras.covers.countNoun"
+						},
 						"open": {
 							"query": "social.grain.feed.getFeed",
 							"params": {
@@ -56,8 +69,12 @@
 			]
 		},
 		"head": {
-			"title": "Cameras on Grain",
-			"description": "The cameras Grain's photographers shoot with, and their galleries.",
+			"title": {
+				"$w": "cameras.head.title"
+			},
+			"description": {
+				"$w": "cameras.head.description"
+			},
 			"type": "website",
 			"canonical": "/cameras"
 		}

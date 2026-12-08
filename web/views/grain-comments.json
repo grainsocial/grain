@@ -10,7 +10,14 @@
 		"items": "comments",
 		"cursor": "cursor",
 		"summary": {
-			"noun": ["comment", "comments"]
+			"noun": [
+				{
+					"$w": "comments.summary.noun.one"
+				},
+				{
+					"$w": "comments.summary.noun.other"
+				}
+			]
 		},
 		"layout": {
 			"component": "Stack",
@@ -21,7 +28,11 @@
 				{
 					"component": "Bar",
 					"props": {
-						"title": ["Comments"]
+						"title": [
+							{
+								"$w": "comments.title"
+							}
+						]
 					}
 				},
 				{
@@ -31,7 +42,9 @@
 							"$": "items"
 						},
 						"style": "rows",
-						"empty": "No comments yet",
+						"empty": {
+							"$w": "comments.noCommentsYet.empty"
+						},
 						"open": false
 					},
 					"children": [
@@ -44,9 +57,13 @@
 								"reply": {
 									"component": "Compose",
 									"props": {
-										"label": "Reply",
+										"label": {
+											"$w": "comments.reply.label"
+										},
 										"icon": "reply",
-										"send": "Post",
+										"send": {
+											"$w": "comments.reply.send"
+										},
 										"given": {
 											"subject": {
 												"$root": "params.subject"
@@ -59,7 +76,9 @@
 											{
 												"name": "text",
 												"kind": "text",
-												"placeholder": "Write your reply",
+												"placeholder": {
+													"$w": "comments.reply.fields.text.placeholder"
+												},
 												"value": {
 													"$join": [
 														"@",
@@ -120,9 +139,13 @@
 				{
 					"component": "Compose",
 					"props": {
-						"label": "Add a comment",
+						"label": {
+							"$w": "comments.addComment.label"
+						},
 						"icon": "comment",
-						"send": "Post",
+						"send": {
+							"$w": "comments.addComment.send"
+						},
 						"given": {
 							"subject": {
 								"$": "params.subject"
@@ -132,7 +155,9 @@
 							{
 								"name": "text",
 								"kind": "text",
-								"placeholder": "Add a comment…",
+								"placeholder": {
+									"$w": "comments.addComment.fields.text.placeholder"
+								},
 								"facets": true,
 								"suggest": {
 									"method": "social.grain.actor.searchActorsTypeahead",
@@ -170,13 +195,17 @@
 							}
 						],
 						"style": "field",
-						"signIn": "Sign in to comment"
+						"signIn": {
+							"$w": "comments.addComment.signIn"
+						}
 					}
 				}
 			]
 		},
 		"head": {
-			"title": "Comments on Grain",
+			"title": {
+				"$w": "comments.head.title"
+			},
 			"noindex": true
 		}
 	}

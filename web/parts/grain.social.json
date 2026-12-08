@@ -97,12 +97,16 @@
 									{
 										"component": "Action",
 										"props": {
-											"label": "Favorite",
+											"label": {
+												"$w": "parts.comment.favorite.label"
+											},
 											"icon": "heart",
 											"count": {
 												"$": "favCount"
 											},
-											"done": "Favorited",
+											"done": {
+												"$w": "parts.comment.favorite.done"
+											},
 											"create": {
 												"collection": "social.grain.favorite",
 												"record": {
@@ -126,7 +130,9 @@
 					{
 						"component": "Menu",
 						"props": {
-							"label": "More"
+							"label": {
+								"$w": "parts.comment.more.label"
+							}
 						},
 						"children": [
 							{
@@ -138,10 +144,14 @@
 									{
 										"component": "Action",
 										"props": {
-											"label": "Delete comment",
+											"label": {
+												"$w": "parts.comment.deleteComment.label"
+											},
 											"tone": "danger",
 											"reload": true,
-											"confirm": "Delete this comment?",
+											"confirm": {
+												"$w": "parts.comment.deleteComment.confirm"
+											},
 											"delete": {
 												"uri": {
 													"$": "uri"
@@ -160,42 +170,64 @@
 									{
 										"component": "Compose",
 										"props": {
-											"label": "Report",
-											"title": "Report this comment",
-											"send": "Report",
+											"label": {
+												"$w": "parts.comment.report.label"
+											},
+											"title": {
+												"$w": "parts.comment.report.title"
+											},
+											"send": {
+												"$w": "parts.comment.report.send"
+											},
 											"fields": [
 												{
 													"name": "reasonType",
 													"kind": "choice",
-													"label": "Why",
+													"label": {
+														"$w": "common.report.why.label"
+													},
 													"required": true,
 													"options": [
 														{
-															"label": "Spam",
+															"label": {
+																"$w": "common.report.reason.spam"
+															},
 															"value": "com.atproto.moderation.defs#reasonSpam"
 														},
 														{
-															"label": "Nudity",
+															"label": {
+																"$w": "common.report.reason.nudity"
+															},
 															"value": "social.grain.moderation.defs#reasonNudity"
 														},
 														{
-															"label": "Sexual content",
+															"label": {
+																"$w": "common.report.reason.sexual"
+															},
 															"value": "com.atproto.moderation.defs#reasonSexual"
 														},
 														{
-															"label": "Harassment",
+															"label": {
+																"$w": "common.report.reason.rude"
+															},
 															"value": "com.atproto.moderation.defs#reasonRude"
 														},
 														{
-															"label": "Misleading",
+															"label": {
+																"$w": "common.report.reason.misleading"
+															},
 															"value": "com.atproto.moderation.defs#reasonMisleading"
 														},
 														{
-															"label": "Copyright",
+															"label": {
+																"$w": "common.report.reason.copyright"
+															},
 															"value": "social.grain.moderation.defs#reasonCopyright"
 														},
 														{
-															"label": "Something else",
+															"label": {
+																"$w": "common.report.reason.other"
+															},
 															"value": "com.atproto.moderation.defs#reasonOther"
 														}
 													]
@@ -203,8 +235,12 @@
 												{
 													"name": "reason",
 													"kind": "text",
-													"label": "Anything else",
-													"placeholder": "What should the moderators know?",
+													"label": {
+														"$w": "common.report.anythingElse.label"
+													},
+													"placeholder": {
+														"$w": "common.report.anythingElse.placeholder"
+													},
 													"max": 2000
 												}
 											],
@@ -238,7 +274,9 @@
 			"layout": {
 				"component": "Menu",
 				"props": {
-					"label": "More"
+					"label": {
+						"$w": "parts.storyMenu.more.label"
+					}
 				},
 				"children": [
 					{
@@ -250,10 +288,14 @@
 							{
 								"component": "Action",
 								"props": {
-									"label": "Delete story",
+									"label": {
+										"$w": "parts.storyMenu.deleteStory.label"
+									},
 									"tone": "danger",
 									"reload": true,
-									"confirm": "Delete this story?",
+									"confirm": {
+										"$w": "parts.storyMenu.deleteStory.confirm"
+									},
 									"delete": {
 										"uri": {
 											"$": "uri"
@@ -272,42 +314,64 @@
 							{
 								"component": "Compose",
 								"props": {
-									"label": "Report",
-									"title": "Report this story",
-									"send": "Report",
+									"label": {
+										"$w": "parts.storyMenu.report.label"
+									},
+									"title": {
+										"$w": "parts.storyMenu.report.title"
+									},
+									"send": {
+										"$w": "parts.storyMenu.report.send"
+									},
 									"fields": [
 										{
 											"name": "reasonType",
 											"kind": "choice",
-											"label": "Why",
+											"label": {
+												"$w": "common.report.why.label"
+											},
 											"required": true,
 											"options": [
 												{
-													"label": "Spam",
+													"label": {
+														"$w": "common.report.reason.spam"
+													},
 													"value": "com.atproto.moderation.defs#reasonSpam"
 												},
 												{
-													"label": "Nudity",
+													"label": {
+														"$w": "common.report.reason.nudity"
+													},
 													"value": "social.grain.moderation.defs#reasonNudity"
 												},
 												{
-													"label": "Sexual content",
+													"label": {
+														"$w": "common.report.reason.sexual"
+													},
 													"value": "com.atproto.moderation.defs#reasonSexual"
 												},
 												{
-													"label": "Harassment",
+													"label": {
+														"$w": "common.report.reason.rude"
+													},
 													"value": "com.atproto.moderation.defs#reasonRude"
 												},
 												{
-													"label": "Misleading",
+													"label": {
+														"$w": "common.report.reason.misleading"
+													},
 													"value": "com.atproto.moderation.defs#reasonMisleading"
 												},
 												{
-													"label": "Copyright",
+													"label": {
+														"$w": "common.report.reason.copyright"
+													},
 													"value": "social.grain.moderation.defs#reasonCopyright"
 												},
 												{
-													"label": "Something else",
+													"label": {
+														"$w": "common.report.reason.other"
+													},
 													"value": "com.atproto.moderation.defs#reasonOther"
 												}
 											]
@@ -315,8 +379,12 @@
 										{
 											"name": "reason",
 											"kind": "text",
-											"label": "Anything else",
-											"placeholder": "What should the moderators know?",
+											"label": {
+												"$w": "common.report.anythingElse.label"
+											},
+											"placeholder": {
+												"$w": "common.report.anythingElse.placeholder"
+											},
 											"max": 2000
 										}
 									],
@@ -575,7 +643,9 @@
 									{
 										"component": "Text",
 										"props": {
-											"value": "and",
+											"value": {
+												"$w": "parts.galleryByline.text.value"
+											},
 											"style": "muted"
 										}
 									},
@@ -640,42 +710,64 @@
 			"layout": {
 				"component": "Compose",
 				"props": {
-					"label": "Report",
-					"title": "Report this gallery",
-					"send": "Report",
+					"label": {
+						"$w": "parts.galleryReport.report.label"
+					},
+					"title": {
+						"$w": "parts.galleryReport.report.title"
+					},
+					"send": {
+						"$w": "parts.galleryReport.report.send"
+					},
 					"fields": [
 						{
 							"name": "reasonType",
 							"kind": "choice",
-							"label": "Why",
+							"label": {
+								"$w": "common.report.why.label"
+							},
 							"required": true,
 							"options": [
 								{
-									"label": "Spam",
+									"label": {
+										"$w": "common.report.reason.spam"
+									},
 									"value": "com.atproto.moderation.defs#reasonSpam"
 								},
 								{
-									"label": "Nudity",
+									"label": {
+										"$w": "common.report.reason.nudity"
+									},
 									"value": "social.grain.moderation.defs#reasonNudity"
 								},
 								{
-									"label": "Sexual content",
+									"label": {
+										"$w": "common.report.reason.sexual"
+									},
 									"value": "com.atproto.moderation.defs#reasonSexual"
 								},
 								{
-									"label": "Harassment",
+									"label": {
+										"$w": "common.report.reason.rude"
+									},
 									"value": "com.atproto.moderation.defs#reasonRude"
 								},
 								{
-									"label": "Misleading",
+									"label": {
+										"$w": "common.report.reason.misleading"
+									},
 									"value": "com.atproto.moderation.defs#reasonMisleading"
 								},
 								{
-									"label": "Copyright",
+									"label": {
+										"$w": "common.report.reason.copyright"
+									},
 									"value": "social.grain.moderation.defs#reasonCopyright"
 								},
 								{
-									"label": "Something else",
+									"label": {
+										"$w": "common.report.reason.other"
+									},
 									"value": "com.atproto.moderation.defs#reasonOther"
 								}
 							]
@@ -683,8 +775,12 @@
 						{
 							"name": "reason",
 							"kind": "text",
-							"label": "Anything else",
-							"placeholder": "What should the moderators know?",
+							"label": {
+								"$w": "common.report.anythingElse.label"
+							},
+							"placeholder": {
+								"$w": "common.report.anythingElse.placeholder"
+							},
 							"max": 2000
 						}
 					],
@@ -712,42 +808,64 @@
 			"layout": {
 				"component": "Compose",
 				"props": {
-					"label": "Report to Grain",
-					"title": "Report to Grain: breaks Grain's rules",
-					"send": "Report",
+					"label": {
+						"$w": "parts.galleryReportToGrain.reportGrain.label"
+					},
+					"title": {
+						"$w": "parts.galleryReportToGrain.reportGrain.title"
+					},
+					"send": {
+						"$w": "parts.galleryReportToGrain.reportGrain.send"
+					},
 					"fields": [
 						{
 							"name": "reasonType",
 							"kind": "choice",
-							"label": "Why",
+							"label": {
+								"$w": "common.report.why.label"
+							},
 							"required": true,
 							"options": [
 								{
-									"label": "Spam",
+									"label": {
+										"$w": "common.report.reason.spam"
+									},
 									"value": "com.atproto.moderation.defs#reasonSpam"
 								},
 								{
-									"label": "Nudity",
+									"label": {
+										"$w": "common.report.reason.nudity"
+									},
 									"value": "social.grain.moderation.defs#reasonNudity"
 								},
 								{
-									"label": "Sexual content",
+									"label": {
+										"$w": "common.report.reason.sexual"
+									},
 									"value": "com.atproto.moderation.defs#reasonSexual"
 								},
 								{
-									"label": "Harassment",
+									"label": {
+										"$w": "common.report.reason.rude"
+									},
 									"value": "com.atproto.moderation.defs#reasonRude"
 								},
 								{
-									"label": "Misleading",
+									"label": {
+										"$w": "common.report.reason.misleading"
+									},
 									"value": "com.atproto.moderation.defs#reasonMisleading"
 								},
 								{
-									"label": "Copyright",
+									"label": {
+										"$w": "common.report.reason.copyright"
+									},
 									"value": "social.grain.moderation.defs#reasonCopyright"
 								},
 								{
-									"label": "Something else",
+									"label": {
+										"$w": "common.report.reason.other"
+									},
 									"value": "com.atproto.moderation.defs#reasonOther"
 								}
 							]
@@ -755,8 +873,12 @@
 						{
 							"name": "reason",
 							"kind": "text",
-							"label": "Anything else",
-							"placeholder": "What should the moderators know?",
+							"label": {
+								"$w": "common.report.anythingElse.label"
+							},
+							"placeholder": {
+								"$w": "common.report.anythingElse.placeholder"
+							},
 							"max": 2000
 						}
 					],
@@ -827,42 +949,64 @@
 			"layout": {
 				"component": "Compose",
 				"props": {
-					"label": "Report",
-					"title": "Report this message",
-					"send": "Report",
+					"label": {
+						"$w": "parts.messageReport.report.label"
+					},
+					"title": {
+						"$w": "parts.messageReport.report.title"
+					},
+					"send": {
+						"$w": "parts.messageReport.report.send"
+					},
 					"fields": [
 						{
 							"name": "reasonType",
 							"kind": "choice",
-							"label": "Why",
+							"label": {
+								"$w": "common.report.why.label"
+							},
 							"required": true,
 							"options": [
 								{
-									"label": "Spam",
+									"label": {
+										"$w": "common.report.reason.spam"
+									},
 									"value": "com.atproto.moderation.defs#reasonSpam"
 								},
 								{
-									"label": "Nudity",
+									"label": {
+										"$w": "common.report.reason.nudity"
+									},
 									"value": "social.grain.moderation.defs#reasonNudity"
 								},
 								{
-									"label": "Sexual content",
+									"label": {
+										"$w": "common.report.reason.sexual"
+									},
 									"value": "com.atproto.moderation.defs#reasonSexual"
 								},
 								{
-									"label": "Harassment",
+									"label": {
+										"$w": "common.report.reason.rude"
+									},
 									"value": "com.atproto.moderation.defs#reasonRude"
 								},
 								{
-									"label": "Misleading",
+									"label": {
+										"$w": "common.report.reason.misleading"
+									},
 									"value": "com.atproto.moderation.defs#reasonMisleading"
 								},
 								{
-									"label": "Copyright",
+									"label": {
+										"$w": "common.report.reason.copyright"
+									},
 									"value": "social.grain.moderation.defs#reasonCopyright"
 								},
 								{
-									"label": "Something else",
+									"label": {
+										"$w": "common.report.reason.other"
+									},
 									"value": "com.atproto.moderation.defs#reasonOther"
 								}
 							]
@@ -870,8 +1014,12 @@
 						{
 							"name": "reason",
 							"kind": "text",
-							"label": "Anything else",
-							"placeholder": "What should the moderators know?",
+							"label": {
+								"$w": "common.report.anythingElse.label"
+							},
+							"placeholder": {
+								"$w": "common.report.anythingElse.placeholder"
+							},
 							"max": 2000
 						}
 					],
@@ -901,18 +1049,28 @@
 				"children": [
 					{
 						"component": "Stack",
-						"props": { "unless": "muted" },
+						"props": {
+							"unless": "muted"
+						},
 						"children": [
 							{
 								"component": "Action",
 								"props": {
-									"label": "Mute",
-									"done": "Muted",
+									"label": {
+										"$w": "parts.convoMute.mute.label"
+									},
+									"done": {
+										"$w": "parts.convoMute.mute.done"
+									},
 									"reload": true,
 									"call": {
 										"method": "social.grain.chat.muteConvo",
 										"service": "did:web:grain.social#grain_appview",
-										"input": { "convo": { "$": "convo" } }
+										"input": {
+											"convo": {
+												"$": "convo"
+											}
+										}
 									}
 								}
 							}
@@ -920,18 +1078,28 @@
 					},
 					{
 						"component": "Stack",
-						"props": { "when": "muted" },
+						"props": {
+							"when": "muted"
+						},
 						"children": [
 							{
 								"component": "Action",
 								"props": {
-									"label": "Unmute",
-									"done": "Unmuted",
+									"label": {
+										"$w": "parts.convoMute.unmute.label"
+									},
+									"done": {
+										"$w": "parts.convoMute.unmute.done"
+									},
 									"reload": true,
 									"call": {
 										"method": "social.grain.chat.unmuteConvo",
 										"service": "did:web:grain.social#grain_appview",
-										"input": { "convo": { "$": "convo" } }
+										"input": {
+											"convo": {
+												"$": "convo"
+											}
+										}
 									}
 								}
 							}
@@ -945,29 +1113,43 @@
 			"layout": {
 				"component": "Stack",
 				"children": [
-					{ "component": "Use", "props": { "part": "#convoMute" } },
+					{
+						"component": "Use",
+						"props": {
+							"part": "#convoMute"
+						}
+					},
 					{
 						"component": "Stack",
-						"props": { "others": "members.0.did" },
+						"props": {
+							"others": "members.0.did"
+						},
 						"children": [
 							{
 								"component": "Action",
 								"props": {
-									"label": "Leave conversation",
+									"label": {
+										"$w": "parts.convoMenu.leaveConversation.label"
+									},
 									"tone": "danger",
 									"confirm": {
-										"$join": [
-											"Leave this conversation? It goes away until ",
-											{ "$": ["members.0.displayName", "members.0.handle"] },
-											" writes again."
-										]
+										"$w": "parts.convoMenu.leaveConversation.confirm",
+										"displayName": {
+											"$": ["members.0.displayName", "members.0.handle"]
+										}
 									},
-									"answer": "Leave",
+									"answer": {
+										"$w": "parts.convoMenu.leaveConversation.answer"
+									},
 									"leave": true,
 									"call": {
 										"method": "social.grain.chat.leaveConvo",
 										"service": "did:web:grain.social#grain_appview",
-										"input": { "convo": { "$": "convo" } }
+										"input": {
+											"convo": {
+												"$": "convo"
+											}
+										}
 									}
 								}
 							}
@@ -975,26 +1157,35 @@
 					},
 					{
 						"component": "Stack",
-						"props": { "mine": "members.0.did" },
+						"props": {
+							"mine": "members.0.did"
+						},
 						"children": [
 							{
 								"component": "Action",
 								"props": {
-									"label": "Leave conversation",
+									"label": {
+										"$w": "parts.convoMenu.leaveConversation.label"
+									},
 									"tone": "danger",
 									"confirm": {
-										"$join": [
-											"Leave this conversation? It goes away until ",
-											{ "$": ["members.1.displayName", "members.1.handle"] },
-											" writes again."
-										]
+										"$w": "parts.convoMenu.leaveConversation.confirm",
+										"displayName": {
+											"$": ["members.1.displayName", "members.1.handle"]
+										}
 									},
-									"answer": "Leave",
+									"answer": {
+										"$w": "parts.convoMenu.leaveConversation.answer"
+									},
 									"leave": true,
 									"call": {
 										"method": "social.grain.chat.leaveConvo",
 										"service": "did:web:grain.social#grain_appview",
-										"input": { "convo": { "$": "convo" } }
+										"input": {
+											"convo": {
+												"$": "convo"
+											}
+										}
 									}
 								}
 							}
@@ -1008,30 +1199,77 @@
 			"layout": {
 				"component": "Compose",
 				"props": {
-					"label": "Report account",
-					"title": "Report this account",
-					"send": "Report",
+					"label": {
+						"$w": "parts.accountReport.reportAccount.label"
+					},
+					"title": {
+						"$w": "parts.accountReport.reportAccount.title"
+					},
+					"send": {
+						"$w": "parts.accountReport.reportAccount.send"
+					},
 					"fields": [
 						{
 							"name": "reasonType",
 							"kind": "choice",
-							"label": "Why",
+							"label": {
+								"$w": "common.report.why.label"
+							},
 							"required": true,
 							"options": [
-								{ "label": "Spam", "value": "com.atproto.moderation.defs#reasonSpam" },
-								{ "label": "Nudity", "value": "social.grain.moderation.defs#reasonNudity" },
-								{ "label": "Sexual content", "value": "com.atproto.moderation.defs#reasonSexual" },
-								{ "label": "Harassment", "value": "com.atproto.moderation.defs#reasonRude" },
-								{ "label": "Misleading", "value": "com.atproto.moderation.defs#reasonMisleading" },
-								{ "label": "Copyright", "value": "social.grain.moderation.defs#reasonCopyright" },
-								{ "label": "Something else", "value": "com.atproto.moderation.defs#reasonOther" }
+								{
+									"label": {
+										"$w": "common.report.reason.spam"
+									},
+									"value": "com.atproto.moderation.defs#reasonSpam"
+								},
+								{
+									"label": {
+										"$w": "common.report.reason.nudity"
+									},
+									"value": "social.grain.moderation.defs#reasonNudity"
+								},
+								{
+									"label": {
+										"$w": "common.report.reason.sexual"
+									},
+									"value": "com.atproto.moderation.defs#reasonSexual"
+								},
+								{
+									"label": {
+										"$w": "common.report.reason.rude"
+									},
+									"value": "com.atproto.moderation.defs#reasonRude"
+								},
+								{
+									"label": {
+										"$w": "common.report.reason.misleading"
+									},
+									"value": "com.atproto.moderation.defs#reasonMisleading"
+								},
+								{
+									"label": {
+										"$w": "common.report.reason.copyright"
+									},
+									"value": "social.grain.moderation.defs#reasonCopyright"
+								},
+								{
+									"label": {
+										"$w": "common.report.reason.other"
+									},
+									"value": "com.atproto.moderation.defs#reasonOther"
+								}
 							]
 						},
 						{
 							"name": "reason",
 							"kind": "text",
-							"label": "Anything else",
-							"placeholder": "What should the moderators know?",
+							"label": {
+								"$w": "common.report.anythingElse.label"
+							},
+							"placeholder": {
+								"$w": "common.report.anythingElse.placeholder"
+							},
 							"max": 2000
 						}
 					],
@@ -1042,7 +1280,9 @@
 							"reasonType": "com.atproto.moderation.defs#reasonOther",
 							"subject": {
 								"$type": "com.atproto.admin.defs#repoRef",
-								"did": { "$": "did" }
+								"did": {
+									"$": "did"
+								}
 							}
 						}
 					}

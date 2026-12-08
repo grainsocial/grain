@@ -306,8 +306,18 @@ Grain's views, the screens HUD resolves for it, live in `web/views/`
 repeated across views is written once as a part, in
 `web/parts/grain.social.json` and used as `grain.social#<name>`, or, when
 one view repeats it, in that view's own `parts` and used as `#<name>`
-(HUD's `docs/views.md`, "Parts"). HUD loads `web/grain.social.json`,
-`web/views/`, `web/parts/` and `web/lexicons/` as an operator's app
+(HUD's `docs/views.md`, "Parts"). The words a view or part draws are
+Grain's, written once a language in `web/words/grain.social/<lang>.json`
+(`en.json` holds them all) and named in it as `{"$w": key}`, never as
+literal text, so HUD draws each screen in its reader's language (HUD's
+`docs/views.md`, "Words"). A key says where its word is and what it is
+for, never what it says: `<view>.<element>.<prop>` (`followers.list.empty`,
+`galleryView.deleteGallery.confirm`), a shared part's under
+`parts.<part>.`, one key per place a word is used, so a translation can
+differ by context; only words meaning the same everywhere share a key,
+under `common.` (a report's reasons, moderation labels, a group's join
+policy). HUD loads `web/grain.social.json`,
+`web/views/`, `web/parts/`, `web/words/` and `web/lexicons/` as an operator's app
 through `HUD_APPS`, once, at startup, refusing to start on a bad one;
 `HUD_WORKSPACE=off hud check web` runs that same load and names every
 problem. So `just web` locally needs a HUD server started on them: `just

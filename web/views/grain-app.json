@@ -136,7 +136,9 @@
 								{
 									"component": "Link",
 									"props": {
-										"label": "Settings",
+										"label": {
+											"$w": "app.settings.label"
+										},
 										"icon": "settings",
 										"open": {
 											"query": "social.grain.actor.getPreferences"
@@ -148,7 +150,9 @@
 						{
 							"component": "Menu",
 							"props": {
-								"label": "More"
+								"label": {
+									"$w": "app.more.label"
+								}
 							},
 							"children": [
 								{
@@ -160,7 +164,9 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "Manage on group host",
+												"label": {
+													"$w": "app.manageGroupHost.label"
+												},
 												"href": {
 													"$": "joins.profile.group.viewer.manageUrl"
 												}
@@ -177,12 +183,18 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "Make galleries members-only",
+												"label": {
+													"$w": "app.makeGalleriesMembersOnly.label"
+												},
 												"href": {
 													"$": "joins.profile.group.viewer.membersOnlyUrl"
 												},
-												"confirm": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Galleries already in the group stay, still public.\n\nYou can make galleries public again later. You'll approve this once at your group host.",
-												"answer": "Continue to host"
+												"confirm": {
+													"$w": "app.makeGalleriesMembersOnly.confirm"
+												},
+												"answer": {
+													"$w": "app.makeGalleriesMembersOnly.answer"
+												}
 											}
 										}
 									]
@@ -201,9 +213,15 @@
 										{
 											"component": "Action",
 											"props": {
-												"label": "Make galleries public",
-												"confirm": "Make galleries public?\n\nNew galleries posted here are public, on the poster's profile and the group's page. Members-only galleries already here stay members-only: members still see them.\n\nYou can make galleries members-only again any time.",
-												"answer": "Make public",
+												"label": {
+													"$w": "app.makeGalleriesPublic.label"
+												},
+												"confirm": {
+													"$w": "app.makeGalleriesPublic.confirm"
+												},
+												"answer": {
+													"$w": "app.makeGalleriesPublic.answer"
+												},
 												"reload": true,
 												"call": {
 													"method": "social.grain.group.setGalleryMode",
@@ -233,9 +251,15 @@
 										{
 											"component": "Action",
 											"props": {
-												"label": "Make galleries members-only",
-												"confirm": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Public galleries already in the group stay public.\n\nYou can make galleries public again any time.",
-												"answer": "Make members-only",
+												"label": {
+													"$w": "app.makeGalleriesMembersOnly.label"
+												},
+												"confirm": {
+													"$w": "app.makeGalleriesMembersOnly.confirm.makeGalleriesMembersOnly"
+												},
+												"answer": {
+													"$w": "app.makeGalleriesMembersOnly.answer.makeMembersOnly"
+												},
 												"reload": true,
 												"call": {
 													"method": "social.grain.group.setGalleryMode",
@@ -261,23 +285,25 @@
 											"component": "Link",
 											"props": {
 												"label": {
-													"$join": [
-														"Your ",
-														{
-															"$": "joins.profile.yearInReview.year"
-														},
-														{
-															"$pick": [
-																{
-																	"$": "joins.profile.yearInReview.final"
+													"$w": "app.your.label",
+													"year": {
+														"$": "joins.profile.yearInReview.year"
+													},
+													"final": {
+														"$pick": [
+															{
+																"$": "joins.profile.yearInReview.final"
+															},
+															{
+																"true": {
+																	"$w": "app.your.label.final.true"
 																},
-																{
-																	"true": " on Grain",
-																	"false": " so far"
+																"false": {
+																	"$w": "app.your.label.final.false"
 																}
-															]
-														}
-													]
+															}
+														]
+													}
 												},
 												"open": {
 													"query": "social.grain.unspecced.getYearInReview",
@@ -300,7 +326,9 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "Share profile",
+												"label": {
+													"$w": "app.shareProfile.label"
+												},
 												"href": {
 													"$": "actor.handle"
 												},
@@ -318,7 +346,9 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "Share group",
+												"label": {
+													"$w": "app.shareGroup.label"
+												},
 												"href": {
 													"$": "actor.handle"
 												},
@@ -330,7 +360,9 @@
 								{
 									"component": "Link",
 									"props": {
-										"label": "Copy handle",
+										"label": {
+											"$w": "app.copyHandle.label"
+										},
 										"href": {
 											"$": "actor.handle"
 										},
@@ -357,7 +389,9 @@
 												{
 													"component": "Link",
 													"props": {
-														"label": "Message on Germ",
+														"label": {
+															"$w": "app.messageGerm.label"
+														},
 														"href": {
 															"$": "joins.profile.messageMe.messageMeUrl"
 														},
@@ -380,7 +414,9 @@
 												{
 													"component": "Link",
 													"props": {
-														"label": "Message on Germ",
+														"label": {
+															"$w": "app.messageGerm.label"
+														},
 														"href": {
 															"$": "joins.profile.messageMe.messageMeUrl"
 														},
@@ -401,7 +437,9 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "Open on group host",
+												"label": {
+													"$w": "app.openGroupHost.label"
+												},
 												"href": {
 													"$": "joins.profile.group.url"
 												}
@@ -418,7 +456,9 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "Website",
+												"label": {
+													"$w": "app.website.label"
+												},
 												"href": {
 													"$": "joins.profile.group.website"
 												}
@@ -442,8 +482,12 @@
 												{
 													"component": "Action",
 													"props": {
-														"label": "Mute",
-														"done": "Muted",
+														"label": {
+															"$w": "app.mute.label"
+														},
+														"done": {
+															"$w": "app.mute.done"
+														},
 														"call": {
 															"method": "social.grain.graph.muteActor",
 															"service": "did:web:grain.social#grain_appview",
@@ -466,8 +510,12 @@
 												{
 													"component": "Action",
 													"props": {
-														"label": "Unmute",
-														"done": "Unmuted",
+														"label": {
+															"$w": "app.unmute.label"
+														},
+														"done": {
+															"$w": "app.unmute.done"
+														},
 														"call": {
 															"method": "social.grain.graph.unmuteActor",
 															"service": "did:web:grain.social#grain_appview",
@@ -484,10 +532,16 @@
 										{
 											"component": "Action",
 											"props": {
-												"label": "Block",
-												"done": "Unblock",
+												"label": {
+													"$w": "app.block.label"
+												},
+												"done": {
+													"$w": "app.block.done"
+												},
 												"tone": "danger",
-												"confirm": "Block this account? They won't be able to see or interact with your galleries.",
+												"confirm": {
+													"$w": "app.block.confirm"
+												},
 												"create": {
 													"collection": "social.grain.graph.block",
 													"record": {
@@ -507,42 +561,64 @@
 										{
 											"component": "Compose",
 											"props": {
-												"label": "Report",
-												"title": "Report this account",
-												"send": "Report",
+												"label": {
+													"$w": "app.report.label"
+												},
+												"title": {
+													"$w": "app.report.title"
+												},
+												"send": {
+													"$w": "app.report.send"
+												},
 												"fields": [
 													{
 														"name": "reasonType",
 														"kind": "choice",
-														"label": "Why",
+														"label": {
+															"$w": "common.report.why.label"
+														},
 														"required": true,
 														"options": [
 															{
-																"label": "Spam",
+																"label": {
+																	"$w": "common.report.reason.spam"
+																},
 																"value": "com.atproto.moderation.defs#reasonSpam"
 															},
 															{
-																"label": "Nudity",
+																"label": {
+																	"$w": "common.report.reason.nudity"
+																},
 																"value": "social.grain.moderation.defs#reasonNudity"
 															},
 															{
-																"label": "Sexual content",
+																"label": {
+																	"$w": "common.report.reason.sexual"
+																},
 																"value": "com.atproto.moderation.defs#reasonSexual"
 															},
 															{
-																"label": "Harassment",
+																"label": {
+																	"$w": "common.report.reason.rude"
+																},
 																"value": "com.atproto.moderation.defs#reasonRude"
 															},
 															{
-																"label": "Misleading",
+																"label": {
+																	"$w": "common.report.reason.misleading"
+																},
 																"value": "com.atproto.moderation.defs#reasonMisleading"
 															},
 															{
-																"label": "Copyright",
+																"label": {
+																	"$w": "common.report.reason.copyright"
+																},
 																"value": "social.grain.moderation.defs#reasonCopyright"
 															},
 															{
-																"label": "Something else",
+																"label": {
+																	"$w": "common.report.reason.other"
+																},
 																"value": "com.atproto.moderation.defs#reasonOther"
 															}
 														]
@@ -550,8 +626,12 @@
 													{
 														"name": "reason",
 														"kind": "text",
-														"label": "Anything else",
-														"placeholder": "What should the moderators know?",
+														"label": {
+															"$w": "common.report.anythingElse.label"
+														},
+														"placeholder": {
+															"$w": "common.report.anythingElse.placeholder"
+														},
 														"max": 2000
 													}
 												],
@@ -593,8 +673,12 @@
 														{
 															"component": "Action",
 															"props": {
-																"label": "Mute group",
-																"done": "Muted",
+																"label": {
+																	"$w": "app.muteGroup.label"
+																},
+																"done": {
+																	"$w": "app.muteGroup.done"
+																},
 																"call": {
 																	"method": "social.grain.graph.muteActor",
 																	"service": "did:web:grain.social#grain_appview",
@@ -617,8 +701,12 @@
 														{
 															"component": "Action",
 															"props": {
-																"label": "Unmute group",
-																"done": "Unmuted",
+																"label": {
+																	"$w": "app.unmuteGroup.label"
+																},
+																"done": {
+																	"$w": "app.unmuteGroup.done"
+																},
 																"call": {
 																	"method": "social.grain.graph.unmuteActor",
 																	"service": "did:web:grain.social#grain_appview",
@@ -641,10 +729,16 @@
 														{
 															"component": "Action",
 															"props": {
-																"label": "Block",
-																"done": "Unblock",
+																"label": {
+																	"$w": "app.block.label"
+																},
+																"done": {
+																	"$w": "app.block.done"
+																},
 																"tone": "danger",
-																"confirm": "Block this account? They won't be able to see or interact with your galleries.",
+																"confirm": {
+																	"$w": "app.block.confirm"
+																},
 																"create": {
 																	"collection": "social.grain.graph.block",
 																	"record": {
@@ -672,42 +766,64 @@
 														{
 															"component": "Compose",
 															"props": {
-																"label": "Report group",
-																"title": "Report this group",
-																"send": "Report",
+																"label": {
+																	"$w": "app.reportGroup.label"
+																},
+																"title": {
+																	"$w": "app.reportGroup.title"
+																},
+																"send": {
+																	"$w": "app.reportGroup.send"
+																},
 																"fields": [
 																	{
 																		"name": "reasonType",
 																		"kind": "choice",
-																		"label": "Why",
+																		"label": {
+																			"$w": "common.report.why.label"
+																		},
 																		"required": true,
 																		"options": [
 																			{
-																				"label": "Spam",
+																				"label": {
+																					"$w": "common.report.reason.spam"
+																				},
 																				"value": "com.atproto.moderation.defs#reasonSpam"
 																			},
 																			{
-																				"label": "Nudity",
+																				"label": {
+																					"$w": "common.report.reason.nudity"
+																				},
 																				"value": "social.grain.moderation.defs#reasonNudity"
 																			},
 																			{
-																				"label": "Sexual content",
+																				"label": {
+																					"$w": "common.report.reason.sexual"
+																				},
 																				"value": "com.atproto.moderation.defs#reasonSexual"
 																			},
 																			{
-																				"label": "Harassment",
+																				"label": {
+																					"$w": "common.report.reason.rude"
+																				},
 																				"value": "com.atproto.moderation.defs#reasonRude"
 																			},
 																			{
-																				"label": "Misleading",
+																				"label": {
+																					"$w": "common.report.reason.misleading"
+																				},
 																				"value": "com.atproto.moderation.defs#reasonMisleading"
 																			},
 																			{
-																				"label": "Copyright",
+																				"label": {
+																					"$w": "common.report.reason.copyright"
+																				},
 																				"value": "social.grain.moderation.defs#reasonCopyright"
 																			},
 																			{
-																				"label": "Something else",
+																				"label": {
+																					"$w": "common.report.reason.other"
+																				},
 																				"value": "com.atproto.moderation.defs#reasonOther"
 																			}
 																		]
@@ -715,8 +831,12 @@
 																	{
 																		"name": "reason",
 																		"kind": "text",
-																		"label": "Anything else",
-																		"placeholder": "What should the moderators know?",
+																		"label": {
+																			"$w": "common.report.anythingElse.label"
+																		},
+																		"placeholder": {
+																			"$w": "common.report.anythingElse.placeholder"
+																		},
 																		"max": 2000
 																	}
 																],
@@ -746,7 +866,9 @@
 														{
 															"component": "Link",
 															"props": {
-																"label": "Members",
+																"label": {
+																	"$w": "app.members.label"
+																},
 																"open": {
 																	"query": "social.grain.group.getMembers",
 																	"params": {
@@ -768,16 +890,15 @@
 														{
 															"component": "Action",
 															"props": {
-																"label": "Delete my galleries here",
+																"label": {
+																	"$w": "app.deleteMyGalleriesHere.label"
+																},
 																"tone": "danger",
 																"confirm": {
-																	"$join": [
-																		"Delete your galleries in ",
-																		{
-																			"$": ["joins.profile.displayName", "actor.handle"]
-																		},
-																		"? They go from the group and from your profile. This cannot be undone."
-																	]
+																	"$w": "app.deleteMyGalleriesHere.confirm",
+																	"displayName": {
+																		"$": ["joins.profile.displayName", "actor.handle"]
+																	}
 																},
 																"reload": true,
 																"deletes": {
@@ -803,20 +924,21 @@
 														{
 															"component": "Action",
 															"props": {
-																"label": "Leave group",
+																"label": {
+																	"$w": "app.leaveGroup.label"
+																},
 																"disabled": {
 																	"$": "joins.profile.group.viewer.lastAdmin"
 																},
-																"reason": "Add another admin on the group host first.",
+																"reason": {
+																	"$w": "app.leaveGroup.reason"
+																},
 																"tone": "danger",
 																"confirm": {
-																	"$join": [
-																		"Leave ",
-																		{
-																			"$": ["joins.profile.displayName", "actor.handle"]
-																		},
-																		"? Your galleries stay on your profile, and those only its members see, only you will see."
-																	]
+																	"$w": "app.leaveGroup.confirm",
+																	"displayName": {
+																		"$": ["joins.profile.displayName", "actor.handle"]
+																	}
 																},
 																"reload": true,
 																"call": {
@@ -915,13 +1037,17 @@
 														{
 															"component": "Menu",
 															"props": {
-																"label": "Story and profile photo"
+																"label": {
+																	"$w": "app.avatarMenu.label"
+																}
 															},
 															"children": [
 																{
 																	"component": "Link",
 																	"props": {
-																		"label": "View story",
+																		"label": {
+																			"$w": "app.avatarMenu.viewStory.label"
+																		},
 																		"open": {
 																			"query": "social.grain.story.getStories",
 																			"params": {
@@ -935,7 +1061,9 @@
 																{
 																	"component": "Link",
 																	"props": {
-																		"label": "View profile photo",
+																		"label": {
+																			"$w": "app.avatarMenu.viewProfilePhoto.label"
+																		},
 																		"picture": {
 																			"$": "avatar"
 																		}
@@ -1018,7 +1146,9 @@
 																{
 																	"component": "Text",
 																	"props": {
-																		"value": "Follows you",
+																		"value": {
+																			"$w": "app.follows.value"
+																		},
 																		"style": "label"
 																	}
 																}
@@ -1034,7 +1164,9 @@
 																{
 																	"component": "Text",
 																	"props": {
-																		"value": "Group",
+																		"value": {
+																			"$w": "app.group.value"
+																		},
 																		"style": "label"
 																	}
 																}
@@ -1098,8 +1230,12 @@
 																											"$": "joins.profile.group.galleries"
 																										},
 																										{
-																											"public": "Public galleries",
-																											"members": "Members-only galleries"
+																											"public": {
+																												"$w": "app.text.value.galleries.public"
+																											},
+																											"members": {
+																												"$w": "app.text.value.galleries.members"
+																											}
 																										}
 																									]
 																								},
@@ -1109,9 +1245,15 @@
 																											"$": "joins.profile.group.joinPolicy"
 																										},
 																										{
-																											"open": "Open to join",
-																											"request": "Join by request",
-																											"invite": "Invite only"
+																											"open": {
+																												"$w": "common.group.joinPolicy.open"
+																											},
+																											"request": {
+																												"$w": "common.group.joinPolicy.request"
+																											},
+																											"invite": {
+																												"$w": "common.group.joinPolicy.invite"
+																											}
 																										}
 																									]
 																								}
@@ -1127,18 +1269,10 @@
 																			"component": "Link",
 																			"props": {
 																				"label": {
-																					"$join": [
-																						{
-																							"$count": [
-																								{
-																									"$": "joins.profile.group.rules"
-																								},
-																								"rule",
-																								"rules"
-																							]
-																						},
-																						" ›"
-																					]
+																					"$w": "app.rules.label",
+																					"n": {
+																						"$": "joins.profile.group.rules"
+																					}
 																				},
 																				"open": {
 																					"query": "social.grain.group.getRules",
@@ -1193,8 +1327,12 @@
 																									"$": "joins.profile.group.galleries"
 																								},
 																								{
-																									"public": "Public galleries",
-																									"members": "Members-only galleries"
+																									"public": {
+																										"$w": "app.text.value.galleries.public"
+																									},
+																									"members": {
+																										"$w": "app.text.value.galleries.members"
+																									}
 																								}
 																							]
 																						},
@@ -1204,9 +1342,15 @@
 																									"$": "joins.profile.group.joinPolicy"
 																								},
 																								{
-																									"open": "Open to join",
-																									"request": "Join by request",
-																									"invite": "Invite only"
+																									"open": {
+																										"$w": "common.group.joinPolicy.open"
+																									},
+																									"request": {
+																										"$w": "common.group.joinPolicy.request"
+																									},
+																									"invite": {
+																										"$w": "common.group.joinPolicy.invite"
+																									}
 																								}
 																							]
 																						}
@@ -1287,8 +1431,12 @@
 												"name": {
 													"$": ["displayName", "handle"]
 												},
-												"lead": "Followed by",
-												"countNoun": ["other you follow", "others you follow"],
+												"lead": {
+													"$w": "app.followed.lead"
+												},
+												"countNoun": {
+													"$w": "app.followed.countNoun"
+												},
 												"open": {
 													"query": "social.grain.graph.getKnownFollowers",
 													"params": {
@@ -1311,7 +1459,9 @@
 														"style": "spread",
 														"items": [
 															{
-																"label": "galleries",
+																"label": {
+																	"$w": "app.list.items.galleries.label"
+																},
 																"count": {
 																	"$root": "joins.profile.galleryCount"
 																},
@@ -1326,7 +1476,9 @@
 																}
 															},
 															{
-																"label": "followers",
+																"label": {
+																	"$w": "app.list.items.followers.label"
+																},
 																"count": {
 																	"$root": "joins.profile.followersCount"
 																},
@@ -1340,7 +1492,9 @@
 																}
 															},
 															{
-																"label": "following",
+																"label": {
+																	"$w": "app.list.items.following.label"
+																},
 																"count": {
 																	"$root": "joins.profile.followsCount"
 																},
@@ -1399,13 +1553,17 @@
 														"style": "spread",
 														"items": [
 															{
-																"label": "galleries",
+																"label": {
+																	"$w": "app.list.items.galleries.label"
+																},
 																"count": {
 																	"$root": "joins.profile.galleryCount"
 																}
 															},
 															{
-																"label": "members",
+																"label": {
+																	"$w": "app.list.items.members.label"
+																},
 																"count": {
 																	"$root": "joins.profile.group.memberCount"
 																},
@@ -1463,13 +1621,17 @@
 														"style": "spread",
 														"items": [
 															{
-																"label": "galleries",
+																"label": {
+																	"$w": "app.list.items.galleries.label"
+																},
 																"count": {
 																	"$root": "joins.profile.galleryCount"
 																}
 															},
 															{
-																"label": "members",
+																"label": {
+																	"$w": "app.list.items.members.label"
+																},
 																"count": {
 																	"$root": "joins.profile.group.memberCount"
 																},
@@ -1483,7 +1645,9 @@
 																}
 															},
 															{
-																"label": "requests",
+																"label": {
+																	"$w": "app.list.items.requests.label"
+																},
 																"count": {
 																	"$root": "joins.profile.group.requestCount"
 																},
@@ -1547,7 +1711,9 @@
 																"style": "spread",
 																"items": [
 																	{
-																		"label": "galleries",
+																		"label": {
+																			"$w": "app.list.items.galleries.label"
+																		},
 																		"count": {
 																			"$root": "joins.profile.galleryCount"
 																		}
@@ -1615,9 +1781,15 @@
 																{
 																	"component": "Action",
 																	"props": {
-																		"label": "Follow",
-																		"done": "Following",
-																		"undo": "Unfollow",
+																		"label": {
+																			"$w": "app.follow.label"
+																		},
+																		"done": {
+																			"$w": "app.follow.done"
+																		},
+																		"undo": {
+																			"$w": "app.follow.undo"
+																		},
 																		"create": {
 																			"collection": "social.grain.graph.follow",
 																			"record": {
@@ -1687,7 +1859,9 @@
 														{
 															"component": "Link",
 															"props": {
-																"label": "Manage on group host",
+																"label": {
+																	"$w": "app.manageGroupHost.label"
+																},
 																"style": "secondary",
 																"href": {
 																	"$": [
@@ -1709,7 +1883,9 @@
 														{
 															"component": "Link",
 															"props": {
-																"label": "Share group",
+																"label": {
+																	"$w": "app.shareGroup.label"
+																},
 																"style": "secondary",
 																"href": {
 																	"$": "actor.handle"
@@ -1729,14 +1905,20 @@
 														{
 															"component": "Compose",
 															"props": {
-																"label": "Edit profile",
-																"send": "Save",
+																"label": {
+																	"$w": "app.editProfile.label"
+																},
+																"send": {
+																	"$w": "app.editProfile.send"
+																},
 																"style": "secondary",
 																"fields": [
 																	{
 																		"name": "avatar",
 																		"kind": "photos",
-																		"label": "Avatar",
+																		"label": {
+																			"$w": "app.editProfile.fields.avatar.label"
+																		},
 																		"min": 0,
 																		"max": 1,
 																		"maxBytes": 1000000,
@@ -1749,8 +1931,12 @@
 																	{
 																		"name": "name",
 																		"kind": "line",
-																		"label": "Display name",
-																		"placeholder": "Your name",
+																		"label": {
+																			"$w": "app.editProfile.fields.name.label"
+																		},
+																		"placeholder": {
+																			"$w": "app.editProfile.fields.name.placeholder"
+																		},
 																		"value": {
 																			"$": "joins.profile.displayName"
 																		}
@@ -1758,8 +1944,12 @@
 																	{
 																		"name": "description",
 																		"kind": "text",
-																		"label": "Bio",
-																		"placeholder": "Tell us about yourself",
+																		"label": {
+																			"$w": "app.editProfile.fields.description.label"
+																		},
+																		"placeholder": {
+																			"$w": "app.editProfile.fields.description.placeholder"
+																		},
 																		"facets": true,
 																		"suggest": {
 																			"method": "social.grain.actor.searchActorsTypeahead",
@@ -1827,7 +2017,9 @@
 														{
 															"component": "Link",
 															"props": {
-																"label": "Share profile",
+																"label": {
+																	"$w": "app.shareProfile.label"
+																},
 																"style": "secondary",
 																"href": {
 																	"$": "actor.handle"
@@ -1861,7 +2053,9 @@
 										{
 											"component": "Pane",
 											"props": {
-												"label": "Galleries",
+												"label": {
+													"$w": "app.galleries.label"
+												},
 												"icon": "grid"
 											},
 											"children": [
@@ -1873,7 +2067,9 @@
 															"mine": "actor.did",
 															"action": "Delete",
 															"noun": ["gallery", "galleries"],
-															"confirm": "This cannot be undone.",
+															"confirm": {
+																"$w": "app.covers.select.confirm"
+															},
 															"tone": "danger",
 															"deletes": {
 																"method": "social.grain.gallery.getDeletionPlan",
@@ -1920,12 +2116,10 @@
 																"unless": "inGroup.viewer.member",
 																"icon": "lock",
 																"label": {
-																	"$join": [
-																		"You left ",
-																		{
-																			"$": ["inGroup.displayName", "inGroup.handle"]
-																		}
-																	]
+																	"$w": "app.covers.badge.left.label",
+																	"displayName": {
+																		"$": ["inGroup.displayName", "inGroup.handle"]
+																	}
 																},
 																"tone": "attention"
 															},
@@ -1939,7 +2133,9 @@
 															{
 																"when": "space",
 																"icon": "lock",
-																"label": "Members"
+																"label": {
+																	"$w": "app.covers.badge.members.label"
+																}
 															}
 														],
 														"open": {
@@ -1959,7 +2155,9 @@
 										{
 											"component": "Pane",
 											"props": {
-												"label": "Favorites",
+												"label": {
+													"$w": "app.favorites.label"
+												},
 												"icon": "heart",
 												"mine": "actor.did"
 											},
@@ -2014,7 +2212,9 @@
 										{
 											"component": "Pane",
 											"props": {
-												"label": "Stories",
+												"label": {
+													"$w": "app.stories.label"
+												},
 												"icon": "clock",
 												"mine": "actor.did"
 											},
@@ -2062,7 +2262,9 @@
 										{
 											"component": "Pane",
 											"props": {
-												"label": "Galleries",
+												"label": {
+													"$w": "app.galleries.label"
+												},
 												"icon": "grid"
 											},
 											"children": [
@@ -2074,7 +2276,9 @@
 															"mine": "actor.did",
 															"action": "Delete",
 															"noun": ["gallery", "galleries"],
-															"confirm": "This cannot be undone.",
+															"confirm": {
+																"$w": "app.covers.select.confirm"
+															},
 															"tone": "danger",
 															"deletes": {
 																"method": "social.grain.gallery.getDeletionPlan",
@@ -2118,7 +2322,9 @@
 														"badge": {
 															"when": "space",
 															"icon": "lock",
-															"label": "Members"
+															"label": {
+																"$w": "app.covers.badge.label"
+															}
 														},
 														"open": {
 															"query": "social.grain.gallery.getGallery",
@@ -2149,15 +2355,14 @@
 																	"component": "Empty",
 																	"props": {
 																		"icon": "lock",
-																		"title": "Members only",
+																		"title": {
+																			"$w": "app.membersOnly.title"
+																		},
 																		"text": {
-																			"$join": [
-																				"Only members of @",
-																				{
-																					"$": "actor.handle"
-																				},
-																				" can see it."
-																			]
+																			"$w": "app.membersOnly.text",
+																			"handle": {
+																				"$": "actor.handle"
+																			}
 																		}
 																	},
 																	"children": [
@@ -2170,7 +2375,9 @@
 																				{
 																					"component": "Link",
 																					"props": {
-																						"label": "Connect Grain",
+																						"label": {
+																							"$w": "app.connectGrain.label"
+																						},
 																						"style": "button",
 																						"href": {
 																							"$": "joins.profile.group.viewer.connectUrl"
@@ -2198,15 +2405,14 @@
 																	"props": {
 																		"icon": "photo",
 																		"title": {
-																			"$join": [
-																				"Grain isn't connected to ",
-																				{
-																					"$": ["joins.profile.displayName", "actor.handle"]
-																				},
-																				" yet"
-																			]
+																			"$w": "app.grainIsntConnectedYet.title",
+																			"displayName": {
+																				"$": ["joins.profile.displayName", "actor.handle"]
+																			}
 																		},
-																		"text": "A group admin can connect it to show its galleries and members here. Joined already? You'll show as a member once it's connected."
+																		"text": {
+																			"$w": "app.grainIsntConnectedYet.text"
+																		}
 																	},
 																	"children": [
 																		{
@@ -2218,7 +2424,9 @@
 																				{
 																					"component": "Link",
 																					"props": {
-																						"label": "Connect Grain",
+																						"label": {
+																							"$w": "app.connectGrain.label"
+																						},
 																						"style": "button",
 																						"href": {
 																							"$": "joins.profile.group.viewer.connectUrl"
@@ -2269,15 +2477,14 @@
 																					"component": "Empty",
 																					"props": {
 																						"icon": "lock",
-																						"title": "Members only",
+																						"title": {
+																							"$w": "app.membersOnly.title"
+																						},
 																						"text": {
-																							"$join": [
-																								"Only members invited to ",
-																								{
-																									"$": ["joins.profile.displayName", "actor.handle"]
-																								},
-																								" can see its galleries."
-																							]
+																							"$w": "app.membersOnly.text.onlyMembersInvitedCan",
+																							"displayName": {
+																								"$": ["joins.profile.displayName", "actor.handle"]
+																							}
 																						}
 																					}
 																				}
@@ -2299,15 +2506,14 @@
 																					"component": "Empty",
 																					"props": {
 																						"icon": "lock",
-																						"title": "Members only",
+																						"title": {
+																							"$w": "app.membersOnly.title"
+																						},
 																						"text": {
-																							"$join": [
-																								"Join ",
-																								{
-																									"$": ["joins.profile.displayName", "actor.handle"]
-																								},
-																								" to see its galleries."
-																							]
+																							"$w": "app.membersOnly.text.joinSeeGalleries",
+																							"displayName": {
+																								"$": ["joins.profile.displayName", "actor.handle"]
+																							}
 																						}
 																					}
 																				}
@@ -2325,8 +2531,12 @@
 																			"component": "Empty",
 																			"props": {
 																				"icon": "photo",
-																				"title": "No galleries yet",
-																				"text": "Galleries members add show up here."
+																				"title": {
+																					"$w": "app.noGalleriesYet.title"
+																				},
+																				"text": {
+																					"$w": "app.noGalleriesYet.text"
+																				}
 																			}
 																		}
 																	]
@@ -2348,7 +2558,9 @@
 																			"component": "Empty",
 																			"props": {
 																				"icon": "photo",
-																				"title": "No galleries yet"
+																				"title": {
+																					"$w": "app.noGalleriesYet.title"
+																				}
 																			}
 																		}
 																	]
@@ -2369,16 +2581,13 @@
 		},
 		"head": {
 			"title": {
-				"$join": [
-					{
-						"$": ["joins.profile.displayName", "joins.profile.handle"]
-					},
-					" (@",
-					{
-						"$": "joins.profile.handle"
-					},
-					") on Grain"
-				]
+				"$w": "app.head.title",
+				"displayName": {
+					"$": ["joins.profile.displayName", "joins.profile.handle"]
+				},
+				"handle": {
+					"$": "joins.profile.handle"
+				}
 			},
 			"description": {
 				"$first": [
@@ -2386,17 +2595,13 @@
 						"$": "joins.profile.description"
 					},
 					{
-						"$join": [
-							"Photo galleries by ",
-							{
-								"$": ["joins.profile.displayName", "joins.profile.handle"]
-							},
-							" (@",
-							{
-								"$": "joins.profile.handle"
-							},
-							") on Grain."
-						]
+						"$w": "app.head.description",
+						"displayName": {
+							"$": ["joins.profile.displayName", "joins.profile.handle"]
+						},
+						"handle": {
+							"$": "joins.profile.handle"
+						}
 					}
 				]
 			},
@@ -2411,12 +2616,10 @@
 			"imageWidth": 1200,
 			"imageHeight": 630,
 			"imageAlt": {
-				"$join": [
-					"Recent photos by ",
-					{
-						"$": ["joins.profile.displayName", "joins.profile.handle"]
-					}
-				]
+				"$w": "app.head.imageAlt",
+				"displayName": {
+					"$": ["joins.profile.displayName", "joins.profile.handle"]
+				}
 			},
 			"type": "profile",
 			"canonical": {
@@ -2520,7 +2723,9 @@
 			"layout": {
 				"component": "Link",
 				"props": {
-					"label": "Message",
+					"label": {
+						"$w": "app.messageButton.message.label"
+					},
 					"style": "secondary",
 					"open": {
 						"query": "social.grain.chat.getConvoAvailability",
@@ -2558,7 +2763,9 @@
 									{
 										"component": "Link",
 										"props": {
-											"label": "Add a gallery",
+											"label": {
+												"$w": "app.groupActions.addGallery.label"
+											},
 											"style": "button",
 											"open": {
 												"query": "social.grain.feed.getFeed",
@@ -2587,7 +2794,9 @@
 									{
 										"component": "Text",
 										"props": {
-											"value": "Your server can't post to members-only groups yet.",
+											"value": {
+												"$w": "app.groupActions.serverCantPostMembers.value"
+											},
 											"style": "muted"
 										}
 									}
@@ -2604,9 +2813,13 @@
 							{
 								"component": "Action",
 								"props": {
-									"label": "Requested",
+									"label": {
+										"$w": "app.groupActions.requested.label"
+									},
 									"style": "outline",
-									"confirm": "Cancel your request to join?",
+									"confirm": {
+										"$w": "app.groupActions.requested.confirm"
+									},
 									"reload": true,
 									"call": {
 										"method": "org.atgrp.cancelJoinRequest",
@@ -2655,7 +2868,9 @@
 									{
 										"component": "Text",
 										"props": {
-											"value": "You're invited to join",
+											"value": {
+												"$w": "app.groupActions.youreInvitedJoin.value"
+											},
 											"style": "muted"
 										}
 									}
@@ -2670,7 +2885,9 @@
 									{
 										"component": "Action",
 										"props": {
-											"label": "Accept",
+											"label": {
+												"$w": "app.groupActions.accept.label"
+											},
 											"style": "button",
 											"reload": true,
 											"call": {
@@ -2696,7 +2913,9 @@
 									{
 										"component": "Action",
 										"props": {
-											"label": "Dismiss",
+											"label": {
+												"$w": "app.groupActions.dismiss.label"
+											},
 											"style": "outline",
 											"reload": true,
 											"call": {
@@ -2745,7 +2964,9 @@
 													{
 														"component": "Action",
 														"props": {
-															"label": "Join",
+															"label": {
+																"$w": "app.groupActions.join.label"
+															},
 															"style": "button",
 															"reload": true,
 															"call": {
@@ -2783,16 +3004,26 @@
 													{
 														"component": "Compose",
 														"props": {
-															"label": "Request to join",
-															"title": "Ask to join",
-															"send": "Send request",
+															"label": {
+																"$w": "app.groupActions.requestJoin.label"
+															},
+															"title": {
+																"$w": "app.groupActions.requestJoin.title"
+															},
+															"send": {
+																"$w": "app.groupActions.requestJoin.send"
+															},
 															"style": "button",
-															"signIn": "Sign in to join",
+															"signIn": {
+																"$w": "app.groupActions.requestJoin.signIn"
+															},
 															"fields": [
 																{
 																	"name": "message",
 																	"kind": "text",
-																	"label": "Say something to the admins (optional)",
+																	"label": {
+																		"$w": "app.groupActions.requestJoin.fields.message.label"
+																	},
 																	"max": 2000
 																}
 															],

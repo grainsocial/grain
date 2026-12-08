@@ -7,25 +7,33 @@
 	"description": "Grain photo galleries from a feed (params: { feed: at://did:web:grain.social/social.grain.feed.generator/<name>, a name describeFeeds lists, actor?: a DID, for actor })",
 	"launch": [
 		{
-			"title": "For you",
+			"title": {
+				"$w": "feed.launch.forYou"
+			},
 			"params": {
 				"feed": "at://did:web:grain.social/social.grain.feed.generator/foryou"
 			}
 		},
 		{
-			"title": "Following",
+			"title": {
+				"$w": "feed.launch.following"
+			},
 			"params": {
 				"feed": "at://did:web:grain.social/social.grain.feed.generator/following"
 			}
 		},
 		{
-			"title": "Recent",
+			"title": {
+				"$w": "feed.launch.recent"
+			},
 			"params": {
 				"feed": "at://did:web:grain.social/social.grain.feed.generator/recent"
 			}
 		},
 		{
-			"title": "Galleries",
+			"title": {
+				"$w": "feed.launch.galleries"
+			},
 			"params": {
 				"feed": "at://did:web:grain.social/social.grain.feed.generator/actor",
 				"actor": {
@@ -68,7 +76,14 @@
 		"cursor": "cursor",
 		"latest": "uri",
 		"summary": {
-			"noun": ["gallery", "galleries"],
+			"noun": [
+				{
+					"$w": "feed.summary.noun.one"
+				},
+				{
+					"$w": "feed.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": "title"
 			}
@@ -109,29 +124,35 @@
 														{
 															"component": "Compose",
 															"props": {
-																"label": "New gallery",
+																"label": {
+																	"$w": "feed.newGallery.label"
+																},
 																"icon": "plus",
-																"send": "Post",
+																"send": {
+																	"$w": "feed.newGallery.send"
+																},
 																"about": {
-																	"$join": [
-																		{
-																			"$pick": [
-																				{
-																					"$": "joins.me.group.galleries"
-																				},
-																				{
-																					"members": "Posts from the group's account are public."
+																	"$w": "feed.newGallery.about",
+																	"galleries": {
+																		"$pick": [
+																			{
+																				"$": "joins.me.group.galleries"
+																			},
+																			{
+																				"members": {
+																					"$w": "feed.newGallery.about.galleries.members"
 																				}
-																			]
-																		},
-																		" To share with members only, post from your own account and choose the group under Post to."
-																	]
+																			}
+																		]
+																	}
 																},
 																"fields": [
 																	{
 																		"name": "photos",
 																		"kind": "photos",
-																		"label": "Photos",
+																		"label": {
+																			"$w": "feed.newGallery.fields.photos.label"
+																		},
 																		"required": true,
 																		"min": 1,
 																		"max": 20,
@@ -146,14 +167,20 @@
 																	{
 																		"name": "title",
 																		"kind": "line",
-																		"label": "Title",
-																		"placeholder": "Add a title…",
+																		"label": {
+																			"$w": "feed.newGallery.fields.title.label"
+																		},
+																		"placeholder": {
+																			"$w": "feed.newGallery.fields.title.placeholder"
+																		},
 																		"required": true
 																	},
 																	{
 																		"name": "description",
 																		"kind": "text",
-																		"placeholder": "Add a description. Supports @mentions, #hashtags, and links.",
+																		"placeholder": {
+																			"$w": "feed.newGallery.fields.description.placeholder"
+																		},
 																		"facets": true,
 																		"suggest": {
 																			"method": "social.grain.actor.searchActorsTypeahead",
@@ -168,12 +195,16 @@
 																			"name": "displayName",
 																			"avatar": "avatar"
 																		},
-																		"label": "Description"
+																		"label": {
+																			"$w": "feed.newGallery.fields.description.label"
+																		}
 																	},
 																	{
 																		"name": "place",
 																		"kind": "place",
-																		"label": "Location",
+																		"label": {
+																			"$w": "feed.newGallery.fields.place.label"
+																		},
 																		"from": "photos",
 																		"locate": {
 																			"$": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
@@ -182,17 +213,23 @@
 																	{
 																		"name": "labels",
 																		"kind": "choice",
-																		"label": "Content warning",
+																		"label": {
+																			"$w": "feed.newGallery.fields.labels.label"
+																		},
 																		"multiple": true,
 																		"style": "select",
 																		"options": [
 																			{
-																				"label": "None",
+																				"label": {
+																					"$w": "feed.newGallery.fields.labels.options.none.label"
+																				},
 																				"value": null,
 																				"only": true
 																			},
 																			{
-																				"label": "Nudity",
+																				"label": {
+																					"$w": "feed.newGallery.fields.labels.options.nudity.label"
+																				},
 																				"value": [
 																					{
 																						"val": "nudity"
@@ -200,7 +237,9 @@
 																				]
 																			},
 																			{
-																				"label": "Sexual Content",
+																				"label": {
+																					"$w": "feed.newGallery.fields.labels.options.sexualContent.label"
+																				},
 																				"value": [
 																					{
 																						"val": "sexual"
@@ -208,7 +247,9 @@
 																				]
 																			},
 																			{
-																				"label": "Graphic Media",
+																				"label": {
+																					"$w": "feed.newGallery.fields.labels.options.graphicMedia.label"
+																				},
 																				"value": [
 																					{
 																						"val": "gore"
@@ -220,11 +261,15 @@
 																	{
 																		"name": "to",
 																		"kind": "choice",
-																		"label": "Post to",
+																		"label": {
+																			"$w": "feed.newGallery.fields.to.label"
+																		},
 																		"style": "select",
 																		"options": [
 																			{
-																				"label": "Your profile",
+																				"label": {
+																					"$w": "feed.newGallery.fields.to.options.profile.label"
+																				},
 																				"value": null
 																			},
 																			{
@@ -390,7 +435,9 @@
 														{
 															"component": "Link",
 															"props": {
-																"label": "My feeds",
+																"label": {
+																	"$w": "feed.myFeeds.label"
+																},
 																"icon": "settings",
 																"open": {
 																	"query": "social.grain.actor.getPreferences",
@@ -431,7 +478,9 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Pin feed",
+										"label": {
+											"$w": "feed.pinFeed.label"
+										},
 										"icon": "pin",
 										"reload": true,
 										"call": {
@@ -450,19 +499,25 @@
 																	[
 																		{
 																			"id": "recent",
-																			"label": "Recent",
+																			"label": {
+																				"$w": "feed.tabs.items.recent.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/recent"
 																		},
 																		{
 																			"id": "following",
-																			"label": "Following",
+																			"label": {
+																				"$w": "feed.tabs.items.following.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/following"
 																		},
 																		{
 																			"id": "foryou",
-																			"label": "For You",
+																			"label": {
+																				"$w": "feed.tabs.items.forYou.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/for-you"
 																		}
@@ -502,7 +557,9 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Unpin feed",
+										"label": {
+											"$w": "feed.unpinFeed.label"
+										},
 										"icon": "pinned",
 										"reload": true,
 										"call": {
@@ -567,7 +624,9 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Pin feed",
+										"label": {
+											"$w": "feed.pinFeed.label"
+										},
 										"icon": "pin",
 										"reload": true,
 										"call": {
@@ -586,19 +645,25 @@
 																	[
 																		{
 																			"id": "recent",
-																			"label": "Recent",
+																			"label": {
+																				"$w": "feed.tabs.items.recent.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/recent"
 																		},
 																		{
 																			"id": "following",
-																			"label": "Following",
+																			"label": {
+																				"$w": "feed.tabs.items.following.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/following"
 																		},
 																		{
 																			"id": "foryou",
-																			"label": "For You",
+																			"label": {
+																				"$w": "feed.tabs.items.forYou.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/for-you"
 																		}
@@ -645,7 +710,9 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Unpin feed",
+										"label": {
+											"$w": "feed.unpinFeed.label"
+										},
 										"icon": "pinned",
 										"reload": true,
 										"call": {
@@ -711,7 +778,9 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Pin feed",
+										"label": {
+											"$w": "feed.pinFeed.label"
+										},
 										"icon": "pin",
 										"reload": true,
 										"call": {
@@ -730,19 +799,25 @@
 																	[
 																		{
 																			"id": "recent",
-																			"label": "Recent",
+																			"label": {
+																				"$w": "feed.tabs.items.recent.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/recent"
 																		},
 																		{
 																			"id": "following",
-																			"label": "Following",
+																			"label": {
+																				"$w": "feed.tabs.items.following.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/following"
 																		},
 																		{
 																			"id": "foryou",
-																			"label": "For You",
+																			"label": {
+																				"$w": "feed.tabs.items.forYou.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/for-you"
 																		}
@@ -782,7 +857,9 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Unpin feed",
+										"label": {
+											"$w": "feed.unpinFeed.label"
+										},
 										"icon": "pinned",
 										"reload": true,
 										"call": {
@@ -848,7 +925,9 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Pin feed",
+										"label": {
+											"$w": "feed.pinFeed.label"
+										},
 										"icon": "pin",
 										"reload": true,
 										"call": {
@@ -867,19 +946,25 @@
 																	[
 																		{
 																			"id": "recent",
-																			"label": "Recent",
+																			"label": {
+																				"$w": "feed.tabs.items.recent.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/recent"
 																		},
 																		{
 																			"id": "following",
-																			"label": "Following",
+																			"label": {
+																				"$w": "feed.tabs.items.following.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/following"
 																		},
 																		{
 																			"id": "foryou",
-																			"label": "For You",
+																			"label": {
+																				"$w": "feed.tabs.items.forYou.label"
+																			},
 																			"type": "feed",
 																			"path": "/feeds/for-you"
 																		}
@@ -914,7 +999,9 @@
 								{
 									"component": "Action",
 									"props": {
-										"label": "Unpin feed",
+										"label": {
+											"$w": "feed.unpinFeed.label"
+										},
 										"icon": "pinned",
 										"reload": true,
 										"call": {
@@ -1059,7 +1146,9 @@
 								],
 								"items": [
 									{
-										"label": "Recent",
+										"label": {
+											"$w": "feed.tabs.items.recent.label"
+										},
 										"open": {
 											"query": "social.grain.feed.getFeed",
 											"params": {
@@ -1068,7 +1157,9 @@
 										}
 									},
 									{
-										"label": "Following",
+										"label": {
+											"$w": "feed.tabs.items.following.label"
+										},
 										"open": {
 											"query": "social.grain.feed.getFeed",
 											"params": {
@@ -1077,7 +1168,9 @@
 										}
 									},
 									{
-										"label": "For You",
+										"label": {
+											"$w": "feed.tabs.items.forYou.label"
+										},
 										"open": {
 											"query": "social.grain.feed.getFeed",
 											"params": {
@@ -1163,7 +1256,9 @@
 																							"profile": {
 																								"$root": "joins.me"
 																							},
-																							"label": "Your story",
+																							"label": {
+																								"$w": "feed.list.first.label"
+																							},
 																							"add": true,
 																							"unviewedCount": {
 																								"$root": "joins.mine.stories"
@@ -1293,13 +1388,10 @@
 																									"component": "Text",
 																									"props": {
 																										"value": {
-																											"$join": [
-																												"Your ",
-																												{
-																													"$": "year"
-																												},
-																												" Wrapped is here"
-																											]
+																											"$w": "feed.wrappedHere.value",
+																											"year": {
+																												"$": "year"
+																											}
 																										},
 																										"style": "strong"
 																									}
@@ -1307,14 +1399,18 @@
 																								{
 																									"component": "Text",
 																									"props": {
-																										"value": "A look back at your year on Grain.",
+																										"value": {
+																											"$w": "feed.lookBackYearGrain.value"
+																										},
 																										"style": "muted"
 																									}
 																								},
 																								{
 																									"component": "Link",
 																									"props": {
-																										"label": "Open Wrapped ›",
+																										"label": {
+																											"$w": "feed.openWrapped.label"
+																										},
 																										"open": {
 																											"query": "social.grain.unspecced.getYearInReview",
 																											"params": {
@@ -1338,7 +1434,9 @@
 																								{
 																									"component": "Action",
 																									"props": {
-																										"label": "Dismiss",
+																										"label": {
+																											"$w": "feed.dismiss.label"
+																										},
 																										"icon": "x",
 																										"reload": true,
 																										"call": {
@@ -1387,8 +1485,12 @@
 																"items": [
 																	{
 																		"notice": "groups",
-																		"title": "Groups are here",
-																		"text": "Share galleries with your camera club, crew or class."
+																		"title": {
+																			"$w": "feed.list.items.groupsHere.title"
+																		},
+																		"text": {
+																			"$w": "feed.list.items.groupsHere.text"
+																		}
 																	}
 																],
 																"where": {
@@ -1459,7 +1561,9 @@
 																						{
 																							"component": "Link",
 																							"props": {
-																								"label": "See how groups work ›",
+																								"label": {
+																									"$w": "feed.seeHowGroupsWork.label"
+																								},
 																								"open": {
 																									"query": "social.grain.group.listGroups",
 																									"params": {}
@@ -1479,7 +1583,9 @@
 																						{
 																							"component": "Action",
 																							"props": {
-																								"label": "Dismiss",
+																								"label": {
+																									"$w": "feed.dismiss.label"
+																								},
 																								"icon": "x",
 																								"reload": true,
 																								"call": {
@@ -1570,13 +1676,10 @@
 																							"component": "Text",
 																							"props": {
 																								"value": {
-																									"$join": [
-																										"Give ",
-																										{
-																											"$": ["displayName", "handle"]
-																										},
-																										" a picture"
-																									]
+																									"$w": "feed.givePicture.value",
+																									"displayName": {
+																										"$": ["displayName", "handle"]
+																									}
 																								},
 																								"style": "strong"
 																							}
@@ -1584,14 +1687,18 @@
 																						{
 																							"component": "Text",
 																							"props": {
-																								"value": "A group picture helps people spot it in Explore and beside its galleries. You add it on your group host.",
+																								"value": {
+																									"$w": "feed.groupPictureHelpsPeople.value"
+																								},
 																								"style": "muted"
 																							}
 																						},
 																						{
 																							"component": "Link",
 																							"props": {
-																								"label": "Add a picture ›",
+																								"label": {
+																									"$w": "feed.addPicture.label"
+																								},
 																								"href": {
 																									"$": "viewer.manageUrl"
 																								}
@@ -1610,7 +1717,9 @@
 																						{
 																							"component": "Action",
 																							"props": {
-																								"label": "Dismiss",
+																								"label": {
+																									"$w": "feed.dismiss.label"
+																								},
 																								"icon": "x",
 																								"reload": true,
 																								"call": {
@@ -1660,7 +1769,9 @@
 														},
 														"style": "rows",
 														"divided": false,
-														"empty": "No galleries",
+														"empty": {
+															"$w": "feed.noGalleries.empty"
+														},
 														"open": {
 															"query": "social.grain.gallery.getGallery",
 															"params": {
@@ -1739,7 +1850,9 @@
 																		{
 																			"component": "Menu",
 																			"props": {
-																				"label": "More"
+																				"label": {
+																					"$w": "feed.more.label"
+																				}
 																			},
 																			"children": [
 																				{
@@ -1751,7 +1864,9 @@
 																						{
 																							"component": "Link",
 																							"props": {
-																								"label": "View on Bluesky",
+																								"label": {
+																									"$w": "feed.viewBluesky.label"
+																								},
 																								"href": {
 																									"$": "crossPost.url"
 																								}
@@ -1776,8 +1891,12 @@
 																								{
 																									"component": "Compose",
 																									"props": {
-																										"label": "Edit gallery",
-																										"send": "Save",
+																										"label": {
+																											"$w": "feed.editGallery.label"
+																										},
+																										"send": {
+																											"$w": "feed.editGallery.send"
+																										},
 																										"given": {
 																											"rkey": {
 																												"$rkey": "uri"
@@ -1787,8 +1906,12 @@
 																											{
 																												"name": "title",
 																												"kind": "line",
-																												"label": "Title",
-																												"placeholder": "Add a title…",
+																												"label": {
+																													"$w": "feed.editGallery.fields.title.label"
+																												},
+																												"placeholder": {
+																													"$w": "feed.editGallery.fields.title.placeholder"
+																												},
 																												"required": true,
 																												"value": {
 																													"$": "title"
@@ -1797,8 +1920,12 @@
 																											{
 																												"name": "description",
 																												"kind": "text",
-																												"label": "Description",
-																												"placeholder": "Add a description. Supports @mentions, #hashtags, and links.",
+																												"label": {
+																													"$w": "feed.editGallery.fields.description.label"
+																												},
+																												"placeholder": {
+																													"$w": "feed.editGallery.fields.description.placeholder"
+																												},
 																												"facets": true,
 																												"suggest": {
 																													"method": "social.grain.actor.searchActorsTypeahead",
@@ -1820,17 +1947,23 @@
 																											{
 																												"name": "labels",
 																												"kind": "choice",
-																												"label": "Content warning",
+																												"label": {
+																													"$w": "feed.editGallery.fields.labels.label"
+																												},
 																												"multiple": true,
 																												"style": "select",
 																												"options": [
 																													{
-																														"label": "None",
+																														"label": {
+																															"$w": "feed.editGallery.fields.labels.options.none.label"
+																														},
 																														"value": null,
 																														"only": true
 																													},
 																													{
-																														"label": "Nudity",
+																														"label": {
+																															"$w": "feed.editGallery.fields.labels.options.nudity.label"
+																														},
 																														"value": [
 																															{
 																																"val": "nudity"
@@ -1838,7 +1971,9 @@
 																														]
 																													},
 																													{
-																														"label": "Sexual Content",
+																														"label": {
+																															"$w": "feed.editGallery.fields.labels.options.sexualContent.label"
+																														},
 																														"value": [
 																															{
 																																"val": "sexual"
@@ -1846,7 +1981,9 @@
 																														]
 																													},
 																													{
-																														"label": "Graphic Media",
+																														"label": {
+																															"$w": "feed.editGallery.fields.labels.options.graphicMedia.label"
+																														},
 																														"value": [
 																															{
 																																"val": "gore"
@@ -1905,8 +2042,12 @@
 																								{
 																									"component": "Compose",
 																									"props": {
-																										"label": "Edit gallery",
-																										"send": "Save",
+																										"label": {
+																											"$w": "feed.editGallery.label"
+																										},
+																										"send": {
+																											"$w": "feed.editGallery.send"
+																										},
 																										"given": {
 																											"rkey": {
 																												"$rkey": "uri"
@@ -1916,8 +2057,12 @@
 																											{
 																												"name": "title",
 																												"kind": "line",
-																												"label": "Title",
-																												"placeholder": "Add a title…",
+																												"label": {
+																													"$w": "feed.editGallery.fields.title.label"
+																												},
+																												"placeholder": {
+																													"$w": "feed.editGallery.fields.title.placeholder"
+																												},
 																												"required": true,
 																												"value": {
 																													"$": "title"
@@ -1926,8 +2071,12 @@
 																											{
 																												"name": "description",
 																												"kind": "text",
-																												"label": "Description",
-																												"placeholder": "Add a description. Supports @mentions, #hashtags, and links.",
+																												"label": {
+																													"$w": "feed.editGallery.fields.description.label"
+																												},
+																												"placeholder": {
+																													"$w": "feed.editGallery.fields.description.placeholder"
+																												},
 																												"facets": true,
 																												"suggest": {
 																													"method": "social.grain.actor.searchActorsTypeahead",
@@ -1982,7 +2131,9 @@
 																								{
 																									"component": "Link",
 																									"props": {
-																										"label": "Post to Bluesky",
+																										"label": {
+																											"$w": "feed.postBluesky.label"
+																										},
 																										"open": {
 																											"query": "social.grain.gallery.getCrossPost",
 																											"params": {
@@ -1999,10 +2150,14 @@
 																						{
 																							"component": "Action",
 																							"props": {
-																								"label": "Delete gallery",
+																								"label": {
+																									"$w": "feed.deleteGallery.label"
+																								},
 																								"tone": "danger",
 																								"reload": true,
-																								"confirm": "Delete this gallery? This cannot be undone.",
+																								"confirm": {
+																									"$w": "feed.deleteGallery.confirm"
+																								},
 																								"deletes": {
 																									"method": "social.grain.gallery.getDeletionPlan",
 																									"service": "did:web:grain.social#grain_appview",
@@ -2055,8 +2210,12 @@
 																								{
 																									"component": "Action",
 																									"props": {
-																										"label": "Mute account",
-																										"done": "Muted",
+																										"label": {
+																											"$w": "feed.muteAccount.label"
+																										},
+																										"done": {
+																											"$w": "feed.muteAccount.done"
+																										},
 																										"reload": true,
 																										"call": {
 																											"method": "social.grain.graph.muteActor",
@@ -2080,8 +2239,12 @@
 																								{
 																									"component": "Action",
 																									"props": {
-																										"label": "Unmute account",
-																										"done": "Unmuted",
+																										"label": {
+																											"$w": "feed.unmuteAccount.label"
+																										},
+																										"done": {
+																											"$w": "feed.unmuteAccount.done"
+																										},
 																										"reload": true,
 																										"call": {
 																											"method": "social.grain.graph.unmuteActor",
@@ -2099,11 +2262,17 @@
 																						{
 																							"component": "Action",
 																							"props": {
-																								"label": "Block account",
-																								"done": "Unblock account",
+																								"label": {
+																									"$w": "feed.blockAccount.label"
+																								},
+																								"done": {
+																									"$w": "feed.blockAccount.done"
+																								},
 																								"tone": "danger",
 																								"reload": true,
-																								"confirm": "Block this account? They won't be able to see or interact with your galleries.",
+																								"confirm": {
+																									"$w": "feed.blockAccount.confirm"
+																								},
 																								"create": {
 																									"collection": "social.grain.graph.block",
 																									"record": {
@@ -2133,53 +2302,66 @@
 																							"component": "Compose",
 																							"props": {
 																								"label": {
-																									"$join": [
-																										"Report to ",
-																										{
-																											"$": ["inGroup.displayName", "inGroup.handle"]
-																										}
-																									]
+																									"$w": "feed.report.label",
+																									"displayName": {
+																										"$": ["inGroup.displayName", "inGroup.handle"]
+																									}
 																								},
 																								"title": {
-																									"$join": [
-																										"Report to ",
-																										{
-																											"$": ["inGroup.displayName", "inGroup.handle"]
-																										},
-																										" admins"
-																									]
+																									"$w": "feed.report.title",
+																									"displayName": {
+																										"$": ["inGroup.displayName", "inGroup.handle"]
+																									}
 																								},
-																								"about": "Breaks the group's rules. Admins will see it was you.",
-																								"send": "Report",
+																								"about": {
+																									"$w": "feed.report.about"
+																								},
+																								"send": {
+																									"$w": "feed.report.send"
+																								},
 																								"fields": [
 																									{
 																										"name": "reasonType",
 																										"kind": "choice",
-																										"label": "What's wrong with it?",
+																										"label": {
+																											"$w": "feed.report.fields.reasonType.label"
+																										},
 																										"required": true,
 																										"options": [
 																											{
-																												"label": "Breaks a group rule",
+																												"label": {
+																													"$w": "common.report.reason.violation"
+																												},
 																												"value": "org.atgrp.mod.defs#reasonViolation"
 																											},
 																											{
-																												"label": "Spam",
+																												"label": {
+																													"$w": "common.report.reason.spam"
+																												},
 																												"value": "org.atgrp.mod.defs#reasonSpam"
 																											},
 																											{
-																												"label": "Nudity or sexual content",
+																												"label": {
+																													"$w": "common.report.reason.nsfw"
+																												},
 																												"value": "org.atgrp.mod.defs#reasonNsfw"
 																											},
 																											{
-																												"label": "Rude or harassing",
+																												"label": {
+																													"$w": "feed.report.fields.reasonType.options.reasonRude.label"
+																												},
 																												"value": "org.atgrp.mod.defs#reasonRude"
 																											},
 																											{
-																												"label": "Misleading",
+																												"label": {
+																													"$w": "common.report.reason.misleading"
+																												},
 																												"value": "org.atgrp.mod.defs#reasonMisleading"
 																											},
 																											{
-																												"label": "Something else",
+																												"label": {
+																													"$w": "common.report.reason.other"
+																												},
 																												"value": "org.atgrp.mod.defs#reasonOther"
 																											}
 																										]
@@ -2187,11 +2369,15 @@
 																									{
 																										"name": "rule",
 																										"kind": "choice",
-																										"label": "Which rule",
+																										"label": {
+																											"$w": "feed.report.fields.rule.label"
+																										},
 																										"style": "select",
 																										"options": [
 																											{
-																												"label": "None in particular",
+																												"label": {
+																													"$w": "feed.report.fields.rule.options.noneParticular.label"
+																												},
 																												"value": null,
 																												"only": true
 																											},
@@ -2211,8 +2397,12 @@
 																									{
 																										"name": "reason",
 																										"kind": "text",
-																										"label": "Anything else",
-																										"placeholder": "What should the admins know?",
+																										"label": {
+																											"$w": "common.report.anythingElse.label"
+																										},
+																										"placeholder": {
+																											"$w": "feed.report.fields.reason.placeholder"
+																										},
 																										"max": 2000
 																									}
 																								],
@@ -2253,23 +2443,20 @@
 																							"component": "Action",
 																							"props": {
 																								"label": {
-																									"$join": [
-																										"Remove from ",
-																										{
-																											"$": ["inGroup.displayName", "inGroup.handle"]
-																										}
-																									]
+																									"$w": "feed.remove.label",
+																									"displayName": {
+																										"$": ["inGroup.displayName", "inGroup.handle"]
+																									}
 																								},
 																								"confirm": {
-																									"$join": [
-																										"Take this gallery out of ",
-																										{
-																											"$": ["inGroup.displayName", "inGroup.handle"]
-																										},
-																										"? It stays on your profile."
-																									]
+																									"$w": "feed.remove.confirm",
+																									"displayName": {
+																										"$": ["inGroup.displayName", "inGroup.handle"]
+																									}
 																								},
-																								"done": "Removed",
+																								"done": {
+																									"$w": "feed.remove.done"
+																								},
 																								"reload": true,
 																								"delete": {
 																									"uri": {
@@ -2289,8 +2476,12 @@
 																						{
 																							"component": "Action",
 																							"props": {
-																								"label": "Mute group",
-																								"done": "Muted",
+																								"label": {
+																									"$w": "feed.muteGroup.label"
+																								},
+																								"done": {
+																									"$w": "feed.muteGroup.done"
+																								},
 																								"reload": true,
 																								"call": {
 																									"method": "social.grain.group.muteGroup",
@@ -2366,7 +2557,9 @@
 																						},
 																						"style": "carousel",
 																						"bleed": true,
-																						"like": "Favorite",
+																						"like": {
+																							"$w": "feed.gallery.like"
+																						},
 																						"showAlt": true,
 																						"info": [
 																							{
@@ -2432,12 +2625,16 @@
 																						{
 																							"component": "Action",
 																							"props": {
-																								"label": "Favorite",
+																								"label": {
+																									"$w": "feed.favorite.label"
+																								},
 																								"icon": "heart",
 																								"count": {
 																									"$": "favCount"
 																								},
-																								"done": "Favorited",
+																								"done": {
+																									"$w": "feed.favorite.done"
+																								},
 																								"create": {
 																									"collection": "social.grain.favorite",
 																									"record": {
@@ -2457,9 +2654,13 @@
 																						{
 																							"component": "Compose",
 																							"props": {
-																								"label": "Comment",
+																								"label": {
+																									"$w": "feed.comment.label"
+																								},
 																								"icon": "comment",
-																								"send": "Post",
+																								"send": {
+																									"$w": "feed.comment.send"
+																								},
 																								"given": {
 																									"subject": {
 																										"$": "uri"
@@ -2469,7 +2670,9 @@
 																									{
 																										"name": "text",
 																										"kind": "text",
-																										"placeholder": "Add a comment…",
+																										"placeholder": {
+																											"$w": "feed.comment.fields.text.placeholder"
+																										},
 																										"facets": true,
 																										"suggest": {
 																											"method": "social.grain.actor.searchActorsTypeahead",
@@ -2534,7 +2737,9 @@
 																								{
 																									"component": "Link",
 																									"props": {
-																										"label": "Share",
+																										"label": {
+																											"$w": "feed.share.label"
+																										},
 																										"icon": "send",
 																										"style": "icon",
 																										"share": {
@@ -2570,8 +2775,12 @@
 																						"handle": {
 																							"$": "handle"
 																						},
-																						"lead": "Favorited by",
-																						"others": "others you follow",
+																						"lead": {
+																							"$w": "feed.favorited.lead"
+																						},
+																						"others": {
+																							"$w": "feed.favorited.others"
+																						},
 																						"strong": true,
 																						"open": {
 																							"query": "social.grain.gallery.getFavorites",
@@ -2622,7 +2831,9 @@
 																{
 																	"component": "Text",
 																	"props": {
-																		"value": "Suggested for you",
+																		"value": {
+																			"$w": "feed.suggested.value"
+																		},
 																		"style": "strong"
 																	}
 																},
@@ -2673,8 +2884,12 @@
 																		{
 																			"component": "Action",
 																			"props": {
-																				"label": "Follow",
-																				"done": "Following",
+																				"label": {
+																					"$w": "feed.follow.label"
+																				},
+																				"done": {
+																					"$w": "feed.follow.done"
+																				},
 																				"style": "button",
 																				"create": {
 																					"collection": "social.grain.graph.follow",
@@ -2854,42 +3069,34 @@
 			"title": {
 				"$first": [
 					{
-						"$join": [
-							"#",
-							{
-								"$": "params.tag"
-							},
-							" on Grain"
-						]
+						"$w": "feed.head.title.byTag",
+						"tag": {
+							"$": "params.tag"
+						}
 					},
 					{
-						"$join": [
-							{
-								"$": "params.camera"
-							},
-							" photos on Grain"
-						]
+						"$w": "feed.head.title.byCamera",
+						"camera": {
+							"$": "params.camera"
+						}
 					},
 					{
-						"$join": [
-							"Photos from ",
-							{
-								"$": "params.name"
-							},
-							" on Grain"
-						]
+						"$w": "feed.head.title.byName",
+						"name": {
+							"$": "params.name"
+						}
 					},
 					{
 						"$first": [
 							{
-								"$join": [
-									{
-										"$": "response.feed.label"
-									},
-									" photography on Grain"
-								]
+								"$w": "feed.head.title.byFeed",
+								"label": {
+									"$": "response.feed.label"
+								}
 							},
-							"Grain: share your photography"
+							{
+								"$w": "feed.head.title.plain"
+							}
 						]
 					}
 				]
@@ -2897,40 +3104,28 @@
 			"description": {
 				"$first": [
 					{
-						"$join": [
-							"Photo galleries tagged #",
-							{
-								"$": "params.tag"
-							},
-							" on Grain."
-						]
+						"$w": "feed.head.description.byTag",
+						"tag": {
+							"$": "params.tag"
+						}
 					},
 					{
-						"$join": [
-							"Photo galleries shot on the ",
-							{
-								"$": "params.camera"
-							},
-							", on Grain."
-						]
+						"$w": "feed.head.description.byCamera",
+						"camera": {
+							"$": "params.camera"
+						}
 					},
 					{
-						"$join": [
-							"Photo galleries from ",
-							{
-								"$": "params.name"
-							},
-							", on Grain."
-						]
+						"$w": "feed.head.description.byName",
+						"name": {
+							"$": "params.name"
+						}
 					},
 					{
-						"$join": [
-							"Photo galleries of ",
-							{
-								"$": "response.feed.label"
-							},
-							" photography on Grain."
-						]
+						"$w": "feed.head.description.byFeed",
+						"label": {
+							"$": "response.feed.label"
+						}
 					}
 				]
 			},

@@ -22,7 +22,14 @@
 	"query": {
 		"items": "stories",
 		"summary": {
-			"noun": ["story", "stories"],
+			"noun": [
+				{
+					"$w": "storyArchive.summary.noun.one"
+				},
+				{
+					"$w": "storyArchive.summary.noun.other"
+				}
+			],
 			"by": {
 				"$": "items.0.creator.handle"
 			},
@@ -52,8 +59,18 @@
 					"$": "fullsize"
 				},
 				"srcset": [
-					{ "src": { "$": "thumb" }, "width": 1000 },
-					{ "src": { "$": "fullsize" }, "width": 1440 }
+					{
+						"src": {
+							"$": "thumb"
+						},
+						"width": 1000
+					},
+					{
+						"src": {
+							"$": "fullsize"
+						},
+						"width": 1440
+					}
 				],
 				"aspectRatio": {
 					"$": "aspectRatio"
@@ -89,8 +106,12 @@
 				},
 				"start": "uri",
 				"reverse": true,
-				"empty": "No stories yet",
-				"like": "Favorite"
+				"empty": {
+					"$w": "storyArchive.noStoriesYet.empty"
+				},
+				"like": {
+					"$w": "storyArchive.noStoriesYet.like"
+				}
 			},
 			"children": [
 				{
@@ -102,7 +123,9 @@
 						{
 							"component": "Link",
 							"props": {
-								"label": "Comments",
+								"label": {
+									"$w": "storyArchive.comments.label"
+								},
 								"icon": "comment",
 								"open": {
 									"query": "social.grain.comment.getThread",
@@ -118,9 +141,13 @@
 						{
 							"component": "Action",
 							"props": {
-								"label": "Favorite",
+								"label": {
+									"$w": "storyArchive.favorite.label"
+								},
 								"icon": "heart",
-								"done": "Favorited",
+								"done": {
+									"$w": "storyArchive.favorite.done"
+								},
 								"create": {
 									"collection": "social.grain.favorite",
 									"record": {
@@ -150,7 +177,9 @@
 						{
 							"component": "Link",
 							"props": {
-								"label": "Share",
+								"label": {
+									"$w": "storyArchive.share.label"
+								},
 								"icon": "send",
 								"style": "icon",
 								"share": {
@@ -182,27 +211,25 @@
 			"title": {
 				"$first": [
 					{
-						"$join": [
-							"Story by @",
-							{
-								"$": "joins.story.story.creator.handle"
-							},
-							" on Grain"
-						]
+						"$w": "storyArchive.head.title.story",
+						"handle": {
+							"$": "joins.story.story.creator.handle"
+						}
 					},
 					{
-						"$join": [
-							"Stories by @",
-							{
-								"$": "items.0.creator.handle"
-							},
-							" on Grain"
-						]
+						"$w": "storyArchive.head.title.stories",
+						"handle": {
+							"$": "items.0.creator.handle"
+						}
 					},
-					"Stories on Grain"
+					{
+						"$w": "storyArchive.head.title.plain"
+					}
 				]
 			},
-			"description": "Photo story on Grain",
+			"description": {
+				"$w": "storyArchive.head.description"
+			},
 			"image": {
 				"$first": [
 					{

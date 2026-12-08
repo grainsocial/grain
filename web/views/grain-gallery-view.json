@@ -14,8 +14,17 @@
 				}
 			},
 			"activity": {
-				"verb": "Posted",
-				"noun": ["gallery", "galleries"],
+				"verb": {
+					"$w": "galleryView.records.activity.verb"
+				},
+				"noun": [
+					{
+						"$w": "galleryView.records.activity.noun.one"
+					},
+					{
+						"$w": "galleryView.records.activity.noun.other"
+					}
+				],
 				"label": {
 					"$": "value.title"
 				}
@@ -76,7 +85,14 @@
 			}
 		],
 		"summary": {
-			"noun": ["gallery", "galleries"],
+			"noun": [
+				{
+					"$w": "galleryView.summary.noun.one"
+				},
+				{
+					"$w": "galleryView.summary.noun.other"
+				}
+			],
 			"label": {
 				"$": "response.gallery.title"
 			},
@@ -112,14 +128,22 @@
 					"component": "Bar",
 					"props": {
 						"unless": "response.gallery.title",
-						"title": ["Gallery"]
+						"title": [
+							{
+								"$w": "galleryView.gallery.title"
+							}
+						]
 					}
 				},
 				{
 					"component": "Bar",
 					"props": {
 						"when": "response.gallery.labels",
-						"title": ["Gallery"]
+						"title": [
+							{
+								"$w": "galleryView.gallery.title"
+							}
+						]
 					}
 				},
 				{
@@ -191,7 +215,9 @@
 						{
 							"component": "Menu",
 							"props": {
-								"label": "More"
+								"label": {
+									"$w": "galleryView.more.label"
+								}
 							},
 							"children": [
 								{
@@ -203,7 +229,9 @@
 										{
 											"component": "Link",
 											"props": {
-												"label": "View on Bluesky",
+												"label": {
+													"$w": "galleryView.viewBluesky.label"
+												},
 												"href": {
 													"$": "response.gallery.crossPost.url"
 												}
@@ -228,8 +256,12 @@
 												{
 													"component": "Compose",
 													"props": {
-														"label": "Edit gallery",
-														"send": "Save",
+														"label": {
+															"$w": "galleryView.editGallery.label"
+														},
+														"send": {
+															"$w": "galleryView.editGallery.send"
+														},
 														"given": {
 															"rkey": {
 																"$rkey": "response.gallery.uri"
@@ -239,8 +271,12 @@
 															{
 																"name": "title",
 																"kind": "line",
-																"label": "Title",
-																"placeholder": "Add a title…",
+																"label": {
+																	"$w": "galleryView.editGallery.fields.title.label"
+																},
+																"placeholder": {
+																	"$w": "galleryView.editGallery.fields.title.placeholder"
+																},
 																"required": true,
 																"value": {
 																	"$": "response.gallery.title"
@@ -249,8 +285,12 @@
 															{
 																"name": "description",
 																"kind": "text",
-																"label": "Description",
-																"placeholder": "Add a description. Supports @mentions, #hashtags, and links.",
+																"label": {
+																	"$w": "galleryView.editGallery.fields.description.label"
+																},
+																"placeholder": {
+																	"$w": "galleryView.editGallery.fields.description.placeholder"
+																},
 																"facets": true,
 																"suggest": {
 																	"method": "social.grain.actor.searchActorsTypeahead",
@@ -272,17 +312,23 @@
 															{
 																"name": "labels",
 																"kind": "choice",
-																"label": "Content warning",
+																"label": {
+																	"$w": "galleryView.editGallery.fields.labels.label"
+																},
 																"multiple": true,
 																"style": "select",
 																"options": [
 																	{
-																		"label": "None",
+																		"label": {
+																			"$w": "galleryView.editGallery.fields.labels.options.none.label"
+																		},
 																		"value": null,
 																		"only": true
 																	},
 																	{
-																		"label": "Nudity",
+																		"label": {
+																			"$w": "galleryView.editGallery.fields.labels.options.nudity.label"
+																		},
 																		"value": [
 																			{
 																				"val": "nudity"
@@ -290,7 +336,9 @@
 																		]
 																	},
 																	{
-																		"label": "Sexual Content",
+																		"label": {
+																			"$w": "galleryView.editGallery.fields.labels.options.sexualContent.label"
+																		},
 																		"value": [
 																			{
 																				"val": "sexual"
@@ -298,7 +346,9 @@
 																		]
 																	},
 																	{
-																		"label": "Graphic Media",
+																		"label": {
+																			"$w": "galleryView.editGallery.fields.labels.options.graphicMedia.label"
+																		},
 																		"value": [
 																			{
 																				"val": "gore"
@@ -357,8 +407,12 @@
 												{
 													"component": "Compose",
 													"props": {
-														"label": "Edit gallery",
-														"send": "Save",
+														"label": {
+															"$w": "galleryView.editGallery.label"
+														},
+														"send": {
+															"$w": "galleryView.editGallery.send"
+														},
 														"given": {
 															"rkey": {
 																"$rkey": "response.gallery.uri"
@@ -368,8 +422,12 @@
 															{
 																"name": "title",
 																"kind": "line",
-																"label": "Title",
-																"placeholder": "Add a title…",
+																"label": {
+																	"$w": "galleryView.editGallery.fields.title.label"
+																},
+																"placeholder": {
+																	"$w": "galleryView.editGallery.fields.title.placeholder"
+																},
 																"required": true,
 																"value": {
 																	"$": "response.gallery.title"
@@ -378,8 +436,12 @@
 															{
 																"name": "description",
 																"kind": "text",
-																"label": "Description",
-																"placeholder": "Add a description. Supports @mentions, #hashtags, and links.",
+																"label": {
+																	"$w": "galleryView.editGallery.fields.description.label"
+																},
+																"placeholder": {
+																	"$w": "galleryView.editGallery.fields.description.placeholder"
+																},
 																"facets": true,
 																"suggest": {
 																	"method": "social.grain.actor.searchActorsTypeahead",
@@ -434,8 +496,12 @@
 												{
 													"component": "Action",
 													"props": {
-														"label": "Post to Bluesky",
-														"done": "Posted to Bluesky",
+														"label": {
+															"$w": "galleryView.postBluesky.label"
+														},
+														"done": {
+															"$w": "galleryView.postBluesky.done"
+														},
 														"reload": true,
 														"create": {
 															"collection": "app.bsky.feed.post",
@@ -474,29 +540,20 @@
 															"component": "Compose",
 															"props": {
 																"label": {
-																	"$join": [
-																		"Move into ",
-																		{
-																			"$": [
-																				"joins.move.group.displayName",
-																				"joins.move.group.handle"
-																			]
-																		}
-																	]
+																	"$w": "galleryView.moveInto.label",
+																	"displayName": {
+																		"$": ["joins.move.group.displayName", "joins.move.group.handle"]
+																	}
 																},
-																"send": "Move",
+																"send": {
+																	"$w": "galleryView.moveInto.send"
+																},
 																"leave": true,
 																"about": {
-																	"$join": [
-																		"Only members of ",
-																		{
-																			"$": [
-																				"joins.move.group.displayName",
-																				"joins.move.group.handle"
-																			]
-																		},
-																		" will see it, and the public gallery is removed. Favorites and comments won't come with it."
-																	]
+																	"$w": "galleryView.moveInto.about",
+																	"displayName": {
+																		"$": ["joins.move.group.displayName", "joins.move.group.handle"]
+																	}
 																},
 																"given": {
 																	"group": {
@@ -513,7 +570,9 @@
 																	{
 																		"name": "title",
 																		"kind": "line",
-																		"label": "Title",
+																		"label": {
+																			"$w": "galleryView.moveInto.fields.title.label"
+																		},
 																		"required": true,
 																		"value": {
 																			"$": "response.gallery.title"
@@ -636,10 +695,14 @@
 										{
 											"component": "Action",
 											"props": {
-												"label": "Delete gallery",
+												"label": {
+													"$w": "galleryView.deleteGallery.label"
+												},
 												"tone": "danger",
 												"leave": true,
-												"confirm": "Delete this gallery? This cannot be undone.",
+												"confirm": {
+													"$w": "galleryView.deleteGallery.confirm"
+												},
 												"deletes": {
 													"method": "social.grain.gallery.getDeletionPlan",
 													"service": "did:web:grain.social#grain_appview",
@@ -681,59 +744,72 @@
 											"component": "Compose",
 											"props": {
 												"label": {
-													"$join": [
-														"Report to ",
-														{
-															"$": [
-																"response.gallery.inGroup.displayName",
-																"response.gallery.inGroup.handle"
-															]
-														}
-													]
+													"$w": "galleryView.report.label",
+													"displayName": {
+														"$": [
+															"response.gallery.inGroup.displayName",
+															"response.gallery.inGroup.handle"
+														]
+													}
 												},
 												"title": {
-													"$join": [
-														"Report to ",
-														{
-															"$": [
-																"response.gallery.inGroup.displayName",
-																"response.gallery.inGroup.handle"
-															]
-														},
-														" admins"
-													]
+													"$w": "galleryView.report.title",
+													"displayName": {
+														"$": [
+															"response.gallery.inGroup.displayName",
+															"response.gallery.inGroup.handle"
+														]
+													}
 												},
-												"about": "Breaks the group's rules. Admins will see it was you.",
-												"send": "Report",
+												"about": {
+													"$w": "galleryView.report.about"
+												},
+												"send": {
+													"$w": "galleryView.report.send"
+												},
 												"fields": [
 													{
 														"name": "reasonType",
 														"kind": "choice",
-														"label": "What's wrong with it?",
+														"label": {
+															"$w": "galleryView.report.fields.reasonType.label"
+														},
 														"required": true,
 														"options": [
 															{
-																"label": "Breaks a group rule",
+																"label": {
+																	"$w": "common.report.reason.violation"
+																},
 																"value": "org.atgrp.mod.defs#reasonViolation"
 															},
 															{
-																"label": "Spam",
+																"label": {
+																	"$w": "common.report.reason.spam"
+																},
 																"value": "org.atgrp.mod.defs#reasonSpam"
 															},
 															{
-																"label": "Nudity or sexual content",
+																"label": {
+																	"$w": "common.report.reason.nsfw"
+																},
 																"value": "org.atgrp.mod.defs#reasonNsfw"
 															},
 															{
-																"label": "Rude or harassing",
+																"label": {
+																	"$w": "galleryView.report.fields.reasonType.options.reasonRude.label"
+																},
 																"value": "org.atgrp.mod.defs#reasonRude"
 															},
 															{
-																"label": "Misleading",
+																"label": {
+																	"$w": "common.report.reason.misleading"
+																},
 																"value": "org.atgrp.mod.defs#reasonMisleading"
 															},
 															{
-																"label": "Something else",
+																"label": {
+																	"$w": "common.report.reason.other"
+																},
 																"value": "org.atgrp.mod.defs#reasonOther"
 															}
 														]
@@ -741,11 +817,15 @@
 													{
 														"name": "rule",
 														"kind": "choice",
-														"label": "Which rule",
+														"label": {
+															"$w": "galleryView.report.fields.rule.label"
+														},
 														"style": "select",
 														"options": [
 															{
-																"label": "None in particular",
+																"label": {
+																	"$w": "galleryView.report.fields.rule.options.noneParticular.label"
+																},
 																"value": null,
 																"only": true
 															},
@@ -765,8 +845,12 @@
 													{
 														"name": "reason",
 														"kind": "text",
-														"label": "Anything else",
-														"placeholder": "What should the admins know?",
+														"label": {
+															"$w": "common.report.anythingElse.label"
+														},
+														"placeholder": {
+															"$w": "galleryView.report.fields.reason.placeholder"
+														},
 														"max": 2000
 													}
 												],
@@ -808,29 +892,26 @@
 											"component": "Action",
 											"props": {
 												"label": {
-													"$join": [
-														"Remove from ",
-														{
-															"$": [
-																"response.gallery.inGroup.displayName",
-																"response.gallery.inGroup.handle"
-															]
-														}
-													]
+													"$w": "galleryView.remove.label",
+													"displayName": {
+														"$": [
+															"response.gallery.inGroup.displayName",
+															"response.gallery.inGroup.handle"
+														]
+													}
 												},
 												"confirm": {
-													"$join": [
-														"Take this gallery out of ",
-														{
-															"$": [
-																"response.gallery.inGroup.displayName",
-																"response.gallery.inGroup.handle"
-															]
-														},
-														"? It stays on your profile."
-													]
+													"$w": "galleryView.remove.confirm",
+													"displayName": {
+														"$": [
+															"response.gallery.inGroup.displayName",
+															"response.gallery.inGroup.handle"
+														]
+													}
 												},
-												"done": "Removed",
+												"done": {
+													"$w": "galleryView.remove.done"
+												},
 												"reload": true,
 												"delete": {
 													"uri": {
@@ -873,16 +954,13 @@
 									"props": {
 										"style": "muted",
 										"value": {
-											"$join": [
-												"You left ",
-												{
-													"$": [
-														"response.gallery.inGroup.displayName",
-														"response.gallery.inGroup.handle"
-													]
-												},
-												". Only you can see this gallery."
-											]
+											"$w": "galleryView.leftOnlyCanSee.value",
+											"displayName": {
+												"$": [
+													"response.gallery.inGroup.displayName",
+													"response.gallery.inGroup.handle"
+												]
+											}
 										}
 									}
 								}
@@ -949,7 +1027,9 @@
 										"bleed": true,
 										"showAlt": true,
 										"zoom": true,
-										"like": "Favorite",
+										"like": {
+											"$w": "galleryView.gallery.like"
+										},
 										"info": [
 											{
 												"parts": [
@@ -1014,12 +1094,16 @@
 										{
 											"component": "Action",
 											"props": {
-												"label": "Favorite",
+												"label": {
+													"$w": "galleryView.favorite.label"
+												},
 												"icon": "heart",
 												"count": {
 													"$": "response.gallery.favCount"
 												},
-												"done": "Favorited",
+												"done": {
+													"$w": "galleryView.favorite.done"
+												},
 												"create": {
 													"collection": "social.grain.favorite",
 													"record": {
@@ -1039,9 +1123,13 @@
 										{
 											"component": "Compose",
 											"props": {
-												"label": "Comment",
+												"label": {
+													"$w": "galleryView.comment.label"
+												},
 												"icon": "comment",
-												"send": "Post",
+												"send": {
+													"$w": "galleryView.comment.send"
+												},
 												"given": {
 													"subject": {
 														"$": "response.gallery.uri"
@@ -1051,7 +1139,9 @@
 													{
 														"name": "text",
 														"kind": "text",
-														"placeholder": "Add a comment…",
+														"placeholder": {
+															"$w": "galleryView.comment.fields.text.placeholder"
+														},
 														"facets": true,
 														"suggest": {
 															"method": "social.grain.actor.searchActorsTypeahead",
@@ -1107,7 +1197,9 @@
 												{
 													"component": "Link",
 													"props": {
-														"label": "Share",
+														"label": {
+															"$w": "galleryView.share.label"
+														},
 														"icon": "send",
 														"style": "icon",
 														"share": {
@@ -1146,8 +1238,12 @@
 										"handle": {
 											"$": "handle"
 										},
-										"lead": "Favorited by",
-										"others": "others you follow",
+										"lead": {
+											"$w": "galleryView.favorited.lead"
+										},
+										"others": {
+											"$w": "galleryView.favorited.others"
+										},
 										"strong": true,
 										"open": {
 											"query": "social.grain.gallery.getFavorites",
@@ -1190,9 +1286,13 @@
 						"items": {
 							"$": "joins.comments.comments"
 						},
-						"title": "Comments",
+						"title": {
+							"$w": "galleryView.comments.title"
+						},
 						"style": "rows",
-						"empty": "No comments yet",
+						"empty": {
+							"$w": "galleryView.comments.empty"
+						},
 						"open": false
 					},
 					"children": [
@@ -1205,9 +1305,13 @@
 								"reply": {
 									"component": "Compose",
 									"props": {
-										"label": "Reply",
+										"label": {
+											"$w": "galleryView.reply.label"
+										},
 										"icon": "reply",
-										"send": "Post",
+										"send": {
+											"$w": "galleryView.reply.send"
+										},
 										"given": {
 											"subject": {
 												"$root": "response.gallery.uri"
@@ -1220,7 +1324,9 @@
 											{
 												"name": "text",
 												"kind": "text",
-												"placeholder": "Write your reply",
+												"placeholder": {
+													"$w": "galleryView.reply.fields.text.placeholder"
+												},
 												"value": {
 													"$join": [
 														"@",
@@ -1281,10 +1387,16 @@
 				{
 					"component": "Compose",
 					"props": {
-						"for": "Comment",
-						"label": "Add a comment…",
+						"for": {
+							"$w": "galleryView.comment.label"
+						},
+						"label": {
+							"$w": "galleryView.addComment.label"
+						},
 						"style": "field",
-						"signIn": "Sign in to comment"
+						"signIn": {
+							"$w": "galleryView.addComment.signIn"
+						}
 					}
 				},
 				{
@@ -1301,7 +1413,9 @@
 									"$": "response.gallery.creator.handle"
 								},
 								"style": "strong",
-								"prefix": "More galleries from @"
+								"prefix": {
+									"$w": "galleryView.text.prefix"
+								}
 							}
 						},
 						{
@@ -1361,28 +1475,27 @@
 		},
 		"head": {
 			"title": {
-				"$join": [
-					{
-						"$first": [
-							{
-								"$unless": [
-									{
-										"$": "response.gallery.labels"
-									},
-									{
-										"$": "response.gallery.title"
-									}
-								]
-							},
-							"Gallery"
-						]
-					},
-					" by ",
-					{
-						"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
-					},
-					" on Grain"
-				]
+				"$w": "galleryView.head.title.grain",
+				"title": {
+					"$first": [
+						{
+							"$unless": [
+								{
+									"$": "response.gallery.labels"
+								},
+								{
+									"$": "response.gallery.title"
+								}
+							]
+						},
+						{
+							"$w": "galleryView.head.title"
+						}
+					]
+				},
+				"displayName": {
+					"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
+				}
 			},
 			"description": {
 				"$first": [
@@ -1399,44 +1512,25 @@
 					{
 						"$first": [
 							{
-								"$join": [
-									{
-										"$count": [
-											{
-												"$": "response.gallery.items"
-											},
-											"photo",
-											"photos"
-										]
-									},
-									" by ",
-									{
-										"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
-									},
-									" in ",
-									{
-										"$": "response.gallery.locationDisplay"
-									},
-									" on Grain."
-								]
+								"$w": "galleryView.head.description.withPlace",
+								"n": {
+									"$": "response.gallery.items"
+								},
+								"displayName": {
+									"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
+								},
+								"locationDisplay": {
+									"$": "response.gallery.locationDisplay"
+								}
 							},
 							{
-								"$join": [
-									{
-										"$count": [
-											{
-												"$": "response.gallery.items"
-											},
-											"photo",
-											"photos"
-										]
-									},
-									" by ",
-									{
-										"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
-									},
-									" on Grain."
-								]
+								"$w": "galleryView.head.description.withoutPlace",
+								"n": {
+									"$": "response.gallery.items"
+								},
+								"displayName": {
+									"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
+								}
 							}
 						]
 					}
@@ -1457,37 +1551,30 @@
 			"imageWidth": 1200,
 			"imageHeight": 630,
 			"imageAlt": {
-				"$join": [
-					{
-						"$first": [
-							{
-								"$unless": [
-									{
-										"$": "response.gallery.labels"
-									},
-									{
-										"$": "response.gallery.title"
-									}
-								]
-							},
-							"Gallery"
-						]
-					},
-					", ",
-					{
-						"$count": [
-							{
-								"$": "response.gallery.items"
-							},
-							"photo",
-							"photos"
-						]
-					},
-					" by ",
-					{
-						"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
-					}
-				]
+				"$w": "galleryView.head.imageAlt",
+				"n": {
+					"$": "response.gallery.items"
+				},
+				"title": {
+					"$first": [
+						{
+							"$unless": [
+								{
+									"$": "response.gallery.labels"
+								},
+								{
+									"$": "response.gallery.title"
+								}
+							]
+						},
+						{
+							"$w": "galleryView.head.imageAlt.title"
+						}
+					]
+				},
+				"displayName": {
+					"$": ["response.gallery.creator.displayName", "response.gallery.creator.handle"]
+				}
 			},
 			"type": "article",
 			"canonical": {
