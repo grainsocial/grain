@@ -970,7 +970,7 @@
 		"galleryFavorite": {
 			"description": "A gallery's Favorite, its count beside it: in the viewer's repo in the gallery's space where it is a private account's (a space and no group), else in their own repository",
 			"layout": {
-				"component": "Stack",
+				"component": "Row",
 				"children": [
 					{
 						"component": "Stack",
@@ -989,7 +989,8 @@
 					{
 						"component": "Stack",
 						"props": {
-							"when": "inGroup"
+							"when": "inGroup",
+							"unless": "inGroup.submission"
 						},
 						"children": [
 							{

@@ -3146,7 +3146,8 @@
 																						{
 																							"component": "Stack",
 																							"props": {
-																								"when": "inGroup"
+																								"when": "inGroup",
+																								"unless": "inGroup.submission"
 																							},
 																							"children": [
 																								{
@@ -3319,7 +3320,8 @@
 																				{
 																					"component": "Stack",
 																					"props": {
-																						"when": "inGroup"
+																						"when": "inGroup",
+																						"unless": "inGroup.submission"
 																					},
 																					"children": [
 																						{

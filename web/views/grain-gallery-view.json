@@ -1279,7 +1279,8 @@
 												{
 													"component": "Stack",
 													"props": {
-														"when": "response.gallery.inGroup"
+														"when": "response.gallery.inGroup",
+														"unless": "response.gallery.inGroup.submission"
 													},
 													"children": [
 														{
