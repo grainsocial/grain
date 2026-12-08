@@ -531,9 +531,9 @@ may query would say the record exists.
   galleries, signed out too; a small lock after a private account's name
   in its header (`joins.profile.visibility`), and no badge on its
   galleries in the grid (the `badge`s are a group pool's alone).
-- **Gallery page**: a small lock after the author's name in the byline
-  of a private account's gallery (`space` and no `inGroup`), filling the
-  `galleryByline` part's `afterName` slot, so feed cards draw none.
+- **Gallery page and feed cards**: no lock and no badge, as on
+  Instagram: a private account's galleries are only ever shown to those
+  allowed to see them, and its lock is on its profile alone.
 - **Notifications**: `follow-request` reads "asked to follow you", with
   See follow requests in its row; push opens Follow requests, and private
   galleries and stories by their `at:space/` URIs.

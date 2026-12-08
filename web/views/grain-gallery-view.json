@@ -237,28 +237,6 @@
 							"props": {
 								"part": "grain.social#galleryByline",
 								"scope": "response.gallery"
-							},
-							"slots": {
-								"afterName": {
-									"component": "Stack",
-									"props": {
-										"when": "response.gallery.space",
-										"unless": "response.gallery.inGroup"
-									},
-									"children": [
-										{
-											"component": "Icon",
-											"props": {
-												"name": "lock",
-												"style": "mark",
-												"tint": "gray",
-												"label": {
-													"$w": "galleryView.privateLock.label"
-												}
-											}
-										}
-									]
-								}
 							}
 						},
 						{

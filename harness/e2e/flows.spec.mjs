@@ -698,8 +698,9 @@ const shots = async (page, name) => {
 // A private account (docs/private.md), gina's, the one account HUD has
 // privateAccounts on for (setup.mjs): made private in one press and one
 // confirm, hank's request approved, a gallery posted to her followers
-// alone, whose ⋯ offers her Edit gallery, which hank sees with its lock,
-// favorites and comments on, while ivy, not approved, sees "This account
+// alone, whose ⋯ offers her Edit gallery, which hank sees, favorites and
+// comments on (her lock by her name on her profile alone),
+// while ivy, not approved, sees "This account
 // is private" and not the gallery; then hank removed, and it gone for
 // him; and last, made public again. Each screen shot for the pull.
 test('a private account, shown to the followers it approves alone', async ({ browser }) => {
@@ -773,8 +774,9 @@ test('a private account, shown to the followers it approves alone', async ({ bro
 	const galleries = await records('gina', 'social.grain.gallery');
 	expect(galleries.filter((r) => r.value.title === TITLE)).toEqual([]);
 
-	// hank sees it, and favorites and comments on it. The lock is by her
-	// name, in her header and in its byline; the grid wears no badge.
+	// hank sees it, and favorites and comments on it. As on Instagram, the
+	// lock is by her name in her profile's header alone; the grid wears no
+	// badge, and the gallery's byline no lock.
 	const card = (page) =>
 		page
 			.getByRole('main')
@@ -795,7 +797,9 @@ test('a private account, shown to the followers it approves alone', async ({ bro
 	await hank.waitForURL((u) => u.pathname.includes('/private/gallery/'));
 	const gallery = new URL(hank.url()).pathname;
 	await expect(heading(hank, TITLE)).toBeVisible();
-	await expect(lock(hank)).toBeVisible();
+	await expect(
+		hank.getByRole('main').getByLabel('Private account', { exact: true }).filter({ visible: true })
+	).toHaveCount(0);
 	// Her own gallery's ⋯, in her space, offers Edit gallery.
 	await go(gina, gallery);
 	await expect(heading(gina, TITLE)).toBeVisible();

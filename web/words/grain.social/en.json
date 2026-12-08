@@ -1513,10 +1513,6 @@
 		"note": "A button's words once its action is done."
 	},
 	"galleryView.postBluesky.label": "Post to Bluesky",
-	"galleryView.privateLock.label": {
-		"text": "Private account",
-		"note": "A lock after the author's name on a private account's gallery, read aloud by screen readers."
-	},
 	"galleryView.records.activity.noun.one": {
 		"text": "gallery",
 		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."

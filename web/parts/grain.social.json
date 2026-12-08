@@ -632,12 +632,6 @@
 										}
 									},
 									{
-										"component": "Slot",
-										"props": {
-											"name": "afterName"
-										}
-									},
-									{
 										"component": "Text",
 										"props": {
 											"value": {
