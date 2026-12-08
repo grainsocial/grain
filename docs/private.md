@@ -101,36 +101,36 @@ and the setting offers to finish.
 ## Turning it on
 
 Settings, Account, Private account, offered only where the account's PDS
-serves spaces as `social.grain.server.getSpaceSupport` finds them. As the
-account, through HUD, at its own PDS:
+serves spaces as `social.grain.server.getSpaceSupport` finds them. Make
+account private is one `Action`, one press and one confirm, doing two
+things as the account, through HUD, at its own PDS:
 
-1. An `Action` whose `members` starts the space (`start: true`): HUD
-   makes it if there is none (`com.atproto.space.createSpace`, the
-   memberspace policy publishing policy and members, keyed `self`), then
-   puts Grain's appview (`read`) and its moderation account (`write`) in
-   it (`com.atproto.memberspace.putMembers`), and calls Grain's `refresh`
-   with the space's URI, so grain-serve reads it at once. A space made
-   before, as by an account private once already, is kept as it is, its
-   followers with it.
-2. The profile's `visibility` set to `followers`, as any profile edit is
-   written.
+1. Its `members` starts the space (`start: true`): HUD makes it if there
+   is none (`com.atproto.space.createSpace`, the memberspace policy
+   publishing policy and members, keyed `self`), then puts Grain's
+   appview (`read`) and its moderation account (`write`, not reading,
+   `optional`) in it (`com.atproto.memberspace.putMembers`), and calls
+   Grain's `refresh` with the space's URI, so grain-serve reads it at
+   once. A space made before, as by an account private once already, is
+   kept as it is, its followers with it.
+2. Its `update` then sets the profile's `visibility` to `followers`, the
+   rest of the profile kept as stored (`createdAt` too, or now where it
+   has none). Where that write fails the members stay named, and pressing
+   again names them again (changing nothing) and writes it.
 
-Turning it off is the profile's `visibility` set to `public`; the space
-and its members stay.
+Make account public is an `Action` with the `update` alone, setting
+`visibility` to `public`; the space and its members stay.
 
-Settings knows where it stands from `social.grain.server.getSpaceSupport`,
-which names the viewer's own space as `private` (its `at:space/` URI) once
-grain-serve reads it with its member list published and its PDS not
-refusing Grain, whatever the profile or the flag says, and Grain's
-moderation account as `moderation`. Privacy's Private account row is
-offered only where it says `supported`; its screen says what stays
-public, that it isn't end-to-end encrypted, and that other apps may post
-publicly, then offers Set up private account (step 1, putting
-`moderation` in the space writing and not reading, `optional`) until
-`private` is there, and only then Make account private (step 2), a form
-of one choice writing `visibility` over the profile as Edit profile
-writes it: an `Action` cannot update a record. Make account public writes
-`public` the same way.
+Settings knows where it stands from the profile's `visibility` and from
+`social.grain.server.getSpaceSupport`, which names the viewer's own space
+as `private` (its `at:space/` URI) once grain-serve reads it with its
+member list published and its PDS not refusing Grain, whatever the profile
+or the flag says, and Grain's moderation account as `moderation`.
+Privacy's Private account row is offered only where it says `supported`;
+its screen says what stays public, that it isn't end-to-end encrypted, and
+that other apps may post publicly, which Make account private's confirm
+says again, and offers Follow requests and Followers once `private` is
+there.
 
 HUD's `members` (HUD 0.46.0, its pull
 at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.pull/3n426kzkoakjs) is
@@ -143,6 +143,13 @@ same call whose members the PDS then refused; never `updateSpace`.
 Sign-in asks `space:social.grain.actor.private` with `manage` `create`,
 `update` and `delete` (the last for that rollback alone), under the
 account's own authority.
+
+HUD's `update` beside `members` (its pull
+at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.pull/3n46hdigd5s6o,
+since 0.46.0) lets an `Action` write one record of the account's own,
+`{ collection, update, record }` as a Compose's update, each field literal,
+bound or `{"$stored": …}`, swapped on the CID HUD read it at. With
+`members` too, HUD names the members first, then writes the record.
 
 ## Following
 
@@ -326,8 +333,8 @@ its `space`, as a pool's does. Where they are read
   account that is private, to anyone, and counts its private galleries
   in `galleryCount` to those who see them; its galleries (the actor
   feed) are its public ones and, to those who see the space, its
-  private ones, newest first, paged by one cursor, each wearing HUD's
-  `space` badge, a lock;
+  private ones, newest first, paged by one cursor, wearing no badge (the
+  lock by the account's name says it is private);
 - the gallery page (`getGallery` of its `at:space/` URI, refused
   `NotFound` to anyone else), its photos, who favorited it
   (`getFavorites`) and its comments (`comment.getThread`), the viewer's
@@ -521,8 +528,12 @@ may query would say the record exists.
   `put`, reading and writing), Deny (`denyFollowRequest`).
 - **Profile**: Request, Requested (Cancel request) and Following;
   "This account is private" where the viewer sees none of its private
-  galleries, signed out too; the profile grid's lock, Followers, on each
-  private gallery (`badge` `when: space`, `unless: inGroup`).
+  galleries, signed out too; a small lock after a private account's name
+  in its header (`joins.profile.visibility`), and no badge on its
+  galleries in the grid (the `badge`s are a group pool's alone).
+- **Gallery page**: a small lock after the author's name in the byline
+  of a private account's gallery (`space` and no `inGroup`), filling the
+  `galleryByline` part's `afterName` slot, so feed cards draw none.
 - **Notifications**: `follow-request` reads "asked to follow you", with
   See follow requests in its row; push opens Follow requests, and private
   galleries and stories by their `at:space/` URIs.
@@ -555,7 +566,7 @@ an author's flag: what it gates is whether an account can be private.
   `{"when": {"$flag": "privateAccounts"}}`: HUD resolves the gate on the
   server, so an account it is off for is never sent them. What a private
   account's privacy shows others (Request and Requested on its follow
-  button, the lock on its galleries, "This account is private") is drawn
+  button, the lock by its name and in its galleries' bylines, "This account is private") is drawn
   from what grain-serve answers of it, for every viewer, as the account
   chose it.
 - **grain-serve.** `PRIVATE_ACCOUNTS` is among `flags::GATED`

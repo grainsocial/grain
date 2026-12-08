@@ -31,10 +31,6 @@
 		"text": "Copy handle",
 		"note": "A link or menu item."
 	},
-	"app.covers.badge.followers.label": {
-		"text": "Followers",
-		"note": "A grid of covers' words: on a gallery only a private account's approved followers see."
-	},
 	"app.covers.badge.label": {
 		"text": "Members",
 		"note": "A grid of covers' words."
@@ -301,6 +297,10 @@
 	"app.privateAccount.title": {
 		"text": "This account is private",
 		"note": "Over a private account's profile, to someone who doesn't follow it."
+	},
+	"app.profile.privateLock.label": {
+		"text": "Private account",
+		"note": "A lock after a private account's name on its profile, read aloud by screen readers."
 	},
 	"app.report.label": {
 		"text": "Report",
@@ -1513,6 +1513,10 @@
 		"note": "A button's words once its action is done."
 	},
 	"galleryView.postBluesky.label": "Post to Bluesky",
+	"galleryView.privateLock.label": {
+		"text": "Private account",
+		"note": "A lock after the author's name on a private account's gallery, read aloud by screen readers."
+	},
 	"galleryView.records.activity.noun.one": {
 		"text": "gallery",
 		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
@@ -2503,62 +2507,6 @@
 	"settings.list.items.reports.label": "Your reports",
 	"settings.list.items.signOut.label": "Sign out",
 	"settings.list.items.termsService.label": "Terms of service",
-	"settings.makePrivate.about": {
-		"text": "From now on, only the followers you approve see the galleries and stories you post on Grain. What you posted while public stays public.",
-		"note": "In the dialog making your account private: what changes."
-	},
-	"settings.makePrivate.fields.visibility.label": {
-		"text": "Who sees what you post",
-		"note": "A button opening a form, or a part of that form. A form field's label."
-	},
-	"settings.makePrivate.fields.visibility.options.followers.label": {
-		"text": "Followers you approve",
-		"note": "A button opening a form, or a part of that form. One option of a form's choice."
-	},
-	"settings.makePrivate.fields.visibility.options.public.label": {
-		"text": "Everyone",
-		"note": "A button opening a form, or a part of that form. One option of a form's choice."
-	},
-	"settings.makePrivate.label": {
-		"text": "Make account private",
-		"note": "A button opening a form, or a part of that form."
-	},
-	"settings.makePrivate.send": {
-		"text": "Save",
-		"note": "The button that sends this form."
-	},
-	"settings.makePrivate.title": {
-		"text": "Make your account private?",
-		"note": "The form's title: a question its send answers."
-	},
-	"settings.makePublic.about": {
-		"text": "From now on, anyone sees the galleries and stories you post. What you posted while private stays with the followers you approved.",
-		"note": "In the dialog making your account public again: what changes."
-	},
-	"settings.makePublic.fields.visibility.label": {
-		"text": "Who sees what you post",
-		"note": "A button opening a form, or a part of that form. A form field's label."
-	},
-	"settings.makePublic.fields.visibility.options.followers.label": {
-		"text": "Followers you approve",
-		"note": "A button opening a form, or a part of that form. One option of a form's choice."
-	},
-	"settings.makePublic.fields.visibility.options.public.label": {
-		"text": "Everyone",
-		"note": "A button opening a form, or a part of that form. One option of a form's choice."
-	},
-	"settings.makePublic.label": {
-		"text": "Make account public",
-		"note": "A button opening a form, or a part of that form."
-	},
-	"settings.makePublic.send": {
-		"text": "Save",
-		"note": "The button that sends this form."
-	},
-	"settings.makePublic.title": {
-		"text": "Make your account public?",
-		"note": "The form's title: a question its send answers."
-	},
 	"settings.mentions.value": "Mentions",
 	"settings.messages.title": {
 		"text": "Messages",
@@ -2643,6 +2591,30 @@
 		"text": "Followers",
 		"note": "A row opening your followers."
 	},
+	"settings.privateAccount.makePrivate.answer": {
+		"text": "Make private",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"settings.privateAccount.makePrivate.confirm": {
+		"text": "Make your account private?\n\nFrom now on, only the followers you approve see the galleries and stories you post on Grain. What you posted while public stays public.\n\nIt isn't end-to-end encrypted, and other apps may still post publicly for you.",
+		"note": "A question asked before acting, with the matching .answer as its yes. Its paragraphs are kept as written."
+	},
+	"settings.privateAccount.makePrivate.label": {
+		"text": "Make account private",
+		"note": "A button that asks, then acts."
+	},
+	"settings.privateAccount.makePublic.answer": {
+		"text": "Make public",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"settings.privateAccount.makePublic.confirm": {
+		"text": "Make your account public?\n\nFrom now on, anyone sees the galleries and stories you post. What you posted while private stays with the followers you approved.",
+		"note": "A question asked before acting, with the matching .answer as its yes. Its paragraphs are kept as written."
+	},
+	"settings.privateAccount.makePublic.label": {
+		"text": "Make account public",
+		"note": "A button that asks, then acts."
+	},
 	"settings.privateAccount.noSpaces.value": {
 		"text": "Private accounts need your account's server to keep permissioned spaces, and yours doesn't yet.",
 		"note": "When the account's server can't keep the spaces a private account needs."
@@ -2659,18 +2631,6 @@
 		"text": "What you posted while public stays public.",
 		"note": "What happens to what you posted before making your account private."
 	},
-	"settings.privateAccount.setUp.done": {
-		"text": "Set up",
-		"note": "A button's words once its action is done."
-	},
-	"settings.privateAccount.setUp.label": {
-		"text": "Set up private account",
-		"note": "A button that acts at once."
-	},
-	"settings.privateAccount.setUp.value": {
-		"text": "First, Grain sets up where your private posts are kept: on your account's server, readable by you, the followers you approve and Grain.",
-		"note": "Before setting up a private account: what Grain sets up first."
-	},
 	"settings.privateAccount.text.words.followers": {
 		"text": "On",
 		"note": "Beside Private account: it is on."
@@ -2684,8 +2644,8 @@
 		"note": "A screen's title."
 	},
 	"settings.privateAccount.whilePrivate.value": {
-		"text": "While your account is private, only you and the followers you approve see the galleries and stories you post on Grain. Anyone can still see your profile, who you follow and who follows you, and your favorites and comments on public galleries.",
-		"note": "What a private account means, in its settings."
+		"text": "When your account is private, only you and the followers you approve see the galleries and stories you post on Grain. Anyone can still see your profile, who you follow and who follows you, and your favorites and comments on public galleries.",
+		"note": "What a private account means, in its settings, read whether the account is public or private now."
 	},
 	"settings.push.label": {
 		"text": "Push",

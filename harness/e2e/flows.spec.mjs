@@ -696,38 +696,43 @@ const shots = async (page, name) => {
 };
 
 // A private account (docs/private.md), gina's, the one account HUD has
-// privateAccounts on for (setup.mjs): set up and made private, hank's
-// request approved, a gallery posted to her followers alone, which hank
-// sees with its lock, favorites and comments on, while ivy, not approved,
-// sees "This account is private" and not the gallery; then hank removed,
-// and it gone for him. Each screen shot for the pull.
+// privateAccounts on for (setup.mjs): made private in one press and one
+// confirm, hank's request approved, a gallery posted to her followers
+// alone, whose ⋯ offers her Edit gallery, which hank sees with its lock,
+// favorites and comments on, while ivy, not approved, sees "This account
+// is private" and not the gallery; then hank removed, and it gone for
+// him; and last, made public again. Each screen shot for the pull.
 test('a private account, shown to the followers it approves alone', async ({ browser }) => {
 	test.setTimeout(360_000);
 	const TITLE = 'Salt marsh at first light';
 	const gina = await signedInAs(browser, 'gina');
 	await go(gina, '/settings/privacy');
 	await anew(gina, (expect) => expect(gina.getByText('Private account').first()).toBeVisible());
-	await shots(gina, 'private-01-privacy');
 
-	// Set up, then Make account private once the space is there.
+	// Make account private: one press, one confirm, which makes her space
+	// and sets her profile's visibility.
 	await go(gina, '/settings/private');
-	const setUp = gina.getByRole('button', { name: 'Set up private account' });
-	await expect(setUp).toBeVisible();
-	await shots(gina, 'private-02-setting-public');
-	await setUp.click();
 	const makePrivate = gina.getByRole('button', { name: 'Make account private' });
 	await anew(gina, (expect) => expect(makePrivate.first()).toBeVisible());
+	await shots(gina, 'private-02-setting-public');
 	await makePrivate.first().click();
-	const form = gina.getByRole('dialog');
-	await form.getByText('Followers you approve', { exact: true }).click();
+	const question = gina.getByRole('dialog', { name: /^Make your account private\?/ });
+	await expect(question).toBeVisible();
 	await shots(gina, 'private-03-make-private');
-	await form.getByRole('button', { name: 'Save' }).click();
-	await expect(form).toBeHidden({ timeout: 30_000 });
-	const profile = await record('gina', 'social.grain.actor.profile', 'self');
-	expect(profile?.value.visibility).toBe('followers');
-	await anew(gina, (expect) =>
-		expect(gina.getByText('Your account is private', { exact: true })).toBeVisible()
+	await question.getByRole('button', { name: 'Make private', exact: true }).click();
+	await expect(question).toBeHidden({ timeout: 30_000 });
+	await eventually(
+		() => record('gina', 'social.grain.actor.profile', 'self'),
+		(kept) => expect(kept?.value.visibility).toBe('followers')
 	);
+	// Read anew: private, her space there (its Follow requests row is
+	// drawn only once getSpaceSupport finds it), and Make account public.
+	await anew(gina, async (expect) => {
+		await expect(gina.getByText('Your account is private', { exact: true })).toBeVisible();
+		await expect(gina.getByText('Follow requests', { exact: true }).first()).toBeVisible();
+		await expect(gina.getByRole('button', { name: 'Make account public' })).toBeVisible();
+	});
+	await expect(makePrivate).toHaveCount(0);
 	await shots(gina, 'private-04-setting-private');
 
 	// hank asks to follow her.
@@ -768,19 +773,36 @@ test('a private account, shown to the followers it approves alone', async ({ bro
 	const galleries = await records('gina', 'social.grain.gallery');
 	expect(galleries.filter((r) => r.value.title === TITLE)).toEqual([]);
 
-	// hank sees it, locked, and favorites and comments on it.
+	// hank sees it, and favorites and comments on it. The lock is by her
+	// name, in her header and in its byline; the grid wears no badge.
 	const card = (page) =>
 		page
 			.getByRole('main')
-			.getByRole('link', { name: `${TITLE}, Followers` })
+			.getByRole('link', { name: new RegExp(`^${TITLE}`) })
+			.first();
+	const lock = (page) =>
+		page
+			.getByRole('main')
+			.getByLabel('Private account', { exact: true })
+			.filter({ visible: true })
 			.first();
 	await go(hank, '/profile/gina.test');
 	await anew(hank, (expect) => expect(card(hank)).toBeVisible(), 60_000);
+	await expect(card(hank)).not.toHaveAccessibleName(/Followers/);
+	await expect(lock(hank)).toBeVisible();
 	await shots(hank, 'private-09-profile-follower');
 	await card(hank).click();
 	await hank.waitForURL((u) => u.pathname.includes('/private/gallery/'));
 	const gallery = new URL(hank.url()).pathname;
 	await expect(heading(hank, TITLE)).toBeVisible();
+	await expect(lock(hank)).toBeVisible();
+	// Her own gallery's ⋯, in her space, offers Edit gallery.
+	await go(gina, gallery);
+	await expect(heading(gina, TITLE)).toBeVisible();
+	await gina.getByRole('main').getByRole('button', { name: 'More' }).first().click();
+	await expect(gina.getByRole('button', { name: 'Edit gallery' })).toBeVisible();
+	await shots(gina, 'private-09-gallery-menu-owner');
+	await gina.keyboard.press('Escape');
 	// Its picture, from grain-serve's signed URL, drawn.
 	const picture = hank.getByRole('main').getByRole('listitem').locator('img').first();
 	await expect.poll(() => drawn(picture)).toBe(true);
@@ -839,6 +861,26 @@ test('a private account, shown to the followers it approves alone', async ({ bro
 	await go(hank, '/profile/gina.test');
 	await anew(hank, (expect) => expect(card(hank)).toHaveCount(0), 60_000);
 	await shots(hank, 'private-14-profile-removed');
+
+	// Make account public: one press, one confirm, her profile's
+	// visibility set back.
+	await go(gina, '/settings/private');
+	const makePublic = gina.getByRole('button', { name: 'Make account public' });
+	await anew(gina, (expect) => expect(makePublic.first()).toBeVisible());
+	await makePublic.first().click();
+	const back = gina.getByRole('dialog', { name: /^Make your account public\?/ });
+	await expect(back).toBeVisible();
+	await shots(gina, 'private-15-make-public');
+	await back.getByRole('button', { name: 'Make public', exact: true }).click();
+	await expect(back).toBeHidden({ timeout: 30_000 });
+	await eventually(
+		() => record('gina', 'social.grain.actor.profile', 'self'),
+		(kept) => expect(kept?.value.visibility).toBe('public')
+	);
+	await anew(gina, (expect) =>
+		expect(gina.getByText('Your account is public', { exact: true })).toBeVisible()
+	);
+	await expect(gina.getByRole('button', { name: 'Make account private' })).toBeVisible();
 	for (const page of [gina, hank, ivy]) await page.context().close();
 });
 

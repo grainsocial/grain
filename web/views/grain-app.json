@@ -1111,13 +1111,38 @@
 											},
 											"children": [
 												{
-													"component": "Text",
+													"component": "Row",
 													"props": {
-														"value": {
-															"$": ["joins.profile.displayName", "actor.handle"]
+														"gap": "xs",
+														"align": "center"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": ["joins.profile.displayName", "actor.handle"]
+																},
+																"style": "strong"
+															}
 														},
-														"style": "strong"
-													}
+														{
+															"component": "Icon",
+															"props": {
+																"name": {
+																	"$": "joins.profile.visibility"
+																},
+																"names": {
+																	"followers": "lock"
+																},
+																"style": "mark",
+																"tint": "gray",
+																"label": {
+																	"$w": "app.profile.privateLock.label"
+																}
+															}
+														}
+													]
 												},
 												{
 													"component": "Row",
@@ -2914,14 +2939,7 @@
 					},
 					"badge": [
 						{
-							"when": "privateSpace",
-							"icon": "lock",
-							"label": {
-								"$w": "app.covers.badge.followers.label"
-							}
-						},
-						{
-							"when": "space",
+							"when": "inGroup",
 							"unless": "inGroup.viewer.member",
 							"icon": "lock",
 							"label": {
@@ -2933,7 +2951,7 @@
 							"tone": "attention"
 						},
 						{
-							"when": "space",
+							"when": "inGroup",
 							"icon": "lock",
 							"label": {
 								"$": ["inGroup.displayName", "inGroup.handle"]
@@ -2941,6 +2959,7 @@
 						},
 						{
 							"when": "space",
+							"unless": "privateSpace",
 							"icon": "lock",
 							"label": {
 								"$w": "app.covers.badge.label"

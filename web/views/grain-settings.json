@@ -2652,206 +2652,107 @@
 								{
 									"component": "Stack",
 									"props": {
-										"when": "joins.space.supported"
+										"when": "joins.space.supported",
+										"unless": "joins.me.visibility"
 									},
 									"children": [
 										{
-											"component": "Stack",
+											"component": "Action",
 											"props": {
-												"unless": "joins.space.private",
-												"gap": "sm"
-											},
-											"children": [
-												{
-													"component": "Text",
-													"props": {
-														"value": {
-															"$w": "settings.privateAccount.setUp.value"
-														},
-														"style": "muted"
-													}
+												"label": {
+													"$w": "settings.privateAccount.makePrivate.label"
 												},
-												{
-													"component": "Action",
-													"props": {
-														"label": {
-															"$w": "settings.privateAccount.setUp.label"
+												"confirm": {
+													"$w": "settings.privateAccount.makePrivate.confirm"
+												},
+												"answer": {
+													"$w": "settings.privateAccount.makePrivate.answer"
+												},
+												"style": "button",
+												"reload": true,
+												"members": {
+													"space": {
+														"type": "social.grain.actor.private",
+														"at": {
+															"$root": "me.did"
+														}
+													},
+													"start": true,
+													"put": [
+														{
+															"did": "did:web:grain.social",
+															"read": true,
+															"write": false
 														},
-														"done": {
-															"$w": "settings.privateAccount.setUp.done"
-														},
-														"style": "button",
-														"reload": true,
-														"members": {
-															"space": {
-																"type": "social.grain.actor.private",
-																"at": {
-																	"$root": "me.did"
-																}
+														{
+															"did": {
+																"$root": "joins.space.moderation"
 															},
-															"start": true,
-															"put": [
+															"read": false,
+															"write": true,
+															"optional": true
+														}
+													]
+												},
+												"update": {
+													"collection": "social.grain.actor.profile",
+													"update": "self",
+													"record": {
+														"visibility": "followers",
+														"createdAt": {
+															"$first": [
 																{
-																	"did": "did:web:grain.social",
-																	"read": true,
-																	"write": false
+																	"$stored": "createdAt"
 																},
 																{
-																	"did": {
-																		"$root": "joins.space.moderation"
-																	},
-																	"read": false,
-																	"write": true,
-																	"optional": true
+																	"$now": true
 																}
 															]
 														}
 													}
 												}
-											]
-										},
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": "joins.me.visibility"
+									},
+									"children": [
 										{
-											"component": "Stack",
+											"component": "Action",
 											"props": {
-												"when": "joins.space.private",
-												"unless": "joins.me.visibility"
-											},
-											"children": [
-												{
-													"component": "Compose",
-													"props": {
-														"label": {
-															"$w": "settings.makePrivate.label"
-														},
-														"style": "button",
-														"send": {
-															"$w": "settings.makePrivate.send"
-														},
-														"title": {
-															"$w": "settings.makePrivate.title"
-														},
-														"about": {
-															"$w": "settings.makePrivate.about"
-														},
-														"fields": [
-															{
-																"name": "visibility",
-																"kind": "choice",
-																"label": {
-																	"$w": "settings.makePrivate.fields.visibility.label"
+												"label": {
+													"$w": "settings.privateAccount.makePublic.label"
+												},
+												"confirm": {
+													"$w": "settings.privateAccount.makePublic.confirm"
+												},
+												"answer": {
+													"$w": "settings.privateAccount.makePublic.answer"
+												},
+												"style": "outline",
+												"reload": true,
+												"update": {
+													"collection": "social.grain.actor.profile",
+													"update": "self",
+													"record": {
+														"visibility": "public",
+														"createdAt": {
+															"$first": [
+																{
+																	"$stored": "createdAt"
 																},
-																"required": true,
-																"options": [
-																	{
-																		"label": {
-																			"$w": "settings.makePrivate.fields.visibility.options.followers.label"
-																		},
-																		"value": "followers"
-																	},
-																	{
-																		"label": {
-																			"$w": "settings.makePrivate.fields.visibility.options.public.label"
-																		},
-																		"value": "public"
-																	}
-																]
-															}
-														],
-														"writes": [
-															{
-																"collection": "social.grain.actor.profile",
-																"update": "self",
-																"record": {
-																	"visibility": {
-																		"$value": "visibility"
-																	},
-																	"createdAt": {
-																		"$first": [
-																			{
-																				"$stored": "createdAt"
-																			},
-																			{
-																				"$now": true
-																			}
-																		]
-																	}
+																{
+																	"$now": true
 																}
-															}
-														]
+															]
+														}
 													}
 												}
-											]
-										},
-										{
-											"component": "Stack",
-											"props": {
-												"when": "joins.me.visibility"
-											},
-											"children": [
-												{
-													"component": "Compose",
-													"props": {
-														"label": {
-															"$w": "settings.makePublic.label"
-														},
-														"style": "secondary",
-														"send": {
-															"$w": "settings.makePublic.send"
-														},
-														"title": {
-															"$w": "settings.makePublic.title"
-														},
-														"about": {
-															"$w": "settings.makePublic.about"
-														},
-														"fields": [
-															{
-																"name": "visibility",
-																"kind": "choice",
-																"label": {
-																	"$w": "settings.makePublic.fields.visibility.label"
-																},
-																"required": true,
-																"options": [
-																	{
-																		"label": {
-																			"$w": "settings.makePublic.fields.visibility.options.public.label"
-																		},
-																		"value": "public"
-																	},
-																	{
-																		"label": {
-																			"$w": "settings.makePublic.fields.visibility.options.followers.label"
-																		},
-																		"value": "followers"
-																	}
-																]
-															}
-														],
-														"writes": [
-															{
-																"collection": "social.grain.actor.profile",
-																"update": "self",
-																"record": {
-																	"visibility": {
-																		"$value": "visibility"
-																	},
-																	"createdAt": {
-																		"$first": [
-																			{
-																				"$stored": "createdAt"
-																			},
-																			{
-																				"$now": true
-																			}
-																		]
-																	}
-																}
-															}
-														]
-													}
-												}
-											]
+											}
 										}
 									]
 								},
