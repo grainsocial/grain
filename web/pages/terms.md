@@ -6,11 +6,11 @@ Grain is a photo sharing app built on the [AT Protocol](https://atproto.com/). U
 
 Grain is an open source project. These Terms apply to your use of the hosted version at `grain.social`, the Grain apps for iOS and Android, and the group host at `groups.grain.social`. They don't apply to self-hosted instances or forks of the source code.
 
-## Who Can Use Grain
+## Who can use Grain
 
 You must be at least 13 years old to use Grain, or older where your jurisdiction sets a higher minimum.
 
-## Account and Data Ownership
+## Account and data ownership
 
 Grain uses the AT Protocol, so users retain full control over their data. We are an independent project and not affiliated with Bluesky or the AT Protocol.
 
@@ -20,23 +20,23 @@ If you use a `grain.social` handle, your data may be stored on our own self-host
 
 You are responsible for any content you share. Do not upload content you do not have rights to.
 
-Most uploads are public. A gallery posted to a members-only group is shown to that group's members instead, but it isn't end-to-end encrypted, and those who host it can read it. Our [Privacy Policy](/support/privacy) explains who can.
+Most uploads are public. A gallery posted to a members-only group is shown to that group's members instead, but it isn't end-to-end encrypted, and those who host it can read it. Our [Privacy policy](/support/privacy) explains who can.
 
 ## Messages
 
-You are responsible for the messages you send, and our community standards apply to them as to anything else you post. Messages aren't end-to-end encrypted: our [Privacy Policy](/support/privacy) explains who can read them. We can suspend or terminate an account for what it sends in messages.
+You are responsible for the messages you send, and our community standards apply to them as to anything else you post. Messages aren't end-to-end encrypted: our [Privacy policy](/support/privacy) explains who can read them. We can suspend or terminate an account for what it sends in messages.
 
 ## Groups
 
-A group's admins set its rules, decide who joins, and act on reports made to them. These Terms and our [Community Guidelines](/support/community-guidelines) apply in every group, and we can act on a group or its content as on any other.
+A group's admins set its rules, decide who joins, and act on reports made to them. These Terms and our [Community guidelines](/support/community-guidelines) apply in every group, and we can act on a group or its content as on any other.
 
 ## Privacy
 
-Our [Privacy Policy](/support/privacy) explains what Grain keeps, who else handles it, and for how long.
+Our [Privacy policy](/support/privacy) explains what Grain keeps, who else handles it, and for how long.
 
-## Prohibited Conduct
+## Prohibited conduct
 
-Do not upload illegal content, harass users, impersonate others, or attempt to disrupt the network. Our [Community Guidelines](/support/community-guidelines) and [Child Safety Standards](/support/child-safety) set out what isn't allowed.
+Do not upload illegal content, harass users, impersonate others, or attempt to disrupt the network. Our [Community guidelines](/support/community-guidelines) and [Child safety standards](/support/child-safety) set out what isn't allowed.
 
 ## Moderation
 

@@ -184,7 +184,7 @@ async function compose(page, title) {
 		await dialog.waitFor({ timeout: 5_000 }).catch(() => {});
 	}
 	await dialog.locator('input[type="file"]').setInputFiles(picture);
-	await dialog.getByPlaceholder('Add a title…').fill(title);
+	await dialog.getByPlaceholder('Add a title').fill(title);
 	return dialog;
 }
 

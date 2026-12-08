@@ -16,7 +16,7 @@
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"app.block.done": {
-		"text": "Unblock",
+		"text": "Blocked",
 		"note": "A button's words once its action is done."
 	},
 	"app.block.label": {
@@ -47,17 +47,21 @@
 		"text": "Members",
 		"note": "A grid of covers' words."
 	},
+	"app.covers.select.action": {
+		"text": "Delete",
+		"note": "A button deleting the galleries you selected on a profile; a confirmation follows."
+	},
 	"app.covers.select.confirm": {
-		"text": "This cannot be undone.",
+		"text": "This can't be undone.",
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"app.deleteMyGalleriesHere.confirm": {
-		"text": "Delete your galleries in {displayName}? They go from the group and from your profile. This cannot be undone.",
+		"text": "Delete your galleries in {displayName}? They go from the group and from your profile. This can't be undone.",
 		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
 	},
 	"app.deleteMyGalleriesHere.label": "Delete my galleries here",
 	"app.editProfile.fields.avatar.label": {
-		"text": "Avatar",
+		"text": "Profile photo",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"app.editProfile.fields.description.label": {
@@ -113,8 +117,14 @@
 		"other": "{n} others you follow",
 		"note": "{n} is the count the component draws."
 	},
-	"app.followed.lead": "Followed by",
-	"app.follows.value": "Follows you",
+	"app.followed.lead": {
+		"text": "Followed by",
+		"note": "Before the faces of accounts you follow that follow this one, as \"Followed by Alice and 2 others you follow\"."
+	},
+	"app.follows.value": {
+		"text": "Follows you",
+		"note": "A tag on a profile: this account follows you."
+	},
 	"app.galleries.label": {
 		"text": "Galleries",
 		"note": "A tab's name."
@@ -124,7 +134,10 @@
 		"text": "Grain isn't connected to {displayName} yet",
 		"note": "{displayName}: an account's or a group's display name, else its handle."
 	},
-	"app.group.value": "Group",
+	"app.group.value": {
+		"text": "Group",
+		"note": "A tag on a profile: this account is a group."
+	},
 	"app.groupActions.accept.label": {
 		"text": "Accept",
 		"note": "A button that acts at once."
@@ -151,7 +164,7 @@
 		"text": "Sign in to join",
 		"note": "Shown to someone signed out, with a sign-in button."
 	},
-	"app.groupActions.requestJoin.title": "Ask to join",
+	"app.groupActions.requestJoin.title": "Request to join",
 	"app.groupActions.requested.confirm": {
 		"text": "Cancel your request to join?",
 		"note": "A question asked before acting, with the matching .answer as its yes."
@@ -175,7 +188,7 @@
 		"note": "The page's title, in a browser's tab and in search results. {displayName}: an account's or a group's display name, else its handle. {handle}: an account's handle, without the @."
 	},
 	"app.leaveGroup.confirm": {
-		"text": "Leave {displayName}? Your galleries stay on your profile, and those only its members see, only you will see.",
+		"text": "Leave {displayName}? Your galleries stay on your profile. Those only its members can see will be seen only by you.",
 		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
 	},
 	"app.leaveGroup.label": {
@@ -183,18 +196,33 @@
 		"note": "A button that acts at once."
 	},
 	"app.leaveGroup.reason": "Add another admin on the group host first.",
-	"app.list.items.followers.label": "followers",
-	"app.list.items.following.label": "following",
-	"app.list.items.galleries.label": "galleries",
-	"app.list.items.members.label": "members",
-	"app.list.items.requests.label": "requests",
+	"app.list.items.followers.label": {
+		"text": "followers",
+		"note": "Under a profile's count of followers. The count is drawn above it, so only the noun is written here. It is always the plural, whatever the count, for now."
+	},
+	"app.list.items.following.label": {
+		"text": "following",
+		"note": "Under a profile's count of accounts it follows: the count is of accounts this one follows. The count is drawn above it, so only the noun is written here. It is always the plural, whatever the count, for now."
+	},
+	"app.list.items.galleries.label": {
+		"text": "galleries",
+		"note": "Under a profile's count of galleries. The count is drawn above it, so only the noun is written here. It is always the plural, whatever the count, for now."
+	},
+	"app.list.items.members.label": {
+		"text": "members",
+		"note": "Under a group's count of members. The count is drawn above it, so only the noun is written here. It is always the plural, whatever the count, for now."
+	},
+	"app.list.items.requests.label": {
+		"text": "requests",
+		"note": "Under a group's count of requests to join, for its admins. The count is drawn above it, so only the noun is written here. It is always the plural, whatever the count, for now."
+	},
 	"app.makeGalleriesMembersOnly.answer": {
 		"text": "Continue to host",
 		"note": "The button that says yes to the question in the matching .confirm."
 	},
 	"app.makeGalleriesMembersOnly.answer.makeMembersOnly": "Make members-only",
 	"app.makeGalleriesMembersOnly.confirm": {
-		"text": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Galleries already in the group stay, still public.\n\nYou can make galleries public again later. You'll approve this once at your group host.",
+		"text": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Public galleries already in the group stay public.\n\nYou can make galleries public again any time. You'll approve this once at your group host.",
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"app.makeGalleriesMembersOnly.confirm.makeGalleriesMembersOnly": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Public galleries already in the group stay public.\n\nYou can make galleries public again any time.",
@@ -253,6 +281,10 @@
 	"app.muteGroup.label": {
 		"text": "Mute group",
 		"note": "A button that acts at once."
+	},
+	"app.newGallery.label": {
+		"text": "New gallery",
+		"note": "A button on a group's page opening the form to post a gallery to it."
 	},
 	"app.noGalleriesYet.text": "Galleries members add show up here.",
 	"app.noGalleriesYet.title": "No galleries yet",
@@ -352,22 +384,28 @@
 	},
 	"app.your.label.final.false": {
 		"text": " so far",
-		"note": "Ends \"Your {year}\" (app.your.label) while the year runs."
+		"note": "Joined straight onto \"Your {year}\" (app.your.label) while the year is still going. Keep its space at the start."
 	},
 	"app.your.label.final.true": {
 		"text": " on Grain",
-		"note": "Ends \"Your {year}\" (app.your.label) once the year is over."
+		"note": "Joined straight onto \"Your {year}\" (app.your.label) once the year is over. Keep its space at the start."
 	},
 	"blocks.blockedUsers.title": {
-		"text": "Blocked users",
+		"text": "Blocked accounts",
 		"note": "A screen's title."
 	},
 	"blocks.head.title": {
 		"text": "Blocked accounts on Grain",
 		"note": "The page's title, in a browser's tab and in search results."
 	},
-	"blocks.summary.noun.one": "blocked account",
-	"blocks.summary.noun.other": "blocked accounts",
+	"blocks.summary.noun.one": {
+		"text": "blocked account",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"blocks.summary.noun.other": {
+		"text": "blocked accounts",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"blocks.unblock.done": {
 		"text": "Unblocked",
 		"note": "A button's words once its action is done."
@@ -393,8 +431,14 @@
 		"text": "Cameras on Grain",
 		"note": "The page's title, in a browser's tab and in search results."
 	},
-	"cameras.summary.noun.one": "camera",
-	"cameras.summary.noun.other": "cameras",
+	"cameras.summary.noun.one": {
+		"text": "camera",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"cameras.summary.noun.other": {
+		"text": "cameras",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"cameras.title": {
 		"text": "Cameras",
 		"note": "A screen's title."
@@ -404,7 +448,7 @@
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"chat.block.done": {
-		"text": "Unblock",
+		"text": "Blocked",
 		"note": "A button's words once its action is done."
 	},
 	"chat.block.label": {
@@ -439,8 +483,14 @@
 		"text": "Sign in to see your messages",
 		"note": "Shown to someone signed out, with a sign-in button."
 	},
-	"chat.summary.noun.one": "message",
-	"chat.summary.noun.other": "messages",
+	"chat.summary.noun.one": {
+		"text": "message",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"chat.summary.noun.other": {
+		"text": "messages",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"chat.unsend.answer": {
 		"text": "Unsend",
 		"note": "The button that says yes to the question in the matching .confirm."
@@ -458,7 +508,7 @@
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"chatWith.block.done": {
-		"text": "Unblock",
+		"text": "Blocked",
 		"note": "A button's words once its action is done."
 	},
 	"chatWith.block.label": {
@@ -539,10 +589,13 @@
 		"note": "A screen's title."
 	},
 	"chats.messagesSettings.label": {
-		"text": "Messages settings",
+		"text": "Message settings",
 		"note": "A link or menu item."
 	},
-	"chats.muted.value": "Muted",
+	"chats.muted.value": {
+		"text": "Muted",
+		"note": "A tag on a conversation you muted."
+	},
 	"chats.noConversationsYet.empty": {
 		"text": "No conversations yet",
 		"note": "Shown where a list has nothing in it."
@@ -552,18 +605,24 @@
 		"text": "Sign in to see your messages",
 		"note": "Shown to someone signed out, with a sign-in button."
 	},
-	"chats.summary.noun.one": "conversation",
-	"chats.summary.noun.other": "conversations",
+	"chats.summary.noun.one": {
+		"text": "conversation",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"chats.summary.noun.other": {
+		"text": "conversations",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"chats.text.prefix": {
 		"text": "You: ",
-		"note": "Drawn right before a value from the data, on the same line: keep its space."
+		"note": "Before the last message of a conversation, when you sent it, as \"You: see you then\"."
 	},
 	"chats.unreadMessages.label": {
 		"text": "unread messages",
 		"note": "A count's label."
 	},
 	"comments.addComment.fields.text.placeholder": {
-		"text": "Add a comment…",
+		"text": "Add a comment",
 		"note": "Shown in an empty field until something is written."
 	},
 	"comments.addComment.label": "Add a comment",
@@ -595,31 +654,94 @@
 		"text": "Post",
 		"note": "The button that sends this form."
 	},
-	"comments.summary.noun.one": "comment",
-	"comments.summary.noun.other": "comments",
+	"comments.summary.noun.one": {
+		"text": "comment",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"comments.summary.noun.other": {
+		"text": "comments",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"comments.title": {
 		"text": "Comments",
 		"note": "A screen's title."
 	},
-	"common.group.joinPolicy.invite": "Invite only",
-	"common.group.joinPolicy.open": "Open to join",
-	"common.group.joinPolicy.request": "Join by request",
-	"common.moderationLabel.copyright": "Copyright Violation",
-	"common.moderationLabel.csae": "Child Safety",
-	"common.moderationLabel.dmcaViolation": "DMCA Violation",
-	"common.moderationLabel.doxxing": "Doxxing",
-	"common.moderationLabel.gore": "Graphic Media",
-	"common.moderationLabel.graphicMedia": "Graphic Media",
-	"common.moderationLabel.harassment": "Harassment",
-	"common.moderationLabel.hide": "Hidden",
-	"common.moderationLabel.misleading": "Misleading",
-	"common.moderationLabel.nsfl": "NSFL",
-	"common.moderationLabel.nudity": "Nudity",
-	"common.moderationLabel.other": "Other",
-	"common.moderationLabel.porn": "Adult Content",
-	"common.moderationLabel.sexual": "Sexual Content",
-	"common.moderationLabel.spam": "Spam",
-	"common.moderationLabel.warn": "Warning",
+	"common.group.joinPolicy.invite": {
+		"text": "Invite only",
+		"note": "How people join a group, shown on its page."
+	},
+	"common.group.joinPolicy.open": {
+		"text": "Open to join",
+		"note": "How people join a group, shown on its page."
+	},
+	"common.group.joinPolicy.request": {
+		"text": "Join by request",
+		"note": "How people join a group, shown on its page."
+	},
+	"common.moderationLabel.copyright": {
+		"text": "Copyright violation",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.csae": {
+		"text": "Child safety",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.dmcaViolation": {
+		"text": "DMCA violation",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.doxxing": {
+		"text": "Doxxing",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.gore": {
+		"text": "Graphic media",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.graphicMedia": {
+		"text": "Graphic media",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.harassment": {
+		"text": "Harassment",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.hide": {
+		"text": "Hidden",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.misleading": {
+		"text": "Misleading",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.nsfl": {
+		"text": "NSFL",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.nudity": {
+		"text": "Nudity",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.other": {
+		"text": "Other",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.porn": {
+		"text": "Adult content",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.sexual": {
+		"text": "Sexual content",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.spam": {
+		"text": "Spam",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
+	"common.moderationLabel.warn": {
+		"text": "Warning",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account."
+	},
 	"common.report.anythingElse.label": {
 		"text": "Anything else",
 		"note": "A button opening a form, or a part of that form."
@@ -628,15 +750,42 @@
 		"text": "What should the moderators know?",
 		"note": "Shown in an empty field until something is written."
 	},
-	"common.report.reason.copyright": "Copyright",
-	"common.report.reason.misleading": "Misleading",
-	"common.report.reason.nsfw": "Nudity or sexual content",
-	"common.report.reason.nudity": "Nudity",
-	"common.report.reason.other": "Something else",
-	"common.report.reason.rude": "Harassment",
-	"common.report.reason.sexual": "Sexual content",
-	"common.report.reason.spam": "Spam",
-	"common.report.reason.violation": "Breaks a group rule",
+	"common.report.reason.copyright": {
+		"text": "Copyright",
+		"note": "A reason to choose when reporting a post or an account."
+	},
+	"common.report.reason.misleading": {
+		"text": "Misleading",
+		"note": "A reason to choose when reporting a post or an account."
+	},
+	"common.report.reason.nsfw": {
+		"text": "Nudity or sexual content",
+		"note": "A reason to choose when reporting a post or an account."
+	},
+	"common.report.reason.nudity": {
+		"text": "Nudity",
+		"note": "A reason to choose when reporting a post or an account."
+	},
+	"common.report.reason.other": {
+		"text": "Something else",
+		"note": "A reason to choose when reporting a post or an account."
+	},
+	"common.report.reason.rude": {
+		"text": "Harassment",
+		"note": "A reason to choose when reporting a post or an account."
+	},
+	"common.report.reason.sexual": {
+		"text": "Sexual content",
+		"note": "A reason to choose when reporting a post or an account."
+	},
+	"common.report.reason.spam": {
+		"text": "Spam",
+		"note": "A reason to choose when reporting a post or an account."
+	},
+	"common.report.reason.violation": {
+		"text": "Breaks a group rule",
+		"note": "A reason to choose when reporting a post or an account."
+	},
 	"common.report.why.label": {
 		"text": "Why",
 		"note": "A button opening a form, or a part of that form."
@@ -653,8 +802,14 @@
 	},
 	"crossPost.postBluesky.label": "Post to Bluesky",
 	"crossPost.postBluesky.title": "Post to Bluesky",
-	"crossPost.summary.noun.one": "post",
-	"crossPost.summary.noun.other": "posts",
+	"crossPost.summary.noun.one": {
+		"text": "post",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"crossPost.summary.noun.other": {
+		"text": "posts",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"crossPost.viewBluesky.label": "View on Bluesky",
 	"explore.cameras.photos": {
 		"one": "{n} photo",
@@ -678,7 +833,7 @@
 	},
 	"explore.launch.explore": "Explore",
 	"explore.locations.title": {
-		"text": "Locations",
+		"text": "Places",
 		"note": "A screen's title."
 	},
 	"explore.places.galleries": {
@@ -699,15 +854,21 @@
 		"text": "See all",
 		"note": "A link or menu item."
 	},
-	"explore.summary.noun.one": "place",
-	"explore.summary.noun.other": "places",
-	"feed.addPicture.label": "Add a picture ›",
+	"explore.summary.noun.one": {
+		"text": "place",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"explore.summary.noun.other": {
+		"text": "places",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"feed.addPicture.label": "Add a profile photo ›",
 	"feed.blockAccount.confirm": {
 		"text": "Block this account? They won't be able to see or interact with your galleries.",
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"feed.blockAccount.done": {
-		"text": "Unblock account",
+		"text": "Blocked",
 		"note": "A button's words once its action is done."
 	},
 	"feed.blockAccount.label": {
@@ -715,7 +876,7 @@
 		"note": "A button that acts at once."
 	},
 	"feed.comment.fields.text.placeholder": {
-		"text": "Add a comment…",
+		"text": "Add a comment",
 		"note": "Shown in an empty field until something is written."
 	},
 	"feed.comment.label": {
@@ -727,7 +888,7 @@
 		"note": "The button that sends this form."
 	},
 	"feed.deleteGallery.confirm": {
-		"text": "Delete this gallery? This cannot be undone.",
+		"text": "Delete this gallery? This can't be undone.",
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"feed.deleteGallery.label": {
@@ -743,7 +904,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"feed.editGallery.fields.description.placeholder": {
-		"text": "Add a description. Supports @mentions, #hashtags, and links.",
+		"text": "Add a description. Supports @mentions, #hashtags and links.",
 		"note": "Shown in an empty field until something is written."
 	},
 	"feed.editGallery.fields.labels.label": {
@@ -751,7 +912,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"feed.editGallery.fields.labels.options.graphicMedia.label": {
-		"text": "Graphic Media",
+		"text": "Graphic media",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.editGallery.fields.labels.options.none.label": {
@@ -763,7 +924,7 @@
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.editGallery.fields.labels.options.sexualContent.label": {
-		"text": "Sexual Content",
+		"text": "Sexual content",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.editGallery.fields.title.label": {
@@ -771,7 +932,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"feed.editGallery.fields.title.placeholder": {
-		"text": "Add a title…",
+		"text": "Add a title",
 		"note": "Shown in an empty field until something is written."
 	},
 	"feed.editGallery.label": {
@@ -790,8 +951,14 @@
 		"text": "Favorite",
 		"note": "A button that acts at once."
 	},
-	"feed.favorited.lead": "Favorited by",
-	"feed.favorited.others": "others you follow",
+	"feed.favorited.lead": {
+		"text": "Favorited by",
+		"note": "Before the faces of accounts that favorited a gallery, as \"Favorited by Alice and 2 others you follow\"."
+	},
+	"feed.favorited.others": {
+		"text": "others you follow",
+		"note": "After a face or two in \"Favorited by Alice and others you follow\", when no count is drawn."
+	},
 	"feed.follow.done": {
 		"text": "Following",
 		"note": "A button's words once its action is done."
@@ -805,10 +972,10 @@
 		"note": "The label of a favorite button."
 	},
 	"feed.givePicture.value": {
-		"text": "Give {displayName} a picture",
+		"text": "Give {displayName} a profile photo",
 		"note": "{displayName}: an account's or a group's display name, else its handle."
 	},
-	"feed.groupPictureHelpsPeople.value": "A group picture helps people spot it in Explore and beside its galleries. You add it on your group host.",
+	"feed.groupPictureHelpsPeople.value": "A profile photo helps people spot the group in Explore and beside its galleries. You add it on your group host.",
 	"feed.head.description.byCamera": {
 		"text": "Photo galleries shot on the {camera}, on Grain.",
 		"note": "The page's description, in search results and link previews. {camera}: a camera's make and model."
@@ -845,11 +1012,26 @@
 		"text": "Grain: share your photography",
 		"note": "The page's title, in a browser's tab and in search results."
 	},
-	"feed.launch.following": "Following",
-	"feed.launch.forYou": "For you",
-	"feed.launch.galleries": "Galleries",
-	"feed.launch.recent": "Recent",
-	"feed.list.first.label": "Your story",
+	"feed.launch.following": {
+		"text": "Following",
+		"note": "The name of one of Grain's feeds."
+	},
+	"feed.launch.forYou": {
+		"text": "For you",
+		"note": "The name of one of Grain's feeds."
+	},
+	"feed.launch.galleries": {
+		"text": "Galleries",
+		"note": "The name of one of Grain's feeds."
+	},
+	"feed.launch.recent": {
+		"text": "Recent",
+		"note": "The name of one of Grain's feeds."
+	},
+	"feed.list.first.label": {
+		"text": "Your story",
+		"note": "Under your own face at the start of the stories row: add to your story."
+	},
 	"feed.list.items.groupsHere.text": "Share galleries with your camera club, crew or class.",
 	"feed.list.items.groupsHere.title": "Groups are here",
 	"feed.lookBackYearGrain.value": "A look back at your year on Grain.",
@@ -887,7 +1069,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"feed.newGallery.fields.description.placeholder": {
-		"text": "Add a description. Supports @mentions, #hashtags, and links.",
+		"text": "Add a description. Supports @mentions, #hashtags and links.",
 		"note": "Shown in an empty field until something is written."
 	},
 	"feed.newGallery.fields.labels.label": {
@@ -895,7 +1077,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"feed.newGallery.fields.labels.options.graphicMedia.label": {
-		"text": "Graphic Media",
+		"text": "Graphic media",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.newGallery.fields.labels.options.none.label": {
@@ -907,7 +1089,7 @@
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.newGallery.fields.labels.options.sexualContent.label": {
-		"text": "Sexual Content",
+		"text": "Sexual content",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.newGallery.fields.photos.label": {
@@ -915,7 +1097,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"feed.newGallery.fields.place.label": {
-		"text": "Location",
+		"text": "Place",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"feed.newGallery.fields.title.label": {
@@ -923,7 +1105,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"feed.newGallery.fields.title.placeholder": {
-		"text": "Add a title…",
+		"text": "Add a title",
 		"note": "Shown in an empty field until something is written."
 	},
 	"feed.newGallery.fields.to.label": {
@@ -941,6 +1123,10 @@
 	"feed.newGallery.fields.to.options.profile.label": {
 		"text": "Your profile",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
+	"feed.newGallery.fields.to.serverCantPostMembers": {
+		"text": "Your server can't post to members-only groups yet",
+		"note": "Beside a members-only group in the Post to list, greyed out: the account's server can't write there yet."
 	},
 	"feed.newGallery.label": {
 		"text": "New gallery",
@@ -1015,14 +1201,20 @@
 		"note": "A link or menu item."
 	},
 	"feed.suggested.value": "Suggested for you",
-	"feed.summary.noun.one": "gallery",
-	"feed.summary.noun.other": "galleries",
+	"feed.summary.noun.one": {
+		"text": "gallery",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"feed.summary.noun.other": {
+		"text": "galleries",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"feed.tabs.items.following.label": {
 		"text": "Following",
 		"note": "A tab's name."
 	},
 	"feed.tabs.items.forYou.label": {
-		"text": "For You",
+		"text": "For you",
 		"note": "A tab's name."
 	},
 	"feed.tabs.items.recent.label": {
@@ -1078,8 +1270,14 @@
 		"text": "Sign in to see your follow requests",
 		"note": "Shown to someone signed out, with a sign-in button."
 	},
-	"followRequests.summary.noun.one": "follow request",
-	"followRequests.summary.noun.other": "follow requests",
+	"followRequests.summary.noun.one": {
+		"text": "follow request",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 follow request\"."
+	},
+	"followRequests.summary.noun.other": {
+		"text": "follow requests",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"3 follow requests\"."
+	},
 	"followRequests.title": {
 		"text": "Follow requests",
 		"note": "A screen's title."
@@ -1108,8 +1306,14 @@
 		"text": "Remove",
 		"note": "A button that acts at once. Takes a follower off a private account."
 	},
-	"followers.summary.noun.one": "follower",
-	"followers.summary.noun.other": "followers",
+	"followers.summary.noun.one": {
+		"text": "follower",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"followers.summary.noun.other": {
+		"text": "followers",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"followers.title": {
 		"text": "Followers",
 		"note": "A screen's title."
@@ -1122,8 +1326,14 @@
 		"text": "Followed by {actor} on Grain",
 		"note": "The page's title, in a browser's tab and in search results. {actor}: an account's handle or DID, as the page's address names it."
 	},
-	"following.summary.noun.one": "account followed",
-	"following.summary.noun.other": "accounts followed",
+	"following.summary.noun.one": {
+		"text": "account followed",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"following.summary.noun.other": {
+		"text": "accounts followed",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"following.title": {
 		"text": "Following",
 		"note": "A screen's title."
@@ -1133,22 +1343,28 @@
 		"note": "A screen's title."
 	},
 	"galleryFavorites.head.title": {
-		"text": "Favorited by, on Grain",
+		"text": "Favorites on Grain",
 		"note": "The page's title, in a browser's tab and in search results."
 	},
 	"galleryFavorites.noFavoritesYet.empty": {
 		"text": "No favorites yet",
 		"note": "Shown where a list has nothing in it."
 	},
-	"galleryFavorites.summary.noun.one": "favorite",
-	"galleryFavorites.summary.noun.other": "favorites",
+	"galleryFavorites.summary.noun.one": {
+		"text": "favorite",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"galleryFavorites.summary.noun.other": {
+		"text": "favorites",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"galleryView.addComment.label": "Add a comment…",
 	"galleryView.addComment.signIn": {
 		"text": "Sign in to comment",
 		"note": "Shown to someone signed out, with a sign-in button."
 	},
 	"galleryView.comment.fields.text.placeholder": {
-		"text": "Add a comment…",
+		"text": "Add a comment",
 		"note": "Shown in an empty field until something is written."
 	},
 	"galleryView.comment.label": {
@@ -1165,7 +1381,7 @@
 	},
 	"galleryView.comments.title": "Comments",
 	"galleryView.deleteGallery.confirm": {
-		"text": "Delete this gallery? This cannot be undone.",
+		"text": "Delete this gallery? This can't be undone.",
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"galleryView.deleteGallery.label": {
@@ -1177,7 +1393,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"galleryView.editGallery.fields.description.placeholder": {
-		"text": "Add a description. Supports @mentions, #hashtags, and links.",
+		"text": "Add a description. Supports @mentions, #hashtags and links.",
 		"note": "Shown in an empty field until something is written."
 	},
 	"galleryView.editGallery.fields.labels.label": {
@@ -1185,7 +1401,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"galleryView.editGallery.fields.labels.options.graphicMedia.label": {
-		"text": "Graphic Media",
+		"text": "Graphic media",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"galleryView.editGallery.fields.labels.options.none.label": {
@@ -1197,7 +1413,7 @@
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"galleryView.editGallery.fields.labels.options.sexualContent.label": {
-		"text": "Sexual Content",
+		"text": "Sexual content",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"galleryView.editGallery.fields.title.label": {
@@ -1205,7 +1421,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"galleryView.editGallery.fields.title.placeholder": {
-		"text": "Add a title…",
+		"text": "Add a title",
 		"note": "Shown in an empty field until something is written."
 	},
 	"galleryView.editGallery.label": {
@@ -1216,8 +1432,14 @@
 		"text": "Save",
 		"note": "The button that sends this form."
 	},
-	"galleryView.favorited.lead": "Favorited by",
-	"galleryView.favorited.others": "others you follow",
+	"galleryView.favorited.lead": {
+		"text": "Favorited by",
+		"note": "Before the faces of accounts that favorited a gallery, as \"Favorited by Alice and 2 others you follow\"."
+	},
+	"galleryView.favorited.others": {
+		"text": "others you follow",
+		"note": "After a face or two in \"Favorited by Alice and others you follow\", when no count is drawn."
+	},
 	"galleryView.gallery.like": {
 		"text": "Favorite",
 		"note": "The label of a favorite button."
@@ -1261,6 +1483,10 @@
 		"text": "More",
 		"note": "A menu's button."
 	},
+	"galleryView.moreFrom.value": {
+		"text": "More galleries from @{handle}",
+		"note": "A heading over the photographer's other galleries, under a gallery. {handle}: their handle, without the @."
+	},
 	"galleryView.moveInto.about": {
 		"text": "Only members of {displayName} will see it, and the public gallery is removed. Favorites and comments won't come with it.",
 		"note": "{displayName}: an account's or a group's display name, else its handle."
@@ -1282,9 +1508,18 @@
 		"note": "A button's words once its action is done."
 	},
 	"galleryView.postBluesky.label": "Post to Bluesky",
-	"galleryView.records.activity.noun.one": "gallery",
-	"galleryView.records.activity.noun.other": "galleries",
-	"galleryView.records.activity.verb": "Posted",
+	"galleryView.records.activity.noun.one": {
+		"text": "gallery",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"galleryView.records.activity.noun.other": {
+		"text": "galleries",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"galleryView.records.activity.verb": {
+		"text": "Posted",
+		"note": "What a gallery's author did, in its activity line, as \"Posted 3 galleries\"."
+	},
 	"galleryView.remove.confirm": {
 		"text": "Take this gallery out of {displayName}? It stays on your profile.",
 		"note": "A question asked before acting, with the matching .answer as its yes. {displayName}: an account's or a group's display name, else its handle."
@@ -1346,11 +1581,13 @@
 		"text": "Share",
 		"note": "A link or menu item."
 	},
-	"galleryView.summary.noun.one": "gallery",
-	"galleryView.summary.noun.other": "galleries",
-	"galleryView.text.prefix": {
-		"text": "More galleries from @",
-		"note": "Drawn right before a value from the data, on the same line: keep its space."
+	"galleryView.summary.noun.one": {
+		"text": "gallery",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"galleryView.summary.noun.other": {
+		"text": "galleries",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
 	},
 	"galleryView.viewBluesky.label": "View on Bluesky",
 	"groupMembers.admins.value": {
@@ -1371,7 +1608,10 @@
 	},
 	"groupMembers.leaveGroup.reason": "Add another admin on the group host first.",
 	"groupMembers.manageGroupHost.label": "Manage on group host",
-	"groupMembers.member.value": "You · Member",
+	"groupMembers.member.value": {
+		"text": "You · Member",
+		"note": "Your role in a group, in its list of members: you are a plain member."
+	},
 	"groupMembers.members.value": "Members",
 	"groupMembers.members.value.members": {
 		"text": "Members · {members}",
@@ -1385,21 +1625,27 @@
 		"text": "More",
 		"note": "A menu's button."
 	},
-	"groupMembers.noMembersMatch.value": "No members match.",
+	"groupMembers.noMembersMatch.value": "No members match",
 	"groupMembers.onlyMembersSeeWhos.value": "Only members see who's in this group.",
 	"groupMembers.requests.value": {
-		"text": "Requests ({requests})",
+		"text": "Requests · {requests}",
 		"note": "{requests}: a number of requests to join."
 	},
 	"groupMembers.searchMembers.placeholder": {
 		"text": "Search members",
 		"note": "Shown in an empty field until something is written."
 	},
-	"groupMembers.summary.noun.one": "member",
-	"groupMembers.summary.noun.other": "members",
+	"groupMembers.summary.noun.one": {
+		"text": "member",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"groupMembers.summary.noun.other": {
+		"text": "members",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"groupMembers.text.prefix": {
 		"text": "You · ",
-		"note": "Drawn right before a value from the data, on the same line: keep its space."
+		"note": "Before your role in a group's list of members, as \"You · Admin\"."
 	},
 	"groupRules.head.title": {
 		"text": "Rules on Grain",
@@ -1458,10 +1704,13 @@
 	"groups.sharePeople.kicker": "New on Grain",
 	"groups.sharePeople.subtitle": "Groups gather galleries from a camera club, a riding crew, a film class or a trip in one place, with their own members, rules and moderators.",
 	"groups.sharePeople.title": "Share with your people",
-	"groups.start.canStartGroup.value": "You can start a group on",
+	"groups.start.canStartGroup.value": {
+		"text": "You can start a group on",
+		"note": "Before when your account will be old enough to start a group, which is drawn after it as a date."
+	},
 	"groups.start.grainCantVouchAccount.value": "Grain can't vouch for this account right now. You can still join groups.",
 	"groups.start.grainCouldntCheckAccount.value": "Grain couldn't check your account just now. Try again in a moment.",
-	"groups.start.grainCouldntSendJust.value": "Grain couldn't send you on just now. Try again in a moment.",
+	"groups.start.grainCouldntSendJust.value": "Grain couldn't open the group host just now. Try again in a moment.",
 	"groups.start.minimumAge.countNoun": {
 		"one": "Grain vouches for accounts at least {n} day old.",
 		"other": "Grain vouches for accounts at least {n} days old.",
@@ -1472,8 +1721,14 @@
 	"groups.start.startingGroupGrainIsnt.value": "Starting a group from Grain isn't open yet. Check back soon.",
 	"groups.start.text.value.accountAge.noHistory": "Grain can't vouch for a did:web account yet.",
 	"groups.start.text.value.accountAge.unknown": "Couldn't check your account's age. Try again soon.",
-	"groups.summary.noun.one": "group",
-	"groups.summary.noun.other": "groups",
+	"groups.summary.noun.one": {
+		"text": "group",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"groups.summary.noun.other": {
+		"text": "groups",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"groups.title": {
 		"text": "Groups",
 		"note": "A screen's title."
@@ -1487,8 +1742,14 @@
 		"text": "No followers yet",
 		"note": "Shown where a list has nothing in it."
 	},
-	"knownFollowers.summary.noun.one": "follower",
-	"knownFollowers.summary.noun.other": "followers",
+	"knownFollowers.summary.noun.one": {
+		"text": "follower",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"knownFollowers.summary.noun.other": {
+		"text": "followers",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"moderationActions.accountSuspendedCanAppeal.value": "Your account is suspended. You can appeal below.",
 	"moderationActions.appeal.fields.reason.label": {
 		"text": "Why",
@@ -1507,6 +1768,11 @@
 		"note": "The button that sends this form."
 	},
 	"moderationActions.appeal.title": "Appeal to Grain's moderators",
+	"moderationActions.atRisk.value": {
+		"one": "{n} post was taken down in the last 90 days. More could suspend your account.",
+		"other": "{n} posts were taken down in the last 90 days. More could suspend your account.",
+		"note": "Your account's standing, at risk of suspension: how many of your posts Grain's moderators took down lately. {n} is the count."
+	},
 	"moderationActions.head.title": {
 		"text": "Moderation of your account on Grain",
 		"note": "The page's title, in a browser's tab and in search results."
@@ -1518,34 +1784,79 @@
 		"text": "Nothing here",
 		"note": "What an empty screen says."
 	},
-	"moderationActions.postsWereTakenDown.value": {
-		"text": "{strikes} posts were taken down in the last 90 days. More could suspend your account.",
-		"note": "{strikes}: a number of posts, 2 or more."
-	},
 	"moderationActions.signIn": {
 		"text": "Sign in to see the moderation of your account",
 		"note": "Shown to someone signed out, with a sign-in button."
 	},
-	"moderationActions.summary.noun.one": "moderation action",
-	"moderationActions.summary.noun.other": "moderation actions",
+	"moderationActions.summary.noun.one": {
+		"text": "moderation action",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"moderationActions.summary.noun.other": {
+		"text": "moderation actions",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"moderationActions.text.prefix": {
 		"text": "Label: ",
-		"note": "Drawn right before a value from the data, on the same line: keep its space."
+		"note": "Before a moderation label's name, as \"Label: Spam\"."
 	},
-	"moderationActions.text.value.subjectKind.account": "Your account",
-	"moderationActions.text.value.subjectKind.comment": "Your comment",
-	"moderationActions.text.value.subjectKind.gallery": "Your gallery",
-	"moderationActions.text.value.subjectKind.photo": "Your photo",
-	"moderationActions.text.value.subjectKind.record": "Your post",
-	"moderationActions.text.value.subjectKind.story": "Your story",
-	"moderationActions.text.words.denied": "Appeal turned down",
-	"moderationActions.text.words.granted": "Appeal accepted",
-	"moderationActions.text.words.labeled": "Labeled",
-	"moderationActions.text.words.pending": "Appeal pending",
-	"moderationActions.text.words.restored": "Restored",
-	"moderationActions.text.words.takedown": "Taken down",
-	"moderationActions.text.words.unlabeled": "Label removed",
-	"moderationActions.x1PostWasTaken.value": "1 post was taken down in the last 90 days.",
+	"moderationActions.text.value.subjectKind.account": {
+		"text": "Your account",
+		"note": "What a moderation action was taken on."
+	},
+	"moderationActions.text.value.subjectKind.comment": {
+		"text": "Your comment",
+		"note": "What a moderation action was taken on."
+	},
+	"moderationActions.text.value.subjectKind.gallery": {
+		"text": "Your gallery",
+		"note": "What a moderation action was taken on."
+	},
+	"moderationActions.text.value.subjectKind.photo": {
+		"text": "Your photo",
+		"note": "What a moderation action was taken on."
+	},
+	"moderationActions.text.value.subjectKind.record": {
+		"text": "Your post",
+		"note": "What a moderation action was taken on."
+	},
+	"moderationActions.text.value.subjectKind.story": {
+		"text": "Your story",
+		"note": "What a moderation action was taken on."
+	},
+	"moderationActions.text.words.denied": {
+		"text": "Appeal turned down",
+		"note": "Where a moderation action on your account or posts stands."
+	},
+	"moderationActions.text.words.granted": {
+		"text": "Appeal accepted",
+		"note": "Where a moderation action on your account or posts stands."
+	},
+	"moderationActions.text.words.labeled": {
+		"text": "Labeled",
+		"note": "Where a moderation action on your account or posts stands."
+	},
+	"moderationActions.text.words.pending": {
+		"text": "Appeal pending",
+		"note": "Where a moderation action on your account or posts stands."
+	},
+	"moderationActions.text.words.restored": {
+		"text": "Restored",
+		"note": "Where a moderation action on your account or posts stands."
+	},
+	"moderationActions.text.words.takedown": {
+		"text": "Taken down",
+		"note": "Where a moderation action on your account or posts stands."
+	},
+	"moderationActions.text.words.unlabeled": {
+		"text": "Label removed",
+		"note": "Where a moderation action on your account or posts stands."
+	},
+	"moderationActions.warning.value": {
+		"one": "{n} post was taken down in the last 90 days.",
+		"other": "{n} posts were taken down in the last 90 days.",
+		"note": "Your account's standing, with a warning: how many of your posts Grain's moderators took down lately. {n} is the count."
+	},
 	"moderationReports.accountPost.value": "An account or post",
 	"moderationReports.head.title": {
 		"text": "Your reports on Grain",
@@ -1565,26 +1876,50 @@
 		"text": "Sign in to see your reports",
 		"note": "Shown to someone signed out, with a sign-in button."
 	},
-	"moderationReports.summary.noun.one": "report",
-	"moderationReports.summary.noun.other": "reports",
+	"moderationReports.summary.noun.one": {
+		"text": "report",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"moderationReports.summary.noun.other": {
+		"text": "reports",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"moderationReports.text.prefix": {
 		"text": "Reported for ",
 		"note": "Drawn right before a value from the data, on the same line: keep its space."
 	},
-	"moderationReports.text.words.actionTaken": "Action taken",
-	"moderationReports.text.words.noAction": "No action taken",
-	"moderationReports.text.words.pending": "Pending review",
-	"moderationReports.text.words.resolved": "Reviewed",
+	"moderationReports.text.words.actionTaken": {
+		"text": "Action taken",
+		"note": "What came of a report you made."
+	},
+	"moderationReports.text.words.noAction": {
+		"text": "No action taken",
+		"note": "What came of a report you made."
+	},
+	"moderationReports.text.words.pending": {
+		"text": "Pending review",
+		"note": "What came of a report you made."
+	},
+	"moderationReports.text.words.resolved": {
+		"text": "Reviewed",
+		"note": "What came of a report you made."
+	},
 	"mutes.head.title": {
 		"text": "Muted accounts on Grain",
 		"note": "The page's title, in a browser's tab and in search results."
 	},
 	"mutes.mutedUsers.title": {
-		"text": "Muted users",
+		"text": "Muted accounts",
 		"note": "A screen's title."
 	},
-	"mutes.summary.noun.one": "muted account",
-	"mutes.summary.noun.other": "muted accounts",
+	"mutes.summary.noun.one": {
+		"text": "muted account",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"mutes.summary.noun.other": {
+		"text": "muted accounts",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"mutes.unmute.done": {
 		"text": "Unmuted",
 		"note": "A button's words once its action is done."
@@ -1606,18 +1941,54 @@
 		"other": "and {n} others",
 		"note": "{n} is the count the component draws."
 	},
-	"notifications.byline.text.value.reason.commentFavorite": "favorited your comment",
-	"notifications.byline.text.value.reason.follow": "followed you",
-	"notifications.byline.text.value.reason.followRequest": "asked to follow you",
-	"notifications.byline.text.value.reason.galleryComment": "commented on your gallery",
-	"notifications.byline.text.value.reason.galleryCommentMention": "mentioned you in a comment",
-	"notifications.byline.text.value.reason.galleryFavorite": "favorited your gallery",
-	"notifications.byline.text.value.reason.galleryMention": "mentioned you in a gallery",
-	"notifications.byline.text.value.reason.groupAdmitted": "let you in",
-	"notifications.byline.text.value.reason.groupRemoved": "took your gallery out of the group",
-	"notifications.byline.text.value.reason.reply": "replied to your comment",
-	"notifications.byline.text.value.reason.storyComment": "commented on your story",
-	"notifications.byline.text.value.reason.storyFavorite": "favorited your story",
+	"notifications.byline.text.value.reason.commentFavorite": {
+		"text": "favorited your comment",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.byline.text.value.reason.follow": {
+		"text": "followed you",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.byline.text.value.reason.followRequest": {
+		"text": "asked to follow you",
+		"note": "A notification, after the name of who did it, as \"Alice asked to follow you\"."
+	},
+	"notifications.byline.text.value.reason.galleryComment": {
+		"text": "commented on your gallery",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.byline.text.value.reason.galleryCommentMention": {
+		"text": "mentioned you in a comment",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.byline.text.value.reason.galleryFavorite": {
+		"text": "favorited your gallery",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.byline.text.value.reason.galleryMention": {
+		"text": "mentioned you in a gallery",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.byline.text.value.reason.groupAdmitted": {
+		"text": "let you in",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.byline.text.value.reason.groupRemoved": {
+		"text": "took your gallery out of the group",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.byline.text.value.reason.reply": {
+		"text": "replied to your comment",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.byline.text.value.reason.storyComment": {
+		"text": "commented on your story",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.byline.text.value.reason.storyFavorite": {
+		"text": "favorited your story",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
 	"notifications.dismiss.label": {
 		"text": "Dismiss",
 		"note": "A button that acts at once."
@@ -1652,13 +2023,22 @@
 		"text": "Sign in to see your notifications",
 		"note": "Shown to someone signed out, with a sign-in button."
 	},
-	"notifications.summary.noun.one": "notification",
-	"notifications.summary.noun.other": "notifications",
+	"notifications.summary.noun.one": {
+		"text": "notification",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"notifications.summary.noun.other": {
+		"text": "notifications",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"notifications.text.prefix": {
 		"text": "accepted your appeal and removed the ",
 		"note": "Drawn right before a value from the data, on the same line: keep its space."
 	},
-	"notifications.text.prefix.label": "Label: ",
+	"notifications.text.prefix.label": {
+		"text": "Label: ",
+		"note": "Before a moderation label's name, as \"Label: Spam\"."
+	},
 	"notifications.text.suffix": {
 		"text": " label",
 		"note": "Drawn right after a value from the data, on the same line: keep its space."
@@ -1669,38 +2049,134 @@
 	"notifications.text.value.subjectKind.photo": "accepted your appeal and restored your photo",
 	"notifications.text.value.subjectKind.record": "accepted your appeal and restored your post",
 	"notifications.text.value.subjectKind.story": "accepted your appeal and restored your story",
-	"notifications.text.words.appealDeniedAccount": "turned down your appeal about your account",
-	"notifications.text.words.appealDeniedComment": "turned down your appeal about your comment",
-	"notifications.text.words.appealDeniedGallery": "turned down your appeal about your gallery",
-	"notifications.text.words.appealDeniedPhoto": "turned down your appeal about your photo",
-	"notifications.text.words.appealDeniedRecord": "turned down your appeal about your post",
-	"notifications.text.words.appealDeniedStory": "turned down your appeal about your story",
-	"notifications.text.words.moderationLabeledAccount": "labeled your account",
-	"notifications.text.words.moderationLabeledComment": "labeled your comment",
-	"notifications.text.words.moderationLabeledGallery": "labeled your gallery",
-	"notifications.text.words.moderationLabeledPhoto": "labeled your photo",
-	"notifications.text.words.moderationLabeledRecord": "labeled your post",
-	"notifications.text.words.moderationLabeledStory": "labeled your story",
-	"notifications.text.words.moderationRestoredAccount": "restored your account",
-	"notifications.text.words.moderationRestoredComment": "restored your comment",
-	"notifications.text.words.moderationRestoredGallery": "restored your gallery",
-	"notifications.text.words.moderationRestoredPhoto": "restored your photo",
-	"notifications.text.words.moderationRestoredRecord": "restored your post",
-	"notifications.text.words.moderationRestoredStory": "restored your story",
-	"notifications.text.words.moderationTakedownAccount": "took down your account",
-	"notifications.text.words.moderationTakedownComment": "took down your comment",
-	"notifications.text.words.moderationTakedownGallery": "took down your gallery",
-	"notifications.text.words.moderationTakedownPhoto": "took down your photo",
-	"notifications.text.words.moderationTakedownRecord": "took down your post",
-	"notifications.text.words.moderationTakedownStory": "took down your story",
-	"notifications.text.words.moderationUnlabeledAccount": "removed a label from your account",
-	"notifications.text.words.moderationUnlabeledComment": "removed a label from your comment",
-	"notifications.text.words.moderationUnlabeledGallery": "removed a label from your gallery",
-	"notifications.text.words.moderationUnlabeledPhoto": "removed a label from your photo",
-	"notifications.text.words.moderationUnlabeledRecord": "removed a label from your post",
-	"notifications.text.words.moderationUnlabeledStory": "removed a label from your story",
-	"notifications.text.words.reportActioned": "reviewed your report and took action",
-	"notifications.text.words.reportDismissed": "reviewed your report and took no action",
+	"notifications.text.words.appealDeniedAccount": {
+		"text": "turned down your appeal about your account",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.appealDeniedComment": {
+		"text": "turned down your appeal about your comment",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.appealDeniedGallery": {
+		"text": "turned down your appeal about your gallery",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.appealDeniedPhoto": {
+		"text": "turned down your appeal about your photo",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.appealDeniedRecord": {
+		"text": "turned down your appeal about your post",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.appealDeniedStory": {
+		"text": "turned down your appeal about your story",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationLabeledAccount": {
+		"text": "labeled your account",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationLabeledComment": {
+		"text": "labeled your comment",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationLabeledGallery": {
+		"text": "labeled your gallery",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationLabeledPhoto": {
+		"text": "labeled your photo",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationLabeledRecord": {
+		"text": "labeled your post",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationLabeledStory": {
+		"text": "labeled your story",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationRestoredAccount": {
+		"text": "restored your account",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationRestoredComment": {
+		"text": "restored your comment",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationRestoredGallery": {
+		"text": "restored your gallery",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationRestoredPhoto": {
+		"text": "restored your photo",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationRestoredRecord": {
+		"text": "restored your post",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationRestoredStory": {
+		"text": "restored your story",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationTakedownAccount": {
+		"text": "took down your account",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationTakedownComment": {
+		"text": "took down your comment",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationTakedownGallery": {
+		"text": "took down your gallery",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationTakedownPhoto": {
+		"text": "took down your photo",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationTakedownRecord": {
+		"text": "took down your post",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationTakedownStory": {
+		"text": "took down your story",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationUnlabeledAccount": {
+		"text": "removed a label from your account",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationUnlabeledComment": {
+		"text": "removed a label from your comment",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationUnlabeledGallery": {
+		"text": "removed a label from your gallery",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationUnlabeledPhoto": {
+		"text": "removed a label from your photo",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationUnlabeledRecord": {
+		"text": "removed a label from your post",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.moderationUnlabeledStory": {
+		"text": "removed a label from your story",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.reportActioned": {
+		"text": "reviewed your report and took action",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
+	"notifications.text.words.reportDismissed": {
+		"text": "reviewed your report and took no action",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
 	"parts.accountReport.reportAccount.label": {
 		"text": "Report account",
 		"note": "A button opening a form, or a part of that form."
@@ -1767,7 +2243,10 @@
 		"text": "Unmute",
 		"note": "A button that acts at once."
 	},
-	"parts.galleryByline.text.value": "and",
+	"parts.galleryByline.text.value": {
+		"text": "and",
+		"note": "Between two names in a gallery's byline, as \"Alice and Bob\"."
+	},
 	"parts.galleryFavorite.done": {
 		"text": "Favorited",
 		"note": "A button's words once its action is done."
@@ -1790,7 +2269,7 @@
 		"text": "Report",
 		"note": "The button that sends this form."
 	},
-	"parts.galleryReportToGrain.reportGrain.title": "Report to Grain: breaks Grain's rules",
+	"parts.galleryReportToGrain.reportGrain.title": "Report to Grain",
 	"parts.messageReport.report.label": {
 		"text": "Report",
 		"note": "A button opening a form, or a part of that form."
@@ -1833,8 +2312,14 @@
 		"text": "Search galleries, accounts and groups",
 		"note": "Shown in an empty field until something is written."
 	},
-	"search.summary.noun.one": "gallery",
-	"search.summary.noun.other": "galleries",
+	"search.summary.noun.one": {
+		"text": "gallery",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"search.summary.noun.other": {
+		"text": "galleries",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"search.tabs.items.accounts.label": {
 		"text": "Accounts",
 		"note": "A tab's name."
@@ -1859,8 +2344,14 @@
 		"text": "Search galleries, accounts and groups",
 		"note": "Shown in an empty field until something is written."
 	},
-	"searchPeople.summary.noun.one": "account",
-	"searchPeople.summary.noun.other": "accounts",
+	"searchPeople.summary.noun.one": {
+		"text": "account",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"searchPeople.summary.noun.other": {
+		"text": "accounts",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"searchPeople.tabs.items.accounts.label": {
 		"text": "Accounts",
 		"note": "A tab's name."
@@ -1890,7 +2381,7 @@
 	},
 	"settings.defaultsNewUploads.value": "Defaults for new uploads",
 	"settings.deleteAccount.confirm": {
-		"text": "Delete your Grain account?\n\nThis removes all your Grain galleries, stories, photos, favorites, comments, follows, blocks, and profile. Your atproto identity is separate and is not affected. This cannot be undone.",
+		"text": "Delete your Grain account?\n\nThis removes all your Grain galleries, stories, photos, favorites, comments, follows, blocks and profile. Your atproto identity is separate and isn't affected. This can't be undone.",
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"settings.deleteAccount.label": {
@@ -1904,20 +2395,29 @@
 		"note": "The name of Grain's feed of architecture photography, among the feeds to pin."
 	},
 	"settings.feeds.items.blackAndWhite.label": {
-		"text": "Black & White",
+		"text": "Black & white",
 		"note": "The name of Grain's feed of black & white photography, among the feeds to pin."
 	},
 	"settings.feeds.items.film.label": {
 		"text": "Film",
 		"note": "The name of Grain's feed of film photography, among the feeds to pin."
 	},
-	"settings.feeds.items.following.label": "Following",
-	"settings.feeds.items.forYou.label": "For You",
+	"settings.feeds.items.following.label": {
+		"text": "Following",
+		"note": "The name of one of Grain's feeds."
+	},
+	"settings.feeds.items.forYou.label": {
+		"text": "For you",
+		"note": "The name of one of Grain's feeds."
+	},
 	"settings.feeds.items.landscape.label": {
 		"text": "Landscape",
 		"note": "The name of Grain's feed of landscape photography, among the feeds to pin."
 	},
-	"settings.feeds.items.recent.label": "Recent",
+	"settings.feeds.items.recent.label": {
+		"text": "Recent",
+		"note": "The name of one of Grain's feeds."
+	},
 	"settings.feeds.items.street.label": {
 		"text": "Street",
 		"note": "The name of Grain's feed of street photography, among the feeds to pin."
@@ -1949,7 +2449,7 @@
 		"text": "Settings on Grain",
 		"note": "The page's title, in a browser's tab and in search results."
 	},
-	"settings.includeCameraData.about": "Make, model, and exposure info",
+	"settings.includeCameraData.about": "Make, model and exposure info",
 	"settings.includeCameraData.label": "Include camera data",
 	"settings.includeLocation.about": "Auto-detected from photo metadata",
 	"settings.includeLocation.label": {
@@ -1959,14 +2459,23 @@
 	"settings.list.items.account.label": "Account",
 	"settings.list.items.appearance.label": "Appearance",
 	"settings.list.items.blockedAccounts.label": "Blocked accounts",
-	"settings.list.items.childSafetyStandards.label": "Child Safety Standards",
-	"settings.list.items.communityGuidelines.label": "Community Guidelines",
-	"settings.list.items.copyrightPolicy.label": "Copyright Policy",
+	"settings.list.items.childSafetyStandards.label": "Child safety standards",
+	"settings.list.items.communityGuidelines.label": "Community guidelines",
+	"settings.list.items.copyrightPolicy.label": "Copyright policy",
 	"settings.list.items.dID.label": "DID",
 	"settings.list.items.feeds.label": "Feeds",
-	"settings.list.items.followRequests.label": "Follow requests",
-	"settings.list.items.following.label": "Following",
-	"settings.list.items.forYou.label": "For You",
+	"settings.list.items.followRequests.label": {
+		"text": "Follow requests",
+		"note": "A row in settings opening the requests to follow your private account."
+	},
+	"settings.list.items.following.label": {
+		"text": "Following",
+		"note": "The name of one of Grain's feeds."
+	},
+	"settings.list.items.forYou.label": {
+		"text": "For you",
+		"note": "The name of one of Grain's feeds."
+	},
 	"settings.list.items.handle.label": "Handle",
 	"settings.list.items.messages.label": "Messages",
 	"settings.list.items.moderation.label": "Moderation",
@@ -1975,15 +2484,24 @@
 	"settings.list.items.mutedAccounts.label": "Muted accounts",
 	"settings.list.items.notifications.label": "Notifications",
 	"settings.list.items.privacy.label": "Privacy",
-	"settings.list.items.privacyPolicy.label": "Privacy Policy",
-	"settings.list.items.privateAccount.label": "Private account",
+	"settings.list.items.privacyPolicy.label": "Privacy policy",
+	"settings.list.items.privateAccount.label": {
+		"text": "Private account",
+		"note": "A row in settings opening whether your account is private."
+	},
 	"settings.list.items.protocol.label": "AT Protocol",
-	"settings.list.items.recent.label": "Recent",
+	"settings.list.items.recent.label": {
+		"text": "Recent",
+		"note": "The name of one of Grain's feeds."
+	},
 	"settings.list.items.reports.about": "What you reported, and what came of it",
 	"settings.list.items.reports.label": "Your reports",
 	"settings.list.items.signOut.label": "Sign out",
-	"settings.list.items.termsService.label": "Terms of Service",
-	"settings.makePrivate.about": "From now on, only the followers you approve see the galleries and stories you post on Grain. What you posted while public stays public.",
+	"settings.list.items.termsService.label": "Terms of service",
+	"settings.makePrivate.about": {
+		"text": "From now on, only the followers you approve see the galleries and stories you post on Grain. What you posted while public stays public.",
+		"note": "In the dialog making your account private: what changes."
+	},
 	"settings.makePrivate.fields.visibility.label": {
 		"text": "Who sees what you post",
 		"note": "A button opening a form, or a part of that form. A form field's label."
@@ -2008,7 +2526,10 @@
 		"text": "Make your account private?",
 		"note": "The form's title: a question its send answers."
 	},
-	"settings.makePublic.about": "From now on, anyone sees the galleries and stories you post. What you posted while private stays with the followers you approved.",
+	"settings.makePublic.about": {
+		"text": "From now on, anyone sees the galleries and stories you post. What you posted while private stays with the followers you approved.",
+		"note": "In the dialog making your account public again: what changes."
+	},
 	"settings.makePublic.fields.visibility.label": {
 		"text": "Who sees what you post",
 		"note": "A button opening a form, or a part of that form. A form field's label."
@@ -2073,27 +2594,66 @@
 		"text": "Move up",
 		"note": "A button that acts at once."
 	},
-	"settings.pinnedFeed.text.words.camera": "Camera",
-	"settings.pinnedFeed.text.words.feed": "Feed",
-	"settings.pinnedFeed.text.words.hashtag": "Hashtag",
-	"settings.pinnedFeed.text.words.location": "Place",
+	"settings.pinnedFeed.text.words.camera": {
+		"text": "Camera",
+		"note": "What kind of thing a pinned feed is: Grain's own feed, or the galleries of a camera, a place or a hashtag."
+	},
+	"settings.pinnedFeed.text.words.feed": {
+		"text": "Feed",
+		"note": "What kind of thing a pinned feed is: Grain's own feed, or the galleries of a camera, a place or a hashtag."
+	},
+	"settings.pinnedFeed.text.words.hashtag": {
+		"text": "Hashtag",
+		"note": "What kind of thing a pinned feed is: Grain's own feed, or the galleries of a camera, a place or a hashtag."
+	},
+	"settings.pinnedFeed.text.words.location": {
+		"text": "Place",
+		"note": "What kind of thing a pinned feed is: Grain's own feed, or the galleries of a camera, a place or a hashtag."
+	},
 	"settings.pinnedFeed.unpin.label": {
 		"text": "Unpin",
 		"note": "A button that acts at once."
 	},
-	"settings.privacy.noSpaces.value": "Private accounts need your account's server to keep permissioned spaces, and yours doesn't yet.",
+	"settings.privacy.noSpaces.value": {
+		"text": "Private accounts need your account's server to keep permissioned spaces, and yours doesn't yet.",
+		"note": "In privacy settings, when the account's server can't keep the spaces a private account needs."
+	},
 	"settings.privacy.title": {
 		"text": "Privacy",
 		"note": "A screen's title."
 	},
-	"settings.privateAccount.isPrivate.value": "Your account is private",
-	"settings.privateAccount.isPublic.value": "Your account is public",
-	"settings.privateAccount.items.followRequests.label": "Follow requests",
-	"settings.privateAccount.items.followers.label": "Followers",
-	"settings.privateAccount.noSpaces.value": "Private accounts need your account's server to keep permissioned spaces, and yours doesn't yet.",
-	"settings.privateAccount.notEncrypted.value": "It isn't end-to-end encrypted: your server, your approved followers' servers and Grain can read what you post to followers.",
-	"settings.privateAccount.otherApps.value": "Other apps may still post publicly for you. Only Grain posts to your followers.",
-	"settings.privateAccount.postedWhilePublic.value": "What you posted while public stays public.",
+	"settings.privateAccount.isPrivate.value": {
+		"text": "Your account is private",
+		"note": "The state of your account, at the top of its private account settings."
+	},
+	"settings.privateAccount.isPublic.value": {
+		"text": "Your account is public",
+		"note": "The state of your account, at the top of its private account settings."
+	},
+	"settings.privateAccount.items.followRequests.label": {
+		"text": "Follow requests",
+		"note": "A row opening the requests to follow your private account."
+	},
+	"settings.privateAccount.items.followers.label": {
+		"text": "Followers",
+		"note": "A row opening your followers."
+	},
+	"settings.privateAccount.noSpaces.value": {
+		"text": "Private accounts need your account's server to keep permissioned spaces, and yours doesn't yet.",
+		"note": "When the account's server can't keep the spaces a private account needs."
+	},
+	"settings.privateAccount.notEncrypted.value": {
+		"text": "It isn't end-to-end encrypted: your server, your approved followers' servers and Grain can read what you post to followers.",
+		"note": "Who can read what a private account posts to its followers."
+	},
+	"settings.privateAccount.otherApps.value": {
+		"text": "Other apps may still post publicly for you. Only Grain posts to your followers.",
+		"note": "A caution: other atproto apps may still post publicly for a private account."
+	},
+	"settings.privateAccount.postedWhilePublic.value": {
+		"text": "What you posted while public stays public.",
+		"note": "What happens to what you posted before making your account private."
+	},
 	"settings.privateAccount.setUp.done": {
 		"text": "Set up",
 		"note": "A button's words once its action is done."
@@ -2102,7 +2662,10 @@
 		"text": "Set up private account",
 		"note": "A button that acts at once."
 	},
-	"settings.privateAccount.setUp.value": "First, Grain sets up where your private posts are kept: on your account's server, readable by you, the followers you approve and Grain.",
+	"settings.privateAccount.setUp.value": {
+		"text": "First, Grain sets up where your private posts are kept: on your account's server, readable by you, the followers you approve and Grain.",
+		"note": "Before setting up a private account: what Grain sets up first."
+	},
 	"settings.privateAccount.text.words.followers": {
 		"text": "On",
 		"note": "Beside Private account: it is on."
@@ -2115,16 +2678,34 @@
 		"text": "Private account",
 		"note": "A screen's title."
 	},
-	"settings.privateAccount.whilePrivate.value": "While your account is private, only you and the followers you approve see the galleries and stories you post on Grain. Anyone can still see your profile, who you follow and who follows you, and your favorites and comments on public galleries.",
+	"settings.privateAccount.whilePrivate.value": {
+		"text": "While your account is private, only you and the followers you approve see the galleries and stories you post on Grain. Anyone can still see your profile, who you follow and who follows you, and your favorites and comments on public galleries.",
+		"note": "What a private account means, in its settings."
+	},
 	"settings.push.label": {
 		"text": "Push",
 		"note": "A switch's label."
 	},
-	"settings.summary.noun.one": "setting",
-	"settings.summary.noun.other": "settings",
-	"settings.text.words.dark": "Dark",
-	"settings.text.words.light": "Light",
-	"settings.text.words.system": "System",
+	"settings.summary.noun.one": {
+		"text": "setting",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"settings.summary.noun.other": {
+		"text": "settings",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"settings.text.words.dark": {
+		"text": "Dark",
+		"note": "The theme Grain is drawn in."
+	},
+	"settings.text.words.light": {
+		"text": "Light",
+		"note": "The theme Grain is drawn in."
+	},
+	"settings.text.words.system": {
+		"text": "System",
+		"note": "The theme Grain is drawn in."
+	},
 	"settings.theme.label": {
 		"text": "Theme",
 		"note": "A choice and its options."
@@ -2152,7 +2733,10 @@
 	"settings.whenSomeoneMentions.value": "When someone mentions you",
 	"settings.whoCanMessage.value": "Who can message you",
 	"settings.whoCanStartConversation.value": "Who can start a conversation with you. One you have written in stays, whatever you choose.",
-	"settings.whoSeesPosts.value": "Who sees your posts",
+	"settings.whoSeesPosts.value": {
+		"text": "Who sees your posts",
+		"note": "A heading in privacy settings, over who sees what you post."
+	},
 	"settings.youvePinnedNoFeeds.empty": {
 		"text": "You've pinned no feeds",
 		"note": "Shown where a list has nothing in it."
@@ -2162,7 +2746,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"stories.addStory.fields.labels.options.graphicMedia.label": {
-		"text": "Graphic Media",
+		"text": "Graphic media",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"stories.addStory.fields.labels.options.none.label": {
@@ -2174,7 +2758,7 @@
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"stories.addStory.fields.labels.options.sexualContent.label": {
-		"text": "Sexual Content",
+		"text": "Sexual content",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"stories.addStory.fields.photos.label": {
@@ -2182,7 +2766,7 @@
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"stories.addStory.fields.place.label": {
-		"text": "Location",
+		"text": "Place",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
 	"stories.addStory.label": "Add to your story",
@@ -2226,8 +2810,14 @@
 		"text": "Share",
 		"note": "A link or menu item."
 	},
-	"stories.summary.noun.one": "story",
-	"stories.summary.noun.other": "stories",
+	"stories.summary.noun.one": {
+		"text": "story",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"stories.summary.noun.other": {
+		"text": "stories",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"storyArchive.comments.label": {
 		"text": "Comments",
 		"note": "A link or menu item."
@@ -2268,8 +2858,14 @@
 		"text": "Share",
 		"note": "A link or menu item."
 	},
-	"storyArchive.summary.noun.one": "story",
-	"storyArchive.summary.noun.other": "stories",
+	"storyArchive.summary.noun.one": {
+		"text": "story",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"storyArchive.summary.noun.other": {
+		"text": "stories",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
 	"wrapped.addSlideStory.confirm": {
 		"text": "Add this slide to your story?",
 		"note": "A question asked before acting, with the matching .answer as its yes."
@@ -2304,6 +2900,12 @@
 		"text": "Share",
 		"note": "A link or menu item."
 	},
-	"wrapped.summary.noun.one": "slide",
-	"wrapped.summary.noun.other": "slides"
+	"wrapped.summary.noun.one": {
+		"text": "slide",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"wrapped.summary.noun.other": {
+		"text": "slides",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	}
 }

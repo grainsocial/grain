@@ -121,7 +121,7 @@ test('push: registered, a tap opened, unregistered on signing out', async ({ bro
 	// Signing out unregisters the token as frank, so the device stops
 	// getting his pushes, and tells the shell no one is signed in.
 	await go(frank, '/');
-	await nav(frank).getByRole('button', { name: 'Log out' }).click();
+	await nav(frank).getByRole('button', { name: 'Sign out' }).click();
 	await expect(nav(frank).getByRole('link', { name: 'Sign in' })).toBeVisible();
 	await eventually(
 		() => pushTokens(who.frank.did),

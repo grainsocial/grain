@@ -131,10 +131,10 @@
 		"person": "/profile/{actor}"
 	},
 	"signIn": {
-		"title": "Log in with your atmosphere account",
+		"title": "Sign in with your atmosphere account",
 		"text": "[What is an atmosphere account?](https://atmosphereaccount.com/)",
 		"placeholder": "e.g. user.bsky.social",
-		"legal": "By signing in you agree to our [Terms](/support/terms), [Privacy Policy](/support/privacy), and [Community Guidelines](/support/community-guidelines).",
+		"legal": "By signing in you agree to our [Terms of service](/support/terms), [Privacy policy](/support/privacy) and [Community guidelines](/support/community-guidelines).",
 		"create": { "text": "Don't have an account?", "label": "Create one" },
 		"typeahead": {
 			"url": "https://typeahead.waow.tech",
@@ -821,7 +821,7 @@
 					"icon": "settings",
 					"call": { "name": "query", "args": { "method": "social.grain.actor.getPreferences" } }
 				},
-				{ "host": "signOut", "label": "Log out", "icon": "logOut" },
+				{ "host": "signOut", "label": "Sign out", "icon": "logOut" },
 				{ "host": "signIn", "label": "Sign in", "icon": "logIn", "about": "Share your photography" }
 			]
 		},
@@ -830,7 +830,7 @@
 			{ "label": "Privacy", "href": "/support/privacy" },
 			{ "label": "Copyright", "href": "/support/copyright" },
 			{ "label": "Guidelines", "href": "/support/community-guidelines" },
-			{ "label": "Child Safety", "href": "/support/child-safety" },
+			{ "label": "Child safety", "href": "/support/child-safety" },
 			{ "label": "AT Protocol", "href": "https://atproto.com" }
 		],
 		"sizes": { "content": 600, "wide": 935 }
@@ -838,31 +838,31 @@
 	"pages": [
 		{
 			"path": "/support/terms",
-			"title": "Terms and Conditions",
+			"title": "Terms of service",
 			"description": "The terms of using Grain, the photo sharing app built on the AT Protocol.",
 			"markdown": "pages/terms.md"
 		},
 		{
 			"path": "/support/privacy",
-			"title": "Privacy Policy",
+			"title": "Privacy policy",
 			"description": "What Grain stores, what is public on the AT Protocol, and how location and EXIF data are handled.",
 			"markdown": "pages/privacy.md"
 		},
 		{
 			"path": "/support/copyright",
-			"title": "Copyright Policy",
+			"title": "Copyright policy",
 			"description": "How to report content on Grain that infringes your copyright, and how Grain responds.",
 			"markdown": "pages/copyright.md"
 		},
 		{
 			"path": "/support/community-guidelines",
-			"title": "Community Guidelines",
+			"title": "Community guidelines",
 			"description": "What Grain is for, what's not allowed on it, and how to report violations.",
 			"markdown": "pages/community-guidelines.md"
 		},
 		{
 			"path": "/support/child-safety",
-			"title": "Child Safety Standards",
+			"title": "Child safety standards",
 			"description": "Grain's zero tolerance for child sexual abuse and exploitation: what's prohibited, how to report it and how Grain responds.",
 			"markdown": "pages/child-safety.md"
 		}
@@ -938,19 +938,19 @@
 		}
 	},
 	"labels": {
-		"copyright": { "name": "Copyright Violation", "blurs": "content", "defaultSetting": "hide" },
-		"csae": { "name": "Child Safety", "blurs": "content", "defaultSetting": "hide" },
-		"gore": { "name": "Graphic Media", "blurs": "media", "defaultSetting": "hide" },
-		"graphic-media": { "name": "Graphic Media", "blurs": "media", "defaultSetting": "hide" },
+		"copyright": { "name": "Copyright violation", "blurs": "content", "defaultSetting": "hide" },
+		"csae": { "name": "Child safety", "blurs": "content", "defaultSetting": "hide" },
+		"gore": { "name": "Graphic media", "blurs": "media", "defaultSetting": "hide" },
+		"graphic-media": { "name": "Graphic media", "blurs": "media", "defaultSetting": "hide" },
 		"harassment": { "name": "Harassment", "blurs": "none", "defaultSetting": "warn" },
 		"misleading": { "name": "Misleading", "blurs": "none", "defaultSetting": "warn" },
 		"nudity": { "name": "Nudity", "blurs": "media", "defaultSetting": "warn" },
 		"other": { "name": "Other", "blurs": "none", "defaultSetting": "ignore" },
-		"sexual": { "name": "Sexual Content", "blurs": "media", "defaultSetting": "warn" },
+		"sexual": { "name": "Sexual content", "blurs": "media", "defaultSetting": "warn" },
 		"spam": { "name": "Spam", "blurs": "content", "defaultSetting": "hide" },
-		"porn": { "name": "Adult Content", "blurs": "media", "defaultSetting": "warn" },
+		"porn": { "name": "Adult content", "blurs": "media", "defaultSetting": "warn" },
 		"nsfl": { "name": "NSFL", "blurs": "media", "defaultSetting": "hide" },
-		"dmca-violation": { "name": "DMCA Violation", "blurs": "content", "defaultSetting": "hide" },
+		"dmca-violation": { "name": "DMCA violation", "blurs": "content", "defaultSetting": "hide" },
 		"doxxing": { "name": "Doxxing", "blurs": "content", "defaultSetting": "hide" },
 		"!hide": { "name": "Hidden", "blurs": "content", "defaultSetting": "hide" },
 		"!warn": { "name": "Warning", "blurs": "content", "defaultSetting": "warn" }

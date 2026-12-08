@@ -319,7 +319,9 @@
 																							"$": "avatar"
 																						},
 																						"disabled": "viewer.spacesUnsupported",
-																						"reason": "Your server can't post to members-only groups yet"
+																						"reason": {
+																							"$w": "feed.newGallery.fields.to.serverCantPostMembers"
+																						}
 																					}
 																				]
 																			}

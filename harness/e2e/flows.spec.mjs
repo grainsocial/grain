@@ -122,7 +122,7 @@ test.describe("a gallery's life", () => {
 		await go(bob, galleryPage());
 		await bob.getByRole('main').getByRole('button', { name: 'Add a comment…' }).click();
 		const box = bob.getByRole('dialog', { name: 'Comment' });
-		await box.getByRole('textbox', { name: 'Add a comment…' }).fill(SAID);
+		await box.getByRole('textbox', { name: 'Add a comment' }).fill(SAID);
 		await box.getByRole('button', { name: 'Post', exact: true }).click();
 		const comments = bob.getByRole('main').getByRole('list').filter({ hasText: SAID });
 		await expect(comments).toBeVisible();
@@ -182,7 +182,7 @@ test.describe("a gallery's life", () => {
 		await alice.getByRole('main').getByRole('button', { name: 'More' }).first().click();
 		await alice.getByRole('button', { name: 'Delete gallery' }).click();
 		const confirm = alice.getByRole('dialog', {
-			name: 'Delete this gallery? This cannot be undone.'
+			name: "Delete this gallery? This can't be undone."
 		});
 		await confirm.getByRole('button', { name: 'Delete gallery' }).click();
 		await alice.waitForURL((u) => u.pathname === '/');
@@ -448,7 +448,7 @@ test.describe('following', () => {
 	// Messages' settings: the inbox's gear opens them, as Bluesky's chat
 	// list opens Chat settings. bob takes messages from everyone there, read
 	// back from grain-serve once the screen is read anew.
-	test("the inbox's gear opens Messages settings, and bob takes messages from everyone", async () => {
+	test("the inbox's gear opens Message settings, and bob takes messages from everyone", async () => {
 		await go(bob, '/messages');
 		const gear = messagesSettings(bob);
 		await expect(gear).toBeVisible();
@@ -470,7 +470,7 @@ test.describe('following', () => {
 		await shot(bob, 'chat-settings-desktop-light');
 	});
 
-	test("the inbox's gear and Messages settings on a phone, dark", async ({ browser }) => {
+	test("the inbox's gear and Message settings on a phone, dark", async ({ browser }) => {
 		const phone = await browse(browser, 'bob', {
 			viewport: { width: 390, height: 844 },
 			colorScheme: 'dark',
@@ -628,7 +628,7 @@ const send = async (page, text) => {
 /// The inbox's gear, in the screen's bar, opening Messages settings.
 const messagesSettings = (page) =>
 	page
-		.getByRole('link', { name: 'Messages settings', exact: true })
+		.getByRole('link', { name: 'Message settings', exact: true })
 		.filter({ visible: true })
 		.first();
 /// Messages settings' Who can message you, its options radios.
@@ -793,7 +793,7 @@ test('a private account, shown to the followers it approves alone', async ({ bro
 		.click();
 	await hank.getByRole('main').getByRole('button', { name: 'Add a comment…' }).click();
 	const box = hank.getByRole('dialog', { name: 'Comment' });
-	await box.getByRole('textbox', { name: 'Add a comment…' }).fill('The light on the water');
+	await box.getByRole('textbox', { name: 'Add a comment' }).fill('The light on the water');
 	await shots(hank, 'private-10-comment');
 	await box.getByRole('button', { name: 'Post', exact: true }).click();
 	await expect(box).toBeHidden({ timeout: 30_000 });
@@ -850,7 +850,7 @@ test('signing out', async ({ browser }) => {
 	await go(dave, '/');
 	const [held] = (await dave.context().cookies()).filter((c) => c.name === '__Host-grain-session');
 	expect(held).toBeTruthy();
-	await nav(dave).getByRole('button', { name: 'Log out' }).click();
+	await nav(dave).getByRole('button', { name: 'Sign out' }).click();
 	await expect(nav(dave).getByRole('link', { name: 'Sign in' })).toBeVisible();
 	const cookies = await dave.context().cookies();
 	expect(cookies.filter((c) => c.name === '__Host-grain-session')).toEqual([]);

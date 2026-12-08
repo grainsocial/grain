@@ -317,7 +317,9 @@ test("a member's galleries in a pool are on their own profile for them alone, an
 	await more(dave);
 	await dave.getByText('Leave group').filter({ visible: true }).first().click();
 	const dialog = dave.getByRole('dialog');
-	await expect(dialog.getByText('those only its members see, only you will see')).toBeVisible();
+	await expect(
+		dialog.getByText('Those only its members can see will be seen only by you.')
+	).toBeVisible();
 	await dave.keyboard.press('Escape');
 	await leave('dave', g);
 	const carol = await as(browser, 'carol');
@@ -391,7 +393,7 @@ test("Home asks an admin for each group's picture until they dismiss it or give 
 		joinPolicy: 'open',
 		admin: 'dave'
 	});
-	const asks = (g) => (p) => p.getByText(`Give ${g.displayName} a picture`);
+	const asks = (g) => (p) => p.getByText(`Give ${g.displayName} a profile photo`);
 	const dave = await as(browser, 'dave');
 
 	// One card at a time, the first group's, its link the group's page at
@@ -400,7 +402,7 @@ test("Home asks an admin for each group's picture until they dismiss it or give 
 	await expect(asks(second)(dave)).toHaveCount(0);
 	const handle = first.handle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	await expect(
-		dave.getByRole('link', { name: 'Add a picture ›' }).filter({ visible: true }).first()
+		dave.getByRole('link', { name: 'Add a profile photo ›' }).filter({ visible: true }).first()
 	).toHaveAttribute('href', new RegExp(`^https://${handle}/?$`));
 
 	// Alice, who moderates it but cannot give it a picture, is not asked:
@@ -412,7 +414,7 @@ test("Home asks an admin for each group's picture until they dismiss it or give 
 	// Dismissed, it stays gone, and the next group's card takes its place.
 	await dave
 		.getByRole('listitem')
-		.filter({ hasText: `Give ${first.displayName} a picture` })
+		.filter({ hasText: `Give ${first.displayName} a profile photo` })
 		.last()
 		.getByRole('button', { name: 'Dismiss' })
 		.click();

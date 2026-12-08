@@ -2364,7 +2364,9 @@
 														"style": "tiles",
 														"select": {
 															"mine": "actor.did",
-															"action": "Delete",
+															"action": {
+																"$w": "app.covers.select.action"
+															},
 															"noun": ["gallery", "galleries"],
 															"confirm": {
 																"$w": "app.covers.select.confirm"
@@ -2836,7 +2838,9 @@
 					"style": "tiles",
 					"select": {
 						"mine": "actor.did",
-						"action": "Delete",
+						"action": {
+							"$w": "app.covers.select.action"
+						},
 						"noun": ["gallery", "galleries"],
 						"confirm": {
 							"$w": "app.covers.select.confirm"
@@ -2998,7 +3002,9 @@
 													"feed": "at://did:web:grain.social/social.grain.feed.generator/foryou"
 												},
 												"compose": {
-													"label": "New gallery",
+													"label": {
+														"$w": "app.newGallery.label"
+													},
 													"values": {
 														"to": {
 															"$": "joins.profile.group.viewer.post"

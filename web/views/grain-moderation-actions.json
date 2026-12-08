@@ -75,7 +75,10 @@
 											"component": "Text",
 											"props": {
 												"value": {
-													"$w": "moderationActions.x1PostWasTaken.value"
+													"$w": "moderationActions.warning.value",
+													"n": {
+														"$": "joins.standing.strikes"
+													}
 												}
 											}
 										}
@@ -103,8 +106,8 @@
 											"component": "Text",
 											"props": {
 												"value": {
-													"$w": "moderationActions.postsWereTakenDown.value",
-													"strikes": {
+													"$w": "moderationActions.atRisk.value",
+													"n": {
 														"$": "joins.standing.strikes"
 													}
 												}

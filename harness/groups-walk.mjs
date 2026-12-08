@@ -189,7 +189,7 @@ const compose = async (page, title, to) => {
 		await dialog.waitFor({ timeout: 5_000 }).catch(() => {});
 	}
 	await dialog.locator('input[type="file"]').setInputFiles(photo);
-	await dialog.getByPlaceholder('Add a title…').fill(title);
+	await dialog.getByPlaceholder('Add a title').fill(title);
 	if (to) {
 		await dialog.getByRole('combobox', { name: 'Post to' }).click();
 		await page.getByRole('option', { name: new RegExp(to) }).click();
@@ -627,7 +627,7 @@ await step('submission: bob adds a gallery to Desert Bike Gang', async () => {
 	const dialog = page.getByRole('dialog');
 	await dialog.waitFor({ timeout: 10_000 });
 	await dialog.locator('input[type="file"]').setInputFiles(photo);
-	await dialog.getByPlaceholder('Add a title…').fill('Washes at noon');
+	await dialog.getByPlaceholder('Add a title').fill('Washes at noon');
 	await page.waitForTimeout(800);
 	await page.screenshot({ path: join(out, 'submission-compose-bob-desktop.png') });
 	shots.push({

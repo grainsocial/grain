@@ -4,13 +4,13 @@ _Last Updated: December 4, 2026_
 
 Grain Social is a photo-sharing service built on the AT Protocol. These guidelines apply specifically to Grain Social. While the protocol is decentralized and supports many independent services, our focus is on fostering a respectful, creative, and safe experience within our app.
 
-## Our Principles
+## Our principles
 
 - **User choice**: We are committed to empowering users with control over where their data is stored, how their content is moderated, and which algorithms power their feeds.
 - **Welcoming space**: We aim to build a friendly, inclusive environment where people enjoy sharing and discovering photos.
 - **Evolving standards**: Our policies will adapt over time based on your feedback and the needs of the community.
 
-## What's Not Allowed
+## What's not allowed
 
 Don't use Grain Social to break the law, harm others, or disrupt the network. Specifically, do not:
 
@@ -25,7 +25,7 @@ Don't use Grain Social to break the law, harm others, or disrupt the network. Sp
 - Spread false or misleading election info
 - Evade moderation actions by creating new accounts
 
-## Respect Others
+## Respect others
 
 We expect respectful conduct. This includes avoiding:
 
@@ -40,7 +40,7 @@ We expect respectful conduct. This includes avoiding:
 
 These guidelines apply to messages as to everything else on Grain. Don't use messages to spam, harass, or pressure someone, to send sexual content to someone who hasn't asked for it, or to keep contacting someone who has blocked you or asked you to stop. Use Who can message you in Settings to choose who can start a conversation with you, and block anyone you don't want to hear from.
 
-## Reporting Violations
+## Reporting violations
 
 Help us keep the community safe. You can report galleries, stories, comments, messages, groups and accounts directly through the app: open the item's menu and choose Report. You can also contact us at [support@grain.social](mailto:support@grain.social). Our moderation team will review and take action where needed.
 
@@ -50,8 +50,8 @@ To report a message, open its menu in the conversation and choose Report. Our mo
 
 ## Groups
 
-A group's admins can set rules of their own and act on reports made to them. These guidelines and our [Child Safety Standards](/support/child-safety) apply in every group, members-only ones included, and we act on group content as on any other.
+A group's admins can set rules of their own and act on reports made to them. These guidelines and our [Child safety standards](/support/child-safety) apply in every group, members-only ones included, and we act on group content as on any other.
 
-## How We Moderate
+## How we moderate
 
-We label content, and take it down from Grain, when it breaks these guidelines. Some content is scored automatically to help us find spam, scams, impersonation and nudity: a high score sends it to a person to review, and never takes anything down by itself. Posts from accounts bridged from the fediverse are labelled as spam automatically. See our [Privacy Policy](/support/privacy) for what is scored and by whom.
+We label content, and take it down from Grain, when it breaks these guidelines. Some content is scored automatically to help us find spam, scams, impersonation and nudity: a high score sends it to a person to review, and never takes anything down by itself. Posts from accounts bridged from the fediverse are labelled as spam automatically. See our [Privacy policy](/support/privacy) for what is scored and by whom.

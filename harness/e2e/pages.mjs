@@ -153,7 +153,7 @@ export const profileName = (page, name, shown) =>
 export const signIn = async (page, name) => {
 	const back = page.url();
 	await nav(page).getByRole('link', { name: 'Sign in' }).click();
-	const screen = page.getByRole('region', { name: 'Log in with your atmosphere account' });
+	const screen = page.getByRole('region', { name: 'Sign in with your atmosphere account' });
 	await screen.getByRole('combobox', { name: 'Your handle' }).fill(who[name].handle);
 	await screen.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await page.waitForURL((u) => u.origin === world.base && u.pathname === '/oauth/authorize');
@@ -166,7 +166,7 @@ export const signIn = async (page, name) => {
 	await page.getByRole('button', { name: /^(accept|authorize|allow)$/i }).click();
 	await page.waitForURL(back);
 	await ready(page);
-	await expect(nav(page).getByRole('button', { name: 'Log out' })).toBeVisible();
+	await expect(nav(page).getByRole('button', { name: 'Sign out' })).toBeVisible();
 };
 
 /// A browser of its own signed in as `name` (`signIn`), once their first

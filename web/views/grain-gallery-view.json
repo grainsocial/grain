@@ -1503,12 +1503,12 @@
 							"component": "Text",
 							"props": {
 								"value": {
-									"$": "response.gallery.creator.handle"
+									"$w": "galleryView.moreFrom.value",
+									"handle": {
+										"$": "response.gallery.creator.handle"
+									}
 								},
-								"style": "strong",
-								"prefix": {
-									"$w": "galleryView.text.prefix"
-								}
+								"style": "strong"
 							}
 						},
 						{
