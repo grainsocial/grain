@@ -197,24 +197,29 @@
 	},
 	"app.leaveGroup.reason": "Add another admin on the group host first.",
 	"app.list.items.followers.label": {
-		"text": "followers",
-		"note": "Under a profile's count of followers. The count is drawn above it, so only the noun is written here. It is always the plural, whatever the count, for now."
+		"one": "follower",
+		"other": "followers",
+		"note": "Under a profile's count of followers. The count is drawn above it, so only the noun is written here, in the form the count takes."
 	},
 	"app.list.items.following.label": {
-		"text": "following",
-		"note": "Under a profile's count of accounts it follows: the count is of accounts this one follows. The count is drawn above it, so only the noun is written here. It is always the plural, whatever the count, for now."
+		"one": "following",
+		"other": "following",
+		"note": "Under a profile's count of accounts it follows: the count is of accounts this one follows. The count is drawn above it, so only the word is written here, in the form the count takes (in English the same for any count)."
 	},
 	"app.list.items.galleries.label": {
-		"text": "galleries",
-		"note": "Under a profile's count of galleries. The count is drawn above it, so only the noun is written here. It is always the plural, whatever the count, for now."
+		"one": "gallery",
+		"other": "galleries",
+		"note": "Under a profile's count of galleries. The count is drawn above it, so only the noun is written here, in the form the count takes."
 	},
 	"app.list.items.members.label": {
-		"text": "members",
-		"note": "Under a group's count of members. The count is drawn above it, so only the noun is written here. It is always the plural, whatever the count, for now."
+		"one": "member",
+		"other": "members",
+		"note": "Under a group's count of members. The count is drawn above it, so only the noun is written here, in the form the count takes."
 	},
 	"app.list.items.requests.label": {
-		"text": "requests",
-		"note": "Under a group's count of requests to join, for its admins. The count is drawn above it, so only the noun is written here. It is always the plural, whatever the count, for now."
+		"one": "request",
+		"other": "requests",
+		"note": "Under a group's count of requests to join, for its admins. The count is drawn above it, so only the noun is written here, in the form the count takes."
 	},
 	"app.makeGalleriesMembersOnly.answer": {
 		"text": "Continue to host",
@@ -2740,6 +2745,214 @@
 	"settings.youvePinnedNoFeeds.empty": {
 		"text": "You've pinned no feeds",
 		"note": "Shown where a list has nothing in it."
+	},
+	"shell.account.settings.label": {
+		"text": "Settings",
+		"note": "In the account menu of someone signed in: opens their settings."
+	},
+	"shell.account.signIn.about": {
+		"text": "Share your photography",
+		"note": "Under Sign in in the account menu, for someone signed out: what signing in lets them do."
+	},
+	"shell.account.signIn.label": {
+		"text": "Sign in",
+		"note": "In the account menu of someone signed out: opens the sign-in screen."
+	},
+	"shell.account.signOut.label": {
+		"text": "Sign out",
+		"note": "In the account menu of someone signed in: ends the session of the account in use."
+	},
+	"shell.action.label": {
+		"text": "Create",
+		"note": "The frame's main button, beside the tabs: starts a new gallery."
+	},
+	"shell.footer.atproto.label": {
+		"text": "AT Protocol",
+		"note": "A link in the frame's footer to atproto.com, the open protocol Grain is built on. A name: keep it unless it is known by another in this language."
+	},
+	"shell.footer.childSafety.label": {
+		"text": "Child safety",
+		"note": "A link in the frame's footer to Grain's child safety standards. Short: the footer lists several links on a line."
+	},
+	"shell.footer.copyright.label": {
+		"text": "Copyright",
+		"note": "A link in the frame's footer to Grain's copyright policy. Short: the footer lists several links on a line."
+	},
+	"shell.footer.guidelines.label": {
+		"text": "Guidelines",
+		"note": "A link in the frame's footer to Grain's community guidelines. Short: the footer lists several links on a line."
+	},
+	"shell.footer.privacy.label": {
+		"text": "Privacy",
+		"note": "A link in the frame's footer to Grain's privacy policy. Short: the footer lists several links on a line."
+	},
+	"shell.footer.terms.label": {
+		"text": "Terms",
+		"note": "A link in the frame's footer to Grain's terms of service. Short: the footer lists several links on a line."
+	},
+	"shell.head.description": {
+		"text": "Grain is a photo sharing app for photographers. Share galleries and stories, follow photographers, and own your data.",
+		"note": "Describes Grain in search results and link previews, under its title."
+	},
+	"shell.head.imageAlt": {
+		"text": "Grain: share your photography",
+		"note": "The text alternative of the picture a link preview of Grain shows, for screen readers."
+	},
+	"shell.head.siteName": {
+		"text": "Grain",
+		"note": "The site's name, as link previews show it above a page's title. Grain is a name: keep it unless it is known by another in this language."
+	},
+	"shell.head.title": {
+		"text": "Grain: share your photography",
+		"note": "The title of Grain's home page, in the browser's tab, search results and link previews."
+	},
+	"shell.labels.copyright.name": {
+		"text": "Copyright violation",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
+	},
+	"shell.labels.csae.name": {
+		"text": "Child safety",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
+	},
+	"shell.labels.dmcaViolation.name": {
+		"text": "DMCA violation",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it. The DMCA is the US copyright law."
+	},
+	"shell.labels.doxxing.name": {
+		"text": "Doxxing",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it: publishing someone's private details."
+	},
+	"shell.labels.gore.name": {
+		"text": "Graphic media",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
+	},
+	"shell.labels.graphicMedia.name": {
+		"text": "Graphic media",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
+	},
+	"shell.labels.harassment.name": {
+		"text": "Harassment",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
+	},
+	"shell.labels.hide.name": {
+		"text": "Hidden",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it: hidden by the moderators."
+	},
+	"shell.labels.misleading.name": {
+		"text": "Misleading",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
+	},
+	"shell.labels.nsfl.name": {
+		"text": "NSFL",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it: \"not safe for life\", deeply disturbing media."
+	},
+	"shell.labels.nudity.name": {
+		"text": "Nudity",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
+	},
+	"shell.labels.other.name": {
+		"text": "Other",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it: a reason none of the others names."
+	},
+	"shell.labels.porn.name": {
+		"text": "Adult content",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
+	},
+	"shell.labels.sexual.name": {
+		"text": "Sexual content",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
+	},
+	"shell.labels.spam.name": {
+		"text": "Spam",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
+	},
+	"shell.labels.warn.name": {
+		"text": "Warning",
+		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it: a general warning."
+	},
+	"shell.pages.childSafety.description": {
+		"text": "Grain's zero tolerance for child sexual abuse and exploitation: what's prohibited, how to report it and how Grain responds.",
+		"note": "Describes Grain's page of its child safety standards in search results and link previews. The page itself is in English."
+	},
+	"shell.pages.childSafety.title": {
+		"text": "Child safety standards",
+		"note": "The title of Grain's page of its child safety standards, on the page and in the browser's tab."
+	},
+	"shell.pages.communityGuidelines.description": {
+		"text": "What Grain is for, what's not allowed on it, and how to report violations.",
+		"note": "Describes Grain's page of its community guidelines in search results and link previews. The page itself is in English."
+	},
+	"shell.pages.communityGuidelines.title": {
+		"text": "Community guidelines",
+		"note": "The title of Grain's page of its community guidelines, on the page and in the browser's tab."
+	},
+	"shell.pages.copyright.description": {
+		"text": "How to report content on Grain that infringes your copyright, and how Grain responds.",
+		"note": "Describes Grain's page of its copyright policy in search results and link previews. The page itself is in English."
+	},
+	"shell.pages.copyright.title": {
+		"text": "Copyright policy",
+		"note": "The title of Grain's page of its copyright policy, on the page and in the browser's tab."
+	},
+	"shell.pages.privacy.description": {
+		"text": "What Grain stores, what is public on the AT Protocol, and how location and EXIF data are handled.",
+		"note": "Describes Grain's page of its privacy policy in search results and link previews. The page itself is in English."
+	},
+	"shell.pages.privacy.title": {
+		"text": "Privacy policy",
+		"note": "The title of Grain's page of its privacy policy, on the page and in the browser's tab."
+	},
+	"shell.pages.terms.description": {
+		"text": "The terms of using Grain, the photo sharing app built on the AT Protocol.",
+		"note": "Describes Grain's page of its terms of service in search results and link previews. The page itself is in English."
+	},
+	"shell.pages.terms.title": {
+		"text": "Terms of service",
+		"note": "The title of Grain's page of its terms of service, on the page and in the browser's tab."
+	},
+	"shell.signIn.create.label": {
+		"text": "Create one",
+		"note": "On the sign-in screen, after shell.signIn.create.text: a button that makes a new account."
+	},
+	"shell.signIn.create.text": {
+		"text": "Don't have an account?",
+		"note": "On the sign-in screen, before a button that makes a new account (shell.signIn.create.label)."
+	},
+	"shell.signIn.legal": {
+		"text": "By signing in you agree to our [Terms of service](/support/terms), [Privacy policy](/support/privacy) and [Community guidelines](/support/community-guidelines).",
+		"note": "Under the sign-in form. Each [words](/path) is a link written in Markdown: translate the words in the brackets and keep the brackets, parentheses and paths as they are."
+	},
+	"shell.signIn.placeholder": {
+		"text": "e.g. user.bsky.social",
+		"note": "In the empty field for an account's handle, an example of one. Keep the handle user.bsky.social as it is."
+	},
+	"shell.signIn.text": {
+		"text": "[What is an atmosphere account?](https://atmosphereaccount.com/)",
+		"note": "Under the sign-in screen's heading: a link written in Markdown as [words](address). Translate the words in the brackets and keep the brackets, parentheses and address as they are."
+	},
+	"shell.signIn.title": {
+		"text": "Sign in with your atmosphere account",
+		"note": "The sign-in screen's heading. An atmosphere account is an account on the AT Protocol, such as a Bluesky account, which signs in to Grain."
+	},
+	"shell.tabs.explore.label": {
+		"text": "Explore",
+		"note": "A tab of the app's navigation (the bar at the bottom on a phone, the rail or sidebar on a wider screen): places, cameras, feeds and groups to discover."
+	},
+	"shell.tabs.home.label": {
+		"text": "Home",
+		"note": "A tab of the app's navigation (the bar at the bottom on a phone, the rail or sidebar on a wider screen): the feeds of galleries."
+	},
+	"shell.tabs.messages.label": {
+		"text": "Messages",
+		"note": "A tab of the app's navigation (the bar at the bottom on a phone, the rail or sidebar on a wider screen): the account's conversations."
+	},
+	"shell.tabs.notifications.label": {
+		"text": "Notifications",
+		"note": "A tab of the app's navigation (the bar at the bottom on a phone, the rail or sidebar on a wider screen): what others did that concerns the account."
+	},
+	"shell.tabs.profile.label": {
+		"text": "Profile",
+		"note": "A tab of the app's navigation (the bar at the bottom on a phone, the rail or sidebar on a wider screen): the account's own profile."
 	},
 	"stories.addStory.fields.labels.label": {
 		"text": "Content warning",

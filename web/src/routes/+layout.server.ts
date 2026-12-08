@@ -1,9 +1,10 @@
 import { PUBLIC_ORIGIN } from '$app/env/private';
 import { frameData } from '@hud/shell/server';
-import { APP } from '#lib/app.ts';
 
 /**
- * What every page knows: whether it is drawn for an account, the server's
+ * What every page knows: Grain's app file read in the page's language
+ * (server/app.ts), so the browser hydrates the app the server drew,
+ * whether it is drawn for an account, the server's
  * now (its times are drawn from it, so the browser draws them the same as
  * it hydrates), the app's public origin, and, signed in, each tab's badge
  * count, streamed after the page, the account's picture, read for the page
@@ -13,14 +14,15 @@ import { APP } from '#lib/app.ts';
  * drawn in it from the first paint.
  */
 export const load = async ({ locals }) => {
-	const { hud } = locals;
+	const { hud, app } = locals;
 	const signedIn = hud.session !== null;
-	const read = await frameData(APP, hud, signedIn, !hud.schemeKept);
+	const read = await frameData(app, hud, signedIn, !hud.schemeKept);
 	if (read.scheme !== undefined) {
 		locals.scheme = read.scheme;
 		hud.keepScheme(read.scheme);
 	}
 	return {
+		app,
 		signedIn,
 		now: Date.now(),
 		origin: PUBLIC_ORIGIN,

@@ -316,7 +316,15 @@ for, never what it says: `<view>.<element>.<prop>` (`followers.list.empty`,
 `parts.<part>.`, one key per place a word is used, so a translation can
 differ by context; only words meaning the same everywhere share a key,
 under `common.` (a report's reasons, moderation labels, a group's join
-policy). HUD loads `web/grain.social.json`,
+policy). The app file's text a person reads (its tabs' labels, its head,
+its labels' names, its pages' titles and descriptions, the sign-in
+screen's lines, the frame's action, account menu and footer links) is
+words too, under `shell.` (`shell.tabs.home.label`,
+`shell.signIn.title`), and a route's or the account picture's `tab` names
+its tab by the same word (HUD's `docs/views.md`, "An app file's words").
+The web's server reads the file in the page's language
+(`web/src/lib/server/app.ts`, with @hud/shell's `appIn`) and hands it to
+the page, so the browser hydrates the app the server drew. HUD loads `web/grain.social.json`,
 `web/views/`, `web/parts/`, `web/words/` and `web/lexicons/` as an operator's app
 through `HUD_APPS`, once, at startup, refusing to start on a bad one;
 `HUD_WORKSPACE=off hud check web` runs that same load and names every

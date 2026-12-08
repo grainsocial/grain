@@ -12,7 +12,7 @@ import { PUBLIC_ORIGIN } from '$app/env/private';
 import { Names, pathOf, routesOf, tabCall, tabPath } from '@hud/shell';
 import type { Hud } from '@hud/shell/server';
 import type { Call } from '@hud/shared/result';
-import { APP } from '#lib/app.ts';
+import { APP } from '#lib/server/app.ts';
 
 /** The kinds getSitemap pages, each a file per page. */
 export const KINDS = ['profiles', 'galleries'] as const;

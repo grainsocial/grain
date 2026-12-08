@@ -3,8 +3,9 @@
 // hud-grain does and refuses all it would refuse): that each view is a
 // place.hud.view of Grain's named for its file (grain-*.json), and no two
 // answer the same method; that each footer link and sign-in screen link to
-// a path opens a page or a route; that the first route naming a record is
-// its own screen; that each permission set it names
+// a path, in each language of Grain's words, opens a page or a route; that
+// the first route naming a record is its own screen; that each permission
+// set it names
 // (`permissions`) is one of grain's lexicons and grants the collections
 // under its namespace the views write (with the parts they share,
 // parts/), in the repository and in spaces of a type under it (HUD asks
@@ -96,14 +97,31 @@ const routed = (path) =>
 for (const [i, link] of (app?.frame?.links ?? []).entries())
 	if (link.href?.startsWith('/') && !own.has(link.href) && !routed(link.href))
 		fail.push(`grain.social.json frame.links[${i}]: no page or route has ${link.href}`);
+// A text of the app file as each language of Grain's words reads it, by
+// language: its word (`{"$w": key}`) where it is one, a language lacking it
+// read as `en`.
+const langs = readdirSync(new URL('words/grain.social/', import.meta.url)).filter((f) =>
+	f.endsWith('.json')
+);
+const words = Object.fromEntries(
+	langs.map((f) => [f.slice(0, -'.json'.length), read(`words/grain.social/${f}`) ?? {}])
+);
+const textsOf = (v) =>
+	typeof v?.$w === 'string'
+		? Object.entries(words).map(([lang, w]) => {
+				const word = w[v.$w] ?? words.en?.[v.$w];
+				return [lang, typeof word === 'string' ? word : (word?.text ?? '')];
+			})
+		: [['en', v ?? '']];
 for (const k of ['text', 'legal'])
-	for (const [, href] of (app?.signIn?.[k] ?? '').matchAll(/\]\(([^)]*)\)/g))
-		if (
-			href.startsWith('/')
-				? href.startsWith('//') || (!own.has(href) && !routed(href))
-				: !href.startsWith('https://')
-		)
-			fail.push(`grain.social.json signIn.${k}: no page or route has ${href}`);
+	for (const [lang, text] of textsOf(app?.signIn?.[k]))
+		for (const [, href] of text.matchAll(/\]\(([^)]*)\)/g))
+			if (
+				href.startsWith('/')
+					? href.startsWith('//') || (!own.has(href) && !routed(href))
+					: !href.startsWith('https://')
+			)
+				fail.push(`grain.social.json signIn.${k} [${lang}]: no page or route has ${href}`);
 
 // A record's screen is the first route whose call names it, as the shells
 // find it: so a gallery just posted opens there, and that route's path

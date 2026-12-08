@@ -1,14 +1,14 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.45.1/schemas/json/app.json",
-	"hud": ">=0.46.0-main.20261208064154.a7856c856d14",
+	"hud": ">=0.46.0-main.20261208184920.2a20fb1646d6",
 	"domain": "grain.social",
 	"name": "Grain",
 	"head": {
-		"siteName": "Grain",
-		"title": "Grain: share your photography",
-		"description": "Grain is a photo sharing app for photographers. Share galleries and stories, follow photographers, and own your data.",
+		"siteName": { "$w": "shell.head.siteName" },
+		"title": { "$w": "shell.head.title" },
+		"description": { "$w": "shell.head.description" },
 		"image": "https://grain.social/og-default.jpg",
-		"imageAlt": "Grain: share your photography",
+		"imageAlt": { "$w": "shell.head.imageAlt" },
 		"imageWidth": 1200,
 		"imageHeight": 630
 	},
@@ -131,11 +131,14 @@
 		"person": "/profile/{actor}"
 	},
 	"signIn": {
-		"title": "Sign in with your atmosphere account",
-		"text": "[What is an atmosphere account?](https://atmosphereaccount.com/)",
-		"placeholder": "e.g. user.bsky.social",
-		"legal": "By signing in you agree to our [Terms of service](/support/terms), [Privacy policy](/support/privacy) and [Community guidelines](/support/community-guidelines).",
-		"create": { "text": "Don't have an account?", "label": "Create one" },
+		"title": { "$w": "shell.signIn.title" },
+		"text": { "$w": "shell.signIn.text" },
+		"placeholder": { "$w": "shell.signIn.placeholder" },
+		"legal": { "$w": "shell.signIn.legal" },
+		"create": {
+			"text": { "$w": "shell.signIn.create.text" },
+			"label": { "$w": "shell.signIn.create.label" }
+		},
 		"typeahead": {
 			"url": "https://typeahead.waow.tech",
 			"method": "tech.waow.typeahead.searchActors",
@@ -151,7 +154,7 @@
 	},
 	"tabs": [
 		{
-			"label": "Home",
+			"label": { "$w": "shell.tabs.home.label" },
 			"wordmark": "grain",
 			"path": "/",
 			"icon": "feed",
@@ -180,7 +183,7 @@
 			}
 		},
 		{
-			"label": "Explore",
+			"label": { "$w": "shell.tabs.explore.label" },
 			"icon": "compass",
 			"call": {
 				"name": "query",
@@ -192,7 +195,7 @@
 			"guest": "call"
 		},
 		{
-			"label": "Notifications",
+			"label": { "$w": "shell.tabs.notifications.label" },
 			"icon": "notification",
 			"call": {
 				"name": "query",
@@ -217,7 +220,7 @@
 			}
 		},
 		{
-			"label": "Messages",
+			"label": { "$w": "shell.tabs.messages.label" },
 			"icon": "send",
 			"call": {
 				"name": "query",
@@ -247,7 +250,7 @@
 			}
 		},
 		{
-			"label": "Profile",
+			"label": { "$w": "shell.tabs.profile.label" },
 			"icon": "people",
 			"call": {
 				"name": "describe_app",
@@ -309,7 +312,7 @@
 		},
 		{
 			"path": "/feeds/street",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -322,7 +325,7 @@
 		},
 		{
 			"path": "/feeds/bw",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -335,7 +338,7 @@
 		},
 		{
 			"path": "/feeds/film",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -348,7 +351,7 @@
 		},
 		{
 			"path": "/feeds/landscape",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -361,7 +364,7 @@
 		},
 		{
 			"path": "/feeds/wildlife",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -374,7 +377,7 @@
 		},
 		{
 			"path": "/feeds/architecture",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -387,7 +390,7 @@
 		},
 		{
 			"path": "/hashtags/{tag}",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -401,7 +404,7 @@
 		},
 		{
 			"path": "/camera/{name}",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -415,7 +418,7 @@
 		},
 		{
 			"path": "/location/{h3}?name={name}",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -430,7 +433,7 @@
 		},
 		{
 			"path": "/locations",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": { "method": "social.grain.gallery.getLocations", "params": { "pins": true } }
@@ -438,7 +441,7 @@
 		},
 		{
 			"path": "/cameras",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": { "method": "social.grain.gallery.getCameras", "params": {} }
@@ -467,7 +470,7 @@
 		},
 		{
 			"path": "/messages/with/{actor}",
-			"tab": "Messages",
+			"tab": { "$w": "shell.tabs.messages.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -478,7 +481,7 @@
 		},
 		{
 			"path": "/messages/{authority}/{key}",
-			"tab": "Messages",
+			"tab": { "$w": "shell.tabs.messages.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -489,7 +492,7 @@
 		},
 		{
 			"path": "/search?q={q}&tab=people",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -500,7 +503,7 @@
 		},
 		{
 			"path": "/search?q={q}",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": {
@@ -609,7 +612,7 @@
 		},
 		{
 			"path": "/groups",
-			"tab": "Explore",
+			"tab": { "$w": "shell.tabs.explore.label" },
 			"call": {
 				"name": "query",
 				"args": { "method": "social.grain.group.listGroups", "params": {} }
@@ -789,7 +792,7 @@
 	"frame": {
 		"destinations": "tabs",
 		"action": {
-			"label": "Create",
+			"label": { "$w": "shell.action.label" },
 			"icon": "imagePlus",
 			"call": {
 				"name": "query",
@@ -802,7 +805,7 @@
 		},
 		"account": {
 			"picture": {
-				"tab": "Profile",
+				"tab": { "$w": "shell.tabs.profile.label" },
 				"call": {
 					"name": "query",
 					"args": {
@@ -817,53 +820,61 @@
 			},
 			"items": [
 				{
-					"label": "Settings",
+					"label": { "$w": "shell.account.settings.label" },
 					"icon": "settings",
 					"call": { "name": "query", "args": { "method": "social.grain.actor.getPreferences" } }
 				},
-				{ "host": "signOut", "label": "Sign out", "icon": "logOut" },
-				{ "host": "signIn", "label": "Sign in", "icon": "logIn", "about": "Share your photography" }
+				{ "host": "signOut", "label": { "$w": "shell.account.signOut.label" }, "icon": "logOut" },
+				{
+					"host": "signIn",
+					"label": { "$w": "shell.account.signIn.label" },
+					"icon": "logIn",
+					"about": { "$w": "shell.account.signIn.about" }
+				}
 			]
 		},
 		"links": [
-			{ "label": "Terms", "href": "/support/terms" },
-			{ "label": "Privacy", "href": "/support/privacy" },
-			{ "label": "Copyright", "href": "/support/copyright" },
-			{ "label": "Guidelines", "href": "/support/community-guidelines" },
-			{ "label": "Child safety", "href": "/support/child-safety" },
-			{ "label": "AT Protocol", "href": "https://atproto.com" }
+			{ "label": { "$w": "shell.footer.terms.label" }, "href": "/support/terms" },
+			{ "label": { "$w": "shell.footer.privacy.label" }, "href": "/support/privacy" },
+			{ "label": { "$w": "shell.footer.copyright.label" }, "href": "/support/copyright" },
+			{
+				"label": { "$w": "shell.footer.guidelines.label" },
+				"href": "/support/community-guidelines"
+			},
+			{ "label": { "$w": "shell.footer.childSafety.label" }, "href": "/support/child-safety" },
+			{ "label": { "$w": "shell.footer.atproto.label" }, "href": "https://atproto.com" }
 		],
 		"sizes": { "content": 600, "wide": 935 }
 	},
 	"pages": [
 		{
 			"path": "/support/terms",
-			"title": "Terms of service",
-			"description": "The terms of using Grain, the photo sharing app built on the AT Protocol.",
+			"title": { "$w": "shell.pages.terms.title" },
+			"description": { "$w": "shell.pages.terms.description" },
 			"markdown": "pages/terms.md"
 		},
 		{
 			"path": "/support/privacy",
-			"title": "Privacy policy",
-			"description": "What Grain stores, what is public on the AT Protocol, and how location and EXIF data are handled.",
+			"title": { "$w": "shell.pages.privacy.title" },
+			"description": { "$w": "shell.pages.privacy.description" },
 			"markdown": "pages/privacy.md"
 		},
 		{
 			"path": "/support/copyright",
-			"title": "Copyright policy",
-			"description": "How to report content on Grain that infringes your copyright, and how Grain responds.",
+			"title": { "$w": "shell.pages.copyright.title" },
+			"description": { "$w": "shell.pages.copyright.description" },
 			"markdown": "pages/copyright.md"
 		},
 		{
 			"path": "/support/community-guidelines",
-			"title": "Community guidelines",
-			"description": "What Grain is for, what's not allowed on it, and how to report violations.",
+			"title": { "$w": "shell.pages.communityGuidelines.title" },
+			"description": { "$w": "shell.pages.communityGuidelines.description" },
 			"markdown": "pages/community-guidelines.md"
 		},
 		{
 			"path": "/support/child-safety",
-			"title": "Child safety standards",
-			"description": "Grain's zero tolerance for child sexual abuse and exploitation: what's prohibited, how to report it and how Grain responds.",
+			"title": { "$w": "shell.pages.childSafety.title" },
+			"description": { "$w": "shell.pages.childSafety.description" },
 			"markdown": "pages/child-safety.md"
 		}
 	],
@@ -938,22 +949,86 @@
 		}
 	},
 	"labels": {
-		"copyright": { "name": "Copyright violation", "blurs": "content", "defaultSetting": "hide" },
-		"csae": { "name": "Child safety", "blurs": "content", "defaultSetting": "hide" },
-		"gore": { "name": "Graphic media", "blurs": "media", "defaultSetting": "hide" },
-		"graphic-media": { "name": "Graphic media", "blurs": "media", "defaultSetting": "hide" },
-		"harassment": { "name": "Harassment", "blurs": "none", "defaultSetting": "warn" },
-		"misleading": { "name": "Misleading", "blurs": "none", "defaultSetting": "warn" },
-		"nudity": { "name": "Nudity", "blurs": "media", "defaultSetting": "warn" },
-		"other": { "name": "Other", "blurs": "none", "defaultSetting": "ignore" },
-		"sexual": { "name": "Sexual content", "blurs": "media", "defaultSetting": "warn" },
-		"spam": { "name": "Spam", "blurs": "content", "defaultSetting": "hide" },
-		"porn": { "name": "Adult content", "blurs": "media", "defaultSetting": "warn" },
-		"nsfl": { "name": "NSFL", "blurs": "media", "defaultSetting": "hide" },
-		"dmca-violation": { "name": "DMCA violation", "blurs": "content", "defaultSetting": "hide" },
-		"doxxing": { "name": "Doxxing", "blurs": "content", "defaultSetting": "hide" },
-		"!hide": { "name": "Hidden", "blurs": "content", "defaultSetting": "hide" },
-		"!warn": { "name": "Warning", "blurs": "content", "defaultSetting": "warn" }
+		"copyright": {
+			"name": { "$w": "shell.labels.copyright.name" },
+			"blurs": "content",
+			"defaultSetting": "hide"
+		},
+		"csae": {
+			"name": { "$w": "shell.labels.csae.name" },
+			"blurs": "content",
+			"defaultSetting": "hide"
+		},
+		"gore": {
+			"name": { "$w": "shell.labels.gore.name" },
+			"blurs": "media",
+			"defaultSetting": "hide"
+		},
+		"graphic-media": {
+			"name": { "$w": "shell.labels.graphicMedia.name" },
+			"blurs": "media",
+			"defaultSetting": "hide"
+		},
+		"harassment": {
+			"name": { "$w": "shell.labels.harassment.name" },
+			"blurs": "none",
+			"defaultSetting": "warn"
+		},
+		"misleading": {
+			"name": { "$w": "shell.labels.misleading.name" },
+			"blurs": "none",
+			"defaultSetting": "warn"
+		},
+		"nudity": {
+			"name": { "$w": "shell.labels.nudity.name" },
+			"blurs": "media",
+			"defaultSetting": "warn"
+		},
+		"other": {
+			"name": { "$w": "shell.labels.other.name" },
+			"blurs": "none",
+			"defaultSetting": "ignore"
+		},
+		"sexual": {
+			"name": { "$w": "shell.labels.sexual.name" },
+			"blurs": "media",
+			"defaultSetting": "warn"
+		},
+		"spam": {
+			"name": { "$w": "shell.labels.spam.name" },
+			"blurs": "content",
+			"defaultSetting": "hide"
+		},
+		"porn": {
+			"name": { "$w": "shell.labels.porn.name" },
+			"blurs": "media",
+			"defaultSetting": "warn"
+		},
+		"nsfl": {
+			"name": { "$w": "shell.labels.nsfl.name" },
+			"blurs": "media",
+			"defaultSetting": "hide"
+		},
+		"dmca-violation": {
+			"name": { "$w": "shell.labels.dmcaViolation.name" },
+			"blurs": "content",
+			"defaultSetting": "hide"
+		},
+		"doxxing": {
+			"name": { "$w": "shell.labels.doxxing.name" },
+			"blurs": "content",
+			"defaultSetting": "hide"
+		},
+		"!hide": {
+			"name": { "$w": "shell.labels.hide.name" },
+			"blurs": "content",
+			"defaultSetting": "hide"
+		},
+		"!warn": {
+			"name": { "$w": "shell.labels.warn.name" },
+			"blurs": "content",
+			"defaultSetting": "warn"
+		}
 	},
 	"push": {
 		"register": {

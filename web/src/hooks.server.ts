@@ -2,17 +2,12 @@ import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { dev } from '$app/env';
 import { SESSION_SECRET } from '$app/env/private';
 import { lookHead } from '@hud/shell/server';
-import { APP } from '#lib/app.ts';
+import { APP, appFor, LANGS } from '#lib/server/app.ts';
 import { SESSIONS } from '#lib/server/hud.ts';
 import { drawn, english } from '#lib/server/lang.ts';
 
 /** The app's look, in the page's head after SvelteKit's (app.html's `%grain.look%`), as @hud/shell's `lookHead` writes it. */
 const LOOK = lookHead(APP);
-
-/** The languages of Grain's words (`web/words/grain.social/<lang>.json`), which HUD draws its views in. */
-const LANGS = Object.keys(import.meta.glob('../words/grain.social/*.json')).map((path) =>
-	path.slice(path.lastIndexOf('/') + 1, -'.json'.length)
-);
 
 /** The server refuses to start without the secret its cookies are sealed with (server/hud.ts), but under `vite dev`. */
 export const init: ServerInit = () => {
@@ -33,6 +28,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// The account's own scheme: read only beside a session, so it alone never changes a page anyone else is sent.
 	event.locals.scheme = hud.scheme;
 	const lang = drawn(accept, LANGS);
+	// The app file in that language, which the page is drawn with (server/app.ts).
+	event.locals.app = appFor(lang);
 
 	const res = await resolve(event, {
 		transformPageChunk: ({ html }) => {

@@ -1,4 +1,4 @@
-import type { Here } from '@hud/shell';
+import type { App as HudApp, Here } from '@hud/shell';
 import type { Hud } from '@hud/shell/server';
 
 declare global {
@@ -6,6 +6,8 @@ declare global {
 		interface Locals {
 			/** The request's way to HUD, as its session cookie's account where it names one. */
 			hud: Hud;
+			/** Grain's app file read in the language the page is drawn in (server/app.ts). */
+			app: HudApp;
 			/** The account's own scheme, as its cookie or the layout's load read it: drawn from the first paint. */
 			scheme: 'light' | 'dark' | null;
 			/** The page's status, where it is not 200: a URL no route has, HUD unreachable. */

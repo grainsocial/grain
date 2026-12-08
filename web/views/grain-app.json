@@ -1460,7 +1460,10 @@
 														"items": [
 															{
 																"label": {
-																	"$w": "app.list.items.galleries.label"
+																	"$w": "app.list.items.galleries.label",
+																	"n": {
+																		"$root": "joins.profile.galleryCount"
+																	}
 																},
 																"count": {
 																	"$root": "joins.profile.galleryCount"
@@ -1477,7 +1480,10 @@
 															},
 															{
 																"label": {
-																	"$w": "app.list.items.followers.label"
+																	"$w": "app.list.items.followers.label",
+																	"n": {
+																		"$root": "joins.profile.followersCount"
+																	}
 																},
 																"count": {
 																	"$root": "joins.profile.followersCount"
@@ -1493,7 +1499,10 @@
 															},
 															{
 																"label": {
-																	"$w": "app.list.items.following.label"
+																	"$w": "app.list.items.following.label",
+																	"n": {
+																		"$root": "joins.profile.followsCount"
+																	}
 																},
 																"count": {
 																	"$root": "joins.profile.followsCount"
@@ -1554,7 +1563,10 @@
 														"items": [
 															{
 																"label": {
-																	"$w": "app.list.items.galleries.label"
+																	"$w": "app.list.items.galleries.label",
+																	"n": {
+																		"$root": "joins.profile.galleryCount"
+																	}
 																},
 																"count": {
 																	"$root": "joins.profile.galleryCount"
@@ -1562,7 +1574,10 @@
 															},
 															{
 																"label": {
-																	"$w": "app.list.items.members.label"
+																	"$w": "app.list.items.members.label",
+																	"n": {
+																		"$root": "joins.profile.group.memberCount"
+																	}
 																},
 																"count": {
 																	"$root": "joins.profile.group.memberCount"
@@ -1622,7 +1637,10 @@
 														"items": [
 															{
 																"label": {
-																	"$w": "app.list.items.galleries.label"
+																	"$w": "app.list.items.galleries.label",
+																	"n": {
+																		"$root": "joins.profile.galleryCount"
+																	}
 																},
 																"count": {
 																	"$root": "joins.profile.galleryCount"
@@ -1630,7 +1648,10 @@
 															},
 															{
 																"label": {
-																	"$w": "app.list.items.members.label"
+																	"$w": "app.list.items.members.label",
+																	"n": {
+																		"$root": "joins.profile.group.memberCount"
+																	}
 																},
 																"count": {
 																	"$root": "joins.profile.group.memberCount"
@@ -1646,7 +1667,10 @@
 															},
 															{
 																"label": {
-																	"$w": "app.list.items.requests.label"
+																	"$w": "app.list.items.requests.label",
+																	"n": {
+																		"$root": "joins.profile.group.requestCount"
+																	}
 																},
 																"count": {
 																	"$root": "joins.profile.group.requestCount"
@@ -1712,7 +1736,10 @@
 																"items": [
 																	{
 																		"label": {
-																			"$w": "app.list.items.galleries.label"
+																			"$w": "app.list.items.galleries.label",
+																			"n": {
+																				"$root": "joins.profile.galleryCount"
+																			}
 																		},
 																		"count": {
 																			"$root": "joins.profile.galleryCount"

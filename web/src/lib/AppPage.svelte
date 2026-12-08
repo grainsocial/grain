@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Shell, type Answer, type Navigation, type Screen } from '@hud/shell';
+	import { Shell, type Answer, type App, type Navigation, type Screen } from '@hud/shell';
 	import type { AccountsData } from '@hud/shell/server';
 	import { say } from '@hud/renderer';
 	import { afterNavigate, beforeNavigate, goto, replaceState } from '$app/navigation';
 	import { page, updated } from '$app/state';
-	import { APP, HOST } from '#lib/app.ts';
+	import { HOST } from '#lib/app.ts';
 
 	/**
 	 * Grain as @hud/shell draws it, for any page: the screen the server read
 	 * for its URL (a route's, or the sign-in screen), and what the layout
-	 * read for every page.
+	 * read for every page, the app file in the page's language among it.
 	 */
 	let {
 		screen,
@@ -20,6 +20,7 @@
 		screen: Screen;
 		under?: Promise<Answer> | null;
 		data: {
+			app: App;
 			signedIn: boolean;
 			origin: string;
 			now: number;
@@ -114,7 +115,7 @@
 </svelte:head>
 
 <Shell
-	app={APP}
+	app={data.app}
 	host={HOST}
 	{navigation}
 	{screen}
