@@ -7,7 +7,11 @@
 //! - its galleries, by their `at:space/` URIs, each with its space, their
 //!   pictures at URLs signed for a while, as a members-only pool's are
 //!   ([`Reader::private_galleries`]), on its profile and, merged and paged
-//!   with the public ones, in the Following timeline ([`page`]);
+//!   with the public ones by one cursor, in every feed: each feed takes
+//!   its own [`Selection`] of them, of each account whose space the viewer
+//!   sees ([`merged`]), and For You ranks them by their favorites in the
+//!   space as it ranks public ones by theirs ([`seeds`], [`colikers`],
+//!   [`paths`], [`likes`], [`reached`], [`cold`]);
 //! - a gallery page, who favorited it ([`favorites`]) and its comments
 //!   ([`thread`]);
 //! - on its profile, that it is private, and to a viewer following it but
@@ -16,15 +20,16 @@
 use super::group::{Found, Pooled, Spaced, drawn, found_public, pooled_rows};
 use super::moderation::{unblocked, unmuted};
 use super::views::put;
-use super::{Params, Reader, graph, list, page as paged};
+use super::{Params, Reader, camera, graph, list, page as paged};
 use crate::index::private::{record_uri, sees, shown};
 use crate::private::sync::space_of;
 use crate::private::{KEY, KIND};
 use crate::xrpc::Failure;
 use atproto::space::SpaceRecordUri;
 use rusqlite::params;
+use rusqlite::types::Value as Sql;
 use serde_json::{Map, Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const GALLERY: &str = "social.grain.gallery";
 const ITEM: &str = "social.grain.gallery.item";
@@ -33,18 +38,99 @@ const EXIF: &str = "social.grain.photo.exif";
 const FAVORITE: &str = "social.grain.favorite";
 const COMMENT: &str = "social.grain.comment";
 
-/// A page of `?1`'s galleries in its space, if the viewer `?5` sees it,
-/// the latest first, past `(?2, ?3)` by when made and URI, `?4` of them.
-pub fn galleries_sql() -> String {
+/// A page of `?1`'s galleries in its space where `filter` holds, if the
+/// viewer `?5` sees it, the latest first, past `(?2, ?3)` by when made and
+/// URI, `?4` of them; `filter`'s own parameters from `?6`.
+pub fn selected_sql(filter: &str) -> String {
     format!(
         "SELECT r.did, r.rkey, r.cid, r.value, r.created_at FROM private_record r
          WHERE r.account = ?1 AND r.collection = '{GALLERY}' AND r.did = ?1
-           AND (r.created_at, {uri}) < (?2, ?3) AND {shown} AND {sees}
+           AND (r.created_at, {uri}) < (?2, ?3) AND {filter} AND {shown} AND {sees}
          ORDER BY r.created_at DESC, r.rkey DESC LIMIT ?4",
         uri = record_uri("r"),
         shown = shown("r"),
         sees = sees("?1", "?5"),
     )
+}
+
+/// Which of a private account's galleries a feed takes beside its public
+/// ones: SQL holding where `r`, a gallery of the account's in
+/// `private_record`, is in the feed, with its parameters from `?6`
+/// ([`selected_sql`]).
+#[derive(Clone)]
+pub struct Selection {
+    pub filter: String,
+    pub own: Vec<Sql>,
+}
+
+/// [`Selection::genre`]'s: one of the hashtags `?6` in the gallery's
+/// description, matched as `gallery_genre`'s triggers match a public
+/// gallery's (index/schema.rs, V29).
+pub const GENRE_FILTER: &str = "EXISTS (SELECT 1 FROM json_each(?6) t
+  WHERE lower(json_extract(r.value, '$.description')) || ' ' GLOB '*#' || t.value || '[^a-z0-9_]*')";
+
+/// The hashtags `genre_tag` names for the genre `?1`: of the few dozen
+/// the schema alone writes.
+const GENRE_TAGS_SQL: &str = "SELECT tag FROM genre_tag WHERE genre = ?1";
+
+/// [`Selection::tagged`]'s: `?6` in the gallery's description, or in a
+/// comment on it in the space that shows, as Hashtag's public galleries.
+pub fn tagged_filter() -> String {
+    format!(
+        "(json_extract(r.value, '$.description') LIKE ?6
+          OR EXISTS (SELECT 1 FROM private_record c WHERE c.account = r.account
+            AND c.subject = {uri} AND c.collection = '{COMMENT}'
+            AND json_extract(c.value, '$.text') LIKE ?6 AND {shown}))",
+        uri = record_uri("r"),
+        shown = shown("c"),
+    )
+}
+
+/// [`Selection::keyed`]'s: the gallery keyed by one of `?6`.
+pub const KEYED_FILTER: &str = "r.rkey IN (SELECT value FROM json_each(?6))";
+
+impl Selection {
+    /// Every gallery: Following's, Recent's and the profile's.
+    pub fn all() -> Selection {
+        Selection {
+            filter: "1".into(),
+            own: Vec::new(),
+        }
+    }
+
+    /// The galleries in the genre `genre` by their hashtags, those
+    /// `genre_tag` names for it ([`GENRE_FILTER`]). The `genre` classifier
+    /// never scores a private gallery's photos: Clef reads a photo at its
+    /// public CDN URL, which a private one has none of.
+    pub fn genre(r: &Reader, genre: &str) -> rusqlite::Result<Selection> {
+        let tags: Vec<(String,)> = r.all(GENRE_TAGS_SQL, [genre])?;
+        let tags: Vec<String> = tags.into_iter().map(|(t,)| t).collect();
+        Ok(Selection {
+            filter: GENRE_FILTER.into(),
+            own: vec![Sql::Text(list(&tags))],
+        })
+    }
+
+    /// The galleries holding `like`, a `LIKE` pattern ([`tagged_filter`]).
+    pub fn tagged(like: String) -> Selection {
+        Selection {
+            filter: tagged_filter(),
+            own: vec![Sql::Text(like)],
+        }
+    }
+
+    /// The galleries keyed by one of `rkeys`.
+    pub fn keyed<S: AsRef<str>>(rkeys: &[S]) -> Selection {
+        Selection {
+            filter: KEYED_FILTER.into(),
+            own: vec![Sql::Text(list(rkeys))],
+        }
+    }
+
+    /// This selection, of every account ([`merged`]).
+    pub fn each(self) -> impl Fn(&str) -> rusqlite::Result<Option<Selection>> {
+        move |_| Ok(Some(self.clone()))
+    }
 }
 
 /// Each of `?1`'s galleries keyed by one of `?2` in its space, if the
@@ -90,11 +176,13 @@ pub fn reactions_sql() -> String {
     )
 }
 
-/// The accounts but `?1` whose spaces `?1` sees, that it did not mute.
-pub fn seen_sql() -> String {
+/// The accounts whose spaces `?1` sees, that it did not mute: those but
+/// `?1`, and `?1`'s own too where `mine`.
+pub fn seen_sql(mine: bool) -> String {
+    let others = if mine { "" } else { "AND m.account <> ?1" };
     format!(
         "SELECT m.account FROM private_member m
-         WHERE m.did = ?1 AND m.account <> ?1 AND {} AND {}",
+         WHERE m.did = ?1 {others} AND {} AND {}",
         sees("m.account", "?1"),
         unmuted("m.account", "?1"),
     )
@@ -152,18 +240,27 @@ pub fn gallery_of(uri: &str) -> Option<(String, String)> {
     (ours && own).then_some((at.author, at.rkey))
 }
 
-/// A page of `account`'s galleries in its space for the viewer, past the
-/// cursor of `p`, as found for a page ([`drawn`]): none where they do not
-/// see it.
+/// A page of `account`'s galleries in its space that `select` takes, for
+/// the viewer, past the cursor of `p`, as found for a page ([`drawn`]):
+/// none where they do not see it.
 pub(super) fn page(
     r: &Reader,
     p: &Params,
     account: &str,
+    select: &Selection,
 ) -> Result<Vec<(String, String, Found)>, Failure> {
     let (at, after) = p.after(false)?;
     let over = (p.limit() + 1) as i64;
-    let bound = params![account, at, after, over, r.viewer];
-    let rows = pooled_rows(r, &galleries_sql(), bound)?;
+    let mut bound = vec![
+        Sql::Text(account.into()),
+        Sql::Text(at),
+        Sql::Text(after),
+        Sql::Integer(over),
+        r.viewer.map_or(Sql::Null, |v| Sql::Text(v.into())),
+    ];
+    bound.extend(select.own.iter().cloned());
+    let sql = selected_sql(&select.filter);
+    let rows = pooled_rows(r, &sql, rusqlite::params_from_iter(bound))?;
     let space = space_of(account);
     Ok(rows
         .into_iter()
@@ -183,25 +280,262 @@ pub fn actor(r: &Reader, p: &Params, did: &str) -> Result<Value, Failure> {
     let bound = params![r.viewer, at, after, over, did];
     let public: Vec<(String, String, String)> = r.all(&super::feed::actor_sql(), bound)?;
     let mut found = found_public(public);
-    found.extend(page(r, p, did)?);
+    found.extend(page(r, p, did, &Selection::all())?);
     drawn(r, p, found, None)
 }
 
-/// Following: the galleries of the accounts the viewer follows
-/// ([`super::feed::following_sql`]) and those in the spaces of the private
-/// accounts they see, that they did not mute, the latest first.
-pub fn following(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    let viewer = r.signed_in()?;
-    let (at, after) = p.after(false)?;
-    let over = (p.limit() + 1) as i64;
-    let bound = params![viewer, at, after, over];
-    let public: Vec<(String, String, String)> = r.all(&super::feed::following_sql(), bound)?;
+/// A page of a feed, the latest first, by one cursor across both:
+/// `public`, its public galleries (a [`super::feed::chronological`]
+/// page), and of each private account whose space the viewer sees and
+/// that they did not mute (their own too where `mine`), the galleries
+/// there `select` takes of it, where it takes any; none signed out, so
+/// that a page to no one is its public galleries alone.
+pub(super) fn merged(
+    r: &Reader,
+    p: &Params,
+    public: Vec<(String, String, String)>,
+    mine: bool,
+    select: impl Fn(&str) -> rusqlite::Result<Option<Selection>>,
+) -> Result<Value, Failure> {
     let mut found = found_public(public);
-    let seen: Vec<(String,)> = r.all(&seen_sql(), [viewer])?;
-    for (account,) in seen {
-        found.extend(page(r, p, &account)?);
+    if let Some(viewer) = r.viewer {
+        let seen: Vec<(String,)> = r.all(&seen_sql(mine), [viewer])?;
+        for (account,) in seen {
+            if let Some(selection) = select(&account)? {
+                found.extend(page(r, p, &account, &selection)?);
+            }
+        }
     }
     drawn(r, p, found, None)
+}
+
+/// The Camera feed's [`Selection`] of `account`'s galleries: those with a
+/// photo whose EXIF there names the camera `camera`, by its cleaned name
+/// ([`camera::clean`]), as a public gallery's names it; none where none
+/// does. Read from the account's items and EXIF whole, as drawing its
+/// galleries reads them ([`Reader::private_galleries`]).
+pub(super) fn shot_with(
+    r: &Reader,
+    account: &str,
+    camera: &str,
+) -> rusqlite::Result<Option<Selection>> {
+    let own = |collection: &str| pooled_rows(r, &own_sql(), params![account, collection]);
+    let named = |v: &Value| {
+        let (make, model) = (v["make"].as_str()?, v["model"].as_str()?);
+        Some(camera::clean(&format!("{make} {model}")))
+    };
+    let photos: HashSet<String> = own(EXIF)?
+        .into_iter()
+        .filter(|e| named(&e.value).as_deref() == Some(camera))
+        .filter_map(|e| e.value["photo"].as_str().map(str::to_string))
+        .collect();
+    if photos.is_empty() {
+        return Ok(None);
+    }
+    let mut rkeys: Vec<String> = own(ITEM)?
+        .into_iter()
+        .filter(|i| i.value["item"].as_str().is_some_and(|p| photos.contains(p)))
+        .filter_map(|i| i.value["gallery"].as_str().and_then(gallery_of))
+        .filter(|(of, _)| of == account)
+        .map(|(_, rkey)| rkey)
+        .collect();
+    rkeys.sort_unstable();
+    rkeys.dedup();
+    Ok((!rkeys.is_empty()).then(|| Selection::keyed(&rkeys)))
+}
+
+/// The viewer `?1`'s favorites in the spaces they see, the latest first,
+/// `?2` of them: each its subject and when, as a Julian day.
+pub fn seeds_sql() -> String {
+    format!(
+        "SELECT r.subject, julianday(r.created_at) FROM private_record r
+         WHERE r.did = ?1 AND r.collection = '{FAVORITE}' AND {} AND {}
+         ORDER BY r.created_at DESC LIMIT ?2",
+        shown("r"),
+        sees("r.account", "?1"),
+    )
+}
+
+/// Who but `?3` favorited any of `?2` in `?1`'s space, and when, as a
+/// Julian day, the latest first.
+pub fn colikers_sql() -> String {
+    format!(
+        "SELECT r.did, r.subject, julianday(r.created_at) FROM private_record r
+         WHERE r.account = ?1 AND r.subject IN (SELECT value FROM json_each(?2))
+           AND r.collection = '{FAVORITE}' AND r.did <> ?3 AND {}
+         ORDER BY r.created_at DESC",
+        shown("r"),
+    )
+}
+
+/// Each favorite of the co-favoriters `?1` in the spaces the viewer `?3`
+/// sees, other than of the seeds `?2`: who made it, of what, when, and
+/// its URI.
+pub fn paths_sql() -> String {
+    format!(
+        "SELECT r.did, r.subject, r.created_at, {} FROM private_record r
+         WHERE r.did IN (SELECT value FROM json_each(?1)) AND r.collection = '{FAVORITE}'
+           AND r.subject NOT IN (SELECT value FROM json_each(?2)) AND {} AND {}",
+        record_uri("r"),
+        shown("r"),
+        sees("r.account", "?3"),
+    )
+}
+
+/// How many favorites each of `?1` holds in the spaces the viewer `?2`
+/// sees.
+pub fn likes_sql() -> String {
+    format!(
+        "SELECT r.did, count(*) FROM private_record r
+         WHERE r.did IN (SELECT value FROM json_each(?1)) AND r.collection = '{FAVORITE}'
+           AND {} AND {}
+         GROUP BY r.did",
+        shown("r"),
+        sees("r.account", "?2"),
+    )
+}
+
+/// SQL of how many favorited `r`, a gallery's row of `private_record`, in
+/// its space.
+fn favorited(r: &str) -> String {
+    format!(
+        "(SELECT count(*) FROM private_record f WHERE f.account = {r}.account
+           AND f.subject = {} AND f.collection = '{FAVORITE}' AND {})",
+        record_uri(r),
+        shown("f"),
+    )
+}
+
+/// Which of `?1`'s galleries keyed by one of `?2` in its space the viewer
+/// `?3` sees, not muting it: each its URI, how many hours old it is and
+/// how many favorited it.
+pub fn reached_sql() -> String {
+    format!(
+        "SELECT {}, (julianday('now') - julianday(r.created_at)) * 24, {}
+         FROM private_record r
+         WHERE r.account = ?1 AND r.did = ?1 AND r.collection = '{GALLERY}'
+           AND r.rkey IN (SELECT value FROM json_each(?2)) AND {} AND {} AND {}",
+        record_uri("r"),
+        favorited("r"),
+        shown("r"),
+        sees("?1", "?3"),
+        unmuted("?1", "?3"),
+    )
+}
+
+/// `?1`'s galleries in its space made since `?2`, if the viewer `?3` sees
+/// it: each its URI, how many favorited it, and when it was made.
+pub fn cold_sql() -> String {
+    format!(
+        "SELECT {}, {}, r.created_at FROM private_record r
+         WHERE r.account = ?1 AND r.collection = '{GALLERY}' AND r.did = ?1
+           AND r.created_at > ?2 AND {} AND {}",
+        record_uri("r"),
+        favorited("r"),
+        shown("r"),
+        sees("?1", "?3"),
+    )
+}
+
+/// The private account whose space the record `uri` names is in.
+fn account_of(uri: &str) -> Option<String> {
+    let at = SpaceRecordUri::parse(uri).ok()?;
+    (at.space.kind == KIND && at.space.skey == KEY).then_some(at.space.authority)
+}
+
+/// `uris`, records in private accounts' spaces, by account, in its order.
+fn by_account<'a>(uris: &[&'a str]) -> BTreeMap<String, Vec<&'a str>> {
+    let mut by: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for uri in uris {
+        if let Some(account) = account_of(uri) {
+            by.entry(account).or_default().push(uri);
+        }
+    }
+    by
+}
+
+/// For You's seeds in spaces: the viewer's latest `n` favorites in the
+/// spaces they see, each its subject and when, as a Julian day.
+pub(super) fn seeds(
+    r: &Reader,
+    viewer: &str,
+    n: i64,
+) -> rusqlite::Result<Vec<(String, Option<f64>)>> {
+    r.all(&seeds_sql(), params![viewer, n])
+}
+
+/// Who but the viewer favorited the subjects `subjects` in private
+/// accounts' spaces: each who, of what, and when, as a Julian day, the
+/// latest first in each space.
+pub(super) fn colikers(
+    r: &Reader,
+    viewer: &str,
+    subjects: &[&str],
+) -> rusqlite::Result<Vec<(String, String, Option<f64>)>> {
+    let mut rows = Vec::new();
+    for (account, of) in by_account(subjects) {
+        rows.extend(r.all(&colikers_sql(), params![account, list(&of), viewer])?);
+    }
+    Ok(rows)
+}
+
+/// Each favorite of `colikers` in the spaces the viewer sees, other than
+/// of `seeds`: who made it, of what, when, and its URI.
+pub(super) fn paths(
+    r: &Reader,
+    viewer: &str,
+    colikers: &[&str],
+    seeds: &[&str],
+) -> rusqlite::Result<Vec<(String, String, String, String)>> {
+    r.all(&paths_sql(), params![list(colikers), list(seeds), viewer])
+}
+
+/// How many favorites each of `colikers` holds in the spaces the viewer
+/// sees.
+pub(super) fn likes(
+    r: &Reader,
+    viewer: &str,
+    colikers: &[&str],
+) -> rusqlite::Result<Vec<(String, i64)>> {
+    r.all(&likes_sql(), params![list(colikers), viewer])
+}
+
+/// Which of `uris`, galleries in private accounts' spaces, the viewer may
+/// see and did not post, as For You holds a public gallery to
+/// ([`super::foryou::shown_sql`]): each with how many hours old it is and
+/// how many favorited it in its space.
+pub(super) fn reached(
+    r: &Reader,
+    viewer: &str,
+    uris: &[&str],
+) -> rusqlite::Result<Vec<(String, Option<f64>, i64)>> {
+    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (account, rkey) in uris.iter().filter_map(|u| gallery_of(u)) {
+        if account != viewer {
+            by.entry(account).or_default().push(rkey);
+        }
+    }
+    let mut rows = Vec::new();
+    for (account, rkeys) in by {
+        rows.extend(r.all(&reached_sql(), params![account, list(&rkeys), viewer])?);
+    }
+    Ok(rows)
+}
+
+/// For You's cold start in spaces: the galleries made since `since` in
+/// the spaces of the accounts but the viewer's own that they see and did
+/// not mute, each with how many favorited it there and when it was made.
+pub(super) fn cold(
+    r: &Reader,
+    viewer: &str,
+    since: &str,
+) -> rusqlite::Result<Vec<(String, i64, String)>> {
+    let seen: Vec<(String,)> = r.all(&seen_sql(false), [viewer])?;
+    let mut rows = Vec::new();
+    for (account,) in seen {
+        rows.extend(r.all(&cold_sql(), params![account, since, viewer])?);
+    }
+    Ok(rows)
 }
 
 /// `social.grain.gallery.getFavorites` of a gallery in a private account's
@@ -367,6 +701,22 @@ impl Reader<'_> {
         Ok(uris.iter().filter_map(|u| views.remove(*u)).collect())
     }
 
+    /// The galleries `uris` name, public ([`Reader::galleries_at`]) or in
+    /// private accounts' spaces ([`Reader::private_galleries_at`]), as
+    /// `galleryView`s in that order, those the viewer may not see left
+    /// out.
+    pub fn galleries_anywhere_at(&self, uris: &[&str]) -> rusqlite::Result<Vec<Value>> {
+        let (private, public): (Vec<&str>, Vec<&str>) =
+            uris.iter().partition(|u| gallery_of(u).is_some());
+        let mut views: HashMap<String, Value> = HashMap::new();
+        let drawn = self.galleries_at(&public)?.into_iter();
+        for view in drawn.chain(self.private_galleries_at(&private)?) {
+            let uri = view["uri"].as_str().unwrap_or_default().to_string();
+            views.insert(uri, view);
+        }
+        Ok(uris.iter().filter_map(|u| views.remove(*u)).collect())
+    }
+
     /// The photo `uri` names in the space `s` says, as a `photoView`, if
     /// it is one of the account's there.
     fn private_photo(&self, s: &Spaced, uri: &str) -> Option<Value> {
@@ -418,12 +768,24 @@ pub fn queries() -> Vec<String> {
     let (favorites, favorites_count) = favorites_sql();
     let (thread, thread_count) = thread_sql();
     vec![
-        galleries_sql(),
+        selected_sql("1"),
+        selected_sql(GENRE_FILTER),
+        selected_sql(&tagged_filter()),
+        selected_sql(KEYED_FILTER),
+        selected_sql(&super::location::by_name("Paris, FR", &super::location::PRIVATE).0),
+        selected_sql(&super::location::cell_filter(&super::location::PRIVATE)),
         keyed_sql(),
         count_sql(),
         own_sql(),
         reactions_sql(),
-        seen_sql(),
+        seen_sql(false),
+        seen_sql(true),
+        seeds_sql(),
+        colikers_sql(),
+        paths_sql(),
+        likes_sql(),
+        reached_sql(),
+        cold_sql(),
         favorites,
         favorites_count,
         thread,

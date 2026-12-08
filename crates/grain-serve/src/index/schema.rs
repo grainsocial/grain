@@ -139,7 +139,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33,
+    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34,
 ];
 
 const V1: &str = "
@@ -1074,4 +1074,11 @@ CREATE TABLE private_takedown (
   PRIMARY KEY (account, subject)) WITHOUT ROWID;
 ALTER TABLE report ADD COLUMN records TEXT;
 CREATE INDEX private_record_did ON private_record (did, account);
+";
+
+/// The feeds' private galleries ([`crate::read::private`]): each
+/// account's favorites in every space by when made (`private_record_by`),
+/// which For You starts from and follows to what else they favorited.
+const V34: &str = "
+CREATE INDEX private_record_by ON private_record (did, collection, created_at);
 ";

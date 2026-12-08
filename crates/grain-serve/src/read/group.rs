@@ -1290,7 +1290,8 @@ pub fn own(r: &Reader, p: &Params, did: &str) -> Result<Value, Failure> {
     let bound = params![r.viewer, at, after, over, did];
     let public: Vec<(String, String, String)> = r.all(&super::feed::actor_sql(), bound)?;
     let mut found = found_public(public);
-    found.extend(super::private::page(r, p, did)?);
+    let all = super::private::Selection::all();
+    found.extend(super::private::page(r, p, did, &all)?);
     let (_, rkey) = pool_cursor(&after);
     let rows: Vec<(String, String, String, String, String, String)> =
         r.all(&own_pool_sql(), params![did, at, rkey, over])?;

@@ -3,11 +3,14 @@
 //!
 //! A feed's URI is `at://<the server's DID>/social.grain.feed.generator/<name>`.
 //! The chronological feeds page by a cursor naming the last gallery's sort
-//! key and URI; For You, which ranks rather than sorts, by an offset.
+//! key and URI; For You, which ranks rather than sorts, by an offset. Each
+//! holds, beside the public galleries, those in the spaces of the private
+//! accounts the viewer sees that it takes ([`super::private`]).
 
 use super::moderation::{shown, unblocked, unhidden, unhidden_by_author, unmuted, unmuted_groups};
+use super::private::Selection;
 use super::views::put;
-use super::{Params, Reader, camera, foryou, list, location, page};
+use super::{Params, Reader, camera, foryou, list, location};
 use crate::xrpc::Failure;
 use axum::http::StatusCode;
 use rusqlite::types::Value as Sql;
@@ -199,48 +202,65 @@ pub fn chronological(from: &str, uri: &str, key: &str, tie: &str, filter: &str) 
     )
 }
 
-/// The galleries of `sql`, a [`chronological`] page, with `own` the
-/// feed's parameters from `?5`.
-pub fn run(r: &Reader, p: &Params, sql: &str, own: Vec<Sql>) -> Result<Value, Failure> {
-    let limit = p.limit();
+/// The rows of `sql`, a [`chronological`] page, with `own` the feed's
+/// parameters from `?5`: each gallery's URI, key and tie.
+pub fn rows(
+    r: &Reader,
+    p: &Params,
+    sql: &str,
+    own: Vec<Sql>,
+) -> Result<Vec<(String, String, String)>, Failure> {
     let (at, after) = p.after(false)?;
     let mut bound = vec![
         r.viewer.map_or(Sql::Null, |v| Sql::Text(v.into())),
         Sql::Text(at),
         Sql::Text(after),
-        Sql::Integer((limit + 1) as i64),
+        Sql::Integer((p.limit() + 1) as i64),
     ];
     bound.extend(own);
-    let rows: Vec<(String, String, String)> = r.all(sql, rusqlite::params_from_iter(bound))?;
-    let (rows, cursor) = page(rows, limit, |(_, key, tie)| (key.as_str(), tie.as_str()));
-    let uris: Vec<&str> = rows.iter().map(|(uri, _, _)| uri.as_str()).collect();
-    let mut answer = json!({"items": r.galleries_at(&uris)?});
-    put(&mut answer, "cursor", cursor);
-    Ok(answer)
+    Ok(r.all(sql, rusqlite::params_from_iter(bound))?)
+}
+
+/// A page of a feed: the galleries of `sql`, a [`chronological`] page
+/// with `own` the feed's parameters from `?5`, and those of the private
+/// accounts' spaces the viewer sees that `select` takes, their own among
+/// them, merged by one cursor ([`super::private::merged`]).
+pub fn run(
+    r: &Reader,
+    p: &Params,
+    sql: &str,
+    own: Vec<Sql>,
+    select: impl Fn(&str) -> rusqlite::Result<Option<Selection>>,
+) -> Result<Value, Failure> {
+    let public = rows(r, p, sql, own)?;
+    super::private::merged(r, p, public, true, select)
 }
 
 fn text(s: impl Into<String>) -> Sql {
     Sql::Text(s.into())
 }
 
-/// Recent Galleries: every gallery the viewer may see.
+/// Recent Galleries: every gallery the viewer may see, those in private
+/// accounts' spaces among them.
 pub fn recent_sql() -> String {
     filtered_sql("1")
 }
 
 fn recent(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    run(r, p, &recent_sql(), vec![])
+    run(r, p, &recent_sql(), vec![], Selection::all().each())
 }
 
 /// Following: the galleries of the accounts the viewer follows, and those
-/// in the spaces of the private accounts they see
-/// ([`super::private::following`]).
+/// in the spaces of the private accounts they see but their own
+/// ([`super::private::merged`]).
 pub fn following_sql() -> String {
     filtered_sql("g.did IN (SELECT subject FROM follow WHERE did = ?1)")
 }
 
 fn following(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    super::private::following(r, p)
+    r.signed_in()?;
+    let public = rows(r, p, &following_sql(), vec![])?;
+    super::private::merged(r, p, public, false, Selection::all().each())
 }
 
 /// Actor Galleries: the galleries of the account `?5`, by when it says
@@ -267,7 +287,8 @@ fn actor(r: &Reader, p: &Params) -> Result<Value, Failure> {
 }
 
 /// Hashtag: the galleries whose description, or a comment on which,
-/// holds `?5`'s `#tag`.
+/// holds `?5`'s `#tag`; in private accounts' spaces, so too
+/// ([`Selection::tagged`]).
 pub fn hashtag_sql() -> String {
     filtered_sql(
         "(g.description LIKE ?5
@@ -279,14 +300,17 @@ fn hashtag(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let Some(tag) = p.get("tag") else {
         return Ok(empty());
     };
-    run(r, p, &hashtag_sql(), vec![text(format!("%#{tag}%"))])
+    let like = format!("%#{tag}%");
+    let select = Selection::tagged(like.clone()).each();
+    run(r, p, &hashtag_sql(), vec![text(like)], select)
 }
 
 /// A genre (street, bw, film, landscape, wildlife, architecture), each a
 /// feed of its own: the galleries whose description holds one of the
 /// hashtags the index's `genre_tag` names for the genre `?5`, or whose
 /// photos the `genre` classifier scored past its cutoff
-/// ([`crate::classify`]), as `gallery_genre` keeps them.
+/// ([`crate::classify`]), as `gallery_genre` keeps them; in private
+/// accounts' spaces, by their hashtags alone ([`Selection::genre`]).
 pub fn genre_sql() -> String {
     chronological(
         "gallery_genre gg JOIN gallery g ON g.uri = gg.gallery",
@@ -300,7 +324,8 @@ pub fn genre_sql() -> String {
 /// A page of the genre `name`'s feed, naming the feed (`feed`), for its
 /// page to be titled and described by.
 fn genre(r: &Reader, p: &Params, name: &str) -> Result<Value, Failure> {
-    let mut answer = run(r, p, &genre_sql(), vec![text(name)])?;
+    let select = |_: &str| Selection::genre(r, name).map(Some);
+    let mut answer = run(r, p, &genre_sql(), vec![text(name)], select)?;
     let g = FEEDS
         .iter()
         .find(|g| g.name == name)
@@ -335,9 +360,15 @@ fn groups(r: &Reader, p: &Params) -> Result<Value, Failure> {
 
 /// A page of the galleries in `gallery g` where `filter` holds that the
 /// viewer may see, by when they were posted, unless that is still to
-/// come.
-pub fn filtered(r: &Reader, p: &Params, filter: &str, own: Vec<Sql>) -> Result<Value, Failure> {
-    run(r, p, &filtered_sql(filter), own)
+/// come, and those in private accounts' spaces `select` takes ([`run`]).
+pub fn filtered(
+    r: &Reader,
+    p: &Params,
+    filter: &str,
+    own: Vec<Sql>,
+    select: impl Fn(&str) -> rusqlite::Result<Option<Selection>>,
+) -> Result<Value, Failure> {
+    run(r, p, &filtered_sql(filter), own, select)
 }
 
 /// The page [`filtered`] reads.

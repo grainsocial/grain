@@ -314,10 +314,9 @@ Grain's to decide (field guide 10, "Access control in applications"):
   each at once.
 
 The space's records are kept apart from the public tables, as a group's
-pool is (`pool_record`): search, explore, For You, cameras, locations,
-places, the sitemap and Open Graph images never read them, so nothing
-there can show them. A record of the space is named by its `at:space/`
-URI everywhere Grain names it
+pool is (`pool_record`), and read only through the gate above, per
+viewer. A record of the space is named by its `at:space/` URI everywhere
+Grain names it
 (`at:space/<account>/social.grain.actor.private/self/<author>/<collection>/<rkey>`),
 as the favorites and comments of it name it, and a gallery's view says
 its `space`, as a pool's does. Where they are read
@@ -333,14 +332,63 @@ its `space`, as a pool's does. Where they are read
   `NotFound` to anyone else), its photos, who favorited it
   (`getFavorites`) and its comments (`comment.getThread`), the viewer's
   own favorite of it its `viewer.fav`;
-- the Following timeline, merged and paged with the public galleries as a
-  group's pool is in the Groups feed, of each private account the viewer
-  sees and did not mute;
+- every feed: each shows the viewer everything they may see. Of each
+  private account whose space the viewer sees and that they did not mute,
+  the galleries a feed takes there are merged and paged with its public
+  ones by one cursor, as a group's pool is in the Groups feed (`merged`),
+  drawn as Following draws them, with their pictures, counts, favorites
+  and the viewer's own. Each feed takes them as it takes public ones:
+  - Following: those of each account the viewer follows, not their own,
+    as its public galleries are;
+  - Recent: all of them, the viewer's own too;
+  - the genre feeds (street, bw, film, ...): those whose description
+    holds one of the hashtags `genre_tag` names for the genre, matched as
+    `gallery_genre`'s triggers match a public gallery's. Computed as the
+    feed is read rather than kept in a table of their own: a space is
+    read one account at a time, of the few whose spaces the viewer sees,
+    and the rule is a few dozen tags; a table would be a second copy of
+    each gallery's description to keep in step as spaces are read whole,
+    in part and forgotten. Not by the `genre` classifier, which never scores a
+    private photo: Clef reads a photo at its public CDN URL, which a
+    private photo has none of, and handing it the picture would show it
+    outside the space;
+  - Hashtag: those whose description, or a comment on which in the space
+    that shows, holds the tag;
+  - Camera: those with a photo whose EXIF in the space names the camera,
+    by the name a card gives it (`camera::clean`), read from the
+    account's items and EXIF as drawing its galleries reads them;
+  - Location: those whose cell, or address or place's name, the feed's
+    place names, read from the gallery's `location` and `address` as the
+    public galleries' are;
+  - For You: ranked with the public galleries by the same weights, from
+    the favorites in the spaces the viewer sees: theirs there are seeds,
+    who else favorited those there co-favoriters, those co-favoriters'
+    favorites there paths, and a gallery's favorites there its
+    popularity; the month's most favorited, where the viewer has favorited
+    nothing anyone else has, take in the spaces' galleries by their
+    favorites there. Never the viewer's own, as with public galleries.
+    Only the followers the account approved can favorite in its space, so
+    a private gallery is reached only through them, and its popularity
+    counts theirs alone; there is no classifier score in For You to
+    give it;
 - stories (`getAuthors`, `getStories`, `getStory` of its `at:space/`
   URI, `getArchive`, merged and paged with the public ones, and
   `markViewed`);
 - notifications and push of favorites and comments to the account;
 - the account's log (`social.grain.getLog`, `docs/log.md`).
+
+What lists accounts, groups or places to everyone, rather than the
+galleries one viewer may see, stays as it was, and never reads a space:
+search, suggestions, Explore's shelves of groups, cameras
+(`getCameras`) and places (`getLocations`), the sitemap and Open Graph
+images. Their counts and thumbnails are the network's, the same to each
+who asks: a private gallery counted in a camera's or a place's tile would
+say to anyone that the account posted with it or there, and its picture
+there would show it. Search reads full-text indexes of the network's
+records, and suggestions rank accounts by what anyone can see of them; a
+space's text and favorites in either would be one filter away from
+everyone. A follower finds the account's galleries in the feeds, where
+they would find a public one, and the account itself on its profile.
 
 Signed out, a private account's profile shows its public galleries and
 "This account is private". Signed-out pages are cached at the edge 30

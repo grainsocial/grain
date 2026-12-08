@@ -8,6 +8,7 @@
 //! [`super::chat`] makes. Every answer goes through `common`, so
 //! `harness/answers.mjs` holds it to its lexicon.
 
+mod feeds;
 mod followers;
 mod notices;
 mod reads;

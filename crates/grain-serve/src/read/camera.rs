@@ -3,7 +3,7 @@
 //! the raw string and the name a card shows both
 //! find the same galleries.
 
-use super::feed::{empty, filtered, listed_param};
+use super::feed::{empty, filtered_sql, listed_param, rows};
 use super::moderation::shown;
 use super::{Params, Reader};
 use crate::cdn::THUMBNAIL;
@@ -22,7 +22,8 @@ pub const FILTER: &str =
        WHERE i.gallery = g.uri AND e.make || ' ' || e.model IN (SELECT value FROM json_each(?5)))";
 
 /// Camera: the galleries with a photo taken with the camera `camera`
-/// names, by its raw make and model or its cleaned name.
+/// names, by its raw make and model or its cleaned name; in private
+/// accounts' spaces, by its cleaned name ([`super::private::shot_with`]).
 pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let Some(camera) = p.get("camera") else {
         return Ok(empty());
@@ -34,10 +35,12 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
         .map(|(raw,)| raw)
         .filter(|raw| clean(raw) == target)
         .collect();
-    if raws.is_empty() {
-        return Ok(empty());
-    }
-    filtered(r, p, FILTER, vec![listed_param(&raws)])
+    let public = match raws.is_empty() {
+        true => Vec::new(),
+        false => rows(r, p, &filtered_sql(FILTER), vec![listed_param(&raws)])?,
+    };
+    let select = |account: &str| super::private::shot_with(r, account, &target);
+    super::private::merged(r, p, public, true, select)
 }
 
 /// How many cameras `getCameras` lists.

@@ -5,6 +5,7 @@
 use super::feed::{empty, filtered};
 use super::moderation::{shown, unhidden};
 use super::place::{REGIONS, country_code};
+use super::private::Selection;
 use super::{Params, Reader, list};
 use crate::cdn::THUMBNAIL;
 use crate::xrpc::Failure;
@@ -13,13 +14,20 @@ use serde_json::{Value, json};
 
 /// Location: by `name`, the label a view shows for a place, where the
 /// call gives one and it finds any; otherwise by `location`, an H3 cell,
-/// a city's (resolution 5) taking in each place within it.
+/// a city's (resolution 5) taking in each place within it. The galleries
+/// there in the spaces of the private accounts the viewer sees with them
+/// ([`super::private::merged`]), placed as a public one is.
 pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let name = p.get("name").map(str::trim).unwrap_or_default();
     let location = p.get("location");
     if !name.is_empty() {
-        let (filter, own) = by_name(name);
-        let page = filtered(r, p, &filter, own)?;
+        let (filter, own) = by_name(name, &PUBLIC);
+        let (theirs, own_theirs) = by_name(name, &PRIVATE);
+        let select = Selection {
+            filter: theirs,
+            own: own_theirs,
+        };
+        let page = filtered(r, p, &filter, own, select.each())?;
         if location.is_none() || page["items"].as_array().is_some_and(|i| !i.is_empty()) {
             return Ok(page);
         }
@@ -27,8 +35,40 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let Some(cell) = location else {
         return Ok(empty());
     };
-    filtered(r, p, CELL_FILTER, cells(cell))
+    let select = Selection {
+        filter: cell_filter(&PRIVATE),
+        own: cells(cell),
+    };
+    filtered(r, p, &cell_filter(&PUBLIC), cells(cell), select.each())
 }
+
+/// Where a feed's filter reads a gallery's place: its address and its
+/// location, each a JSON column and the path to it there, its H3 cell,
+/// and the filter's first parameter.
+pub struct Located {
+    address: (&'static str, &'static str),
+    location: (&'static str, &'static str),
+    h3: &'static str,
+    first: usize,
+}
+
+/// A public gallery's, `g` of `gallery`, its filter's parameters from
+/// `?5` ([`super::feed::chronological`]).
+pub const PUBLIC: Located = Located {
+    address: ("g.address", "$"),
+    location: ("g.location", "$"),
+    h3: "g.h3",
+    first: 5,
+};
+
+/// A private account's gallery's, `r` of `private_record`, its filter's
+/// parameters from `?6` ([`super::private::selected_sql`]).
+pub const PRIVATE: Located = Located {
+    address: ("r.value", "$.address"),
+    location: ("r.value", "$.location"),
+    h3: "json_extract(r.value, '$.location.value')",
+    first: 6,
+};
 
 /// One reading of a place's label: the parts of a gallery's address it
 /// would say, and a region the address may have or leave out.
@@ -117,16 +157,17 @@ pub fn spellings(raw: &str) -> Vec<String> {
     all
 }
 
-/// The filter for galleries at the place `name` labels, and its
-/// parameters from `?5`: any reading of it its address says, or a place
-/// named just so.
-fn by_name(name: &str) -> (String, Vec<Sql>) {
+/// The filter for galleries at the place `name` labels, read where `at`
+/// says, and its parameters: any reading of it its address says, or a
+/// place named just so.
+pub fn by_name(name: &str, at: &Located) -> (String, Vec<Sql>) {
     let mut own: Vec<Sql> = Vec::new();
     let mut next = |value: &str| {
         own.push(Sql::Text(value.to_string()));
-        format!("?{}", own.len() + 4)
+        format!("?{}", own.len() + at.first - 1)
     };
-    let field = |f: &str| format!("json_extract(g.address, '$.{f}')");
+    let (address, path) = at.address;
+    let field = |f: &str| format!("json_extract({address}, '{path}.{f}')");
     let mut any: Vec<String> = Vec::new();
     for reading in readings(name) {
         let mut all = Vec::new();
@@ -164,29 +205,36 @@ fn by_name(name: &str) -> (String, Vec<Sql>) {
         }
         any.push(format!("({})", all.join(" AND ")));
     }
+    let (location, path) = at.location;
     any.push(format!(
-        "json_extract(g.location, '$.name') = {}",
+        "json_extract({location}, '{path}.name') = {}",
         next(name)
     ));
     (format!("({})", any.join(" OR ")), own)
 }
 
-/// How many cell ranges [`CELL_FILTER`] reads: the cell itself, and its
+/// How many cell ranges [`cell_filter`] reads: the cell itself, and its
 /// descendants at each finer resolution, 6 to 15.
 const RANGES: usize = 11;
 
-/// What a gallery in the feed has: a cell within one of the ranges `?5`
-/// to `?26` bound, each from its first to its last cell.
-pub const CELL_FILTER: &str = "(g.h3 BETWEEN ?5 AND ?6 OR g.h3 BETWEEN ?7 AND ?8
-     OR g.h3 BETWEEN ?9 AND ?10 OR g.h3 BETWEEN ?11 AND ?12 OR g.h3 BETWEEN ?13 AND ?14
-     OR g.h3 BETWEEN ?15 AND ?16 OR g.h3 BETWEEN ?17 AND ?18 OR g.h3 BETWEEN ?19 AND ?20
-     OR g.h3 BETWEEN ?21 AND ?22 OR g.h3 BETWEEN ?23 AND ?24 OR g.h3 BETWEEN ?25 AND ?26)";
+/// What a gallery in the feed has, read where `at` says: a cell within
+/// one of the [`RANGES`] ranges its parameters bind ([`cells`]), each from
+/// its first to its last cell.
+pub fn cell_filter(at: &Located) -> String {
+    let ranges: Vec<String> = (0..RANGES)
+        .map(|i| {
+            let from = at.first + 2 * i;
+            format!("{} BETWEEN ?{from} AND ?{}", at.h3, from + 1)
+        })
+        .collect();
+    format!("({})", ranges.join(" OR "))
+}
 
 /// The resolution H3 calls a city's, whose cells take in the places
 /// within them.
 const CITY: u64 = 5;
 
-/// The ranges of cells [`CELL_FILTER`] reads for `cell`: the cell itself,
+/// The ranges of cells [`cell_filter`] reads for `cell`: the cell itself,
 /// and where it is a city's, each cell within it, a range a resolution.
 /// H3 numbers a cell's descendants at one resolution in a run, its own
 /// digits then the finer ones, so each run is a range of the hex strings
@@ -486,10 +534,10 @@ pub fn get_locations(r: &Reader, p: &Params) -> Result<Value, Failure> {
 #[cfg(test)]
 pub fn queries() -> Vec<String> {
     use super::feed::filtered_sql;
-    let (named, _) = by_name("The Space Needle, Seattle, Washington, US");
+    let (named, _) = by_name("The Space Needle, Seattle, Washington, US", &PUBLIC);
     vec![
         filtered_sql(&named),
-        filtered_sql(CELL_FILTER),
+        filtered_sql(&cell_filter(&PUBLIC)),
         places_sql(),
         COVERS_SQL.into(),
     ]
@@ -546,7 +594,7 @@ mod tests {
 
     #[test]
     fn a_label_is_read_every_way_it_may_have_been_written() {
-        let (filter, own) = by_name("Paris, FR");
+        let (filter, own) = by_name("Paris, FR", &PUBLIC);
         assert_eq!(
             texts(&own),
             [
@@ -560,7 +608,16 @@ mod tests {
             ]
         );
         assert_eq!(filter.matches(" OR ").count(), 2);
-        let (_, own) = by_name("Seattle, Washington, US");
+        assert!(filter.contains("json_extract(g.address, '$.locality')"));
+        assert!(filter.contains("?5") && filter.contains("?11") && !filter.contains("?12"));
+        // A private gallery's, read from its record, its parameters after
+        // its page's five.
+        let (private, theirs) = by_name("Paris, FR", &PRIVATE);
+        assert_eq!(texts(&theirs), texts(&own));
+        assert!(private.contains("json_extract(r.value, '$.address.locality')"));
+        assert!(private.contains("json_extract(r.value, '$.location.name') = ?12"));
+        assert!(!private.contains("?5)") && !private.contains("?5 "));
+        let (_, own) = by_name("Seattle, Washington, US", &PUBLIC);
         assert_eq!(
             texts(&own),
             [
@@ -577,11 +634,23 @@ mod tests {
                 "Seattle, Washington, US"
             ]
         );
-        let (_, own) = by_name("Waldport");
+        let (_, own) = by_name("Waldport", &PUBLIC);
         assert_eq!(texts(&own), ["WALDPORT", "Waldport", "Waldport"]);
-        let (filter, own) = by_name(" , ");
+        let (filter, own) = by_name(" , ", &PUBLIC);
         assert_eq!(texts(&own), [" , "]);
         assert!(!filter.contains("address"));
+    }
+
+    #[test]
+    fn a_cell_is_read_from_a_public_gallery_or_a_private_ones_record() {
+        let public = cell_filter(&PUBLIC);
+        assert!(public.starts_with("(g.h3 BETWEEN ?5 AND ?6 OR "));
+        assert!(public.ends_with(" OR g.h3 BETWEEN ?25 AND ?26)"));
+        let private = cell_filter(&PRIVATE);
+        let h3 = "json_extract(r.value, '$.location.value')";
+        assert!(private.starts_with(&format!("({h3} BETWEEN ?6 AND ?7 OR ")));
+        assert!(private.ends_with(&format!(" OR {h3} BETWEEN ?26 AND ?27)")));
+        assert_eq!(cells("8a28a98a4c67fff").len(), 2 * RANGES);
     }
 
     #[test]

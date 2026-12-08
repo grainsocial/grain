@@ -95,7 +95,7 @@
 					}
 				},
 				"mine": "response.gallery.creator.did",
-				"unless": "response.gallery.crossPost",
+				"unless": "response.gallery.space",
 				"fresh": true
 			},
 			{

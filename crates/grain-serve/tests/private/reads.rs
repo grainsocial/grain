@@ -15,7 +15,7 @@ const FAVORITES: &str = "/xrpc/social.grain.gallery.getFavorites";
 const THREAD: &str = "/xrpc/social.grain.comment.getThread";
 
 /// A picture, as a PNG.
-fn png() -> Vec<u8> {
+pub(super) fn png() -> Vec<u8> {
     let picture = image::RgbImage::from_pixel(2, 2, image::Rgb([10, 120, 200]));
     let mut out = std::io::Cursor::new(Vec::new());
     picture.write_to(&mut out, image::ImageFormat::Png).unwrap();
@@ -24,7 +24,13 @@ fn png() -> Vec<u8> {
 
 /// `who` writes `record` of `collection` into `space`: its URI, grain-serve
 /// told of it.
-async fn wrote(w: &World, who: &Person, space: &str, collection: &str, record: Value) -> String {
+pub(super) async fn wrote(
+    w: &World,
+    who: &Person,
+    space: &str,
+    collection: &str,
+    record: Value,
+) -> String {
     let uri = super::write(w, who, space, collection, record).await;
     refresh(w, who, &uri).await;
     uri
@@ -43,7 +49,7 @@ async fn post(w: &World, who: &Person, space: &str, title: &str) -> String {
 }
 
 /// The feed `name` as `who`, or signed out: its galleries' URIs.
-async fn feed(w: &World, who: Option<&Person>, name: &str, query: &str) -> Vec<String> {
+pub(super) async fn feed(w: &World, who: Option<&Person>, name: &str, query: &str) -> Vec<String> {
     let uri = format!("at://{}/social.grain.feed.generator/{name}", w.did);
     let path = format!("/xrpc/social.grain.feed.getFeed?feed={}{query}", q(&uri));
     let out = match who {
@@ -172,8 +178,8 @@ async fn a_private_accounts_galleries_show_to_it_and_the_followers_it_approved_a
     assert_eq!(thread["comments"][0]["text"], "lovely");
     assert_eq!(thread["comments"][0]["space"], space.as_str());
     assert_eq!(thread["space"], space.as_str());
-    // Nowhere else: not in Recent Galleries.
-    assert!(feed(&w, Some(&bob), "recent", "").await.is_empty());
+    // And in Recent Galleries, as in every feed (`feeds.rs`).
+    assert_eq!(feed(&w, Some(&bob), "recent", "").await, [rides.as_str()]);
 
     // A block either way hides it from bob at once, and shows it again
     // once gone.

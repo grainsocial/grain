@@ -2,18 +2,28 @@
 //! did, ranked with spacecowboy17's weights; and where the viewer has favorited nothing
 //! anyone else has, the month's most favorited.
 //!
+//! The galleries in the spaces of the private accounts the viewer sees
+//! are ranked with the public ones by the same weights, from their
+//! favorites there ([`super::private`]): the viewer's own there are seeds
+//! beside their public ones, who else favorited those there are
+//! co-favoriters, their favorites there are paths, and a gallery's
+//! favorites there its popularity. Only those the account approved can
+//! favorite it, so its favorites are its followers' alone.
+//!
 //! A ranking reads every favorite of up to a thousand co-favoriters, so it
 //! is kept a minute ([`Rankings`]): the pages after the first, and a page
 //! asked for again, read it rather than rank anew. Each page is held to
-//! what the viewer may see as it is read, so a block, a mute or a label
-//! stands at once.
+//! what the viewer may see as it is read, so a block, a mute, a label, or
+//! a private account's follower removed stands at once.
 
 use super::feed::seen;
+use super::private;
 use super::views::{ago, put};
 use super::{Params, Reader, list};
 use crate::xrpc::Failure;
 use rusqlite::params;
 use serde_json::{Value, json};
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -55,8 +65,9 @@ pub const LIKES_SQL: &str = "SELECT did, count(*) FROM favorite
      WHERE did IN (SELECT value FROM json_each(?1)) GROUP BY did";
 
 /// Each favorite of the co-favoriters `?1` other than of the seeds `?2`,
-/// who made it and of what, the latest first: a path to a gallery.
-pub const PATHS_SQL: &str = "SELECT did, subject FROM favorite
+/// who made it, of what, when, and its URI, the latest first: a path to
+/// a gallery.
+pub const PATHS_SQL: &str = "SELECT did, subject, created_at, uri FROM favorite
      WHERE did IN (SELECT value FROM json_each(?1))
        AND subject NOT IN (SELECT value FROM json_each(?2))
      ORDER BY created_at DESC, uri";
@@ -75,13 +86,15 @@ pub fn shown_sql() -> String {
 }
 
 /// The most favorited galleries since `?2` that the viewer `?1` did not
-/// post, the latest first among those as favorited.
+/// post, the latest first among those as favorited: each with how many
+/// favorited it and when it was posted.
 pub fn cold_sql() -> String {
     format!(
-        "SELECT g.uri FROM gallery g
+        "SELECT g.uri, (SELECT count(*) FROM favorite f WHERE f.subject = g.uri) AS favorited,
+           g.sort_at
+         FROM gallery g
          WHERE g.did != ?1 AND g.sort_at > ?2 AND {}
-         ORDER BY (SELECT count(*) FROM favorite f WHERE f.subject = g.uri) DESC,
-           g.sort_at DESC, g.uri LIMIT ?3 OFFSET ?4
+         ORDER BY favorited DESC, g.sort_at DESC, g.uri LIMIT ?3 OFFSET ?4
          -- sorts: gallery, those since ?2, a window of days, by how many favorited each",
         seen("g")
     )
@@ -150,25 +163,14 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
                 .map(String::as_str)
                 .collect();
             // The page as the viewer may see it now, in its order.
-            let shown: HashSet<String> = r
-                .all::<(String, Option<f64>, i64)>(&shown_sql(), params![viewer, list(&page)])?
-                .into_iter()
-                .map(|(uri, _, _)| uri)
-                .collect();
-            let page = page.into_iter().filter(|u| shown.contains(*u));
+            let shown = visible(r, viewer, &page)?;
+            let page = page.into_iter().filter(|u| shown.contains_key(*u));
             (page.map(str::to_string).collect(), more)
         }
-        None => {
-            let rows: Vec<(String,)> = r.all(
-                &cold_sql(),
-                params![viewer, ago(MONTH_MICROS), (limit + 1) as i64, offset as i64],
-            )?;
-            let more = rows.len() > limit;
-            (rows.into_iter().take(limit).map(|(u,)| u).collect(), more)
-        }
+        None => cold(r, viewer, limit, offset)?,
     };
     let uris: Vec<&str> = uris.iter().map(String::as_str).collect();
-    let mut answer = json!({"items": r.galleries_at(&uris)?});
+    let mut answer = json!({"items": r.galleries_anywhere_at(&uris)?});
     put(
         &mut answer,
         "cursor",
@@ -177,18 +179,87 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     Ok(answer)
 }
 
+/// Which of `uris`, public galleries or in private accounts' spaces, the
+/// viewer may see and did not post, each with how many hours old it is
+/// and how many favorited it.
+fn visible(
+    r: &Reader,
+    viewer: &str,
+    uris: &[&str],
+) -> rusqlite::Result<HashMap<String, (Option<f64>, i64)>> {
+    let mut rows: Vec<(String, Option<f64>, i64)> =
+        r.all(&shown_sql(), params![viewer, list(uris)])?;
+    rows.extend(private::reached(r, viewer, uris)?);
+    Ok(rows
+        .into_iter()
+        .map(|(uri, age, popularity)| (uri, (age, popularity)))
+        .collect())
+}
+
+/// The cold start's page from `offset`, and whether there is more: the
+/// month's most favorited galleries, those in the spaces of the private
+/// accounts the viewer sees among them.
+fn cold(
+    r: &Reader,
+    viewer: &str,
+    limit: usize,
+    offset: usize,
+) -> rusqlite::Result<(Vec<String>, bool)> {
+    let since = ago(MONTH_MICROS);
+    let theirs = private::cold(r, viewer, &since)?;
+    let rows: Vec<(String, i64, String)> = if theirs.is_empty() {
+        let bound = params![viewer, since, (limit + 1) as i64, offset as i64];
+        r.all(&cold_sql(), bound)?
+    } else {
+        // Ranked with the public ones up to the page's end, as the SQL
+        // ranks those.
+        let bound = params![viewer, since, (offset + limit + 1) as i64, 0];
+        let mut rows: Vec<(String, i64, String)> = r.all(&cold_sql(), bound)?;
+        rows.extend(theirs);
+        rows.sort_by(|a, b| {
+            (b.1.cmp(&a.1))
+                .then_with(|| b.2.cmp(&a.2))
+                .then_with(|| a.0.cmp(&b.0))
+        });
+        rows.into_iter().skip(offset).take(limit + 1).collect()
+    };
+    let more = rows.len() > limit;
+    Ok((
+        rows.into_iter().take(limit).map(|(u, _, _)| u).collect(),
+        more,
+    ))
+}
+
+/// Of two times as Julian days, the later first, one unknown last.
+fn latest_first(a: Option<f64>, b: Option<f64>) -> Ordering {
+    let at = |t: Option<f64>| t.unwrap_or(f64::NEG_INFINITY);
+    at(b).total_cmp(&at(a))
+}
+
 /// What there is to show the viewer, best first; none where no one else
 /// favorited what they did before them.
 fn ranked(r: &Reader, viewer: &str) -> rusqlite::Result<Option<Vec<String>>> {
-    let seeds: Vec<(String, Option<f64>)> = r.all(SEEDS_SQL, params![viewer, SEEDS])?;
+    let mut seeds: Vec<(String, Option<f64>)> = r.all(SEEDS_SQL, params![viewer, SEEDS])?;
+    // And theirs in the spaces they see, the latest of both.
+    let theirs = private::seeds(r, viewer, SEEDS)?;
+    if !theirs.is_empty() {
+        seeds.extend(theirs);
+        seeds.sort_by(|a, b| latest_first(a.1, b.1));
+        seeds.truncate(SEEDS as usize);
+    }
     // When the viewer favorited each, the first time where they did twice.
     let mut liked: HashMap<&str, Option<f64>> = HashMap::new();
     for (subject, at) in &seeds {
         liked.insert(subject.as_str(), *at);
     }
     let subjects: Vec<&str> = seeds.iter().map(|(s, _)| s.as_str()).collect();
-    let rows: Vec<(String, String, Option<f64>)> =
+    let mut rows: Vec<(String, String, Option<f64>)> =
         r.all(COLIKERS_SQL, params![viewer, list(&subjects)])?;
+    let theirs = private::colikers(r, viewer, &subjects)?;
+    if !theirs.is_empty() {
+        rows.extend(theirs);
+        rows.sort_by(|a, b| latest_first(a.2, b.2));
+    }
     // Who got to a seed first, or within a day after, and to which.
     let mut colikers: Vec<&str> = Vec::new();
     let mut shared: HashMap<&str, HashSet<&str>> = HashMap::new();
@@ -213,25 +284,30 @@ fn ranked(r: &Reader, viewer: &str) -> rusqlite::Result<Option<Vec<String>>> {
     // The paths, then each gallery they reach held to what the viewer
     // may see once, not once a path: most of the network's favorites
     // may be paths, to a few thousand galleries.
-    let paths: Vec<(String, String)> =
+    let mut paths: Vec<(String, String, String, String)> =
         r.all(PATHS_SQL, params![list(&colikers), list(&subjects)])?;
-    let mut reached: Vec<&str> = paths.iter().map(|(_, g)| g.as_str()).collect();
+    let theirs = private::paths(r, viewer, &colikers, &subjects)?;
+    if !theirs.is_empty() {
+        paths.extend(theirs);
+        paths.sort_by(|a, b| (&b.2, &a.3).cmp(&(&a.2, &b.3)));
+    }
+    let mut reached: Vec<&str> = paths.iter().map(|(_, g, _, _)| g.as_str()).collect();
     reached.sort_unstable();
     reached.dedup();
-    let shown: HashMap<String, (Option<f64>, i64)> = r
-        .all::<(String, Option<f64>, i64)>(&shown_sql(), params![viewer, list(&reached)])?
+    let shown = visible(r, viewer, &reached)?;
+    let mut likes: HashMap<String, i64> = HashMap::new();
+    let counted: Vec<(String, i64)> = r.all(LIKES_SQL, [list(&colikers)])?;
+    for (did, n) in counted
         .into_iter()
-        .map(|(uri, age, popularity)| (uri, (age, popularity)))
-        .collect();
-    let likes: HashMap<String, i64> = r
-        .all::<(String, i64)>(LIKES_SQL, [list(&colikers)])?
-        .into_iter()
-        .collect();
+        .chain(private::likes(r, viewer, &colikers)?)
+    {
+        *likes.entry(did).or_default() += n;
+    }
 
     // Each gallery's score and paths, in the order first reached.
     let mut order: Vec<&str> = Vec::new();
     let mut scores: HashMap<&str, (f64, f64)> = HashMap::new();
-    for (did, gallery) in &paths {
+    for (did, gallery, _, _) in &paths {
         if !shown.contains_key(gallery) {
             continue;
         }
