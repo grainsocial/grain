@@ -197,6 +197,7 @@
 												"maxBytes": 1000000,
 												"maxSide": 2000,
 												"camera": true,
+												"exif": true,
 												"offer": {
 													"items": {
 														"$root": "joins.recent.items"
@@ -212,6 +213,9 @@
 													},
 													"group": {
 														"$": "title"
+													},
+													"exif": {
+														"$": "exif"
 													}
 												},
 												"galleries": {
@@ -654,6 +658,7 @@
 										"maxBytes": 1000000,
 										"maxSide": 2000,
 										"camera": true,
+										"exif": true,
 										"offer": {
 											"items": {
 												"$": "joins.recent.items"
@@ -669,6 +674,9 @@
 											},
 											"group": {
 												"$": "title"
+											},
+											"exif": {
+												"$": "exif"
 											}
 										},
 										"galleries": {
