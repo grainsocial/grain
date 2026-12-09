@@ -28,13 +28,14 @@ queue: first
 # Pushes to main and to a feature/ branch, which keep the caches for the
 # pulls into them, and pulls into either that change the web, the
 # lexicons its views call (web/lexicons links to them), the harness (its
-# formatting), the formatter's config or this file. A pull changing none
-# passes at once, noted as skipped.
+# formatting), the formatter's config, this file, or the native apps'
+# languages and own words, which check-apps.mjs holds to web/words. A pull
+# changing none passes at once, noted as skipped.
 on:
   push: { refs: [refs/heads/main, refs/heads/feature/*] }
   pull:
     base: [refs/heads/main, refs/heads/feature/*]
-    paths: [web/**, lexicons/social/grain/**, lexicons/org/atgrp/**, harness/**, .oxfmtrc.json, .knotless/workflows/web.yml]
+    paths: [web/**, lexicons/social/grain/**, lexicons/org/atgrp/**, harness/**, .oxfmtrc.json, .knotless/workflows/web.yml, ios/project.yml, ios/Grain/*.lproj/**, android/app/src/main/res/xml/locales_config.xml, android/app/src/main/res/values*/strings.xml]
 cache: [web/node_modules, /opt/hud]
 steps:
   - uses: chadtmiller.com/steps/npm-ci@1

@@ -236,6 +236,56 @@ for (const [i, { src } = {}] of (app?.look?.fonts?.faces ?? []).entries()) {
 		fail.push(`${at}: its name's hash isn't its SHA-256's start`);
 }
 
+// The native apps read in Grain's languages, no more and no fewer: iOS's
+// CFBundleLocalizations (ios/project.yml) and Android's locale config
+// (android/app/src/main/res/xml/locales_config.xml) name each language of
+// web/words/grain.social/, so each offers it as the app's language and its
+// web view asks grain.social for it; and beside each but `en`, the words
+// the app itself says: iOS's permission prompts (Grain/<lang>.lproj/
+// InfoPlist.strings), Android's notification channel (res/values-<lang>/strings.xml).
+const wordLangs = Object.keys(words).sort().join(', ');
+const nativeLangs = [
+	[
+		'ios/project.yml CFBundleLocalizations',
+		() =>
+			/CFBundleLocalizations: \[([^\]]*)\]/
+				.exec(readFileSync(new URL('../ios/project.yml', import.meta.url), 'utf8'))?.[1]
+				.split(',')
+				.map((l) => l.trim())
+	],
+	[
+		'android locales_config.xml',
+		() =>
+			[
+				...readFileSync(
+					new URL('../android/app/src/main/res/xml/locales_config.xml', import.meta.url),
+					'utf8'
+				).matchAll(/<locale android:name="([^"]+)"/g)
+			].map((m) => m[1])
+	]
+];
+for (const [where, langsOf] of nativeLangs) {
+	let named;
+	try {
+		named = (langsOf() ?? []).sort().join(', ');
+	} catch (e) {
+		fail.push(`${where}: ${e.message}`);
+		continue;
+	}
+	if (named !== wordLangs)
+		fail.push(`${where}: names ${named || 'none'}, Grain's words are in ${wordLangs}`);
+}
+for (const lang of Object.keys(words).filter((l) => l !== 'en'))
+	for (const file of [
+		`../ios/Grain/${lang}.lproj/InfoPlist.strings`,
+		`../android/app/src/main/res/values-${lang}/strings.xml`
+	])
+		try {
+			readFileSync(new URL(file, import.meta.url));
+		} catch {
+			fail.push(`${file.slice(3)}: missing, the app's own words in ${lang}`);
+		}
+
 if (fail.length) {
 	console.error(fail.join('\n'));
 	process.exit(1);

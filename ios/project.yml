@@ -45,6 +45,12 @@ targets:
         # A story's photo, taken with the camera: the page's file input, which WebKit captures.
         NSCameraUsageDescription: Grain takes a photo with your camera for your story.
         ITSAppUsesNonExemptEncryption: false
+        # The languages Grain reads in, as web/words/grain.social/ has them
+        # (check-apps.mjs holds this list to them): iOS offers them in
+        # Settings → Grain → Language and picks one for the app, and the
+        # shell's web view asks grain.social for it. Every word but the
+        # permission prompts (Grain/<lang>.lproj/InfoPlist.strings) is the site's.
+        CFBundleLocalizations: [en, fr]
     settings:
       base:
         # Grain's own icon, as its iOS app has it (~/code/grain-ios's AppIcon).

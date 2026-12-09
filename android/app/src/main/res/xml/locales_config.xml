@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The languages Grain reads in, as web/words/grain.social/ has them (one
+     <lang>.json each; check-apps.mjs holds this list to them): Android 13
+     on offers them in Settings → Apps → Grain → Language, and the shell's
+     web view asks grain.social for the one chosen. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="fr" />
+</locale-config>
