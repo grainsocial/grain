@@ -13,6 +13,6 @@ let package = Package(
 	name: "HUD",
 	platforms: [.iOS(.v17)],
 	products: [.library(name: "HUD", targets: ["HUD"])],
-	dependencies: [.package(id: "hud.HUDKit", exact: "0.45.1")],
+	dependencies: [.package(id: "hud.HUDKit", exact: "0.46.0")],
 	targets: [.target(name: "HUD", dependencies: [.product(name: "HUDShell", package: "hud.HUDKit")])]
 )
