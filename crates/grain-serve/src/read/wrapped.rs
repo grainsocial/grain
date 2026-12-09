@@ -155,9 +155,15 @@ pub fn given_sql() -> String {
     )
 }
 
-/// The accounts that began following `?1` from `?2` up to `?3`.
-const FOLLOWERS_SQL: &str = "SELECT count(DISTINCT f.did) FROM follow f
-     WHERE f.subject = ?1 AND f.created_at >= ?2 AND f.created_at < ?3";
+/// The accounts that began following `?1` from `?2` up to `?3`, of
+/// follows that count ([`crate::index::private::counts`]).
+pub fn followers_sql() -> String {
+    format!(
+        "SELECT count(DISTINCT f.did) FROM follow f
+         WHERE f.subject = ?1 AND f.created_at >= ?2 AND f.created_at < ?3 AND {}",
+        crate::index::private::counts("f")
+    )
+}
 
 /// The EXIF of each photo in the listed galleries `?1` posted from `?2`
 /// up to `?3`: its make and model, lens and focal length in 35mm, as
@@ -341,7 +347,7 @@ impl Reader<'_> {
             stories: one(STORIES_SQL)?,
             favorites,
             comments,
-            followers: one(FOLLOWERS_SQL)?,
+            followers: one(&followers_sql())?,
         })
     }
 
@@ -889,7 +895,7 @@ pub fn queries() -> Vec<String> {
         top_sql(),
         STORIES_SQL.into(),
         given_sql(),
-        FOLLOWERS_SQL.into(),
+        followers_sql(),
         gear_sql(),
         months_sql(),
         places_sql(),

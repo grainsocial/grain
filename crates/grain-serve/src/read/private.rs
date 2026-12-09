@@ -145,13 +145,14 @@ pub fn keyed_sql() -> String {
     )
 }
 
-/// How many galleries `?1` has in its space, if the viewer `?2` sees it.
+/// How many galleries `?1` has in its space that show, whoever asks: a
+/// private account's count is said to anyone, as `getProfile` asks it of
+/// an account it found private.
 pub fn count_sql() -> String {
     format!(
         "SELECT count(*) FROM private_record r
-         WHERE r.account = ?1 AND r.did = ?1 AND r.collection = '{GALLERY}' AND {} AND {}",
+         WHERE r.account = ?1 AND r.did = ?1 AND r.collection = '{GALLERY}' AND {}",
         shown("r"),
-        sees("?1", "?2"),
     )
 }
 
@@ -730,9 +731,10 @@ impl Reader<'_> {
 
     /// On `view`, the `profileViewDetailed` of `did`: that it is private,
     /// where it is ([`crate::index::private::private`]); its galleries in
-    /// its space counted in its `galleryCount`, where the viewer sees it;
-    /// and, in `stand`, the viewer's state, that their follow of it is a
-    /// request, where it is not approved.
+    /// its space counted in its `galleryCount`, to anyone, as Instagram
+    /// counts a private account's posts; and, in `stand`, the viewer's
+    /// state, that their follow of it is a request, where it is not
+    /// approved.
     pub fn put_private(
         &self,
         view: &mut Value,
@@ -746,9 +748,7 @@ impl Reader<'_> {
         }
         view["visibility"] = "followers".into();
         let counted = |row: &rusqlite::Row| row.get::<_, i64>(0);
-        let hidden: i64 = self
-            .db
-            .query_row(&count_sql(), params![did, self.viewer], counted)?;
+        let hidden: i64 = self.db.query_row(&count_sql(), [did], counted)?;
         let shown = view["galleryCount"].as_i64().unwrap_or_default();
         view["galleryCount"] = (shown + hidden).into();
         let sees = format!("SELECT {}", sees("?1", "?2"));

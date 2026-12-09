@@ -1,14 +1,20 @@
 //! `social.grain.actor.*`: an account's profile, the galleries it
 //! favorited, and who it might follow.
+//!
+//! A follow of a private account counts once the account approves it
+//! ([`crate::index::private::counts`]): its followers, whom its author
+//! follows and "Follows you" leave a request out.
 
 use super::moderation::{shown, unblocked, unhidden, unmuted};
 use super::views::{put, put_avatar};
 use super::{Params, Reader, list, page};
+use crate::index::private::counts;
 use crate::index::records::Json;
 use crate::xrpc::Failure;
 use axum::http::StatusCode;
 use rusqlite::params;
 use serde_json::{Map, Value, json};
+use std::sync::LazyLock;
 
 /// Why an account's profile is not shown, as Bluesky's appview says it:
 /// taken down, here or by its host, deactivated, or deleted.
@@ -31,41 +37,59 @@ pub(super) fn withheld(r: &Reader, did: &str) -> Result<(), Failure> {
 
 /// An account's galleries with photos in them, whether its feed shows
 /// them or not; its followers; and whom it follows: accounts, however
-/// many records say so.
-const COUNTS: [&str; 3] = [
-    "SELECT count(*) FROM gallery g WHERE g.did = ?1
-     AND EXISTS (SELECT 1 FROM gallery_item i WHERE i.gallery = g.uri)",
-    "SELECT count(DISTINCT did) FROM follow WHERE subject = ?1",
-    "SELECT count(DISTINCT subject) FROM follow WHERE did = ?1",
-];
+/// many records say so, of follows that count.
+static COUNTS: LazyLock<[String; 3]> = LazyLock::new(|| {
+    [
+        "SELECT count(*) FROM gallery g WHERE g.did = ?1
+         AND EXISTS (SELECT 1 FROM gallery_item i WHERE i.gallery = g.uri)"
+            .into(),
+        format!(
+            "SELECT count(DISTINCT f.did) FROM follow f WHERE f.subject = ?1 AND {}",
+            counts("f")
+        ),
+        format!(
+            "SELECT count(DISTINCT f.subject) FROM follow f WHERE f.did = ?1 AND {}",
+            counts("f")
+        ),
+    ]
+});
 
 /// Whom an account takes messages from on Germ.
 const GERM: &str =
     "SELECT message_me FROM germ_declaration d WHERE d.did = ?1 ORDER BY d.uri LIMIT 1";
 
-/// The URI of the one record of `table` by `did` naming `subject`.
-const RELATION: &[(&str, &str)] = &[
-    (
-        "following",
-        "SELECT uri FROM follow WHERE did = ?1 AND subject = ?2 ORDER BY uri LIMIT 1",
-    ),
-    (
-        "followedBy",
-        "SELECT uri FROM follow WHERE did = ?2 AND subject = ?1 ORDER BY uri LIMIT 1",
-    ),
-    (
-        "blocking",
-        "SELECT uri FROM block WHERE did = ?1 AND subject = ?2 ORDER BY uri LIMIT 1",
-    ),
-    (
-        "blockedBy",
-        "SELECT uri FROM block WHERE did = ?2 AND subject = ?1 ORDER BY uri LIMIT 1",
-    ),
-    (
-        "muted",
-        "SELECT subject FROM mute WHERE did = ?1 AND subject = ?2",
-    ),
-];
+/// The URI of the one record of `table` by `did` naming `subject`: of a
+/// viewer `?1` and the account `?2`. `following` is the viewer's follow
+/// either way, a request too (docs/private.md's "Following");
+/// `followedBy` the account's follow of the viewer once it counts.
+static RELATION: LazyLock<[(&str, String); 5]> = LazyLock::new(|| {
+    [
+        (
+            "following",
+            "SELECT uri FROM follow WHERE did = ?1 AND subject = ?2 ORDER BY uri LIMIT 1".into(),
+        ),
+        (
+            "followedBy",
+            format!(
+                "SELECT f.uri FROM follow f WHERE f.did = ?2 AND f.subject = ?1 AND {}
+                 ORDER BY f.uri LIMIT 1",
+                counts("f")
+            ),
+        ),
+        (
+            "blocking",
+            "SELECT uri FROM block WHERE did = ?1 AND subject = ?2 ORDER BY uri LIMIT 1".into(),
+        ),
+        (
+            "blockedBy",
+            "SELECT uri FROM block WHERE did = ?2 AND subject = ?1 ORDER BY uri LIMIT 1".into(),
+        ),
+        (
+            "muted",
+            "SELECT subject FROM mute WHERE did = ?1 AND subject = ?2".into(),
+        ),
+    ]
+});
 
 /// `social.grain.actor.getProfile`: the account, its counts, whom it
 /// takes messages from on Germ, and, for a viewer other than itself, how
@@ -84,7 +108,7 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
         .remove(&did)
         .expect("an actor for each DID asked");
     let count = |sql: &str| r.db.query_row(sql, [&did], |row| row.get::<_, i64>(0));
-    let [galleries, followers, follows] = COUNTS;
+    let [galleries, followers, follows] = &*COUNTS;
     let (galleries, followers, follows) = (count(galleries)?, count(followers)?, count(follows)?);
     let germ: Vec<(Option<Json>,)> = r.all(GERM, [&did])?;
     let mut view = json!({
@@ -114,7 +138,7 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
     // The viewer, unless they are the account itself.
     let other = r.viewer.filter(|v| *v != did);
     let mut stand = Map::new();
-    for (field, sql) in RELATION {
+    for (field, sql) in RELATION.iter() {
         let found: Vec<(String,)> = r.all(sql, params![other, did])?;
         if let Some((uri,)) = found.into_iter().next() {
             stand.insert(field.to_string(), uri.into());
@@ -251,9 +275,14 @@ pub fn popular_sql() -> String {
     )
 }
 
-/// How many follow each of `?1`.
-pub const FOLLOWERS_SQL: &str = "SELECT subject, count(DISTINCT did) FROM follow
-     WHERE subject IN (SELECT value FROM json_each(?1)) GROUP BY subject";
+/// How many follow each of `?1`, of follows that count.
+static FOLLOWERS_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT f.subject, count(DISTINCT f.did) FROM follow f
+         WHERE f.subject IN (SELECT value FROM json_each(?1)) AND {} GROUP BY f.subject",
+        counts("f")
+    )
+});
 
 /// `social.grain.actor.getSuggestedFollows`: who `actor` might follow on
 /// grain, those they follow on Bluesky first, then the most followed.
@@ -277,7 +306,7 @@ pub fn get_suggested_follows(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let dids: Vec<&str> = dids.iter().map(String::as_str).collect();
     let actors = r.actors(&dids)?;
     let followers: std::collections::HashMap<String, i64> = r
-        .all::<(String, i64)>(FOLLOWERS_SQL, [list(&dids)])?
+        .all::<(String, i64)>(&FOLLOWERS_SQL, [list(&dids)])?
         .into_iter()
         .collect();
     let items: Vec<Value> = dids
@@ -307,6 +336,6 @@ pub fn queries() -> Vec<String> {
     all.extend(COUNTS.iter().map(|s| s.to_string()));
     all.push(GERM.into());
     all.push(favorites_sql());
-    all.extend([bsky_follows_sql(), popular_sql(), FOLLOWERS_SQL.into()]);
+    all.extend([bsky_follows_sql(), popular_sql(), FOLLOWERS_SQL.clone()]);
     all
 }

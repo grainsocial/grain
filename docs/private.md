@@ -158,6 +158,13 @@ Of a private account, it is a request until the account approves it: a
 follow whose author the space's member list does not name, and the
 account has not denied.
 
+A follow of a private account counts once approved alone, as on
+Instagram (`counts` in `index/private.rs`): a request, or one denied or
+removed, is in neither the account's followers nor whom its author
+follows, their lists or their counts (`getProfile`, `getFollowers`,
+`getFollowing`, `getKnownFollowers`, suggestions and Wrapped), and the
+account's follow of its author is no "Follows you" (`viewer.followedBy`).
+
 - **Approve**, in the account's Follow requests: `members` `put`, the
   follower reading and writing. Their follow then counts.
 - **Deny**: a row of `follow_denied` (the account, the follower, when),
@@ -174,9 +181,9 @@ account has not denied.
   member list without someone it named reading before, keeps a
   `follow_denied` row for them, so that their follow, which still stands,
   does not come back as a request. In `getFollowers` of the viewer's own
-  followers, while private, each carries `approved` (true where the member
-  list names them reading, false for a request or one denied), and
-  Remove is offered on approved rows alone.
+  followers, while private, each carries `approved`, the member list
+  naming them reading, as all it lists are, and Remove is offered on
+  them.
 - **Unfollow**: the follower deletes their follow. Only the authority can
   take a member out (8.3), so the member list still names them; Grain
   shows the space only to members whose follow stands, so they see nothing
@@ -331,7 +338,8 @@ its `space`, as a pool's does. Where they are read
 
 - the account's profile: `getProfile` says `visibility: followers` of an
   account that is private, to anyone, and counts its private galleries
-  in `galleryCount` to those who see them; its galleries (the actor
+  in `galleryCount` to anyone, as Instagram counts a private account's
+  posts; its galleries (the actor
   feed) are its public ones and, to those who see the space, its
   private ones, newest first, paged by one cursor, wearing no badge (the
   lock by the account's name says it is private);

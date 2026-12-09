@@ -13,6 +13,8 @@
 //! A private account's follow requests ([`get_follow_requests`]) are the
 //! follows of it by accounts its space's member list does not name, that
 //! it has not denied since they followed, of those shown and unblocked.
+//! A follow counts in its followers, and in whom its author follows, once
+//! approved ([`crate::index::private::counts`]): neither lists a request.
 
 use super::moderation::{shown, unblocked};
 use super::views::{put, put_avatar};
@@ -78,13 +80,14 @@ impl Way {
     }
 
     /// A page of the accounts listed, the latest follow first, and how
-    /// many they are in all.
+    /// many they are in all, of follows that count.
     pub fn sql(self) -> (String, String) {
         let (listed, of) = self.columns();
         let filter = format!(
-            "f.{of} = ?1 AND {} AND {}",
+            "f.{of} = ?1 AND {} AND {} AND {}",
             shown(&format!("f.{listed}")),
-            unblocked(&format!("f.{listed}"), "?2")
+            unblocked(&format!("f.{listed}"), "?2"),
+            crate::index::private::counts("f"),
         );
         let rows = format!(
             "SELECT f.{listed}, f.created_at, f.uri FROM follow f WHERE {filter}
@@ -129,8 +132,7 @@ const APPROVED_SQL: &str = "SELECT did FROM private_member
 
 /// Marks each of `items`, followers of `did`, the viewer, `approved`
 /// where its space's member list names it reading, as Remove follower
-/// is offered on, and not where it does not: a request, or one denied.
-/// Nothing where `did` is not private.
+/// is offered on. Nothing where `did` is not private.
 fn approve(r: &Reader, did: &str, items: &mut [Value]) -> rusqlite::Result<()> {
     if !r
         .db
@@ -159,14 +161,16 @@ pub fn get_following(r: &Reader, p: &Params) -> Result<Value, Failure> {
 }
 
 /// The followers of `?1` the viewer `?2` follows, the latest follow
-/// first, one row an account.
+/// first, one row an account, of follows that count both ways.
 pub fn known_sql() -> String {
     format!(
         "SELECT f.did FROM follow f JOIN follow v ON v.did = ?2 AND v.subject = f.did
-         WHERE f.subject = ?1 AND {} AND {}
+         WHERE f.subject = ?1 AND {} AND {} AND {} AND {}
          GROUP BY f.did ORDER BY max(f.created_at) DESC, f.did LIMIT ?3",
         shown("f.did"),
-        unblocked("f.did", "?2")
+        unblocked("f.did", "?2"),
+        crate::index::private::counts("f"),
+        crate::index::private::counts("v"),
     )
 }
 

@@ -18,7 +18,7 @@
         "viewer": { "type": "ref", "ref": "#viewerState" },
         "approved": {
           "type": "boolean",
-          "description": "In getFollowers of the viewer's own followers, where the viewer is private: whether its space's member list names this follower reading (true), or not, a request or one denied (false). Absent in every other listing."
+          "description": "In getFollowers of the viewer's own followers, where the viewer is private: whether its space's member list names this follower reading. A private account's followers are those it approved, so true of each it lists; its requests are getFollowRequests'. Absent in every other listing."
         }
       }
     },

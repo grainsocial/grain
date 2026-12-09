@@ -113,7 +113,8 @@ async fn a_private_accounts_galleries_show_to_it_and_the_followers_it_approved_a
     )
     .await;
 
-    // Her profile says she is private, to anyone; the follow button reads
+    // Her profile says she is private, to anyone, and counts her private
+    // gallery to anyone, as Instagram counts posts; the follow button reads
     // Following, Requested, or Request.
     let path = format!("{PROFILE}?actor={}", alice.did);
     let to_bob = w.ok(&bob, &path).await;
@@ -123,11 +124,12 @@ async fn a_private_accounts_galleries_show_to_it_and_the_followers_it_approved_a
     assert!(to_bob["viewer"].get("followRequested").is_none());
     let to_carol = w.ok(&carol, &path).await;
     assert_eq!(to_carol["viewer"]["followRequested"], true);
-    assert_eq!(to_carol["galleryCount"], 0);
+    assert_eq!(to_carol["galleryCount"], 1);
     let to_dave = w.ok(&dave, &path).await;
     assert!(to_dave.get("viewer").is_none());
     let (status, out) = w.anyone(&path).await;
     assert_eq!((status, &out["visibility"]), (200, &json!("followers")));
+    assert_eq!(out["galleryCount"], 1);
     assert_eq!(w.ok(&alice, &path).await["galleryCount"], 1);
     // A public account's says nothing of it.
     let public = w.ok(&alice, &format!("{PROFILE}?actor={}", dave.did)).await;

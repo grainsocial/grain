@@ -108,6 +108,20 @@ pub fn sees(account: &str, viewer: &str) -> String {
     )
 }
 
+/// SQL that holds where the follow `f` (a row of `follow`) counts, as
+/// docs/private.md's "Following" has it: a follow of an account not
+/// private ([`private`]), or by an account its space's member list names
+/// reading. A follow of a private account by no member is a request, or
+/// one denied or removed, and counts nowhere: not among the account's
+/// followers, nor among whom its author follows.
+pub fn counts(f: &str) -> String {
+    format!(
+        "(NOT {private} OR EXISTS (SELECT 1 FROM private_member cm
+           WHERE cm.account = {f}.subject AND cm.did = {f}.did AND cm.read = 1))",
+        private = private(&format!("{f}.subject")),
+    )
+}
+
 /// SQL of the `at:space/` URI of `r`, a row of `private_record`.
 pub fn record_uri(r: &str) -> String {
     format!(
