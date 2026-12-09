@@ -19,15 +19,18 @@ export const init: ServerInit = () => {
 const PUBLIC = 'public, max-age=0, s-maxage=30, stale-while-revalidate=300';
 
 export const handle: Handle = async ({ event, resolve }) => {
-	// The browser's accounts, the one in use refreshed where it lapses soon
-	// (@hud/shell's `Sessions.request`), and its `Accept-Language`, which
-	// each call sends HUD, so the views are drawn in its reader's language.
+	// The language the page is drawn in, among Grain's words (lang.ts): HUD
+	// draws its views in it from the request's `Accept-Language`, which each
+	// call sends on, and its own words (the shell's sign-in errors, a screen
+	// needing an account) in it as `Sessions.request` is told.
 	const accept = event.request.headers.get('accept-language');
-	const hud = await SESSIONS.request(event.cookies, accept);
+	const lang = drawn(accept, LANGS);
+	event.locals.lang = lang;
+	// The browser's accounts, the one in use refreshed where it lapses soon (@hud/shell's `Sessions.request`).
+	const hud = await SESSIONS.request(event.cookies, accept, lang);
 	event.locals.hud = hud;
 	// The account's own scheme: read only beside a session, so it alone never changes a page anyone else is sent.
 	event.locals.scheme = hud.scheme;
-	const lang = drawn(accept, LANGS);
 	// The app file in that language, which the page is drawn with (server/app.ts).
 	event.locals.app = appFor(lang);
 

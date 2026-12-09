@@ -21,6 +21,7 @@
 		under?: Promise<Answer> | null;
 		data: {
 			app: App;
+			lang: string;
 			signedIn: boolean;
 			origin: string;
 			now: number;
@@ -116,6 +117,7 @@
 
 <Shell
 	app={data.app}
+	lang={data.lang}
 	host={HOST}
 	{navigation}
 	{screen}

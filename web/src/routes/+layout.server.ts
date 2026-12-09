@@ -2,8 +2,8 @@ import { PUBLIC_ORIGIN } from '$app/env/private';
 import { frameData } from '@hud/shell/server';
 
 /**
- * What every page knows: Grain's app file read in the page's language
- * (server/app.ts), so the browser hydrates the app the server drew,
+ * What every page knows: its language and Grain's app file read in it
+ * (server/app.ts), so the browser hydrates the app the server drew, HUD's own words in the same language,
  * whether it is drawn for an account, the server's
  * now (its times are drawn from it, so the browser draws them the same as
  * it hydrates), the app's public origin, and, signed in, each tab's badge
@@ -14,7 +14,7 @@ import { frameData } from '@hud/shell/server';
  * drawn in it from the first paint.
  */
 export const load = async ({ locals }) => {
-	const { hud, app } = locals;
+	const { hud, app, lang } = locals;
 	const signedIn = hud.session !== null;
 	const read = await frameData(app, hud, signedIn, !hud.schemeKept);
 	if (read.scheme !== undefined) {
@@ -23,6 +23,7 @@ export const load = async ({ locals }) => {
 	}
 	return {
 		app,
+		lang,
 		signedIn,
 		now: Date.now(),
 		origin: PUBLIC_ORIGIN,
