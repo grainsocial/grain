@@ -1,6 +1,6 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.45.1/schemas/json/app.json",
-	"hud": ">=0.46.0-main.20261209005923.a64391dc9232",
+	"hud": ">=0.46.0-main.20261209073402.e05920b68be9",
 	"domain": "grain.social",
 	"name": "Grain",
 	"head": {
@@ -946,6 +946,9 @@
 		},
 		"privateAccounts": {
 			"description": "Private accounts: the Private account setting, Follow requests and Remove follower, so an account can post to the followers it approves alone"
+		},
+		"storyComposer": {
+			"description": "The new story composer: the camera, text and stickers, each photo its own story"
 		}
 	},
 	"labels": {

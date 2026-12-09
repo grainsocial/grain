@@ -955,9 +955,10 @@ async fn stories_stand_a_day() {
         &ago(120),
         json!({
             "location": {"value": "8a28a98a4c67fff", "name": "Athens"}, "address": {"country": "GR"},
+            "alt": "The Acropolis at dusk",
         }),
     );
-    let second = story(ALICE, "s2", &ago(60), json!({}));
+    let second = story(ALICE, "s2", &ago(60), json!({"alt": " "}));
     let labelled = story(ALICE, "s3", &ago(30), json!({}));
     w.label(&labelled, "spam", false, NOW);
     story(
@@ -1003,6 +1004,9 @@ async fn stories_stand_a_day() {
     assert_eq!(uris, [first.as_str(), second.as_str()]);
     assert_eq!(stories[0]["viewer"], json!({"viewed": true}));
     assert_eq!(stories[0]["locationDisplay"], "Athens, GR");
+    assert_eq!(stories[0]["alt"], "The Acropolis at dusk");
+    // Alt text of nothing but spaces says nothing, and is left out.
+    assert!(stories[1].get("alt").is_none(), "{}", stories[1]);
     assert_eq!(
         stories[0]["crossPost"]["url"],
         format!("https://bsky.app/profile/{ALICE}/post/p1")
@@ -1057,6 +1061,88 @@ async fn stories_stand_a_day() {
     assert_eq!(alice["unviewedCount"], 1);
     assert!(alice["lastViewedAt"].is_string());
     assert!(body["authors"][0].get("lastViewedAt").is_none());
+}
+
+#[tokio::test]
+async fn a_storys_links_open_what_the_viewer_may_follow() {
+    let w = world().await;
+    let me = w.did.clone();
+    const FRANK: &str = "did:plc:frank";
+    for (did, handle) in [(DAVE, "dave.test"), (ERIN, "erin.test")] {
+        w.index.track(did).unwrap();
+        w.index.set_handle(did, handle).unwrap();
+    }
+    let fog = w.gallery(BOB, "g1", "Fog");
+    let gone = format!("at://{BOB}/social.grain.gallery/gone");
+    let down = w.gallery(BOB, "g2", "Down");
+    w.label(&down, "!takedown", false, NOW);
+    w.index.take_down(DAVE).unwrap();
+    w.sql(
+        "INSERT INTO mute VALUES (?1, ?2, ?3)",
+        &[me.as_str(), CAROL, NOW],
+    );
+    w.put(
+        &me,
+        "social.grain.graph.block",
+        "b1",
+        json!({"subject": ERIN, "createdAt": NOW}),
+    );
+    let at = |x: u32| json!({"x": x, "y": 100, "width": 200, "height": 50});
+    let athens = json!({"value": "8a28a98a4c67fff", "name": "Café Athens"});
+    let links = json!([
+        {"box": at(1), "did": BOB},
+        {"box": at(2), "did": CAROL},
+        {"box": at(3), "did": DAVE},
+        {"box": at(4), "did": ERIN},
+        {"box": at(5), "did": FRANK},
+        {"box": at(6), "uri": fog},
+        {"box": at(7), "uri": gone},
+        {"box": at(8), "uri": down},
+        {"box": at(9), "place": athens},
+    ]);
+    let record = json!({
+        "media": blob(), "aspectRatio": {"width": 1080, "height": 1920}, "createdAt": ago(60),
+        "links": links,
+    });
+    let story = w.put(ALICE, "social.grain.story", "s1", record);
+    let plain =
+        json!({"media": blob(), "aspectRatio": {"width": 9, "height": 16}, "createdAt": ago(30)});
+    let plain = w.put(ALICE, "social.grain.story", "s2", plain);
+
+    let place = json!({
+        "box": at(9),
+        "href": "https://grain.social/location/8a28a98a4c67fff?name=Caf%C3%A9+Athens",
+        "label": "Café Athens",
+        "place": athens,
+    });
+    let bob = json!({"box": at(1), "href": BOB, "label": "@bob.test", "did": BOB});
+    let gallery = json!({"box": at(6), "href": fog, "label": "Fog", "uri": fog});
+    // The viewer follows no link to an account it muted or blocked, nor to
+    // one taken down or unknown here, nor to a gallery gone or taken down.
+    let (_, body) = w
+        .get_as("/xrpc/social.grain.story.getStories?actor=alice.test")
+        .await;
+    let stories = body["stories"].as_array().unwrap();
+    assert_eq!(stories[0]["uri"], story);
+    assert_eq!(
+        stories[0]["links"],
+        json!([bob, gallery, place]),
+        "{}",
+        stories[0]
+    );
+    assert_eq!(stories[1]["uri"], plain);
+    assert!(stories[1].get("links").is_none(), "{}", stories[1]);
+
+    // What one viewer muted or blocked, another follows.
+    let (_, body) = w
+        .get(&format!("/xrpc/social.grain.story.getStory?story={story}"))
+        .await;
+    let carol = json!({"box": at(2), "href": CAROL, "label": "@carol.test", "did": CAROL});
+    let erin = json!({"box": at(4), "href": ERIN, "label": "@erin.test", "did": ERIN});
+    assert_eq!(
+        body["story"]["links"],
+        json!([bob, carol, erin, gallery, place])
+    );
 }
 
 #[tokio::test]

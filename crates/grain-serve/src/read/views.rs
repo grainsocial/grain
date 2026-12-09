@@ -42,6 +42,14 @@ pub fn gallery_title(gallery: &Gallery) -> String {
 /// How long a story stands.
 pub const STORY_MICROS: u64 = 24 * 60 * 60 * 1_000_000;
 
+/// Where Grain's pages are: a story's link to a place opens its page there.
+const SITE: &str = "https://grain.social";
+
+/// The most links a story's view carries, and the most graphemes of a
+/// link's label.
+const LINKS: usize = 20;
+const LABEL: usize = 100;
+
 /// An account, as views name it.
 #[derive(Debug, Clone)]
 pub struct Actor {
@@ -398,6 +406,79 @@ impl Reader<'_> {
             .collect())
     }
 
+    /// The links of each of `rows` the viewer may follow, as `linkView`s,
+    /// by the story's URI ([`story_links`]): an account's by its DID and
+    /// `@handle`, a gallery's by its URI and title, a place's by its page
+    /// on [`SITE`] and its name. One the viewer may not follow is left out:
+    /// to a gallery deleted or taken down, an account taken down, blocking
+    /// or blocked by the viewer or muted by them, or one with no handle here.
+    fn link_views(&self, rows: &[Row<Story>]) -> rusqlite::Result<HashMap<String, Vec<Value>>> {
+        let parsed: Vec<(&str, Vec<(Value, Linked)>)> = rows
+            .iter()
+            .map(|s| (s.uri.as_str(), story_links(s.record.links.as_ref())))
+            .filter(|(_, links)| !links.is_empty())
+            .collect();
+        if parsed.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let (mut dids, mut uris) = (Vec::new(), Vec::new());
+        for (_, link) in parsed.iter().flat_map(|(_, links)| links) {
+            match link {
+                Linked::Account(did) => dids.push(*did),
+                Linked::Gallery(uri) => uris.push(*uri),
+                Linked::Place(..) => {}
+            }
+        }
+        let accounts: HashMap<String, Option<String>> = self
+            .all(&linked_accounts_sql(), params![list(&dids), self.viewer])?
+            .into_iter()
+            .collect();
+        let galleries: HashMap<String, String> = self
+            .all(&linked_galleries_sql(), params![list(&uris), self.viewer])?
+            .into_iter()
+            .collect();
+        Ok(parsed
+            .into_iter()
+            .map(|(uri, links)| {
+                let views: Vec<Value> = links
+                    .into_iter()
+                    .filter_map(|(at, linked)| {
+                        let (href, label, key, value) = match linked {
+                            Linked::Account(did) => {
+                                let handle = accounts.get(did)?.as_deref();
+                                let handle = handle.filter(|h| lexicon::valid_handle(h))?;
+                                (did.to_string(), format!("@{handle}"), "did", did.into())
+                            }
+                            Linked::Gallery(gallery) => {
+                                let title = galleries.get(gallery)?.clone();
+                                (gallery.to_string(), title, "uri", gallery.into())
+                            }
+                            Linked::Place(cell, name) => {
+                                let name = name.map(str::trim).filter(|n| !n.is_empty())?;
+                                if cell.is_empty() || !cell.chars().all(|c| c.is_ascii_hexdigit()) {
+                                    return None;
+                                }
+                                let query = form_urlencoded::Serializer::new(String::new())
+                                    .append_pair("name", name)
+                                    .finish();
+                                let href = format!("{SITE}/location/{cell}?{query}");
+                                let place = json!({"value": cell, "name": name});
+                                (href, name.to_string(), "place", place)
+                            }
+                        };
+                        let label = lexicon::cut(&label, LABEL);
+                        let mut view = json!({"box": at, "href": href, "label": label});
+                        view[key] = value;
+                        Some(view)
+                    })
+                    .take(LINKS)
+                    .collect();
+                (uri.to_string(), views)
+            })
+            .filter(|(_, views)| !views.is_empty())
+            .collect())
+    }
+
     /// Each of `rows` as a `storyView`.
     pub fn stories(&self, rows: Vec<Row<Story>>) -> rusqlite::Result<Vec<Value>> {
         let uris: Vec<&str> = rows.iter().map(|s| s.uri.as_str()).collect();
@@ -425,6 +506,7 @@ impl Reader<'_> {
             .collect();
         let cross_posts = self.cross_posts(&authored, "story")?;
         let expired_before = ago(STORY_MICROS);
+        let links = self.link_views(&rows)?;
         Ok(rows
             .iter()
             .map(|s| {
@@ -441,6 +523,8 @@ impl Reader<'_> {
                     "commentCount": comment_counts.get(&s.uri).copied().unwrap_or(0),
                 });
                 locate(&mut view, r.location.as_ref(), r.address.as_ref());
+                put(&mut view, "alt", alt(&r.alt));
+                put(&mut view, "links", links.get(&s.uri).cloned());
                 put(&mut view, "labels", labels.get(&s.uri).cloned());
                 put(
                     &mut view,
@@ -515,6 +599,7 @@ impl Reader<'_> {
         dids.dedup();
         let creators = self.profiles(&dids)?;
         let expired_before = ago(STORY_MICROS);
+        let links = self.link_views(&rows)?;
         Ok(rows
             .iter()
             .map(|s| {
@@ -534,6 +619,8 @@ impl Reader<'_> {
                     "space": crate::private::sync::space_of(&s.did).to_string(),
                 });
                 locate(&mut view, r.location.as_ref(), r.address.as_ref());
+                put(&mut view, "alt", alt(&r.alt));
+                put(&mut view, "links", links.get(&s.uri).cloned());
                 let comment = latest.get(&s.uri).map(|c| {
                     let mut said = comment_view(c, &creators[&c.did]);
                     said["space"] = crate::private::sync::space_of(&s.did).to_string().into();
@@ -552,6 +639,11 @@ impl Reader<'_> {
             })
             .collect())
     }
+}
+
+/// A story's alt text, where it has any.
+fn alt(alt: &Option<String>) -> Option<String> {
+    alt.clone().filter(|a| !a.trim().is_empty())
 }
 
 /// A comment as the `commentView` a story's line draws: its author,
@@ -695,6 +787,72 @@ pub fn galleries_at_sql() -> String {
     )
 }
 
+/// The accounts of `?1` a story's links may open for the viewer `?2`,
+/// with their handles: shown, neither blocking nor blocked by the viewer
+/// nor muted by them.
+fn linked_accounts_sql() -> String {
+    format!(
+        "SELECT r.did, r.handle FROM repo r WHERE r.did IN (SELECT value FROM json_each(?1))
+           AND {} AND {} AND {}",
+        shown("r.did"),
+        unblocked("r.did", "?2"),
+        unmuted("r.did", "?2")
+    )
+}
+
+/// The galleries of `?1` a story's links may open for the viewer `?2`,
+/// with their titles: not taken down, of accounts shown, neither blocking
+/// nor blocked by the viewer nor muted by them.
+fn linked_galleries_sql() -> String {
+    format!(
+        "SELECT g.uri, g.title FROM gallery g WHERE g.uri IN (SELECT value FROM json_each(?1))
+           AND {} AND {} AND {} AND {}",
+        shown("g.did"),
+        not_taken_down("g.uri"),
+        unblocked("g.did", "?2"),
+        unmuted("g.did", "?2")
+    )
+}
+
+/// What a story's link opens, as its record says.
+enum Linked<'a> {
+    Account(&'a str),
+    Gallery(&'a str),
+    /// A place: its H3 cell and its name.
+    Place(&'a str, Option<&'a str>),
+}
+
+/// The links of a story's record that say where they are and what they
+/// open, as its lexicon has them: a box in thousandths, as a view gives
+/// it, and exactly one of `did`, `uri` and `place`.
+fn story_links(links: Option<&Json>) -> Vec<(Value, Linked<'_>)> {
+    let Some(Json(Value::Array(links))) = links else {
+        return Vec::new();
+    };
+    links
+        .iter()
+        .filter_map(|link| {
+            let edge = |key: &str| link["box"][key].as_u64().filter(|v| *v <= 1000);
+            let at = json!({
+                "x": edge("x")?,
+                "y": edge("y")?,
+                "width": edge("width")?,
+                "height": edge("height")?,
+            });
+            let place = link.get("place");
+            let linked = match (link["did"].as_str(), link["uri"].as_str(), place) {
+                (Some(did), None, None) => Linked::Account(did),
+                (None, Some(uri), None) => Linked::Gallery(uri),
+                (None, None, Some(place)) => {
+                    Linked::Place(place["value"].as_str()?, place["name"].as_str())
+                }
+                _ => return None,
+            };
+            Some((at, linked))
+        })
+        .collect()
+}
+
 /// The viewer `?1`'s follows who favorited each of `?2`, the latest first, `?3` a gallery.
 pub fn facepile_sql() -> String {
     format!(
@@ -780,6 +938,8 @@ pub fn queries() -> Vec<String> {
         private_favorites_sql(),
         private_comment_counts_sql(),
         private_latest_comments_sql(),
+        linked_accounts_sql(),
+        linked_galleries_sql(),
     ]);
     queries
 }

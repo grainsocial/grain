@@ -122,7 +122,12 @@ export async function images({ plc, port }) {
 				`${await pdsOf(did)}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${cid}`
 			);
 			const type = blob.headers.get('content-type') ?? 'application/octet-stream';
-			res.writeHead(blob.status, { 'content-type': type, 'cache-control': 'public, max-age=3600' });
+			// Any origin may read it, as Grain's CDN answers: a story composer draws an offered photo into its picture.
+			res.writeHead(blob.status, {
+				'content-type': type,
+				'cache-control': 'public, max-age=3600',
+				'access-control-allow-origin': '*'
+			});
 			res.end(Buffer.from(await blob.arrayBuffer()));
 		} catch (e) {
 			res.writeHead(502, { 'content-type': 'text/plain' }).end(String(e));

@@ -25,6 +25,11 @@ groups are made at once, each said with how long it took. It prints every
 address, account and group. Logs go to `target/groups/logs`, and what it
 made to `target/groups/world.json`.
 
+A feature flag of the app file is on for everyone here with `GRAIN_FLAGS`,
+names separated by commas, as HUD's operators would turn it on with
+`set_flag`: `GRAIN_FLAGS=storyComposer just groups <HUD checkout>` draws the
+new story composer.
+
 The services keep the DIDs Grain's views name and listen here: HUD is told
 where (`HUD_SERVICES`), the PDS too (`pds.mjs --services`), and group-host
 takes its DID as `SERVICE_DID`, its console (group-host's `web/` on its dev

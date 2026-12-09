@@ -1994,6 +1994,10 @@
 		"text": "favorited your story",
 		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
 	},
+	"notifications.byline.text.value.reason.storyMention": {
+		"text": "mentioned you in their story",
+		"note": "A notification, after the name of who did it, as \"Alice favorited your gallery\"."
+	},
 	"notifications.dismiss.label": {
 		"text": "Dismiss",
 		"note": "A button that acts at once."
@@ -2934,6 +2938,22 @@
 		"text": "Photo",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
+	"stories.addStory.fields.photos.storyLabel": {
+		"text": "Photos",
+		"note": "The story composer (behind the storyComposer flag): a form field's label, the photos picked, each its own story."
+	},
+	"stories.addStory.fields.photos.warnings.graphicMedia.label": {
+		"text": "Graphic media",
+		"note": "A story composer's content warning, chosen for one story: one of its choices."
+	},
+	"stories.addStory.fields.photos.warnings.nudity.label": {
+		"text": "Nudity",
+		"note": "A story composer's content warning, chosen for one story: one of its choices."
+	},
+	"stories.addStory.fields.photos.warnings.sexualContent.label": {
+		"text": "Sexual content",
+		"note": "A story composer's content warning, chosen for one story: one of its choices."
+	},
 	"stories.addStory.fields.place.label": {
 		"text": "Place",
 		"note": "A button opening a form, or a part of that form. A form field's label."
@@ -2942,6 +2962,10 @@
 	"stories.addStory.send": {
 		"text": "Share",
 		"note": "The button that sends this form."
+	},
+	"stories.addStory.storySend": {
+		"text": "Your story",
+		"note": "The story composer (behind the storyComposer flag): the button that posts the stories being made to your story, as a photo app's bar under its editor says, the count beside it."
 	},
 	"stories.addStory.title": {
 		"text": "New story",

@@ -125,7 +125,8 @@ fn cross_post(r: &Reader, p: &Params, site: &str) -> Result<Value, Failure> {
                 story.record.address.as_ref(),
             );
             let media = story.record.media.0;
-            let photo = image(media, String::new(), story.record.aspect_ratio.0);
+            let alt = story.record.alt.unwrap_or_default();
+            let photo = image(media, alt, story.record.aspect_ratio.0);
             (text(&url, "", &place), vec![photo], story.record.labels)
         }
         _ => return Err(not_found()),

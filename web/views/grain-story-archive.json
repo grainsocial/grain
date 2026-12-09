@@ -58,6 +58,9 @@
 				"src": {
 					"$": "fullsize"
 				},
+				"alt": {
+					"$": "alt"
+				},
 				"srcset": [
 					{
 						"src": {
@@ -83,6 +86,9 @@
 				},
 				"labels": {
 					"$": "labels"
+				},
+				"links": {
+					"$": "links"
 				},
 				"call": {
 					"method": "social.grain.story.markViewed",

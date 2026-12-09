@@ -922,3 +922,80 @@ async fn update_seen_takes_a_time_from_an_account() {
         (501, Some("MethodNotImplemented"))
     );
 }
+
+#[tokio::test]
+async fn a_story_mentioning_the_viewer_notifies_them_once() {
+    let w = world().await;
+    let me = w.did.clone();
+    let at = |x: u32| json!({"x": x, "y": 0, "width": 100, "height": 100});
+    let mentions = |dids: &[&str]| -> Value {
+        let links: Vec<Value> = dids
+            .iter()
+            .enumerate()
+            .map(|(i, did)| json!({"box": at(i as u32), "did": did}))
+            .collect();
+        json!({"media": blob(BLOB), "aspectRatio": {"width": 1080, "height": 1920}, "links": links})
+    };
+    // Two stickers of the viewer, one of Carol's, and a gallery: a
+    // notification each account.
+    let mut record = mentions(&[&me, CAROL, &me]);
+    record["links"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"box": at(9), "uri": format!("at://{CAROL}/social.grain.gallery/g")}));
+    let story = w.put(BOB, "social.grain.story", "s1", record, &day(3));
+    // Their own story mentioning them tells them nothing.
+    w.put(&me, "social.grain.story", "own", mentions(&[&me]), &day(4));
+
+    assert_eq!(w.listed("").await, pairs(&[("story-mention", BOB)]));
+    assert_eq!(w.unread().await, 1);
+    let (_, body) = w.get_as(LIST).await;
+    let mention = &body["notifications"][0];
+    assert_eq!(mention["uri"], story.as_str());
+    assert_eq!(mention["storyUri"], story.as_str());
+    assert_eq!(
+        mention["storyThumb"],
+        format!("https://cdn.bsky.app/img/avatar/plain/{BOB}/{BLOB}@jpeg")
+    );
+    assert_eq!(mention["author"]["handle"], "bob.test");
+    assert!(mention.get("commentText").is_none(), "{mention}");
+
+    // Pushed to each it mentions, and in the viewer's log.
+    let arising = |uri: &str| w.index.read(|db| notification::arising(db, uri)).unwrap();
+    let mut to = pairs(&[(&me, "story-mention"), (CAROL, "story-mention")]);
+    to.sort();
+    assert_eq!(arising(&story), to);
+    let log = w.index.log(&me, Some(0), 50).unwrap();
+    assert!(
+        log.entries
+            .iter()
+            .any(|e| e.subject.as_deref() == Some(story.as_str())
+                && e.reason.as_deref() == Some("story-mention")),
+        "{log:?}"
+    );
+
+    // Mentions turned off, it is neither listed nor pushed.
+    w.sql(
+        "INSERT INTO notification_pref VALUES (?1, 'mentions', 0, 0, 0)",
+        &[&me],
+    );
+    assert_eq!(w.listed("").await, []);
+    assert_eq!(arising(&story), pairs(&[(CAROL, "story-mention")]));
+    w.sql("DELETE FROM notification_pref WHERE did = ?1", &[&me]);
+    // Nor from an author the viewer muted, or blocks.
+    w.sql("INSERT INTO mute VALUES (?1, ?2, ?3)", &[&me, BOB, &day(5)]);
+    assert_eq!(w.listed("").await, []);
+    w.sql("DELETE FROM mute WHERE did = ?1", &[&me]);
+    let block = json!({"subject": BOB});
+    let blocking = w.put(&me, "social.grain.graph.block", "b", block, &day(5));
+    assert_eq!(w.listed("").await, []);
+    w.index.delete(&blocking).unwrap();
+    assert_eq!(w.listed("").await.len(), 1);
+
+    // An edit that drops the viewer's sticker drops it, as deleting does.
+    w.put(BOB, "social.grain.story", "s1", mentions(&[CAROL]), &day(3));
+    assert_eq!(w.listed("").await, []);
+    assert_eq!(arising(&story), pairs(&[(CAROL, "story-mention")]));
+    w.index.delete(&story).unwrap();
+    assert_eq!(arising(&story), []);
+}

@@ -67,7 +67,13 @@ fn every_record() -> Vec<(&'static str, Value)> {
         (
             "social.grain.story",
             json!({"createdAt": NOW, "media": blob("video/mp4"), "aspectRatio": {"width": 9, "height": 16},
-            "labels": {"$type": "com.atproto.label.defs#selfLabels", "values": [{"val": "spam"}]}}),
+            "labels": {"$type": "com.atproto.label.defs#selfLabels", "values": [{"val": "spam"}]},
+            "links": [
+                {"box": {"x": 0, "y": 0, "width": 500, "height": 100}, "did": "did:plc:bob"},
+                {"box": {"x": 0, "y": 200, "width": 500, "height": 100}, "uri": gallery_uri},
+                {"box": {"x": 0, "y": 400, "width": 500, "height": 100}, "place": {"value": "8a28a98a4c67fff", "name": "Ocean Beach"}},
+                {"box": {"x": 0, "y": 600, "width": 500, "height": 100}, "did": "did:plc:bob"},
+            ]}),
         ),
         (
             "social.grain.group.submission",
@@ -242,6 +248,15 @@ fn records_that_do_not_fit_are_refused() {
     assert_eq!(index.get::<Gallery>(&at).unwrap(), None);
     let refused = PutError::Refused(why).to_string();
     assert!(refused.starts_with("refused: "), "{refused}");
+    // A story's link must sit on its photo.
+    let story = json!({"$type": "social.grain.story", "createdAt": NOW, "media": blob("image/jpeg"),
+        "aspectRatio": {"width": 9, "height": 16},
+        "links": [{"box": {"x": 1001, "y": 0, "width": 1, "height": 1}, "did": "did:plc:bob"}]});
+    refusal(index.put(&uri("social.grain.story"), CID, &story));
+    assert_eq!(
+        index.get::<Story>(&uri("social.grain.story")).unwrap(),
+        None
+    );
     // A database that fails says so.
     index.read(|db| db.execute_batch("DROP TABLE gallery").unwrap());
     let failed = index.put(&at, CID, &gallery("Fog")).unwrap_err();
@@ -287,6 +302,21 @@ fn every_collection_has_a_row() {
         Some(uri("social.grain.gallery"))
     );
     assert_eq!(held::<Story>(&index).media.0["mimeType"], "video/mp4");
+    // Its links as written, and the account they mention once in `mention`.
+    let links = held::<Story>(&index).links.unwrap().0;
+    assert_eq!(links.as_array().unwrap().len(), 4);
+    assert_eq!(links[2]["place"]["name"], "Ocean Beach");
+    let mentioned: Vec<(String, String)> = index.read(|db| {
+        let mut stmt = db
+            .prepare("SELECT did, uri FROM mention WHERE uri = ?1")
+            .unwrap();
+        let rows = stmt.query_map([uri("social.grain.story")], |r| Ok((r.get(0)?, r.get(1)?)));
+        rows.unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    });
+    assert_eq!(
+        mentioned,
+        [("did:plc:bob".to_string(), uri("social.grain.story"))]
+    );
     assert_eq!(held::<GroupSubmission>(&index).group_did, "did:plc:group");
     assert_eq!(held::<GroupDeclaration>(&index).created_at, None);
     assert!(

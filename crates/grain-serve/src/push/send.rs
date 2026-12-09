@@ -46,7 +46,7 @@ pub const KEPT: &str = "-1 day";
 
 /// The tables of the records that notify anyone ([`notification`]'s
 /// arms).
-pub const NOTIFYING: [&str; 4] = ["favorite", "follow", "comment", "gallery"];
+pub const NOTIFYING: [&str; 5] = ["favorite", "follow", "comment", "gallery", "story"];
 
 /// How a push that may go if tried again is tried.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -278,8 +278,9 @@ fn private_pushes(
 
 /// The pushes of each of `arising` (`(recipient, reason)`), of the record
 /// at `uri` by `author`, of `subject` if it is of one: by the author's
-/// name, a tap going to the account a follow is of, the gallery a mention
-/// is, or else the record's subject, with the recipient's unread count.
+/// name, a tap going to the account a follow is of, the gallery or story a
+/// mention is, or else the record's subject, with the recipient's unread
+/// count.
 fn messages(
     db: &Connection,
     uri: &str,
@@ -297,7 +298,7 @@ fn messages(
     for (mut message, recipient, reason) in messaged {
         let about = match reason.as_str() {
             "follow" | "follow-request" => ("did", author),
-            "gallery-mention" => ("uri", uri),
+            "gallery-mention" | "story-mention" => ("uri", uri),
             _ => ("uri", subject.unwrap_or(uri)),
         };
         message.data.insert(about.0.into(), about.1.into());
@@ -357,6 +358,7 @@ pub fn message(reason: &str, name: &str) -> Option<Message> {
         "story-comment" => ("New comment", "commented on your story", reason),
         "gallery-comment-mention" => ("New mention", "mentioned you in a comment", reason),
         "gallery-mention" => ("New mention", "mentioned you in a gallery", reason),
+        "story-mention" => ("New mention", "mentioned you in their story", reason),
         "report-actioned" => (
             "Report reviewed",
             "took action on something you reported",

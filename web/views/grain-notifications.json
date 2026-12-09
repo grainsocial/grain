@@ -272,6 +272,7 @@
 															"group-removed": "shield",
 															"gallery-comment": "comment",
 															"story-comment": "comment",
+															"story-mention": "mention",
 															"reply": "reply",
 															"gallery-comment-mention": "mention",
 															"gallery-mention": "mention",
@@ -297,6 +298,7 @@
 															"group-removed": "red",
 															"gallery-comment": "blue",
 															"story-comment": "blue",
+															"story-mention": "blue",
 															"reply": "blue",
 															"gallery-comment-mention": "blue",
 															"gallery-mention": "blue",
@@ -883,47 +885,64 @@
 						"component": "Text",
 						"props": {
 							"value": {
-								"$pick": [
+								"$sep": [
+									" ",
 									{
-										"$": "reason"
+										"$pick": [
+											{
+												"$": "reason"
+											},
+											{
+												"gallery-favorite": {
+													"$w": "notifications.byline.text.value.reason.galleryFavorite"
+												},
+												"gallery-comment": {
+													"$w": "notifications.byline.text.value.reason.galleryComment"
+												},
+												"gallery-comment-mention": {
+													"$w": "notifications.byline.text.value.reason.galleryCommentMention"
+												},
+												"gallery-mention": {
+													"$w": "notifications.byline.text.value.reason.galleryMention"
+												},
+												"comment-favorite": {
+													"$w": "notifications.byline.text.value.reason.commentFavorite"
+												},
+												"reply": {
+													"$w": "notifications.byline.text.value.reason.reply"
+												}
+											}
+										]
 									},
 									{
-										"gallery-favorite": {
-											"$w": "notifications.byline.text.value.reason.galleryFavorite"
-										},
-										"gallery-comment": {
-											"$w": "notifications.byline.text.value.reason.galleryComment"
-										},
-										"gallery-comment-mention": {
-											"$w": "notifications.byline.text.value.reason.galleryCommentMention"
-										},
-										"gallery-mention": {
-											"$w": "notifications.byline.text.value.reason.galleryMention"
-										},
-										"comment-favorite": {
-											"$w": "notifications.byline.text.value.reason.commentFavorite"
-										},
-										"story-favorite": {
-											"$w": "notifications.byline.text.value.reason.storyFavorite"
-										},
-										"story-comment": {
-											"$w": "notifications.byline.text.value.reason.storyComment"
-										},
-										"reply": {
-											"$w": "notifications.byline.text.value.reason.reply"
-										},
-										"follow": {
-											"$w": "notifications.byline.text.value.reason.follow"
-										},
-										"follow-request": {
-											"$w": "notifications.byline.text.value.reason.followRequest"
-										},
-										"group-admitted": {
-											"$w": "notifications.byline.text.value.reason.groupAdmitted"
-										},
-										"group-removed": {
-											"$w": "notifications.byline.text.value.reason.groupRemoved"
-										}
+										"$pick": [
+											{
+												"$": "reason"
+											},
+											{
+												"story-favorite": {
+													"$w": "notifications.byline.text.value.reason.storyFavorite"
+												},
+												"story-mention": {
+													"$w": "notifications.byline.text.value.reason.storyMention"
+												},
+												"story-comment": {
+													"$w": "notifications.byline.text.value.reason.storyComment"
+												},
+												"follow": {
+													"$w": "notifications.byline.text.value.reason.follow"
+												},
+												"follow-request": {
+													"$w": "notifications.byline.text.value.reason.followRequest"
+												},
+												"group-admitted": {
+													"$w": "notifications.byline.text.value.reason.groupAdmitted"
+												},
+												"group-removed": {
+													"$w": "notifications.byline.text.value.reason.groupRemoved"
+												}
+											}
+										]
 									}
 								]
 							}

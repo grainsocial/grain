@@ -203,6 +203,8 @@ records! {
         address: Option<Json> = "address",
         labels: Option<Json> = "labels",
         created_at: String = "createdAt",
+        alt: Option<String> = "alt",
+        links: Option<Json> = "links",
     }
 
     /// A member putting one of their public galleries in a group's public

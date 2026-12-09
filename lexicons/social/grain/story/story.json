@@ -15,6 +15,12 @@
             "accept": ["image/*", "video/*"],
             "maxSize": 5000000
           },
+          "alt": {
+            "type": "string",
+            "description": "Alt text describing the photo, for people who can't see it.",
+            "maxLength": 10000,
+            "maxGraphemes": 1000
+          },
           "aspectRatio": { "type": "ref", "ref": "social.grain.defs#aspectRatio" },
           "location": { "type": "ref", "ref": "community.lexicon.location.hthree" },
           "address": { "type": "ref", "ref": "community.lexicon.location.address" },
@@ -23,8 +29,44 @@
             "description": "Self-label values for this story. Effectively content warnings.",
             "refs": ["com.atproto.label.defs#selfLabels"]
           },
-          "createdAt": { "type": "string", "format": "datetime" }
+          "createdAt": { "type": "string", "format": "datetime" },
+          "links": {
+            "type": "array",
+            "description": "The places on the photo that open something when tapped: a mention of an account, a gallery, or a place, each where its sticker was drawn.",
+            "maxLength": 20,
+            "items": { "type": "ref", "ref": "#link" }
+          }
         }
+      }
+    },
+    "link": {
+      "type": "object",
+      "description": "A place on a story's photo that opens an account, a gallery or a place: exactly one of did, uri and place.",
+      "required": ["box"],
+      "properties": {
+        "box": { "type": "ref", "ref": "#box" },
+        "did": {
+          "type": "string",
+          "format": "did",
+          "description": "The account the story mentions there."
+        },
+        "uri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "The gallery shown there, by its AT URI."
+        },
+        "place": { "type": "ref", "ref": "community.lexicon.location.hthree" }
+      }
+    },
+    "box": {
+      "type": "object",
+      "description": "A rectangle on a photo, in thousandths of its width and height from its top left corner.",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "y": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "width": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "height": { "type": "integer", "minimum": 0, "maximum": 1000 }
       }
     }
   }

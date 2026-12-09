@@ -43,11 +43,12 @@
 //!
 //! # Mentions
 //!
-//! `mention` is each account a comment or a gallery mentions, a row each:
-//! a facet feature of `app.bsky.richtext.facet#mention`, by its `did`.
-//! Triggers on `comment` and `gallery` keep it, and it is made from the
-//! records, so notifications find a mention by its account's DID rather
-//! than by reading every record's facets.
+//! `mention` is each account a comment, a gallery or a story mentions, a
+//! row each: a facet feature of `app.bsky.richtext.facet#mention`, by its
+//! `did`, or a story's link to an account. Triggers on `comment`,
+//! `gallery` and `story` keep it, and it is made from the records, so
+//! notifications find a mention by its account's DID rather than by
+//! reading every record's facets and links.
 //!
 //! `record_rev` is the revision each record was last written or deleted
 //! at (`gone`), for backfill to leave alone what is newer than the repo it
@@ -139,7 +140,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34,
+    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36,
 ];
 
 const V1: &str = "
@@ -1081,4 +1082,38 @@ CREATE INDEX private_record_did ON private_record (did, account);
 /// which For You starts from and follows to what else they favorited.
 const V34: &str = "
 CREATE INDEX private_record_by ON private_record (did, collection, created_at);
+";
+
+/// A story's alt text (`story.alt`), as its record has it; null for one
+/// with none, as every story before December 2026 is.
+const V35: &str = "
+ALTER TABLE story ADD COLUMN alt TEXT;
+";
+
+/// A story's links (`story.links`), as its record has them: the accounts,
+/// galleries and places its stickers open; null for one with none, as
+/// every story before December 2026 is. The accounts it mentions are in
+/// `mention`, as a comment's and a gallery's are, kept by triggers on
+/// `story`: a link's `did`, once a story, however many stickers name it.
+const V36: &str = "
+ALTER TABLE story ADD COLUMN links TEXT;
+
+CREATE TRIGGER story_mention_insert AFTER INSERT ON story BEGIN
+  INSERT OR IGNORE INTO mention (did, uri)
+    SELECT json_extract(l.value, '$.did'), NEW.uri
+    FROM json_each(CASE WHEN json_valid(NEW.links) AND json_type(NEW.links) = 'array'
+      THEN NEW.links END) l
+    WHERE l.type = 'object' AND json_type(l.value, '$.did') = 'text';
+END;
+CREATE TRIGGER story_mention_update AFTER UPDATE ON story BEGIN
+  DELETE FROM mention WHERE uri = OLD.uri;
+  INSERT OR IGNORE INTO mention (did, uri)
+    SELECT json_extract(l.value, '$.did'), NEW.uri
+    FROM json_each(CASE WHEN json_valid(NEW.links) AND json_type(NEW.links) = 'array'
+      THEN NEW.links END) l
+    WHERE l.type = 'object' AND json_type(l.value, '$.did') = 'text';
+END;
+CREATE TRIGGER story_mention_delete AFTER DELETE ON story BEGIN
+  DELETE FROM mention WHERE uri = OLD.uri;
+END;
 ";

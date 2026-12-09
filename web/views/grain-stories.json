@@ -39,6 +39,18 @@
 				"query": "social.grain.actor.getPreferences",
 				"params": {},
 				"when": "me"
+			},
+			{
+				"as": "recent",
+				"query": "social.grain.feed.getFeed",
+				"params": {
+					"feed": "at://did:web:grain.social/social.grain.feed.generator/actor",
+					"actor": {
+						"$": "me.did"
+					},
+					"limit": 6
+				},
+				"mine": "params.actor"
 			}
 		],
 		"layout": {
@@ -49,6 +61,9 @@
 				},
 				"src": {
 					"$": "fullsize"
+				},
+				"alt": {
+					"$": "alt"
 				},
 				"srcset": [
 					{
@@ -75,6 +90,9 @@
 				},
 				"labels": {
 					"$": "labels"
+				},
+				"links": {
+					"$": "links"
 				},
 				"href": {
 					"$": "uri"
@@ -145,7 +163,201 @@
 						{
 							"component": "Stack",
 							"props": {
-								"mine": "creator.did"
+								"mine": "creator.did",
+								"when": {
+									"$flag": "storyComposer"
+								}
+							},
+							"children": [
+								{
+									"component": "Compose",
+									"props": {
+										"label": {
+											"$w": "stories.addStory.label"
+										},
+										"icon": "plus",
+										"form": "story",
+										"title": {
+											"$w": "stories.addStory.title"
+										},
+										"send": {
+											"$w": "stories.addStory.storySend"
+										},
+										"fields": [
+											{
+												"name": "photos",
+												"kind": "photos",
+												"label": {
+													"$w": "stories.addStory.fields.photos.storyLabel"
+												},
+												"required": true,
+												"min": 1,
+												"max": 10,
+												"alt": true,
+												"maxBytes": 1000000,
+												"maxSide": 2000,
+												"camera": true,
+												"offer": {
+													"items": {
+														"$root": "joins.recent.items"
+													},
+													"of": {
+														"$": "items"
+													},
+													"src": {
+														"$": "fullsize"
+													},
+													"alt": {
+														"$": "alt"
+													},
+													"group": {
+														"$": "title"
+													}
+												},
+												"galleries": {
+													"items": {
+														"$root": "joins.recent.items"
+													},
+													"uri": {
+														"$": "uri"
+													},
+													"title": {
+														"$": "title"
+													},
+													"cover": {
+														"$": ["items.0.fullsize", "items.0.thumb"]
+													}
+												},
+												"suggest": {
+													"method": "social.grain.actor.searchActorsTypeahead",
+													"service": "did:web:grain.social#grain_appview",
+													"param": "q",
+													"params": {
+														"limit": 8
+													},
+													"items": "actors",
+													"did": "did",
+													"handle": "handle",
+													"name": "displayName",
+													"avatar": "avatar"
+												},
+												"warnings": [
+													{
+														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.nudity.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "nudity"
+																}
+															]
+														}
+													},
+													{
+														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.sexualContent.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "sexual"
+																}
+															]
+														}
+													},
+													{
+														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "gore"
+																}
+															]
+														}
+													}
+												],
+												"places": {
+													"$root": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
+												}
+											}
+										],
+										"given": {
+											"private": {
+												"$first": [
+													{
+														"$unless": [
+															{
+																"$unless": [
+																	{
+																		"$root": "joins.who.visibility"
+																	},
+																	"public"
+																]
+															},
+															{
+																"$root": "joins.who.did"
+															}
+														]
+													},
+													null
+												]
+											}
+										},
+										"writes": [
+											{
+												"each": "photos",
+												"collection": "social.grain.story",
+												"space": {
+													"type": "social.grain.actor.private",
+													"at": {
+														"$value": "private"
+													}
+												},
+												"record": {
+													"media": {
+														"$item": "blob"
+													},
+													"alt": {
+														"$item": "alt"
+													},
+													"aspectRatio": {
+														"$item": "aspectRatio"
+													},
+													"labels": {
+														"$item": "labels"
+													},
+													"location": {
+														"$item": "location"
+													},
+													"address": {
+														"$item": "address"
+													},
+													"links": {
+														"$item": "links"
+													},
+													"createdAt": {
+														"$now": true
+													}
+												}
+											}
+										]
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"mine": "creator.did",
+								"unless": {
+									"$flag": "storyComposer"
+								}
 							},
 							"children": [
 								{
@@ -407,7 +619,202 @@
 				{
 					"component": "Stack",
 					"props": {
-						"mine": "params.actor"
+						"mine": "params.actor",
+						"when": {
+							"$flag": "storyComposer"
+						}
+					},
+					"children": [
+						{
+							"component": "Compose",
+							"props": {
+								"label": {
+									"$w": "stories.addStory.label"
+								},
+								"icon": "plus",
+								"style": "button",
+								"form": "story",
+								"title": {
+									"$w": "stories.addStory.title"
+								},
+								"send": {
+									"$w": "stories.addStory.storySend"
+								},
+								"fields": [
+									{
+										"name": "photos",
+										"kind": "photos",
+										"label": {
+											"$w": "stories.addStory.fields.photos.storyLabel"
+										},
+										"required": true,
+										"min": 1,
+										"max": 10,
+										"alt": true,
+										"maxBytes": 1000000,
+										"maxSide": 2000,
+										"camera": true,
+										"offer": {
+											"items": {
+												"$": "joins.recent.items"
+											},
+											"of": {
+												"$": "items"
+											},
+											"src": {
+												"$": "fullsize"
+											},
+											"alt": {
+												"$": "alt"
+											},
+											"group": {
+												"$": "title"
+											}
+										},
+										"galleries": {
+											"items": {
+												"$": "joins.recent.items"
+											},
+											"uri": {
+												"$": "uri"
+											},
+											"title": {
+												"$": "title"
+											},
+											"cover": {
+												"$": ["items.0.fullsize", "items.0.thumb"]
+											}
+										},
+										"suggest": {
+											"method": "social.grain.actor.searchActorsTypeahead",
+											"service": "did:web:grain.social#grain_appview",
+											"param": "q",
+											"params": {
+												"limit": 8
+											},
+											"items": "actors",
+											"did": "did",
+											"handle": "handle",
+											"name": "displayName",
+											"avatar": "avatar"
+										},
+										"warnings": [
+											{
+												"label": {
+													"$w": "stories.addStory.fields.photos.warnings.nudity.label"
+												},
+												"value": {
+													"$type": "com.atproto.label.defs#selfLabels",
+													"values": [
+														{
+															"val": "nudity"
+														}
+													]
+												}
+											},
+											{
+												"label": {
+													"$w": "stories.addStory.fields.photos.warnings.sexualContent.label"
+												},
+												"value": {
+													"$type": "com.atproto.label.defs#selfLabels",
+													"values": [
+														{
+															"val": "sexual"
+														}
+													]
+												}
+											},
+											{
+												"label": {
+													"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
+												},
+												"value": {
+													"$type": "com.atproto.label.defs#selfLabels",
+													"values": [
+														{
+															"val": "gore"
+														}
+													]
+												}
+											}
+										],
+										"places": {
+											"$": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
+										}
+									}
+								],
+								"given": {
+									"private": {
+										"$first": [
+											{
+												"$unless": [
+													{
+														"$unless": [
+															{
+																"$": "joins.who.visibility"
+															},
+															"public"
+														]
+													},
+													{
+														"$": "joins.who.did"
+													}
+												]
+											},
+											null
+										]
+									}
+								},
+								"writes": [
+									{
+										"each": "photos",
+										"collection": "social.grain.story",
+										"space": {
+											"type": "social.grain.actor.private",
+											"at": {
+												"$value": "private"
+											}
+										},
+										"record": {
+											"media": {
+												"$item": "blob"
+											},
+											"alt": {
+												"$item": "alt"
+											},
+											"aspectRatio": {
+												"$item": "aspectRatio"
+											},
+											"labels": {
+												"$item": "labels"
+											},
+											"location": {
+												"$item": "location"
+											},
+											"address": {
+												"$item": "address"
+											},
+											"links": {
+												"$item": "links"
+											},
+											"createdAt": {
+												"$now": true
+											}
+										}
+									}
+								]
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"mine": "params.actor",
+						"unless": {
+							"$flag": "storyComposer"
+						}
 					},
 					"children": [
 						{

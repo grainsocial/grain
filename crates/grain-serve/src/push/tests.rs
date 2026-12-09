@@ -748,6 +748,33 @@ fn each_new_record_pushes_what_it_notifies() {
         ]
         .concat()
     );
+    // A story mentioning her twice, and its author, pushes to her once,
+    // its tap going to the story.
+    let at = |x: u32| json!({"x": x, "y": 0, "width": 100, "height": 100});
+    let story = put(
+        &index,
+        BOB,
+        "social.grain.story",
+        "s1",
+        json!({
+            "media": {"$type": "blob", "ref": {"$link": "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy"}, "mimeType": "image/jpeg", "size": 1000},
+            "aspectRatio": {"width": 1080, "height": 1920},
+            "links": [
+                {"box": at(0), "did": CAROL},
+                {"box": at(1), "did": BOB},
+                {"box": at(2), "did": CAROL},
+            ],
+        }),
+    );
+    let want = one(
+        CAROL,
+        "story-mention",
+        &story,
+        "Bob mentioned you in their story",
+        3,
+    );
+    assert_eq!(said(pushes(&index, &story)), want);
+    assert_eq!(pushes(&index, &story), [], "once only");
 }
 
 #[test]
@@ -839,6 +866,14 @@ fn every_kind_of_notification_has_its_words() {
             "New comment",
             "Bob commented on your story",
             "story-comment"
+        )
+    );
+    assert_eq!(
+        words("story-mention"),
+        w(
+            "New mention",
+            "Bob mentioned you in their story",
+            "story-mention"
         )
     );
     assert_eq!(

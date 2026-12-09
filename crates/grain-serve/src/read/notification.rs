@@ -16,6 +16,8 @@
 //! - a comment or gallery mentioning it ([`schema`]'s `mention`), but not
 //!   a comment already one of those above, so that each record is one
 //!   notification at most;
+//! - a story mentioning it, by a link to the account (a `story-mention`,
+//!   one a story however many of its stickers name the account);
 //! - a group letting it in, or taking its gallery out of the group's
 //!   pool, which is no record but a notice the groups' sync keeps
 //!   ([`schema`]'s `group_notice`), of the group as its author and with
@@ -36,7 +38,8 @@
 //! (`on`) one there too. Only while the account is private and its space
 //! shows both to the recipient and to the author
 //! ([`crate::index::private::sees`]), and neither record is hidden there
-//! ([`crate::index::private::shown`]). Mentions in them are not read.
+//! ([`crate::index::private::shown`]). Mentions in them are not read, nor
+//! a private account's story's links.
 //!
 //! None is of the account's own doing, and each leaves out what reads
 //! leave out ([`moderation`]): an author not shown, one blocking or
@@ -194,6 +197,16 @@ const ARMS: &[Arm] = &[
         kind: "mentions",
         on: "a.uri",
         text: "a.description",
+        reply_text: "NULL",
+        only: "1",
+    },
+    Arm {
+        from: "mention m JOIN story a ON a.uri = m.uri",
+        recipient: "m.did",
+        reason: "'story-mention'",
+        kind: "mentions",
+        on: "a.uri",
+        text: "NULL",
         reply_text: "NULL",
         only: "1",
     },

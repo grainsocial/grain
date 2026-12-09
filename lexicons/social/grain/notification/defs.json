@@ -9,7 +9,7 @@
         "uri": { "type": "string", "format": "at-uri" },
         "reason": {
           "type": "string",
-          "description": "Why the viewer is told. follow-request: the viewer's account is private and the author follows it, not yet approved, as getFollowRequests lists them; approved, it is a follow. Of grain's moderators: report-actioned, a report the viewer made was resolved, what it was about acted on; report-dismissed, dismissed, nothing done; moderation-takedown and moderation-restored, the viewer or their record taken down or put back; moderation-labeled and moderation-unlabeled, a label given or taken back; appeal-granted, an appeal the viewer made was granted, what it appealed undone; appeal-denied, denied, what was done stands.",
+          "description": "Why the viewer is told. follow-request: the viewer's account is private and the author follows it, not yet approved, as getFollowRequests lists them; approved, it is a follow. story-mention: a story of the author's mentions the viewer, by a link to their account (storyUri). Of grain's moderators: report-actioned, a report the viewer made was resolved, what it was about acted on; report-dismissed, dismissed, nothing done; moderation-takedown and moderation-restored, the viewer or their record taken down or put back; moderation-labeled and moderation-unlabeled, a label given or taken back; appeal-granted, an appeal the viewer made was granted, what it appealed undone; appeal-denied, denied, what was done stands.",
           "knownValues": [
             "gallery-favorite",
             "gallery-comment",
@@ -18,6 +18,7 @@
             "comment-favorite",
             "story-favorite",
             "story-comment",
+            "story-mention",
             "reply",
             "follow",
             "follow-request",
@@ -91,6 +92,7 @@
             "comment-favorite",
             "story-favorite",
             "story-comment",
+            "story-mention",
             "reply",
             "follow",
             "follow-request",

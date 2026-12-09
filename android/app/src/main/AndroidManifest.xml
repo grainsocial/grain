@@ -2,9 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- No CAMERA: a story's photo comes from the camera app, which the shell
-         starts for the page (its `capture` input), and needs no leave of ours.
-         Declaring CAMERA would make Android ask for it first. -->
+    <!-- CAMERA: the story composer's live camera in the page (getUserMedia),
+         which the shell grants the app's own pages from the WebView's
+         permission request, asking for CAMERA as it's first used. Declared,
+         it's asked for too before the camera app is started for a page's
+         `capture` input, as Android requires of an app declaring it. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- Push's notifications, asked for once someone signs in (Android 13 on). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

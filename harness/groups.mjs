@@ -40,6 +40,11 @@
 // seed's groups, are the host's founders (HOST_ADMINS, INVITE_REQUIRED):
 // dave tries it. Every account here is minutes old, so grain-serve asks
 // for none of any age (`--founder-age-days 0`).
+//
+// GRAIN_FLAGS=<name>,<name> turns those of the app file's feature flags on
+// for everyone here, as HUD's operators would with set_flag: HUD reads its
+// states from HUD_DATA_DIR/flags at startup (`GRAIN_FLAGS=storyComposer
+// just groups <HUD checkout>`).
 
 import { execFileSync, spawn } from 'node:child_process';
 import {
@@ -329,6 +334,14 @@ try {
 	});
 
 	const hudData = mkdtempSync(join(tmpdir(), 'grain-groups-hud-'));
+	const flags = (process.env.GRAIN_FLAGS ?? '').split(',').filter(Boolean);
+	if (flags.length) {
+		mkdirSync(join(hudData, 'flags'));
+		const states = Object.fromEntries(
+			flags.map((f) => [f, { all: true, operators: false, dids: [] }])
+		);
+		writeFileSync(join(hudData, 'flags/grain.social.json'), JSON.stringify(states));
+	}
 	const hudUp = part('HUD', [], async () => {
 		start('hud', hudBin, ['serve'], {
 			env: {
