@@ -863,6 +863,7 @@ pub async fn share_year_in_review(
                 rankings: &app.rankings,
                 viewer: Some(&did),
                 service: app.did.as_deref(),
+                moderation: app.moderation.as_deref(),
                 groups: None,
                 public: app.public_url.as_deref(),
             };
@@ -1056,6 +1057,7 @@ mod tests {
                 rankings: &rankings,
                 viewer,
                 service: None,
+                moderation: None,
                 groups: None,
                 public: Some("https://grain.test"),
             };

@@ -61,6 +61,7 @@ pub async fn set_gallery_mode(
             rankings: &app.rankings,
             viewer: Some(&did),
             service: app.did.as_deref(),
+            moderation: app.moderation.as_deref(),
             groups: None,
             public: app.public_url.as_deref(),
         };

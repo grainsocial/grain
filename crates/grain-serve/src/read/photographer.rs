@@ -634,6 +634,7 @@ pub fn rank_year(index: &Index, year: Year, now: &str) -> anyhow::Result<usize> 
                 rankings: &rankings,
                 viewer: None,
                 service: None,
+                moderation: None,
                 groups: None,
                 public: None,
             };

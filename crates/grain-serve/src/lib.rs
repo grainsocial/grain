@@ -154,8 +154,10 @@ pub struct Settings {
     /// `GRAIN_MODERATION_DID`, from the environment: Grain's moderation
     /// account, which each conversation's starter names a writer in it,
     /// for Grain's moderators to label what breaks Grain's rules there
-    /// ([`chat`]). None names none: conversations start with no
-    /// moderation account in them, as [`Settings::warn`] says.
+    /// ([`chat`]), and whom a moderator's decision is credited to in the
+    /// notifications it tells ([`read::notification`]). None names none:
+    /// conversations start with no moderation account in them, as
+    /// [`Settings::warn`] says, and decisions are grain's own DID's.
     pub moderation: Option<String>,
     /// `GRAIN_APNS_KEY_FILE` and `GRAIN_FCM_KEY_FILE` from the
     /// environment, and `--apns-*` and `--fcm-*`
@@ -501,7 +503,9 @@ pub struct App {
     /// The accounts that moderate, by DID ([`moderation`]).
     pub admins: Vec<String>,
     /// Grain's moderation account, by DID, if it has one: a writer in each
-    /// conversation, never shown as a person in it ([`chat`]).
+    /// conversation, never shown as a person in it ([`chat`]), and the
+    /// author of a moderator's decision's notification
+    /// ([`read::notification`]).
     pub moderation: Option<String>,
     /// The OpenGraph cards drawn lately.
     pub cards: og::Cards,

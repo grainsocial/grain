@@ -24,8 +24,10 @@
 //! - a moderator's decision that concerns it, kept as a notice
 //!   ([`schema`]'s `moderation_notice`, [`crate::index::moderation`]): a
 //!   report it made resolved or dismissed, or a takedown or label on it or
-//!   its record given or taken back, of grain (its own DID) as the author,
-//!   with the label named (`label`). They are pushed as they are kept.
+//!   its record given or taken back, of Grain's moderation account
+//!   (`GRAIN_MODERATION_DID`) as the author, or grain's own DID where the
+//!   server names none, with the label named (`label`). They are pushed
+//!   as they are kept.
 //!
 //! Beside them, [`PRIVATE_ARMS`]: a favorite or comment kept in a private
 //! account's space ([`crate::index::private`]), of a gallery, story or
@@ -634,7 +636,18 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
     let (rows, cursor) = page(rows, limit, |n| (n.sort_at.as_str(), n.uri.as_str()));
 
-    let mut dids: Vec<&str> = rows.iter().map(|n| n.did.as_str()).collect();
+    // A moderator's decision is credited to Grain's moderation account,
+    // where the server names one, rather than to the labeler's DID that
+    // decided it.
+    let moderation = r.moderation.filter(|_| {
+        rows.iter()
+            .any(|n| notice::ALL.contains(&n.reason.as_str()))
+    });
+    let mut dids: Vec<&str> = rows
+        .iter()
+        .map(|n| n.did.as_str())
+        .chain(moderation)
+        .collect();
     dids.sort_unstable();
     dids.dedup();
     let authors = r.profiles(&dids)?;
@@ -714,7 +727,9 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let notifications: Vec<Value> = rows
         .iter()
         .map(|n| {
-            let mut author = authors[&n.did].clone();
+            let decided = notice::ALL.contains(&n.reason.as_str());
+            let by = moderation.filter(|_| decided).unwrap_or(&n.did);
+            let mut author = authors[by].clone();
             let group = groups
                 .get(&n.did)
                 .filter(|_| n.reason.starts_with("group-"));
@@ -728,9 +743,7 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
                     author["handle"] = g["handle"].clone();
                 }
             }
-            // A moderator's decision is grain's, named so where its DID has
-            // no profile here.
-            let decided = notice::ALL.contains(&n.reason.as_str());
+            // Named so where the account deciding has no profile here.
             if decided && author.get("displayName").is_none() {
                 author["displayName"] = "Grain".into();
             }

@@ -63,6 +63,9 @@ pub struct Reader<'a> {
     pub viewer: Option<&'a str>,
     /// The server's own DID, if it has one.
     pub service: Option<&'a str>,
+    /// Grain's moderation account (`GRAIN_MODERATION_DID`), if the server
+    /// names one: whom a moderator's decision is credited to.
+    pub moderation: Option<&'a str>,
     /// Where browsers reach grain-serve to connect a group
     /// ([`crate::groups::Groups::browser`]), if it reads groups.
     pub groups: Option<&'a str>,
@@ -205,6 +208,7 @@ async fn answer(
             rankings: &app.rankings,
             viewer: viewer.as_deref(),
             service: app.did.as_deref(),
+            moderation: app.moderation.as_deref(),
             groups: app.groups.as_ref().map(|g| g.browser.as_str()),
             public: app.public_url.as_deref(),
         };

@@ -84,6 +84,7 @@ pub(crate) fn reader<'a>(
         rankings: &app.rankings,
         viewer: Some(viewer),
         service: app.did.as_deref(),
+        moderation: app.moderation.as_deref(),
         groups: app.groups.as_ref().map(|g| g.browser.as_str()),
         public: app.public_url.as_deref(),
     }

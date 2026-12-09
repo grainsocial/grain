@@ -20,6 +20,8 @@ const NOW: &str = "2026-10-31T12:00:00.000Z";
 const BLOB: &str = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
 const BOB: &str = "did:plc:bob";
 const CAROL: &str = "did:plc:carol";
+/// Grain's moderation account (`GRAIN_MODERATION_DID`).
+const MODERATION: &str = "did:plc:moderation";
 
 const REPORT: &str = "/xrpc/com.atproto.moderation.createReport";
 const LIST: &str = "/xrpc/social.grain.admin.listReports";
@@ -62,11 +64,25 @@ async fn world() -> World {
     app.index = Some(index.clone());
     app.did = Some(AUD.into());
     app.admins = vec![admin.did.clone()];
+    app.moderation = Some(MODERATION.into());
     let served = common::served_app(app).await;
-    for (did, handle) in [(BOB, "bob.test"), (CAROL, "carol.test")] {
+    for (did, handle) in [
+        (BOB, "bob.test"),
+        (CAROL, "carol.test"),
+        (MODERATION, "moderation.grain.test"),
+    ] {
         index.track(did).unwrap();
         index.set_handle(did, handle).unwrap();
     }
+    let profile = format!("at://{MODERATION}/social.grain.actor.profile/self");
+    let record = json!({
+        "$type": "social.grain.actor.profile",
+        "displayName": "Grain Moderation",
+        "createdAt": NOW,
+    });
+    index
+        .put_at(&profile, &cid(&profile), &record, NOW)
+        .unwrap();
     index.track(&someone.did).unwrap();
     index.set_handle(&someone.did, &someone.handle).unwrap();
     World {
@@ -617,7 +633,12 @@ async fn reporters_and_owners_are_told_what_moderators_decided() {
             ("report-actioned".into(), some("harassment"))
         ]
     );
-    assert_eq!(out["notifications"][0]["author"]["displayName"], "Grain");
+    let credited = &out["notifications"][0]["author"];
+    assert_eq!(
+        (credited["did"].as_str(), credited["displayName"].as_str()),
+        (Some(MODERATION), Some("Grain Moderation")),
+        "credited to Grain's moderation account, not the labeler: {credited}"
+    );
     assert!(
         out["notifications"][0].get("galleryUri").is_none(),
         "nor what it was about"

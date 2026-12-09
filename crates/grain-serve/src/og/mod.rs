@@ -634,6 +634,7 @@ async fn answer(
                     rankings: &app.rankings,
                     viewer: None,
                     service: None,
+                    moderation: None,
                     groups: None,
                     public: None,
                 })

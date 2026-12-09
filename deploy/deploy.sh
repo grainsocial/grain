@@ -46,7 +46,8 @@
 # GRAIN_APNS_KEY_ID, GRAIN_APNS_TEAM_ID, GRAIN_APNS_TOPIC and
 # GRAIN_FCM_PROJECT_ID; GRAIN_ADMIN_DIDS, the accounts that moderate;
 # GRAIN_MODERATION_DID, Grain's moderation account, a writer in each
-# conversation (docs/chat.md, "Moderation");
+# conversation (docs/chat.md, "Moderation") and the author of the
+# notifications of moderators' decisions;
 # GRAIN_CLASSIFY_GALLERIES, how many galleries from before it started the
 # gallery classifiers score as serve starts (none unless set);
 # GRAIN_LOG, what serve logs, as RUST_LOG takes it (info).

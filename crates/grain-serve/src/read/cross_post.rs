@@ -68,6 +68,7 @@ pub async fn get_cross_post(State(app): State<Arc<App>>, uri: Uri) -> Result<Jso
             rankings: &app.rankings,
             viewer: None,
             service: app.did.as_deref(),
+            moderation: app.moderation.as_deref(),
             groups: None,
             public: Some(public_url.as_str()),
         };
