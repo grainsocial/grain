@@ -317,16 +317,29 @@ async fn a_member_list_is_read_by_what_changed_and_whole_when_it_must_be() {
     assert!(requests(&w, &alice).await.is_empty());
 
     // Its writes since not coming to the commit alice's PDS vouches for
-    // (here, a set hash not the repo's): read whole.
+    // (here, a set hash not the repo's): read whole. Her PDS tells
+    // grain-serve of carol's put above too, and a read that notice
+    // started before the hash is spoiled may end after, keeping the true
+    // one; so it is spoiled again, with another member put, until a read
+    // starts from it. Read on from a true hash, the stray stays.
     let wrong = atproto::space::LtHash::default().state();
-    w.index.read(|db| {
-        let sql = "UPDATE private_space SET members_hash = ?2 WHERE did = ?1";
-        db.execute(sql, rusqlite::params![alice.did, wrong])
-            .unwrap()
-    });
-    approve(&w, &alice, &space, &bob).await;
-    let names = named(&w, &alice);
-    assert!(names.contains(&bob.did), "{names:?}");
+    let mut others: Vec<Person> = Vec::new();
+    let mut names = Vec::new();
+    for _ in 0..5 {
+        w.index.read(|db| {
+            let sql = "UPDATE private_space SET members_hash = ?2 WHERE did = ?1";
+            db.execute(sql, rusqlite::params![alice.did, wrong])
+                .unwrap()
+        });
+        approve(&w, &alice, &space, others.last().unwrap_or(&bob)).await;
+        names = named(&w, &alice);
+        if !names.iter().any(|d| d == stray) {
+            break;
+        }
+        others.push(w.person().await);
+    }
+    let put = std::iter::once(&bob).chain(&others);
+    assert!(put.into_iter().all(|p| names.contains(&p.did)), "{names:?}");
     assert!(!names.iter().any(|d| d == stray), "read whole: {names:?}");
     let hash = synced(&w, &alice).members.unwrap().hash;
     assert!(hash.is_some_and(|h| h != wrong));
