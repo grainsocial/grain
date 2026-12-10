@@ -296,9 +296,32 @@ Since followers read through Grain and never hold a credential of their
 own, taking one out is seen in Grain at once: Grain reads the member list
 again on every `refresh` the views call after `members` (HUD's `members`
 names the space's own URI, `at:space/<did>/social.grain.actor.private/self`,
-which reads it whole; a member's record there reads that member's repo),
-and on every notice. Another app a follower reads the space with keeps
-reading until its credential lapses (an hour at most, field guide 6).
+which reads the space as below; a member's record there reads that
+member's repo), and on every notice. Another app a follower reads the
+space with keeps reading until its credential lapses (an hour at most,
+field guide 6).
+
+A read costs what changed since the one before, as the sync log of the
+spaces design has it (`private::sync::read`): with the credential it
+buys anew, it lists the writer set's entries moved since the space's
+revision it last read every repo to (`listWriters` from that revision),
+and, none having moved, that call is all it reads, the hourly read of
+every space included. The member list is published as records in the
+account's own repo there, so where that repo moved, Grain reads its
+writes since the revision it read the list to (`listRepoOps`, under the
+set hash it kept, the commit vouched for by the PDS's MAC) and applies
+each member put or taken off alone (`index::private::change_private`):
+one approval, one removal, whatever the list's length, logged to that
+member and the account (and to everyone it shows to where a member's
+favorites and comments stopped counting). The labels are read again only
+where the account's or Grain's moderation account's repo moved, or a
+label read lapses; the repos, only those listed as moved. The list is
+read whole, from the repo as its PDS vouches for it (`getRepo`, keeping
+its revision and set hash), else as listed, where Grain holds no
+revision to read on from (a space new to it, refused, moved to another
+PDS, or its account's identity changed), where those writes cannot be
+read or do not come to the commit the PDS vouches for, or where they
+name Grain itself, as when the list is published or withdrawn.
 
 ## What Grain shows of it
 
@@ -431,7 +454,11 @@ host and every repo read anew (10.2.5).
 The index keeps each space apart from the public tables
 (`crates/grain-serve/src/index/private.rs`): `private_space`, as read
 last (its host, whether its member list was published, since when its
-PDS refused Grain); `private_member`, its member list, the account
+PDS refused Grain, the revision and set hash of the account's repo there
+its member list was read to, whether that list names Grain's moderation
+account writing, the space's revision its writers were read to, and
+whether a label read there lapses: all read again, a space without them
+read whole); `private_member`, its member list, the account
 among them; `private_record`, what counts there, each record's value as
 JSON and, for a favorite or comment, its subject; `private_label`, what
 its `!takedown` labels hide; `private_repo`, where each writer's repo was

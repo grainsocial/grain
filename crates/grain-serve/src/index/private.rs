@@ -28,7 +28,7 @@
 
 use super::Index;
 use super::chat::{Member, RepoAt};
-use super::log::{private_notified, space_changed, space_shown};
+use super::log::{Kind, private_notified, put as put_log, space_changed, space_shown};
 use crate::private::{KEY, KIND, REACTIONS};
 use rusqlite::{OptionalExtension, Transaction, params};
 use std::collections::HashMap;
@@ -48,6 +48,42 @@ pub struct Space {
     pub refused_at: Option<String>,
     /// The accounts its member list names, the account among them, by DID.
     pub members: Vec<Member>,
+}
+
+/// Where grain-serve's read of a private account's space came to, to read
+/// only what changed since ([`crate::private::sync`]).
+#[derive(Debug, PartialEq)]
+pub struct Synced {
+    /// The account's PDS it was last read at.
+    pub host: Option<String>,
+    /// Whether its account's identity changed since, for it to be read anew.
+    pub anew: bool,
+    /// Whether its member list was published when last read.
+    pub published: bool,
+    /// Whether its PDS refuses Grain.
+    pub refused: bool,
+    /// The space's revision its writers were read to, each read whole.
+    pub space_rev: Option<String>,
+    /// Where its member list was read to, in the account's repo there.
+    pub members: Option<RepoAt>,
+    /// Whether its member list names Grain's moderation account writing.
+    pub moderated: bool,
+    /// Whether a `!takedown` label read there lapses.
+    pub lapsing: bool,
+}
+
+impl Synced {
+    /// The space's revision to read on from, where the read before came to
+    /// one at `host`, its member list published and read to a revision,
+    /// not refused and not to be read anew; else none, to read it whole.
+    pub fn since(&self, host: &str) -> Option<&str> {
+        let in_step = self.host.as_deref() == Some(host)
+            && !self.anew
+            && self.published
+            && !self.refused
+            && self.members.is_some();
+        self.space_rev.as_deref().filter(|_| in_step)
+    }
 }
 
 /// A record that counts in a private account's space.
@@ -246,6 +282,19 @@ const LABELS_SQL: &str = "SELECT subject FROM private_label WHERE account = ?1 O
 /// not refusing Grain.
 const READ_SQL: &str =
     "SELECT 1 FROM private_space WHERE did = ?1 AND published = 1 AND refused_at IS NULL";
+/// Where `?1`'s space was read to ([`Synced`]).
+const SYNCED_SQL: &str = "SELECT host, anew, published, refused_at IS NOT NULL, space_rev,
+  members_rev, members_hash, moderated, lapsing FROM private_space WHERE did = ?1";
+/// The member `?2` of `?1`'s space, as kept.
+const MEMBER_OF_SQL: &str =
+    "SELECT read, write FROM private_member WHERE account = ?1 AND did = ?2";
+const PUT_MEMBER_SQL: &str = "INSERT INTO private_member (account, did, read, write)
+  VALUES (?1, ?2, ?3, ?4)
+  ON CONFLICT (account, did) DO UPDATE SET read = excluded.read, write = excluded.write";
+/// Where `?1`'s member list was read to: `?2` and `?3`, and whether it names
+/// Grain's moderation account writing, `?4`.
+const MEMBERS_AT_SQL: &str =
+    "UPDATE private_space SET members_rev = ?2, members_hash = ?3, moderated = ?4 WHERE did = ?1";
 
 /// The `at:space/` URI of `did`'s record `collection` `rkey` in
 /// `account`'s space.
@@ -264,6 +313,31 @@ fn members_of(tx: &rusqlite::Connection, account: &str) -> rusqlite::Result<Vec<
         })
     })?;
     members.collect()
+}
+
+/// The member `did` of `account`'s space, as kept.
+fn member_of(
+    tx: &rusqlite::Connection,
+    account: &str,
+    did: &str,
+) -> rusqlite::Result<Option<Member>> {
+    let mut stmt = tx.prepare_cached(MEMBER_OF_SQL)?;
+    let found = stmt.query_row([account, did], |r| {
+        Ok(Member {
+            did: did.to_string(),
+            read: r.get(0)?,
+            write: r.get(1)?,
+        })
+    });
+    found.optional()
+}
+
+/// Whether `account`'s space shows to `viewer` now ([`sees`]).
+fn sees_now(tx: &rusqlite::Connection, account: &str, viewer: &str) -> rusqlite::Result<bool> {
+    static SEES_SQL: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| format!("SELECT {}", sees("?1", "?2")));
+    let mut stmt = tx.prepare_cached(&SEES_SQL)?;
+    stmt.query_row([account, viewer], |r| r.get(0))
 }
 
 /// What the `!takedown` labels standing in `account`'s space hide.
@@ -300,6 +374,9 @@ impl Index {
     /// is denied (`follow_denied`), as Remove follower is, so that its
     /// follow does not come back as a request; where not, those last read
     /// stay, and it shows to no one.
+    /// Its member list was read to `at`, in the account's repo there (none
+    /// to read it whole next time), and names Grain's moderation account
+    /// writing where `moderated`.
     /// Whether the index did not hold it. Logged to those it showed to or
     /// shows to now ([`space_changed`]), where it is new or its members
     /// changed, else where whom it shows to did. Each account is tracked,
@@ -311,6 +388,8 @@ impl Index {
         host: &str,
         published: bool,
         members: &[Member],
+        at: Option<&RepoAt>,
+        moderated: bool,
     ) -> rusqlite::Result<bool> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
@@ -346,6 +425,8 @@ impl Index {
                 }
             }
         }
+        let (rev, hash) = (at.map(|a| &a.rev), at.and_then(|a| a.hash.as_ref()));
+        tx.execute(MEMBERS_AT_SQL, params![account, rev, hash, moderated])?;
         let changed = new || members_of(&tx, account)? != had;
         space_changed(&tx, account, before, changed)?;
         tx.commit()?;
@@ -354,6 +435,81 @@ impl Index {
             self.track(&m.did)?;
         }
         Ok(new)
+    }
+
+    /// Keeps what changed of `account`'s member list since it was read,
+    /// read to `at`: each of `changes` by DID, as it is now, or none for
+    /// one taken off it; and whether it names Grain's moderation account
+    /// writing (`moderated`). As [`Index::keep_private`] keeps the list
+    /// whole, but for those changed alone: the records of one no longer
+    /// writing there no longer count, one no longer reading is denied, and
+    /// the change is logged to each of them the space showed to or shows to
+    /// now, and to the account; to every account it shows to where records
+    /// stopped counting. Each one named now is tracked.
+    pub fn change_private(
+        &self,
+        account: &str,
+        changes: &[(String, Option<Member>)],
+        at: &RepoAt,
+        moderated: bool,
+    ) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let now = grain::keys::now_iso();
+        // Each changed that it showed to before, or shows to after.
+        let mut to: Vec<String> = Vec::new();
+        let (mut any, mut dropped) = (false, false);
+        for (did, member) in changes.iter().filter(|(did, _)| did != account) {
+            let had = member_of(&tx, account, did)?;
+            if had.as_ref() == member.as_ref() {
+                continue;
+            }
+            any = true;
+            let shown = sees_now(&tx, account, did)?;
+            match member {
+                Some(m) => tx.execute(PUT_MEMBER_SQL, params![account, did, m.read, m.write])?,
+                None => tx.execute(
+                    "DELETE FROM private_member WHERE account = ?1 AND did = ?2",
+                    [account, did],
+                )?,
+            };
+            let (read, write) = member
+                .as_ref()
+                .map_or((false, false), |m| (m.read, m.write));
+            if had.as_ref().is_some_and(|h| h.write) && !write {
+                let sql = "DELETE FROM private_record WHERE account = ?1 AND did = ?2";
+                dropped |= tx.execute(sql, [account, did])? > 0;
+                let sql = "DELETE FROM private_repo WHERE account = ?1 AND repo = ?2";
+                tx.execute(sql, [account, did])?;
+            }
+            // Taken off reading: removed, as by Remove follower, so that
+            // its follow does not come back as a request.
+            if had.as_ref().is_some_and(|h| h.read) && !read {
+                tx.execute(DENY_SQL, [account, did, &now])?;
+            }
+            if shown || sees_now(&tx, account, did)? {
+                to.push(did.clone());
+            }
+        }
+        let (rev, hash) = (&at.rev, at.hash.as_ref());
+        tx.execute(MEMBERS_AT_SQL, params![account, rev, hash, moderated])?;
+        if dropped {
+            // What counts there changed: told to every account it shows to.
+            space_changed(&tx, account, to, true)?;
+        } else if any {
+            if sees_now(&tx, account, account)? {
+                to.push(account.to_string());
+            }
+            for did in &to {
+                put_log(&tx, did, Kind::Space, Some(account), None, None, false)?;
+            }
+        }
+        tx.commit()?;
+        drop(db);
+        for (did, _) in changes.iter().filter(|(_, m)| m.is_some()) {
+            self.track(did)?;
+        }
+        Ok(())
     }
 
     /// `account`'s space, if the index holds it.
@@ -382,6 +538,46 @@ impl Index {
     pub fn private_read(&self, account: &str) -> rusqlite::Result<bool> {
         let db = self.db.lock().unwrap();
         db.prepare_cached(READ_SQL)?.exists([account])
+    }
+
+    /// Where grain-serve's read of `account`'s space came to, if the index
+    /// holds it ([`Synced`]).
+    pub fn private_synced(&self, account: &str) -> rusqlite::Result<Option<Synced>> {
+        let db = self.db.lock().unwrap();
+        let found = db.query_row(SYNCED_SQL, [account], |r| {
+            let rev: Option<String> = r.get(5)?;
+            Ok(Synced {
+                host: r.get(0)?,
+                anew: r.get(1)?,
+                published: r.get(2)?,
+                refused: r.get(3)?,
+                space_rev: r.get(4)?,
+                members: match rev {
+                    Some(rev) => Some(RepoAt {
+                        rev,
+                        hash: r.get(6)?,
+                    }),
+                    None => None,
+                },
+                moderated: r.get(7)?,
+                lapsing: r.get(8)?,
+            })
+        });
+        found.optional()
+    }
+
+    /// The member `did` of `account`'s space, as kept.
+    pub fn private_member(&self, account: &str, did: &str) -> rusqlite::Result<Option<Member>> {
+        member_of(&self.db.lock().unwrap(), account, did)
+    }
+
+    /// Says that `account`'s space was read whole to `space_rev`, every
+    /// writer's repo it listed then read: a read after reads only what
+    /// changed since ([`Synced::since`]).
+    pub fn private_read_to(&self, account: &str, space_rev: &str) -> rusqlite::Result<()> {
+        let sql = "UPDATE private_space SET space_rev = ?2 WHERE did = ?1";
+        self.db.lock().unwrap().execute(sql, [account, space_rev])?;
+        Ok(())
     }
 
     /// Every private account's space the index holds, by its account.
@@ -451,22 +647,33 @@ impl Index {
     }
 
     /// Keeps `subjects` as what the `!takedown` labels standing in
-    /// `account`'s space hide, in place of those kept: logged to those it
-    /// showed to or shows to now where they changed.
-    pub fn keep_private_labels(&self, account: &str, subjects: &[String]) -> rusqlite::Result<()> {
+    /// `account`'s space hide, in place of those kept, and whether one of
+    /// those read there lapses (`lapsing`): logged to those it shows to
+    /// where they changed. A label hides what it names from everyone,
+    /// changing what the space shows, never to whom.
+    pub fn keep_private_labels(
+        &self,
+        account: &str,
+        subjects: &[String],
+        lapsing: bool,
+    ) -> rusqlite::Result<()> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
-        let before = space_shown(&tx, account)?;
+        let sql = "UPDATE private_space SET lapsing = ?2 WHERE did = ?1";
+        tx.execute(sql, params![account, lapsing])?;
         let had = labels_of(&tx, account)?;
-        tx.execute("DELETE FROM private_label WHERE account = ?1", [account])?;
-        for subject in subjects {
-            tx.execute(
-                "INSERT OR IGNORE INTO private_label (account, subject) VALUES (?1, ?2)",
-                [account, subject],
-            )?;
-        }
-        if labels_of(&tx, account)? != had {
-            space_changed(&tx, account, before, true)?;
+        let mut now = subjects.to_vec();
+        now.sort();
+        now.dedup();
+        if now != had {
+            tx.execute("DELETE FROM private_label WHERE account = ?1", [account])?;
+            for subject in &now {
+                tx.execute(
+                    "INSERT INTO private_label (account, subject) VALUES (?1, ?2)",
+                    [account, subject],
+                )?;
+            }
+            space_changed(&tx, account, Vec::new(), true)?;
         }
         tx.commit()
     }
@@ -754,7 +961,7 @@ mod tests {
         let members = [member(A, true), member(B, true)];
         assert!(
             index
-                .keep_private(A, "https://pds.a", true, &members)
+                .keep_private(A, "https://pds.a", true, &members, None, false)
                 .unwrap()
         );
         let at = RepoAt {
@@ -782,7 +989,8 @@ mod tests {
         index
             .keep_private_repo(A, B, Some(&at), Records::Whole(vec![record("4")]))
             .unwrap();
-        assert!(!index.keep_private(A, "https://pds.a", false, &[]).unwrap());
+        let unpublished = index.keep_private(A, "https://pds.a", false, &[], None, false);
+        assert!(!unpublished.unwrap());
         assert_eq!(index.private_space(A).unwrap().unwrap().members.len(), 2);
         index
             .keep_private(
@@ -790,6 +998,8 @@ mod tests {
                 "https://pds.a",
                 true,
                 &[member(A, true), member(B, false)],
+                None,
+                false,
             )
             .unwrap();
         assert!(keys(&index).is_empty());
@@ -800,16 +1010,31 @@ mod tests {
             .unwrap();
         assert_eq!(index.private_authority_moved(A).unwrap(), 1);
         assert_eq!(index.private_spaces_anew().unwrap(), [A]);
-        index
-            .keep_private(A, "https://pds.elsewhere", true, &[member(A, true)])
-            .unwrap();
+        let elsewhere = "https://pds.elsewhere";
+        let read = index.keep_private(A, elsewhere, true, &[member(A, true)], Some(&at), true);
+        read.unwrap();
         assert_eq!(index.private_repo(A, A).unwrap(), None);
         assert!(index.private_spaces_anew().unwrap().is_empty());
+        // Its member list read to `at`; read on from where its writers were
+        // read to, at the host it was read at, and not once moved again.
+        let synced = index.private_synced(A).unwrap().unwrap();
+        assert_eq!(
+            (synced.members.as_ref(), synced.moderated),
+            (Some(&at), true)
+        );
+        assert_eq!(synced.since(elsewhere), None, "its writers not read yet");
+        index.private_read_to(A, "2").unwrap();
+        let synced = index.private_synced(A).unwrap().unwrap();
+        assert_eq!(synced.since(elsewhere), Some("2"));
+        assert_eq!(synced.since("https://pds.a"), None);
+        index.private_authority_moved(A).unwrap();
+        let synced = index.private_synced(A).unwrap().unwrap();
+        assert_eq!(synced.since(elsewhere), None);
         // Labels kept in place of those before.
         index
-            .keep_private_labels(A, &["x".into(), "y".into()])
+            .keep_private_labels(A, &["y".into(), "x".into()], true)
             .unwrap();
-        index.keep_private_labels(A, &["y".into()]).unwrap();
+        index.keep_private_labels(A, &["y".into()], false).unwrap();
         assert_eq!(index.private_labels(A).unwrap(), ["y"]);
         // Refused from the first refusal on, then forgotten.
         assert_eq!(index.refuse_private(B).unwrap(), None, "not held");
@@ -826,7 +1051,7 @@ mod tests {
     fn an_account_is_private_where_all_three_say_so() {
         let index = Index::memory().unwrap();
         index
-            .keep_private(A, "https://pds.a", true, &[member(A, true)])
+            .keep_private(A, "https://pds.a", true, &[member(A, true)], None, false)
             .unwrap();
         assert!(!index.is_private(A).unwrap(), "its profile says nothing");
         profile(&index, A, "followers");
@@ -842,7 +1067,7 @@ mod tests {
         index.refuse_private(A).unwrap();
         assert!(!index.is_private(A).unwrap(), "refused");
         index
-            .keep_private(A, "https://pds.a", true, &[member(A, true)])
+            .keep_private(A, "https://pds.a", true, &[member(A, true)], None, false)
             .unwrap();
         profile(&index, A, "public");
         assert!(!index.is_private(A).unwrap());
@@ -867,7 +1092,7 @@ mod tests {
         let index = Index::memory().unwrap();
         let members = [member(A, true), member(B, true)];
         index
-            .keep_private(A, "https://pds.a", true, &members)
+            .keep_private(A, "https://pds.a", true, &members, None, false)
             .unwrap();
         let own = Records::Whole(vec![record("1"), record("2")]);
         index.keep_private_repo(A, A, None, own).unwrap();
@@ -905,13 +1130,13 @@ mod tests {
 
         // `!takedown` labels standing there, on a record or an author.
         index
-            .keep_private_labels(A, &[uri(B, "3"), A.to_string()])
+            .keep_private_labels(A, &[uri(B, "3"), A.to_string()], false)
             .unwrap();
         assert!(shown_keys(&index).is_empty());
         let whole = std::slice::from_ref(&space);
-        index.keep_private_labels(A, whole).unwrap();
+        index.keep_private_labels(A, whole, false).unwrap();
         assert!(shown_keys(&index).is_empty(), "the space");
-        index.keep_private_labels(A, &[]).unwrap();
+        index.keep_private_labels(A, &[], false).unwrap();
         // An account taken down here, its records there.
         index.take_down(B).unwrap();
         assert_eq!(shown_keys(&index), ["1", "2"]);
@@ -935,5 +1160,40 @@ mod tests {
         assert_eq!(index.private_space(A).unwrap(), None);
         assert!(index.private_records(A).unwrap().is_empty());
         assert!(index.private_taken_down(A, &space).unwrap());
+    }
+
+    #[test]
+    fn a_member_list_is_kept_by_what_changed() {
+        let index = Index::memory().unwrap();
+        const C: &str = "did:plc:c";
+        let members = [member(A, true), member(B, true)];
+        let kept = index.keep_private(A, "https://pds.a", true, &members, None, false);
+        kept.unwrap();
+        index
+            .keep_private_repo(A, B, None, Records::Whole(vec![record("1")]))
+            .unwrap();
+        let at = RepoAt {
+            rev: "2".into(),
+            hash: Some(vec![2]),
+        };
+        // C put, B taken off, A (the account) and an unchanged put left be.
+        let changes = [
+            (C.to_string(), Some(member(C, true))),
+            (B.to_string(), None),
+            (A.to_string(), None),
+            (C.to_string(), Some(member(C, true))),
+        ];
+        index.change_private(A, &changes, &at, true).unwrap();
+        let held = index.private_space(A).unwrap().unwrap();
+        assert_eq!(held.members, [member(A, true), member(C, true)]);
+        assert!(index.private_records(A).unwrap().is_empty(), "B's dropped");
+        assert_eq!(index.private_member(A, B).unwrap(), None);
+        assert_eq!(index.private_member(A, C).unwrap(), Some(member(C, true)));
+        let denied = "SELECT count(*) FROM follow_denied WHERE did = ?1 AND follower = ?2";
+        let denied = |did: &str| index.read(|db| db.query_row(denied, [A, did], |r| r.get(0)));
+        assert_eq!((denied(B).unwrap(), denied(C).unwrap()), (1, 0));
+        let synced = index.private_synced(A).unwrap().unwrap();
+        assert_eq!((synced.members, synced.moderated), (Some(at), true));
+        assert!(index.tracks(C));
     }
 }

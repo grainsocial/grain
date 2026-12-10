@@ -10,13 +10,14 @@
 //! ([`crate::spaces::sync`]), and is kept with the groups' by space. With
 //! it, a space's members are read from its authority's repo, as its
 //! memberspace policy publishes them (`com.atproto.memberspace.member`,
-//! a record a member keyed by their DID); its writers from its authority's
-//! PDS; and each writer's records of the collections its type holds
-//! ([`Reading::new`]'s `collections`) from their own PDS: their writes
-//! since the revision last read (`listRepoOps`), else their repo whole
-//! (`getRepo`), each vouched for by a MAC under a secret agreed with the
-//! repo's KEM key (`#atproto_kem`), or, for a repo whose DID document
-//! names none, its records as listed (`listRecords`).
+//! a record a member keyed by their DID), whole or by that repo's writes
+//! since the revision last read ([`Reading::members_since`]); its writers
+//! from its authority's PDS; and each writer's records of the collections
+//! its type holds ([`Reading::new`]'s `collections`) from their own PDS:
+//! their writes since the revision last read (`listRepoOps`), else their
+//! repo whole (`getRepo`), each vouched for by a MAC under a secret agreed
+//! with the repo's KEM key (`#atproto_kem`), or, for a repo whose DID
+//! document names none, its records as listed (`listRecords`).
 
 use crate::App;
 use crate::index::chat::{Member, RepoAt};
@@ -26,7 +27,7 @@ use atproto::keys::{Keypair, PublicKey};
 use atproto::space::{LtHash, SpaceLabel, SpaceRef, WriterUpdate, standing_labels};
 use atproto::space_auth::{self, Kind, Make, TokenError};
 use atproto_client::sender::BoxFuture;
-use atproto_client::space::{self, Change, Delegate, OplogFrom, Reader};
+use atproto_client::space::{self, Change, Delegate, Oplog, OplogFrom, Reader};
 use atproto_client::xrpc::Xrpc;
 use grain::crypto::P256Key;
 use std::collections::HashMap;
@@ -106,6 +107,36 @@ impl Read {
             records: Vec::new(),
             at: None,
         }
+    }
+}
+
+/// What a read of a space's member list found, in its authority's repo
+/// there.
+pub enum Members {
+    /// Every member, and where the read came to, if it says.
+    Whole {
+        members: Vec<Member>,
+        at: Option<RepoAt>,
+    },
+    /// Those changed since the revision read before, by DID: each as it
+    /// is now, or none for one taken off it; and where the read came to.
+    Changes {
+        changes: Vec<(String, Option<Member>)>,
+        at: RepoAt,
+    },
+}
+
+/// The repos a listing of a space's writer set named, each at the revision
+/// it is at, none for one taken out; and the newest of the space's
+/// revisions it listed.
+pub type Writers = (HashMap<String, Option<String>>, Option<String>);
+
+/// The member a published member record, keyed `rkey`, names.
+fn member_of(rkey: &str, value: &serde_json::Value) -> Member {
+    Member {
+        did: member_did(rkey),
+        read: value["read"] == true,
+        write: value["write"] == true,
     }
 }
 
@@ -196,13 +227,81 @@ impl<'a> Reading<'a> {
     /// The space's member list, as its authority publishes it in its own
     /// repo there, and only there: empty where it publishes none.
     pub async fn members(&self) -> Result<Vec<Member>> {
-        let member = |r: space::Record| Member {
-            did: member_did(&r.rkey),
-            read: r.value["read"] == true,
-            write: r.value["write"] == true,
-        };
         let listed = self.authority_records(MEMBER).await?;
-        Ok(listed.into_iter().map(member).collect())
+        Ok(listed
+            .iter()
+            .map(|r| member_of(&r.rkey, &r.value))
+            .collect())
+    }
+
+    /// The space's member list read on from `kept`, where a read before
+    /// came to in its authority's repo there: the members its writes since
+    /// changed, where that read kept the repo's set hash; else, or where
+    /// those writes cannot be read or come to another commit than its PDS
+    /// vouches for, whole ([`Reading::members_whole`]), at `listed`.
+    pub async fn members_since(&self, kept: &RepoAt, listed: Option<&str>) -> Result<Members> {
+        if kept.hash.is_none() {
+            return self.members_whole(listed).await;
+        }
+        let read = async {
+            let log = self.oplog(&self.space.authority, kept).await?;
+            let (changes, _) = log.changes(|c| c == MEMBER)?;
+            let changes = changes.into_iter().map(|c| {
+                let now = c.value.map(|v| member_of(&c.rkey, &v));
+                (member_did(&c.rkey), now)
+            });
+            let at = RepoAt {
+                rev: log.commit.rev,
+                hash: Some(log.hash.state()),
+            };
+            anyhow::Ok(Members::Changes {
+                changes: changes.collect(),
+                at,
+            })
+        };
+        match read.await {
+            Ok(changes) => Ok(changes),
+            Err(e) => {
+                tracing::info!(space = %self.named, error = %format!("{e:#}"), "a member list's changes failed to be read: read whole");
+                self.members_whole(listed).await
+            }
+        }
+    }
+
+    /// The space's member list read whole: its authority's repo there as
+    /// its PDS vouches for it (`getRepo`), its member records and its
+    /// revision and set hash, to read its writes since from; or, where its
+    /// document names no KEM key or that read fails, as listed
+    /// ([`Reading::members`]), at `listed`, the revision its writer set
+    /// entry says, with no set hash.
+    pub async fn members_whole(&self, listed: Option<&str>) -> Result<Members> {
+        let authority = self.space.authority.as_str();
+        let (at, kem) = self.server_of(authority).await?;
+        if let Some(kem) = kem {
+            match self.reader.repo(&at, (authority, &kem)).await {
+                Ok(got) => {
+                    let published = got.records.iter().filter(|r| r.collection == MEMBER);
+                    let members = published.map(|r| member_of(&r.rkey, &r.value));
+                    let at = RepoAt {
+                        rev: got.commit.rev,
+                        hash: Some(got.hash.state()),
+                    };
+                    return Ok(Members::Whole {
+                        members: members.collect(),
+                        at: Some(at),
+                    });
+                }
+                Err(e) => {
+                    tracing::info!(space = %self.named, error = %format!("{e:#}"), "a member list failed to be read vouched for: read as listed");
+                }
+            }
+        }
+        let at = listed.map(|rev| RepoAt {
+            rev: rev.to_string(),
+            hash: None,
+        });
+        let members = self.members().await?;
+        Ok(Members::Whole { members, at })
     }
 
     /// The labels Grain's moderation account, `repo`, wrote in its own
@@ -220,6 +319,13 @@ impl<'a> Reading<'a> {
     /// member list names it writing; labels in any other repo are not
     /// read.
     pub async fn takedowns(&self, moderation: Option<&str>) -> Result<Vec<String>> {
+        Ok(self.labels(moderation).await?.0)
+    }
+
+    /// What the `!takedown` labels standing in the space hide
+    /// ([`Reading::takedowns`]), and whether one of those read lapses: they
+    /// are read again each time until none does.
+    pub async fn labels(&self, moderation: Option<&str>) -> Result<(Vec<String>, bool)> {
         let mut listed = self.authority_records(LABEL).await?;
         if let Some(moderation) = moderation {
             listed.extend(self.labels_of(moderation).await?);
@@ -228,6 +334,7 @@ impl<'a> Reading<'a> {
             .iter()
             .filter_map(|r| SpaceLabel::from_json(&r.value).ok())
             .collect();
+        let lapsing = labels.iter().any(|l| l.val == TAKEDOWN && l.exp.is_some());
         let now = grain::keys::now_secs();
         let standing = standing_labels(&self.space, &labels, now).into_iter();
         let mut hidden: Vec<String> = standing
@@ -236,22 +343,32 @@ impl<'a> Reading<'a> {
             .collect();
         hidden.sort();
         hidden.dedup();
-        Ok(hidden)
+        Ok((hidden, lapsing))
     }
 
     /// Each repo that wrote in the space, and the revision it is at, none
     /// for one taken out; the space read as at the newest revision listed.
     pub async fn writers(&self) -> Result<HashMap<String, Option<String>>> {
-        let listed = all(self.reader.writers(None), "the writers").await;
+        Ok(self.writers_since(None).await?.0)
+    }
+
+    /// Each repo whose writer set entry changed after the space's revision
+    /// `since` (every one, with none), and the revision it is at, none for
+    /// one taken out; and the newest of the space's revisions listed, the
+    /// space read as at it.
+    pub async fn writers_since(&self, since: Option<&str>) -> Result<Writers> {
+        let listed = all(self.reader.writers(since), "the writers").await;
         let listed = listed.context(format!("the writers of {}", self.named))?;
-        if let Some(newest) = listed.iter().map(WriterUpdate::space_rev).max() {
+        let newest = listed.iter().map(WriterUpdate::space_rev).max();
+        let newest = newest.map(str::to_string);
+        if let Some(newest) = &newest {
             self.spaces.seen(&self.named, newest);
         }
         let at = |update: WriterUpdate| match update {
             WriterUpdate::Write(w) => (w.repo, Some(w.repo_rev)),
             WriterUpdate::Removed(r) => (r.repo, None),
         };
-        Ok(listed.into_iter().map(at).collect())
+        Ok((listed.into_iter().map(at).collect(), newest))
     }
 
     /// Where `repo`'s records are, its PDS, and the KEM key its document
@@ -339,11 +456,25 @@ impl<'a> Reading<'a> {
     }
 
     /// `repo`'s records changed since `from`, a read before that kept its
-    /// set hash: refused where its document names no KEM key, or its
-    /// writes run past [`MOST_OPS_PAGES`] pages (a log its PDS writes, read
-    /// under the space's turn), for it to be read whole. A write whose
-    /// value does not come to its CID reads as a deletion.
+    /// set hash, as [`Reading::oplog`] reads them, for it to be read whole
+    /// where that is refused. A write whose value does not come to its CID
+    /// reads as a deletion.
     pub async fn since(&self, repo: &str, from: &RepoAt) -> Result<Read> {
+        let log = self.oplog(repo, from).await?;
+        let (changes, _) = log.changes(|c| self.wanted(c))?;
+        let at = RepoAt {
+            rev: log.commit.rev,
+            hash: Some(log.hash.state()),
+        };
+        Ok(Read::Changes { changes, at })
+    }
+
+    /// `repo`'s writes since `from`, a read before that kept its set hash,
+    /// at its PDS: refused where its document names no KEM key, its writes
+    /// run past [`MOST_OPS_PAGES`] pages (a log its PDS writes, read under
+    /// the space's turn), or they come to another commit than it vouches
+    /// for.
+    async fn oplog(&self, repo: &str, from: &RepoAt) -> Result<Oplog> {
         let hash = from.hash.as_deref().unwrap_or_default();
         let hash = LtHash::from_state(hash)?;
         let (at, kem) = self.server_of(repo).await?;
@@ -356,12 +487,7 @@ impl<'a> Reading<'a> {
         let log = self.reader.ops(&at, (repo, &kem), &from, MOST_OPS_PAGES);
         let log = log.await?;
         anyhow::ensure!(log.next.is_none(), "writes past {MOST_OPS_PAGES} pages");
-        let (changes, _) = log.changes(|c| self.wanted(c))?;
-        let at = RepoAt {
-            rev: log.commit.rev,
-            hash: Some(log.hash.state()),
-        };
-        Ok(Read::Changes { changes, at })
+        Ok(log)
     }
 
     /// The file `cid` that `repo` holds in the space, at its PDS: its type

@@ -200,13 +200,23 @@ async fn a_followers_favorites_and_comments_notify_the_private_account_while_it_
         [(alice.did.clone(), "New comment".into(), rides.clone())]
     );
 
-    // Read again whole, as every hour: nothing new logged.
+    // Read again whole, as once her identity changed, bob's repo from its
+    // start: nothing new logged. Nor by the hourly read, which finds
+    // nothing changed.
     let held = w.index.private_records(&alice.did).unwrap();
     let his = held.into_iter().filter(|(did, _)| *did == bob.did);
     let his = Records::Whole(his.map(|(_, r)| r).collect());
     w.index
         .keep_private_repo(&alice.did, &bob.did, None, his)
         .unwrap();
+    w.index.private_authority_moved(&alice.did).unwrap();
+    grain_serve::private::sync::anew(&w.app).await;
+    assert!(
+        w.index
+            .private_repo(&alice.did, &bob.did)
+            .unwrap()
+            .is_some()
+    );
     grain_serve::private::sync::all(&w.app).await;
     assert!(told(&w, &alice, &mut at_alice).await.is_empty());
 

@@ -140,7 +140,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36,
+    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37,
 ];
 
 const V1: &str = "
@@ -1116,4 +1116,20 @@ END;
 CREATE TRIGGER story_mention_delete AFTER DELETE ON story BEGIN
   DELETE FROM mention WHERE uri = OLD.uri;
 END;
+";
+
+/// Reading a private account's space by what changed ([`crate::private::sync`]):
+/// of each `private_space`, where its member list was read to in the
+/// account's own repo there (`members_rev`, and `members_hash`, the repo's
+/// set hash there, to read its writes since from), whether that list names
+/// Grain's moderation account writing (`moderated`), the space's revision
+/// its writers were read to (`space_rev`), and whether a `!takedown` label
+/// read there lapses (`lapsing`), to read its labels again each time. All
+/// read again: a space with none is read whole.
+const V37: &str = "
+ALTER TABLE private_space ADD COLUMN members_rev TEXT;
+ALTER TABLE private_space ADD COLUMN members_hash BLOB;
+ALTER TABLE private_space ADD COLUMN moderated INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE private_space ADD COLUMN space_rev TEXT;
+ALTER TABLE private_space ADD COLUMN lapsing INTEGER NOT NULL DEFAULT 0;
 ";

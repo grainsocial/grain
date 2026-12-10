@@ -236,6 +236,109 @@ async fn a_private_account_is_read_as_grain_and_counts_what_its_followers_may_wr
     assert_eq!(counted(&w, &alice).len(), 1);
 }
 
+/// The accounts `who`'s member list names, as the index keeps it.
+fn named(w: &World, who: &Person) -> Vec<String> {
+    let held = w.index.private_space(&who.did).unwrap().unwrap();
+    held.members.into_iter().map(|m| m.did).collect()
+}
+
+/// Where grain-serve's read of `who`'s space came to.
+fn synced(w: &World, who: &Person) -> grain_serve::index::private::Synced {
+    w.index.private_synced(&who.did).unwrap().unwrap()
+}
+
+#[tokio::test]
+async fn a_member_list_is_read_by_what_changed_and_whole_when_it_must_be() {
+    let w = world().await;
+    let (alice, bob, carol) = (w.person().await, w.person().await, w.person().await);
+    profile(&w, &alice, "followers").await;
+    let space = start(&w, &alice).await;
+    // Read whole at first: to a revision of alice's repo there, with its
+    // set hash, and to the space's revision.
+    let first = synced(&w, &alice);
+    let at = first.members.clone().expect("read to a revision");
+    assert!(at.hash.is_some() && first.space_rev.is_some(), "{first:?}");
+    // A member only a read of the whole list would drop: kept by every
+    // read of what changed, which never reads the list again.
+    let stray = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+    let put_stray = || {
+        let sql = "INSERT OR IGNORE INTO private_member (account, did, read, write) VALUES (?1, ?2, 0, 0)";
+        w.index
+            .read(|db| db.execute(sql, [alice.did.as_str(), stray]).unwrap());
+    };
+    put_stray();
+
+    // Approved, bob alone is put; the list read on to a newer revision.
+    follow(&w, &bob, &alice).await;
+    follow(&w, &carol, &alice).await;
+    approve(&w, &alice, &space, &bob).await;
+    let names = named(&w, &alice);
+    assert!(names.contains(&bob.did), "{names:?}");
+    assert!(
+        names.iter().any(|d| d == stray),
+        "not read whole: {names:?}"
+    );
+    let approved = synced(&w, &alice).members.unwrap();
+    assert_ne!(approved.rev, at.rev);
+    assert!(w.index.sees_private(&alice.did, Some(&bob.did)).unwrap());
+
+    // Removed, bob alone is taken off, and denied: no request again.
+    let off = json!({"space": space, "dids": [bob.did]});
+    w.at_pds(&alice, "com.atproto.memberspace.removeMembers", off)
+        .await;
+    refresh(&w, &alice, &space).await;
+    let names = named(&w, &alice);
+    assert!(!names.contains(&bob.did), "{names:?}");
+    assert!(
+        names.iter().any(|d| d == stray),
+        "not read whole: {names:?}"
+    );
+    assert_eq!(requests(&w, &alice).await, [carol.did.as_str()]);
+
+    // Nothing changed, the hourly read leaves it as it is.
+    let before = synced(&w, &alice);
+    grain_serve::private::sync::all(&w.app).await;
+    assert_eq!(synced(&w, &alice), before);
+    assert!(named(&w, &alice).iter().any(|d| d == stray));
+
+    // Edited at alice's PDS with no one telling Grain: the next read
+    // finds it, by what changed.
+    let members = json!([{"did": carol.did, "read": true, "write": true}]);
+    let put = json!({"space": space, "members": members});
+    w.at_pds(&alice, "com.atproto.memberspace.putMembers", put)
+        .await;
+    grain_serve::private::sync::all(&w.app).await;
+    let names = named(&w, &alice);
+    assert!(names.contains(&carol.did), "{names:?}");
+    assert!(
+        names.iter().any(|d| d == stray),
+        "not read whole: {names:?}"
+    );
+    assert!(requests(&w, &alice).await.is_empty());
+
+    // Its writes since not coming to the commit alice's PDS vouches for
+    // (here, a set hash not the repo's): read whole.
+    let wrong = atproto::space::LtHash::default().state();
+    w.index.read(|db| {
+        let sql = "UPDATE private_space SET members_hash = ?2 WHERE did = ?1";
+        db.execute(sql, rusqlite::params![alice.did, wrong])
+            .unwrap()
+    });
+    approve(&w, &alice, &space, &bob).await;
+    let names = named(&w, &alice);
+    assert!(names.contains(&bob.did), "{names:?}");
+    assert!(!names.iter().any(|d| d == stray), "read whole: {names:?}");
+    let hash = synced(&w, &alice).members.unwrap().hash;
+    assert!(hash.is_some_and(|h| h != wrong));
+
+    // Read anew, as once alice's identity changed: whole.
+    put_stray();
+    w.index.private_authority_moved(&alice.did).unwrap();
+    grain_serve::private::sync::anew(&w.app).await;
+    assert!(!named(&w, &alice).iter().any(|d| d == stray), "read whole");
+    assert!(w.index.sees_private(&alice.did, Some(&carol.did)).unwrap());
+}
+
 #[tokio::test]
 async fn follow_requests_are_denied_until_followed_anew_and_gated_by_the_flag() {
     let w = world().await;
@@ -426,7 +529,7 @@ async fn spaces_out_of_reach_are_left_or_hidden() {
     for did in [nobody, unreachable] {
         let kept = w
             .index
-            .keep_private(did, "https://pds.test", true, &[member(did)]);
+            .keep_private(did, "https://pds.test", true, &[member(did)], None, false);
         kept.unwrap();
     }
     grain_serve::private::sync::all(&w.app).await;
