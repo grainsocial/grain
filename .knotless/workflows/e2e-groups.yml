@@ -169,7 +169,14 @@ steps:
           [ -f "$context" ] && { echo "--- $context"; head -c 6000 "$context"; echo; }
         done
         for log in target/groups/logs/*.log; do
-          [ -f "$log" ] && { echo "--- $log"; grep -v '"url.path":"/_app/\|"url.path":"/@' "$log" | tail -n 80 | cut -c1-600; }
+          [ -f "$log" ] || continue
+          # What went wrong anywhere in the run, which a tail of a busy log
+          # has often scrolled past: warnings, errors, failed tool calls and
+          # answers of 400 and over.
+          echo "--- $log: what went wrong"
+          grep -E '"level":"(WARN|ERROR)"|"is_error":true|"http.response.status_code":[45][0-9][0-9]' "$log" | tail -n 200 | cut -c1-900
+          echo "--- $log"
+          grep -v '"url.path":"/_app/\|"url.path":"/@' "$log" | tail -n 80 | cut -c1-600
         done
       fi
       if [ -n "${KNOTLESS_RUN_OUTPUTS:-}" ]; then

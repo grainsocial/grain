@@ -109,10 +109,13 @@ export async function as(browser, who) {
 	return page;
 }
 
-/// `path` opened afresh, the network quiet.
+/// `path` opened afresh, the network quiet. Waited for to its document
+/// alone, not its `load`, which one slow picture holds back: five flows
+/// once waited out their four minutes on Home's `load` after navigating to
+/// it. What a flow looks for next it waits for itself.
 export async function open(page, path) {
 	await page.goto('about:blank');
-	await page.goto(SHELL + path);
+	await page.goto(SHELL + path, { waitUntil: 'domcontentloaded' });
 	await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
 }
 
