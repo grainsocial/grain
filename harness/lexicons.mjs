@@ -1,8 +1,8 @@
 // The lexicons, as the Lexicon Style Guide and AGENTS.md ("Lexicons") ask:
 // goat's lint, less the warnings kept on purpose; what that lint does not
-// see; and that each one only grows from what `base` has, since a schema
-// already published is evolved, never changed, with records and clients
-// written to it out there.
+// see; and that each one evolves from what `base` has only as atproto's
+// Lexicon evolution allows, since a schema already published has records
+// and clients written to it out there.
 //
 //   node harness/lexicons.mjs [base]    base: a git revision; where this
 //                                       branch left origin/main if that
@@ -175,7 +175,7 @@ const published = () =>
 		.filter((f) => f.endsWith('.json') && !unserved(join(root, f)));
 
 // Every schema's path in `base`. What would narrow one of these is left as
-// it is: it is published, and only grows (below).
+// it is: it is published, and evolves only as the spec allows (below).
 const paths = new Set();
 if (base) {
 	for (const file of published()) {
@@ -246,45 +246,62 @@ for (const [file, doc] of docs) {
 	}
 }
 
-// What each schema in `base` was, against what it is now.
+// What each schema in `base` was, against what it is now, by atproto's
+// rules for a Lexicon's evolution (https://atproto.com/specs/lexicon,
+// "Lexicon Evolution"): old data stays valid under the new schema and new
+// data under the old. So new fields are optional; a required field is
+// never removed, nor made optional; an optional one may go, though the
+// spec would rather it stayed, marked deprecated. No type changes. A closed
+// union, an enum, a const and a limit (a length, a size, an integer's
+// range) never change, added, removed, raised or lowered; an open union
+// may gain types and lose them, as its data names its own. A rename is a
+// field removed and another added: it passes where the old one was
+// optional, as the spec cannot tell them apart either, and is refused
+// where it was required.
 const shape = (s) =>
 	JSON.stringify({ type: s.type, format: s.format, ref: s.ref, refs: s.refs?.slice().sort() });
+const LIMITS = [
+	'maxLength',
+	'minLength',
+	'maxGraphemes',
+	'minGraphemes',
+	'maxSize',
+	'maximum',
+	'minimum'
+];
 const loosened = (before, after, path) => {
 	if (!before || !after) return;
 	if (shape(before) !== shape(after) && !(before.type === 'union' && after.type === 'union')) {
 		say(path, `was ${shape(before)}, now ${shape(after)}: a field is never retyped`);
 		return;
 	}
-	if (before.type === 'union') {
-		for (const r of before.refs ?? [])
-			if (!(after.refs ?? []).includes(r)) say(path, `the union lost ${r}`);
+	if (before.type === 'union' && (before.closed || after.closed)) {
+		const [b, a] = [before.refs ?? [], after.refs ?? []];
+		if (before.closed !== after.closed || b.length !== a.length || b.some((r) => !a.includes(r)))
+			say(path, 'a closed union never changes');
 	}
-	for (const k of ['maxLength', 'maxGraphemes', 'maxSize', 'maximum']) {
-		if (after[k] !== undefined && (before[k] === undefined || after[k] < before[k]))
+	for (const k of LIMITS)
+		if (before[k] !== after[k])
 			say(
 				path,
-				`${k} went from ${before[k] ?? 'none'} to ${after[k]}: what was valid must stay so`
+				`${k} went from ${before[k] ?? 'none'} to ${after[k] ?? 'none'}: a limit never changes`
 			);
-	}
-	for (const k of ['minLength', 'minGraphemes', 'minimum']) {
-		if (after[k] !== undefined && (before[k] === undefined || after[k] > before[k]))
-			say(
-				path,
-				`${k} went from ${before[k] ?? 'none'} to ${after[k]}: what was valid must stay so`
-			);
-	}
-	if (before.enum)
-		for (const v of before.enum)
-			if (!(after.enum ?? [v]).includes(v)) say(path, `the enum lost ${v}`);
+	if ((before.enum || after.enum) && JSON.stringify(before.enum) !== JSON.stringify(after.enum))
+		say(path, 'an enum never changes');
 	if (before.const !== undefined && after.const !== before.const)
 		say(path, 'a const never changes');
-	const was = new Set(before.required ?? []);
-	for (const r of after.required ?? [])
-		if (!was.has(r)) say(path, `${r} is required now: only new optional fields`);
-	for (const [k, v] of Object.entries(before.properties ?? {})) {
-		if (!after.properties?.[k]) say(`${path}.${k}`, 'a field is never removed or renamed');
-		else loosened(v, after.properties[k], `${path}.${k}`);
-	}
+	const [was, is] = [new Set(before.required ?? []), new Set(after.required ?? [])];
+	for (const r of is) if (!was.has(r)) say(path, `${r} is required now: only new optional fields`);
+	for (const r of was)
+		if (!is.has(r))
+			say(
+				path,
+				after.properties?.[r]
+					? `${r} is optional now: a required field stays so`
+					: `${r} was required: a required field is never removed`
+			);
+	for (const [k, v] of Object.entries(before.properties ?? {}))
+		if (after.properties?.[k]) loosened(v, after.properties[k], `${path}.${k}`);
 	loosened(before.items, after.items, `${path}[]`);
 	loosened(before.record, after.record, `${path}.record`);
 	for (const part of ['parameters', 'input', 'output', 'message']) {
@@ -369,4 +386,6 @@ if (base) {
 
 for (const p of problems) console.log(p);
 if (problems.length) process.exit(1);
-console.log(`lexicons: as the guide asks${base ? `, and only grown since ${base}` : ''}`);
+console.log(
+	`lexicons: as the guide asks${base ? `, and evolved as the spec allows since ${base}` : ''}`
+);

@@ -194,12 +194,16 @@ linter does not see: `knownValues` rather than `enum`; objects in new
 arrays rather than bare values; open unions; a description on every
 `main`; a `maxLength` on strings without a format in what people write
 (records, procedure input, and the shapes either names); accounts by DID,
-not handle, unless a DID is beside it. And that every schema only grows
-from main's, as the branch left main, since main's are the ones published:
-a schema already published is evolved, not changed, with new fields
-optional and nothing removed, renamed, retyped, made required or
-narrowed. A bound or a DID that a published field lacks is left as it is,
-for the same reason. Fix anything either says, or say why not.
+not handle, unless a DID is beside it. And that every schema evolves from
+main's, as the branch left main, only as atproto's Lexicon evolution
+allows (https://atproto.com/specs/lexicon, "Lexicon Evolution"), since
+main's are the ones published: new fields optional; a required field never
+removed or made optional; no field retyped; a closed union, an enum, a
+const or a limit (a length, a size, an integer's range) never changed. An
+optional field may be removed, though keeping it, marked deprecated in its
+description, is better. A bound or a DID that a published field lacks is
+left as it is, for the same reason. Fix anything either says, or say why
+not.
 
 It reads grain's own schemas, less `unspecced/`, the admin methods and the
 old pages' writes (`social.grain.repo.*`, `gallery.deleteGallery`) that
