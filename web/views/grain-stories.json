@@ -230,6 +230,9 @@
 													},
 													"cover": {
 														"$": ["items.0.fullsize", "items.0.thumb"]
+													},
+													"unless": {
+														"$": "space"
 													}
 												},
 												"suggest": {
@@ -691,6 +694,9 @@
 											},
 											"cover": {
 												"$": ["items.0.fullsize", "items.0.thumb"]
+											},
+											"unless": {
+												"$": "space"
 											}
 										},
 										"suggest": {
