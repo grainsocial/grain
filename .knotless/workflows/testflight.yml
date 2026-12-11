@@ -1,0 +1,32 @@
+# Gives each TestFlight build of main to the Devs group. Xcode Cloud
+# archives a push to main that changes the app (ios/, or the app file its
+# start conditions still name: ios/README.md, "TestFlight") and uploads it,
+# but its builds reach no group: Devs is set to get every build and they
+# stay READY_FOR_BETA_TESTING all the same. So on the same pushes this
+# waits for the build Xcode Cloud uploads after it, as Apple processes it,
+# and gives it to Devs (ios/tools/app_store.py `distribute --since`):
+# about twenty minutes after the push, at most an hour.
+#
+# `just ios-release distribute "" -e GROUP=Devs` does it by hand, for the
+# newest build or `-e BUILD=<number>`.
+#
+# It runs on ci.knotless.dev with ios-release's App Store Connect key,
+# sealed to that runner and to main (ios-release.yml).
+on:
+  push:
+    refs: [refs/heads/main]
+    paths: [ios/**, web/grain.social.json, .knotless/workflows/testflight.yml]
+superseded: finish
+image: alpine:3.22
+runners: [ci.knotless.dev]
+secrets: [ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY]
+steps:
+  - name: tools
+    run: apk add --no-cache python3 openssl >/dev/null
+  - name: devs
+    timeout: 70
+    run: |
+      # A minute early, for clocks: the build is the newest uploaded after it.
+      since=$(date -u -d @$(($(date +%s) - 60)) +%Y-%m-%dT%H:%M:%SZ)
+      cd ios
+      python3 tools/app_store.py distribute --group Devs --since "$since" --wait 60

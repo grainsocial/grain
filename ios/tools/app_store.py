@@ -37,6 +37,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from base64 import urlsafe_b64encode
+from datetime import datetime
 from pathlib import Path
 
 BUNDLE_ID = "social.grain.grain"
@@ -582,9 +583,29 @@ def groups(client: Client, _args) -> int:
     return 0
 
 
+def build_since(client: Client, app: str, since: str, wait: int) -> dict:
+    """The newest build uploaded at or after `since` (ISO 8601), once Apple
+    has processed it: Xcode Cloud's build of a push, which it starts as the
+    push reaches the GitHub mirror and uploads some twenty minutes on.
+    Waited for, up to `wait` minutes."""
+    after = datetime.fromisoformat(since.replace("Z", "+00:00"))
+    deadline = time.time() + wait * 60
+    while True:
+        fresh = [b for b in builds(client, app) if datetime.fromisoformat(b["uploaded"].replace("Z", "+00:00")) >= after]
+        if fresh and fresh[0]["processing"] == "VALID":
+            return fresh[0]
+        if fresh and fresh[0]["processing"] not in ("PROCESSING", "VALID"):
+            raise StoreError(f"Build {fresh[0]['number']} is {fresh[0]['processing']}.")
+        if time.time() >= deadline:
+            what = f"build {fresh[0]['number']} is still processing" if fresh else "no build was uploaded"
+            raise StoreError(f"Since {since}, {what}, after {wait} minutes.")
+        print(f"build {fresh[0]['number']} is processing: waiting..." if fresh else "no build since then yet: waiting...", flush=True)
+        time.sleep(60)
+
+
 def distribute(client: Client, args) -> int:
     app = app_id(client)
-    build = find_build(client, app, None, args.build, args.wait)
+    build = build_since(client, app, args.since, args.wait) if args.since else find_build(client, app, None, args.build, args.wait)
     group = named_group(beta_groups(client, app), args.group)
     if build["id"] in group_builds(client, group["id"]):
         print(f"Build {build['number']} is in {group['name']} already.")
@@ -637,9 +658,10 @@ def main(argv: list[str]) -> int:
     commands.add_parser("groups", help="TestFlight's groups, and which the newest builds are in").set_defaults(run=groups)
     give = commands.add_parser("distribute", help="give a build to a TestFlight group")
     give.set_defaults(run=distribute)
-    give.add_argument("--group", default="dev", help="the group, by name (dev)")
+    give.add_argument("--group", default="Devs", help="the group, by name (Devs)")
     give.add_argument("--build", help="this build number, not the newest")
     give.add_argument("--wait", type=int, default=0, help="minutes to wait for the build's processing")
+    give.add_argument("--since", help="the newest build uploaded at or after this time (ISO 8601), waited for")
     sub = commands.add_parser("submit", help="submit the newest build for review")
     sub.set_defaults(run=submit)
     sub.add_argument("--version", help="the newest build of this version, not the newest of all")

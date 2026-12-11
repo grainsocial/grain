@@ -118,6 +118,13 @@ scheme with Xcode 26.6. Its start conditions and actions are edited in
 App Store Connect (or the API), not here. grain-ios's own workflow,
 "TestFlight", is disabled.
 
+Its builds reach no TestFlight group by themselves: Devs is set to get
+every build, and they stay `READY_FOR_BETA_TESTING` all the same. On the
+same pushes, the `testflight` workflow (`.knotless/workflows/testflight.yml`)
+waits for the build Xcode Cloud uploads and gives it to Devs. By hand:
+`just ios-release distribute "" -e GROUP=Devs` (the newest, or
+`-e BUILD=<number>`), and `just ios-release groups` says where each build is.
+
 ## Versions
 
 App Store Connect takes no more builds of a version once it is approved,

@@ -8,7 +8,7 @@
 #   just ios-release release                               # an approved version held (MANUAL=1) on sale
 #   just ios-release complete                              # a phased release to everyone now
 #   just ios-release groups                                # TestFlight's groups, the builds each has
-#   just ios-release distribute "" -e BUILD=158            # a build given to TestFlight's dev group
+#   just ios-release distribute "" -e BUILD=158            # a build given to TestFlight's Devs group
 #
 # Its variables (`knotless run rerun --workflow ios-release -e ...`):
 # ACTION (status unless given: submit, release, complete, groups,
@@ -16,7 +16,7 @@
 # not the newest), MANUAL (1: held after approval for release), PHASED
 # (1: over seven days, not to everyone at once), WAIT (minutes to wait for
 # the build's processing, 20 unless given), DRY_RUN (1: find it all,
-# change nothing); for distribute GROUP (dev unless given), BUILD and WAIT.
+# change nothing); for distribute GROUP (Devs unless given), BUILD and WAIT.
 #
 # It runs on ci.knotless.dev alone, like deploy, so the key never reaches
 # the hosted runner that checks pulls. Its secrets, a team key of App Store
@@ -52,7 +52,7 @@ steps:
         fi
       fi
       if [ "$action" = distribute ]; then
-        set -- "$@" --group "${GROUP:-dev}" --wait "${WAIT:-0}"
+        set -- "$@" --group "${GROUP:-Devs}" --wait "${WAIT:-0}"
         [ -z "${BUILD:-}" ] || set -- "$@" --build "$BUILD"
       fi
       python3 tools/app_store.py "$@"
