@@ -250,12 +250,37 @@ impl World {
         made["uri"].as_str().unwrap().to_string()
     }
 
-    /// [`World::write`], and grain-serve told of it as the clients tell it.
+    /// [`World::write`], and grain-serve told of it as the clients tell it,
+    /// until it holds it. refreshRecords answers alike whatever its read
+    /// did, and a read failing on the way keeps nothing: a conversation's
+    /// first has its authority's PDS resolve grain-serve's DID, in the
+    /// three seconds the reference PDS allows, and the PDS every test
+    /// running shares is now and then slower. So it is told again, as the
+    /// writer's next refresh would tell it, at most five times.
     async fn say(&self, who: &Person, space: &str, text: &str) -> String {
+        const TELLS: u64 = 5;
         let uri = self.write(who, space, text).await;
-        let (status, out) = self.post(who, REFRESH, json!({"uris": [uri]})).await;
-        assert_eq!(status, 200, "{out}");
-        uri
+        for tried in 1..=TELLS {
+            let (status, out) = self.post(who, REFRESH, json!({"uris": [uri]})).await;
+            assert_eq!(status, 200, "{out}");
+            if self.held(&uri) {
+                return uri;
+            }
+            tokio::time::sleep(Duration::from_millis(500 * tried)).await;
+        }
+        panic!("{uri}: not held, told {TELLS} times");
+    }
+
+    /// Whether the index holds `uri`, a message, shown or not.
+    fn held(&self, uri: &str) -> bool {
+        let at = atproto::space::SpaceRecordUri::parse(uri).unwrap();
+        let sql =
+            "SELECT count(*) FROM chat_message WHERE space = ?1 AND author = ?2 AND rkey = ?3";
+        let key = [at.space.to_string(), at.author, at.rkey];
+        let found = self
+            .index
+            .read(|db| db.query_row(sql, key, |r| r.get::<_, i64>(0)));
+        found.unwrap() > 0
     }
 
     /// The texts of `space`'s messages as `who` reads them, the newest

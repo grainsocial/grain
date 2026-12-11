@@ -24,7 +24,7 @@ use grain_serve::index::{Applied, Index};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -111,13 +111,54 @@ impl World {
     }
 }
 
+/// group-host from `checkout`, keeping its data under `data`, up on a
+/// port free a moment ago: its URL, and the process. Another process can
+/// take that port before the host binds it, as the tests and harnesses
+/// running take theirs, and the host then exits before it listens: it is
+/// started again on another, at most four times.
+fn host_up(checkout: &Path, data: &Path) -> (String, Child) {
+    const TRIES: usize = 4;
+    let net = net::net();
+    for _ in 0..TRIES {
+        let gh = free_port();
+        let host = format!("http://localhost:{gh}");
+        let mut child = Command::new(checkout.join("target/debug/group-host"))
+            .envs([
+                ("PORT", gh.to_string()),
+                ("PUBLIC_URL", host.clone()),
+                ("SERVICE_DID", HOST_DID.into()),
+                ("DATA_DIR", data.to_str().unwrap().into()),
+                ("PLC_URL", net.plc.clone()),
+                ("DID_WEB_SCHEME", "http".into()),
+                ("HANDLE_DOMAIN", ".groups.test".into()),
+                ("HANDLE_RESOLVERS", net.pds.clone()),
+                ("RATE_LIMITS", "off".into()),
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("GRAIN_GROUP_HOST has target/debug/group-host built");
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let up = lines
+            .by_ref()
+            .map_while(Result::ok)
+            .any(|l| l.contains("listening on"));
+        if up {
+            std::thread::spawn(move || for _ in lines {});
+            return (host, child);
+        }
+        let _ = child.wait();
+    }
+    panic!("group-host exited before it was up, on {TRIES} ports");
+}
+
 async fn world(checkout: PathBuf) -> World {
     let dir = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let net = net::net();
-    let gh = free_port();
-    let host = format!("http://localhost:{gh}");
+    let data = dir.path().join("host");
+    std::fs::create_dir_all(&data).unwrap();
+    let (host, child) = host_up(&checkout, &data);
     let index = Arc::new(Index::memory().unwrap());
     let secret = grain::crypto::P256Key::generate().to_bytes();
     let client = grain::crypto::P256Key::generate();
@@ -134,34 +175,6 @@ async fn world(checkout: PathBuf) -> World {
         ..App::bare(ctx.clone())
     };
     let served = common::served_on(listener, app());
-
-    let data = dir.path().join("host");
-    std::fs::create_dir_all(&data).unwrap();
-    let mut child = Command::new(checkout.join("target/debug/group-host"))
-        .envs([
-            ("PORT", gh.to_string()),
-            ("PUBLIC_URL", host.clone()),
-            ("SERVICE_DID", HOST_DID.into()),
-            ("DATA_DIR", data.to_str().unwrap().into()),
-            ("PLC_URL", net.plc.clone()),
-            ("DID_WEB_SCHEME", "http".into()),
-            ("HANDLE_DOMAIN", ".groups.test".into()),
-            ("HANDLE_RESOLVERS", net.pds.clone()),
-            ("RATE_LIMITS", "off".into()),
-        ])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("GRAIN_GROUP_HOST has target/debug/group-host built");
-    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    loop {
-        match lines.next() {
-            Some(Ok(line)) if line.contains("listening on") => break,
-            Some(Ok(_)) => {}
-            _ => panic!("group-host exited before it was up"),
-        }
-    }
-    std::thread::spawn(move || for _ in lines {});
     World {
         app: Arc::new(app()),
         index,
@@ -198,23 +211,36 @@ impl World {
         Person { account, me }
     }
 
-    /// The host's command as `who`, its output.
+    /// The host's command as `who`, its output. The host asks the PLC
+    /// directory, which runs in the PDS every test running shares, of each
+    /// group it makes and each account it checks, and gives up on it after
+    /// ten seconds; loaded, it now and then takes longer or drops the
+    /// connection. A command failing for a request that was never answered
+    /// is run again, at most four times, as `net::account` asks again.
     fn atgrp(&self, who: &Person, args: &[&str]) -> String {
-        let out = Command::new(self.bin.join("target/debug/atgrp"))
-            .args(args)
-            .envs([
-                ("ATGRP_HOST", self.host.as_str()),
-                ("ATGRP_HOST_DID", HOST_DID),
-                ("PDS_URL", net::net().pds.as_str()),
-                ("ATGRP_AS", who.account.handle.as_str()),
-                ("ATGRP_PASSWORD", who.account.password.as_str()),
-            ])
-            .output()
-            .expect("GRAIN_GROUP_HOST has target/debug/atgrp built");
-        let text = String::from_utf8_lossy(&out.stdout).to_string();
-        let err = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success(), "atgrp {args:?}: {text}{err}");
-        text
+        const TRIES: u64 = 4;
+        for tried in 1..=TRIES {
+            let out = Command::new(self.bin.join("target/debug/atgrp"))
+                .args(args)
+                .envs([
+                    ("ATGRP_HOST", self.host.as_str()),
+                    ("ATGRP_HOST_DID", HOST_DID),
+                    ("PDS_URL", net::net().pds.as_str()),
+                    ("ATGRP_AS", who.account.handle.as_str()),
+                    ("ATGRP_PASSWORD", who.account.password.as_str()),
+                ])
+                .output()
+                .expect("GRAIN_GROUP_HOST has target/debug/atgrp built");
+            let text = String::from_utf8_lossy(&out.stdout).to_string();
+            if out.status.success() {
+                return text;
+            }
+            let said = format!("{text}{}", String::from_utf8_lossy(&out.stderr));
+            let unanswered = said.contains("error sending request for url");
+            assert!(unanswered && tried < TRIES, "atgrp {args:?}: {said}");
+            std::thread::sleep(Duration::from_millis(500 * tried));
+        }
+        unreachable!("the last try answers or panics")
     }
 
     /// The host's method `nsid` as `who`, by service auth from their PDS:
