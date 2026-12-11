@@ -520,6 +520,101 @@ def complete(client: Client, _args) -> int:
     return 0
 
 
+# MARK: - TestFlight
+
+
+def beta_groups(client: Client, app: str) -> list[dict]:
+    """The app's TestFlight groups: each its name, whether it is internal
+    (the team's own testers, no review) and whether it gets every build
+    as Apple processes it (automatic distribution, internal groups only)."""
+    answer = client.call("GET", f"/v1/apps/{app}/betaGroups", limit="50")
+    return [
+        {
+            "id": item["id"],
+            "name": item["attributes"]["name"],
+            "internal": bool(item["attributes"].get("isInternalGroup")),
+            "all": bool(item["attributes"].get("hasAccessToAllBuilds")),
+        }
+        for item in answer["data"]
+    ]
+
+
+def group_builds(client: Client, group_id: str) -> set[str]:
+    answer = client.call("GET", f"/v1/betaGroups/{group_id}/relationships/builds", limit="200")
+    return {item["id"] for item in answer["data"]}
+
+
+def beta_detail(client: Client, build_id: str) -> dict:
+    """Where a build stands in TestFlight: its internal and external states,
+    MISSING_EXPORT_COMPLIANCE among them, which holds it from every group."""
+    answer = client.call("GET", f"/v1/builds/{build_id}/buildBetaDetail")
+    attributes = answer["data"]["attributes"]
+    return {
+        "internal": attributes.get("internalBuildState"),
+        "external": attributes.get("externalBuildState"),
+    }
+
+
+def named_group(groups: list[dict], name: str) -> dict:
+    found = next((g for g in groups if g["name"].lower() == name.lower()), None)
+    if not found:
+        raise StoreError(f"No TestFlight group {name!r}: there are {', '.join(g['name'] for g in groups) or 'none'}.")
+    return found
+
+
+def groups(client: Client, _args) -> int:
+    app = app_id(client)
+    found = beta_groups(client, app)
+    members = {g["id"]: group_builds(client, g["id"]) for g in found}
+    print("TestFlight groups:")
+    for g in found:
+        kind = "internal" if g["internal"] else "external"
+        every = ", every build" if g["all"] else ""
+        print(f"  {g['name']:<24} {kind}{every}")
+    print("\nNewest builds, and the groups each is in:")
+    for b in builds(client, app)[:5]:
+        detail = beta_detail(client, b["id"])
+        given = [g["name"] for g in found if b["id"] in members[g["id"]]] or ["none"]
+        print(
+            f"  {b['number']:<6} of {b['version'] or '?':<6} {b['processing']:<10}"
+            f" internal {detail['internal']}, external {detail['external']}: {', '.join(given)}"
+        )
+    return 0
+
+
+def distribute(client: Client, args) -> int:
+    app = app_id(client)
+    build = find_build(client, app, None, args.build, args.wait)
+    group = named_group(beta_groups(client, app), args.group)
+    if build["id"] in group_builds(client, group["id"]):
+        print(f"Build {build['number']} is in {group['name']} already.")
+    else:
+        client.call(
+            "POST",
+            f"/v1/betaGroups/{group['id']}/relationships/builds",
+            {"data": [{"type": "builds", "id": build["id"]}]},
+        )
+        print(f"Build {build['number']} ({build['version']}) is in {group['name']}.")
+    if group["internal"]:
+        return 0
+    # An external group's testers get it once Apple's beta review approves
+    # it: submitted here, or by an earlier run, or not yet submittable, which
+    # fails so that a rerun, once it is, finishes it.
+    state = beta_detail(client, build["id"])["external"]
+    if state == "READY_FOR_BETA_SUBMISSION":
+        client.call(
+            "POST",
+            "/v1/betaAppReviewSubmissions",
+            {"data": {"type": "betaAppReviewSubmissions", "relationships": {"build": ref("builds", build["id"])}}},
+        )
+        print("Submitted for TestFlight's review: the group gets it once Apple approves it.")
+    elif state in {"WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED", "IN_BETA_TESTING"}:
+        print(f"Its external state is {state}.")
+    else:
+        raise StoreError(f"Build {build['number']} can't go to TestFlight's review yet ({state}): run this again once it can.")
+    return 0
+
+
 # MARK: - CLI
 
 
@@ -539,6 +634,12 @@ def main(argv: list[str]) -> int:
     commands.add_parser("status", help="where each version and the newest builds are").set_defaults(run=status)
     commands.add_parser("release", help="put an approved version held for release on sale").set_defaults(run=release)
     commands.add_parser("complete", help="end a phased release: to everyone now").set_defaults(run=complete)
+    commands.add_parser("groups", help="TestFlight's groups, and which the newest builds are in").set_defaults(run=groups)
+    give = commands.add_parser("distribute", help="give a build to a TestFlight group")
+    give.set_defaults(run=distribute)
+    give.add_argument("--group", default="dev", help="the group, by name (dev)")
+    give.add_argument("--build", help="this build number, not the newest")
+    give.add_argument("--wait", type=int, default=0, help="minutes to wait for the build's processing")
     sub = commands.add_parser("submit", help="submit the newest build for review")
     sub.set_defaults(run=submit)
     sub.add_argument("--version", help="the newest build of this version, not the newest of all")
