@@ -36,12 +36,26 @@
               "format": "did",
               "description": "Grain's moderation account: the account a private account's space names a member writing and not reading (Settings' Private account puts it there), as a conversation's starter does. Absent where none is configured."
             },
+            "moderators": {
+              "type": "array",
+              "maxLength": 1,
+              "description": "Grain's moderation account, as moderation names it, as a list a job's step pages (the goPrivate job's first step names each a member writing and not reading). Empty where none is configured.",
+              "items": { "type": "ref", "ref": "#moderator" }
+            },
             "private": {
               "type": "string",
               "description": "The viewer's own social.grain.actor.private space, as an at:space/<did>/social.grain.actor.private/self URI, where Grain holds it read with its member list published and its PDS not refusing Grain, whatever the profile's visibility and the flag say. Absent otherwise: Settings writes the profile's visibility: followers only once it is present."
             }
           }
         }
+      }
+    },
+    "moderator": {
+      "type": "object",
+      "description": "An account that moderates Grain.",
+      "required": ["did"],
+      "properties": {
+        "did": { "type": "string", "format": "did" }
       }
     }
   }

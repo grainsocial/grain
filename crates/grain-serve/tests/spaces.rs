@@ -30,6 +30,9 @@ async fn a_pds_is_found_to_serve_spaces() {
     assert_eq!(found["supported"], true, "{found}");
     assert_eq!(found["pds"], net::net().pds.trim_end_matches('/'));
     assert_eq!(found["missing"], serde_json::json!([]));
+    // A world with no moderation account names none.
+    assert_eq!(found["moderators"], serde_json::json!([]), "{found}");
+    assert!(found.get("moderation").is_none(), "{found}");
     let path = format!("{SUPPORT}?force=true");
     let (status, again) = site.served.get_headed(&path, &headers).await;
     assert_eq!(status, 200, "{again}");

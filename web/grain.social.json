@@ -940,6 +940,54 @@
 			]
 		}
 	],
+	"jobs": {
+		"goPrivate": {
+			"steps": [
+				{
+					"members": {
+						"space": { "type": "social.grain.actor.private" },
+						"start": true,
+						"put": [
+							{ "did": "did:web:grain.social", "read": true, "write": false },
+							{
+								"from": {
+									"query": "social.grain.server.getSpaceSupport",
+									"service": "did:web:grain.social#grain_appview",
+									"items": "moderators",
+									"member": { "did": { "$": "did" }, "read": false, "write": true }
+								}
+							}
+						]
+					}
+				},
+				{
+					"members": {
+						"space": { "type": "social.grain.actor.private" },
+						"put": [
+							{
+								"from": {
+									"query": "social.grain.graph.getFollowersToKeep",
+									"service": "did:web:grain.social#grain_appview",
+									"items": "items",
+									"member": { "did": { "$": "did" }, "read": true, "write": true }
+								}
+							}
+						]
+					}
+				},
+				{
+					"update": {
+						"collection": "social.grain.actor.profile",
+						"update": "self",
+						"record": {
+							"visibility": "followers",
+							"createdAt": { "$first": [{ "$stored": "createdAt" }, { "$now": true }] }
+						}
+					}
+				}
+			]
+		}
+	},
 	"flags": {
 		"moderationInbox": {
 			"description": "The Moderation inbox: your reports, what was done to your posts, and their notices"

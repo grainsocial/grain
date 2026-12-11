@@ -17,7 +17,8 @@ own PDS, which is its space host, as a memberspace
 (`com.atproto.memberspace.policy`) publishing its policy and its member
 list (`publishPolicy`, `publishMembers`). Its members are:
 
-- each follower the account approved, reading and writing;
+- each follower the account kept as it went private or approved since,
+  reading and writing;
 - Grain's appview, `did:web:grain.social`, reading only, so that Grain can
   show it to those followers;
 - Grain's moderation account (`GRAIN_MODERATION_DID`), writing only, for
@@ -102,35 +103,68 @@ and the setting offers to finish.
 
 Settings, Account, Private account, offered only where the account's PDS
 serves spaces as `social.grain.server.getSpaceSupport` finds them. Make
-account private is one `Action`, one press and one confirm, doing two
-things as the account, through HUD, at its own PDS:
+account private is one `Action`, one press and one confirm, starting the
+app file's `goPrivate` job, which HUD runs in the background as the
+account, at its own PDS, with the session it signed in with, until it is
+done: a deploy or a lost connection resumes it where it stopped. Its
+steps, in turn:
 
 1. Its `members` starts the space (`start: true`): HUD makes it if there
    is none (`com.atproto.space.createSpace`, the memberspace policy
    publishing policy and members, keyed `self`), then puts Grain's
-   appview (`read`) and its moderation account (`write`, not reading,
-   `optional`) in it (`com.atproto.memberspace.putMembers`), and calls
+   appview (`read`) and Grain's moderation account (`write`, not reading)
+   in it (`com.atproto.memberspace.putMembers`), and calls
    Grain's `refresh` with the space's URI, so grain-serve reads it at
-   once. A space made before, as by an account private once already, is
-   kept as it is, its followers with it.
-2. Its `update` then sets the profile's `visibility` to `followers`, the
-   rest of the profile kept as stored (`createdAt` too, or now where it
-   has none). Where that write fails the members stay named, and pressing
-   again names them again (changing nothing) and writes it.
+   once. The moderation account differs by deployment (production's
+   `GRAIN_MODERATION_DID`, a test world's own), so the job cannot write it
+   as a literal DID: the step's `from` pages `getSpaceSupport` and takes
+   each of its `moderators`, Grain's moderation account where one is
+   configured and none where none is. A space made before, as by an
+   account private once already, is kept as it is, its followers with it.
+2. Its next `members` keeps the account's followers, as on Instagram: it
+   pages `social.grain.graph.getFollowersToKeep` (the followers the
+   member list does not name, shown, neither blocking the other, and not
+   denied or removed since they followed, by DID), and puts each page in
+   reading and writing, a `putMembers` of 100 at a time. Those who
+   followed while the account was public, after it was private once, are
+   put in beside those kept then. However many followers, the job takes
+   one call a hundred, and no screen holds the list.
+3. Its `update` sets the profile's `visibility` to `followers`, the rest
+   of the profile kept as stored (`createdAt` too, or now where it has
+   none), last, so that no follower kept sees Requested while it runs.
+
+While the job is queued, running or waiting out a refusal for now,
+Private account says "Keeping your followers… n" under Make account
+private, `n` the members it has put (`{"$job": "goPrivate.done"}`), read
+from `{"$job": "goPrivate.status"}` through a `$pick`; HUD asks the screen
+again every two seconds while it is, so the count climbs and the screen
+turns to "Your account is private" once the profile is written. Where a
+step was refused for good the job is `failed`, and it says "Couldn't
+finish making your account private. Press Make account private to try
+again.": the profile is still public, so Make account private is still
+there, and pressing it resumes the job from where it stopped. Done or
+cancelled, it says nothing. Make account private's confirm says the
+account's followers stay, new followers will need its approval, and what
+it already posted stays public.
 
 Make account public is an `Action` with the `update` alone, setting
-`visibility` to `public`; the space and its members stay.
+`visibility` to `public`, and `cancel: goPrivate`, which stops a
+`goPrivate` still running; the space and its members stay.
 
 Settings knows where it stands from the profile's `visibility` and from
 `social.grain.server.getSpaceSupport`, which names the viewer's own space
 as `private` (its `at:space/` URI) once grain-serve reads it with its
 member list published and its PDS not refusing Grain, whatever the profile
-or the flag says, and Grain's moderation account as `moderation`.
+or the flag says, and Grain's moderation account as `moderation` and as
+`moderators`, a list of `{ did }` of at most one, empty where none is
+configured, for the job's first step to page.
 Privacy's Private account row is offered only where it says `supported`;
-its screen says what stays public, that it isn't end-to-end encrypted, and
-that other apps may post publicly, which Make account private's confirm
-says again, and offers Follow requests and Followers once `private` is
-there.
+its screen says, after Instagram's Account privacy, who sees what while
+public and while private (in feeds, tags and places too) and what anyone
+still sees, and, muted, that private covers what is posted on Grain and
+isn't end-to-end encrypted; and offers Follow requests and Followers once
+`private` is there. Make account public's confirm says that what was
+shared while private stays with the account's followers.
 
 HUD's `members` (HUD 0.46.0, its pull
 at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.pull/3n426kzkoakjs) is

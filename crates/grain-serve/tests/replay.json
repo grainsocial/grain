@@ -6936,12 +6936,29 @@
     "answer": {
       "checkedAt": "{recent}",
       "missing": [],
+      "moderators": [],
       "pds": "{pds}",
       "supported": true
     },
     "as": "app",
     "call": "GET /xrpc/social.grain.server.getSpaceSupport",
     "from": "next: Settings' Privacy and Private account (views/grain-settings.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "items": [
+        {
+          "did": "did:plc:alice"
+        },
+        {
+          "did": "did:plc:bob"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.graph.getFollowersToKeep",
+    "from": "next: the goPrivate job's followers kept, its first page (grain.social.json)",
     "status": 200
   },
   {

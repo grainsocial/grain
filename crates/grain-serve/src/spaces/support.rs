@@ -23,7 +23,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use grain::env::Ctx;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -155,7 +155,7 @@ pub(crate) fn index(app: &App) -> Result<&crate::index::Index, Failure> {
 /// `social.grain.server.getSpaceSupport`: whether the caller's
 /// PDS, as its DID document names it, serves spaces; beside it, Grain's
 /// moderation account, which a private account's space names writing,
-/// and the caller's own private space, where Grain holds it read with
+/// as `moderation` and as `moderators`, the list a job's step pages, and the caller's own private space, where Grain holds it read with
 /// its member list published, whatever its profile and the flag say.
 pub async fn get_space_support(
     State(app): State<Arc<App>>,
@@ -179,6 +179,11 @@ pub async fn get_space_support(
     if let Some(moderation) = &app.moderation {
         out["moderation"] = moderation.as_str().into();
     }
+    let moderators = app
+        .moderation
+        .iter()
+        .map(|did| json!({ "did": did.as_str() }));
+    out["moderators"] = Value::Array(moderators.collect());
     if index(&app)?.private_read(&did)? {
         let (kind, key) = (crate::private::KIND, crate::private::KEY);
         out["private"] = format!("at:space/{did}/{kind}/{key}").into();
@@ -191,7 +196,6 @@ mod tests {
     use super::*;
     use axum::http::Uri;
     use axum::response::IntoResponse;
-    use serde_json::json;
     use std::sync::Mutex;
 
     /// A PDS answering each method `answers` names as it says, and every

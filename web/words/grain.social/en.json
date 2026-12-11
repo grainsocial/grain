@@ -2575,6 +2575,14 @@
 		"text": "Privacy",
 		"note": "A screen's title."
 	},
+	"settings.privateAccount.about.value": {
+		"text": "When your account is public, anyone can see your galleries and stories. When it's private, only the followers you approve can, in feeds, tags and places too. Anyone can still see your profile and who you follow and who follows you.",
+		"note": "What a private account means, under its state in its settings, read whether the account is public or private now."
+	},
+	"settings.privateAccount.caveat.value": {
+		"text": "Private covers what you post on Grain. It isn't end-to-end encrypted.",
+		"note": "A caution under what a private account means: other apps may still post publicly, and the space isn't end-to-end encrypted."
+	},
 	"settings.privateAccount.isPrivate.value": {
 		"text": "Your account is private",
 		"note": "The state of your account, at the top of its private account settings."
@@ -2591,12 +2599,24 @@
 		"text": "Followers",
 		"note": "A row opening your followers."
 	},
+	"settings.privateAccount.jobFailed.value": {
+		"text": "Couldn't finish making your account private.",
+		"note": "Under Make account private, when making the account private stopped before it finished; the matching .jobRetry follows it."
+	},
+	"settings.privateAccount.jobRetry.value": {
+		"text": "Press Make account private to try again.",
+		"note": "Under .jobFailed: how to finish making the account private."
+	},
+	"settings.privateAccount.keeping.value": {
+		"text": "Keeping your followers…",
+		"note": "While your account is being made private, under Make account private, followed by how many of your followers are kept so far, as a number."
+	},
 	"settings.privateAccount.makePrivate.answer": {
 		"text": "Make private",
 		"note": "The button that says yes to the question in the matching .confirm."
 	},
 	"settings.privateAccount.makePrivate.confirm": {
-		"text": "Make your account private?\n\nFrom now on, only the followers you approve see the galleries and stories you post on Grain. What you posted while public stays public.\n\nIt isn't end-to-end encrypted, and other apps may still post publicly for you.",
+		"text": "Make your account private?\n\nYour followers stay. New followers will need your approval. What you've already posted stays public.",
 		"note": "A question asked before acting, with the matching .answer as its yes. Its paragraphs are kept as written."
 	},
 	"settings.privateAccount.makePrivate.label": {
@@ -2608,7 +2628,7 @@
 		"note": "The button that says yes to the question in the matching .confirm."
 	},
 	"settings.privateAccount.makePublic.confirm": {
-		"text": "Make your account public?\n\nFrom now on, anyone sees the galleries and stories you post. What you posted while private stays with the followers you approved.",
+		"text": "Make your account public?\n\nAnyone will see what you post from now on. What you shared while private stays with your followers.",
 		"note": "A question asked before acting, with the matching .answer as its yes. Its paragraphs are kept as written."
 	},
 	"settings.privateAccount.makePublic.label": {
@@ -2618,18 +2638,6 @@
 	"settings.privateAccount.noSpaces.value": {
 		"text": "Private accounts need your account's server to keep permissioned spaces, and yours doesn't yet.",
 		"note": "When the account's server can't keep the spaces a private account needs."
-	},
-	"settings.privateAccount.notEncrypted.value": {
-		"text": "It isn't end-to-end encrypted: your server, your approved followers' servers and Grain can read what you post to followers.",
-		"note": "Who can read what a private account posts to its followers."
-	},
-	"settings.privateAccount.otherApps.value": {
-		"text": "Other apps may still post publicly for you. Only Grain posts to your followers.",
-		"note": "A caution: other atproto apps may still post publicly for a private account."
-	},
-	"settings.privateAccount.postedWhilePublic.value": {
-		"text": "What you posted while public stays public.",
-		"note": "What happens to what you posted before making your account private."
 	},
 	"settings.privateAccount.text.words.followers": {
 		"text": "On",
@@ -2642,10 +2650,6 @@
 	"settings.privateAccount.title": {
 		"text": "Private account",
 		"note": "A screen's title."
-	},
-	"settings.privateAccount.whilePrivate.value": {
-		"text": "When your account is private, only you and the followers you approve see the galleries and stories you post on Grain. Anyone can still see your profile, who you follow and who follows you, and your favorites and comments on public galleries.",
-		"note": "What a private account means, in its settings, read whether the account is public or private now."
 	},
 	"settings.push.label": {
 		"text": "Push",

@@ -239,6 +239,44 @@ pub fn get_follow_requests(r: &Reader, p: &Params) -> Result<Value, Failure> {
     Ok(answer)
 }
 
+/// The followers of `?1` its space's member list does not name, each
+/// once, by DID after the cursor's `?2`, `?3` of them: those going private
+/// puts in its space, reading and writing, so that it keeps them, as on
+/// Instagram. Of those shown and neither blocking it, and none it denied
+/// or removed since they followed, as [`requests_sql`] judges a denial.
+/// Ordered by DID, so that a page put in its member list while the next
+/// is read moves no one past the cursor.
+pub fn keep_sql() -> String {
+    format!(
+        "SELECT DISTINCT f.did FROM follow f
+         WHERE f.subject = ?1 AND f.did <> ?1 AND f.did > ?2 AND {} AND {}
+           AND NOT EXISTS (SELECT 1 FROM private_member m WHERE m.account = ?1 AND m.did = f.did)
+           AND NOT EXISTS (SELECT 1 FROM follow_denied d WHERE d.did = ?1 AND d.follower = f.did
+             AND d.created_at >= min(coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', f.created_at),
+               f.indexed_at), f.indexed_at))
+         ORDER BY f.did LIMIT ?3",
+        shown("f.did"),
+        unblocked("f.did", "?1"),
+    )
+}
+
+/// `social.grain.graph.getFollowersToKeep`: the viewer's followers its
+/// space's member list does not name ([`keep_sql`]), which only an account
+/// may ask, public or private, a space or none yet: what HUD's goPrivate
+/// job pages through to put them in it.
+pub fn get_followers_to_keep(r: &Reader, p: &Params) -> Result<Value, Failure> {
+    let viewer = r.signed_in()?;
+    let limit = p.limit();
+    let (after, _) = p.after(true)?;
+    let more = (limit + 1) as i64;
+    let rows: Vec<(String,)> = r.all(&keep_sql(), params![viewer, after, more])?;
+    let (rows, cursor) = page(rows, limit, |(did,)| (did.as_str(), did.as_str()));
+    let items: Vec<Value> = rows.iter().map(|(did,)| json!({ "did": did })).collect();
+    let mut answer = json!({ "items": items });
+    put(&mut answer, "cursor", cursor);
+    Ok(answer)
+}
+
 /// The blocks `?1` made, the latest first, after the cursor's `?2` and
 /// `?3`.
 pub const BLOCKS_SQL: &str = "SELECT subject, created_at, uri FROM block
@@ -315,6 +353,7 @@ pub fn queries() -> Vec<String> {
         BLOCKS_SQL.into(),
         MUTES_SQL.into(),
         requests_sql(),
+        keep_sql(),
         private_sql(),
         APPROVED_SQL.into(),
     ]

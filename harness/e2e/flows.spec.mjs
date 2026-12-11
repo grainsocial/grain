@@ -19,6 +19,7 @@ import {
 	go,
 	nav,
 	photo,
+	privateSpace,
 	profileName,
 	record,
 	records,
@@ -696,22 +697,38 @@ const shots = async (page, name) => {
 };
 
 // A private account (docs/private.md), gina's, the one account HUD has
-// privateAccounts on for (setup.mjs): made private in one press and one
-// confirm, hank's request approved, a gallery posted to her followers
-// alone, whose ⋯ offers her Edit gallery, which hank sees, favorites and
-// comments on (her lock by her name on her profile alone),
-// while ivy, not approved, sees "This account
-// is private" and not the gallery; then hank removed, and it gone for
-// him; and last, made public again. Each screen shot for the pull.
-test('a private account, shown to the followers it approves alone', async ({ browser }) => {
+// privateAccounts on for (setup.mjs): hank follows her while she is
+// public, and she is made private in one press and one confirm, Grain's
+// goPrivate job keeping him as a follower, with no request; a gallery
+// posted to her followers alone, whose ⋯ offers her Edit gallery, which
+// hank sees, favorites and comments on (her lock by her name on her
+// profile alone), while ivy, following only now, sees "This account is
+// private" and not the gallery, and asks, a request; then hank removed,
+// and it gone for him; and last, made public again. Each screen shot for
+// the pull.
+test('a private account, shown to the followers it keeps and approves alone', async ({
+	browser
+}) => {
 	test.setTimeout(360_000);
 	const TITLE = 'Salt marsh at first light';
 	const gina = await signedInAs(browser, 'gina');
+
+	// hank follows her while she is public.
+	const hank = await signedInAs(browser, 'hank');
+	await go(hank, '/profile/gina.test');
+	const follow = hank.getByRole('main').getByRole('button', { name: 'Follow', exact: true });
+	await anew(hank, (expect) => expect(follow.first()).toBeVisible());
+	await follow.first().click();
+	await anew(hank, (expect) =>
+		expect(hank.getByRole('button', { name: 'Following' }).first()).toBeVisible()
+	);
+
 	await go(gina, '/settings/privacy');
 	await anew(gina, (expect) => expect(gina.getByText('Private account').first()).toBeVisible());
 
-	// Make account private: one press, one confirm, which makes her space
-	// and sets her profile's visibility.
+	// Make account private: one press, one confirm, which starts Grain's
+	// goPrivate job: her space made, Grain and its moderation account
+	// named, her followers kept, her profile's visibility set.
 	await go(gina, '/settings/private');
 	const makePrivate = gina.getByRole('button', { name: 'Make account private' });
 	await anew(gina, (expect) => expect(makePrivate.first()).toBeVisible());
@@ -719,46 +736,54 @@ test('a private account, shown to the followers it approves alone', async ({ bro
 	await makePrivate.first().click();
 	const question = gina.getByRole('dialog', { name: /^Make your account private\?/ });
 	await expect(question).toBeVisible();
+	await expect(question.getByText(/Your followers stay/)).toBeVisible();
 	await shots(gina, 'private-03-make-private');
 	await question.getByRole('button', { name: 'Make private', exact: true }).click();
 	await expect(question).toBeHidden({ timeout: 30_000 });
+	// The job's progress, while it runs, if it is still running here.
+	const keeping = gina.getByText(/^Keeping your followers… \d+$/);
+	const caught = await keeping
+		.first()
+		.waitFor({ timeout: 5_000 })
+		.then(() => true)
+		.catch(() => false);
+	if (caught) await shots(gina, 'private-03-keeping-followers');
+	else console.log('goPrivate finished before its progress was drawn');
 	await eventually(
 		() => record('gina', 'social.grain.actor.profile', 'self'),
-		(kept) => expect(kept?.value.visibility).toBe('followers')
+		(kept) => expect(kept?.value.visibility).toBe('followers'),
+		60_000
 	);
-	// Read anew: private, her space there (its Follow requests row is
-	// drawn only once getSpaceSupport finds it), and Make account public.
+	// Read anew: private, the job's words gone, her space there (its
+	// Follow requests row is drawn only once getSpaceSupport finds it),
+	// and Make account public.
 	await anew(gina, async (expect) => {
 		await expect(gina.getByText('Your account is private', { exact: true })).toBeVisible();
 		await expect(gina.getByText('Follow requests', { exact: true }).first()).toBeVisible();
 		await expect(gina.getByRole('button', { name: 'Make account public' })).toBeVisible();
 	});
+	await expect(keeping).toHaveCount(0);
+	await expect(gina.getByText(/^Couldn't finish making your account private/)).toHaveCount(0);
 	await expect(makePrivate).toHaveCount(0);
 	await shots(gina, 'private-04-setting-private');
 
-	// hank asks to follow her.
-	const hank = await signedInAs(browser, 'hank');
-	await go(hank, '/profile/gina.test');
-	const request = hank.getByRole('button', { name: 'Request', exact: true });
-	await anew(hank, (expect) => expect(request.first()).toBeVisible());
-	await shots(hank, 'private-05-profile-request');
-	await request.first().click();
-	await expect(hank.getByRole('button', { name: 'Requested' }).first()).toBeVisible();
-	// The screen is read again: the notice says he asked, not to follow.
-	await expect(hank.getByText('You asked to follow', { exact: false })).toBeVisible();
-	await expect(hank.getByText('to see the galleries and stories')).toHaveCount(0);
-	await shots(hank, 'private-06-profile-requested');
-
-	// She approves him.
-	await go(gina, '/settings/follow-requests');
-	const approve = gina.getByRole('button', { name: 'Approve' });
-	await anew(gina, (expect) => expect(approve.first()).toBeVisible());
-	await shots(gina, 'private-07-follow-requests');
-	await approve.first().click();
+	// hank was kept: her space's published member list names him reading
+	// and writing, and Grain's moderation account writing (Grain itself
+	// reads it, or it would not be read).
+	await eventually(
+		() => privateSpace(who.gina.did),
+		(space) => {
+			expect(space).toMatchObject({ published: true, moderated: true });
+			expect(space.members).toContainEqual({ did: who.hank.did, read: true, write: true });
+			expect(space.members.map((m) => m.did)).not.toContain(who.ivy.did);
+		},
+		30_000
+	);
 	await go(hank, '/profile/gina.test');
 	await anew(hank, (expect) =>
 		expect(hank.getByRole('button', { name: 'Following' }).first()).toBeVisible()
 	);
+	await expect(hank.getByRole('button', { name: 'Requested' })).toHaveCount(0);
 
 	// She posts to her followers: into her space, not her repository.
 	await go(gina, '/');
@@ -845,7 +870,8 @@ test('a private account, shown to the followers it approves alone', async ({ bro
 		await expect(favorite).toHaveAccessibleName('Favorite, 0');
 	});
 
-	// ivy, not approved, sees it is private, and not the gallery.
+	// ivy, who did not follow her while public, sees it is private, and not
+	// the gallery.
 	const ivy = await signedInAs(browser, 'ivy');
 	await go(ivy, '/profile/gina.test');
 	await anew(ivy, (expect) => expect(ivy.getByText('This account is private')).toBeVisible());
@@ -853,6 +879,25 @@ test('a private account, shown to the followers it approves alone', async ({ bro
 	// The notice stands alone: no empty grid's words under it.
 	await expect(ivy.getByText('Nothing here yet.')).toHaveCount(0);
 	await shots(ivy, 'private-12-profile-outsider');
+
+	// ivy asks to follow her: a request, where hank never was.
+	const request = ivy.getByRole('button', { name: 'Request', exact: true });
+	await expect(request.first()).toBeVisible();
+	await shots(ivy, 'private-05-profile-request');
+	await request.first().click();
+	await expect(ivy.getByRole('button', { name: 'Requested' }).first()).toBeVisible();
+	// The screen is read again: the notice says she asked, not to follow.
+	await expect(ivy.getByText('You asked to follow', { exact: false })).toBeVisible();
+	await expect(ivy.getByText('to see the galleries and stories')).toHaveCount(0);
+	await expect(card(ivy)).toHaveCount(0);
+	await shots(ivy, 'private-06-profile-requested');
+	await go(gina, '/settings/follow-requests');
+	const requests = gina.getByRole('main');
+	await anew(gina, (expect) => expect(requests.getByText(who.ivy.handle).first()).toBeVisible());
+	await expect(requests.getByRole('button', { name: 'Approve' })).toHaveCount(1);
+	await expect(requests.getByText(who.hank.handle)).toHaveCount(0);
+	await shots(gina, 'private-07-follow-requests');
+	expect(privateSpace(who.gina.did).members.map((m) => m.did)).not.toContain(who.ivy.did);
 
 	// gina removes hank, and it is gone for him.
 	await go(gina, '/profile/gina.test/followers');

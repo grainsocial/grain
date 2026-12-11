@@ -17,6 +17,7 @@ const FOLLOWERS: &str = "/xrpc/social.grain.graph.getFollowers";
 const FOLLOWING: &str = "/xrpc/social.grain.graph.getFollowing";
 const PROFILE: &str = "/xrpc/social.grain.actor.getProfile";
 const LOG: &str = "/xrpc/social.grain.getLog";
+const KEEP: &str = "/xrpc/social.grain.graph.getFollowersToKeep";
 const BLOCK: &str = "social.grain.graph.block";
 
 /// `of`'s followers as `who` sees them: each one's DID and `approved`.
@@ -47,6 +48,31 @@ async fn following(w: &World, who: &Person, of: &Person) -> (Vec<String>, i64) {
     let items = out["items"].as_array().unwrap().iter();
     let dids = items.map(|i| i["did"].as_str().unwrap().into()).collect();
     (dids, out["totalCount"].as_i64().unwrap())
+}
+
+/// `who`'s followers to keep in its space, as `getFollowersToKeep` pages
+/// them, `limit` a page, every page read.
+async fn to_keep_by(w: &World, who: &Person, limit: u32) -> Vec<String> {
+    let mut dids = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut path = format!("{KEEP}?limit={limit}");
+        if let Some(c) = &cursor {
+            path.push_str(&format!("&cursor={}", q(c)));
+        }
+        let out = w.ok(who, &path).await;
+        let items = out["items"].as_array().unwrap().iter();
+        dids.extend(items.map(|i| i["did"].as_str().unwrap().to_string()));
+        match out["cursor"].as_str() {
+            Some(c) => cursor = Some(c.into()),
+            None => return dids,
+        }
+    }
+}
+
+/// `who`'s followers to keep, in one page.
+async fn to_keep(w: &World, who: &Person) -> Vec<String> {
+    to_keep_by(w, who, 100).await
 }
 
 /// Where `who`'s log is now.
@@ -80,6 +106,7 @@ async fn space_support_names_the_space_once_read_and_followers_say_who_is_approv
     let out = w.ok(&alice, SUPPORT).await;
     assert!(out.get("private").is_none(), "{out}");
     assert!(out.get("moderation").is_none(), "{out}");
+    assert!(to_keep(&w, &alice).await.is_empty());
     // Made before the profile says followers: named all the same, as
     // Settings writes the profile only once it is.
     let space = start(&w, &alice).await;
@@ -94,6 +121,9 @@ async fn space_support_names_the_space_once_read_and_followers_say_who_is_approv
     follow(&w, &bob, &alice).await;
     follow(&w, &carol, &alice).await;
     approve(&w, &alice, &space, &bob).await;
+    // Her followers to keep, were she to go private now: those her member
+    // list does not name, carol alone.
+    assert_eq!(to_keep(&w, &alice).await, [carol.did.as_str()]);
     let mine = followers(&w, &alice, &alice).await;
     assert_eq!(mine, [(bob.did.clone(), Some(true))]);
     assert_eq!(counted(&w, &carol, &alice).await, (1, 0, false));
@@ -106,6 +136,7 @@ async fn space_support_names_the_space_once_read_and_followers_say_who_is_approv
     );
     // Once approved, it counts, both ways.
     approve(&w, &alice, &space, &carol).await;
+    assert!(to_keep(&w, &alice).await.is_empty());
     assert_eq!(counted(&w, &alice, &carol).await, (1, 1, true));
     assert_eq!(counted(&w, &carol, &alice).await, (2, 1, true));
     // Someone else's list of her followers says nothing of it, nor does a
@@ -125,6 +156,9 @@ async fn space_support_names_the_space_once_read_and_followers_say_who_is_approv
     assert!(requests(&w, &alice).await.is_empty());
     let mine = followers(&w, &alice, &alice).await;
     assert_eq!(mine, [(carol.did.clone(), Some(true))]);
+    // Removed, bob is none to keep either: going private again leaves him
+    // out.
+    assert!(to_keep(&w, &alice).await.is_empty());
 }
 
 #[tokio::test]
@@ -134,6 +168,8 @@ async fn a_block_a_takedown_and_a_host_tell_whom_a_space_showed_to() {
     let out = w.ok(&alice, SUPPORT).await;
     let moderation = w.moderation.as_ref().unwrap();
     assert_eq!(out["moderation"], moderation.did.as_str(), "{out}");
+    let moderators = json!([{ "did": moderation.did.as_str() }]);
+    assert_eq!(out["moderators"], moderators, "{out}");
     profile(&w, &alice, "followers").await;
     let space = start(&w, &alice).await;
     follow(&w, &bob, &alice).await;
@@ -177,4 +213,27 @@ async fn a_block_a_takedown_and_a_host_tell_whom_a_space_showed_to() {
             .contains(&changed(&alice))
     );
     assert!(told(&w, &carol, &mut at_carol).await.is_empty());
+}
+
+#[tokio::test]
+async fn followers_to_keep_page_by_did_and_leave_out_members_and_blocks() {
+    let w = world().await;
+    let alice = w.person().await;
+    let (bob, carol, dave) = (w.person().await, w.person().await, w.person().await);
+    // Public, with no space yet: every follower, one a page, each once.
+    for who in [&bob, &carol, &dave] {
+        follow(&w, who, &alice).await;
+    }
+    follow(&w, &bob, &alice).await;
+    let mut all = vec![bob.did.clone(), carol.did.clone(), dave.did.clone()];
+    all.sort();
+    assert_eq!(to_keep_by(&w, &alice, 1).await, all);
+    // One she blocks is none to keep.
+    w.graph(&alice, BLOCK, &dave.did);
+    all.retain(|d| *d != dave.did);
+    assert_eq!(to_keep(&w, &alice).await, all);
+    // Once a member, bob is kept already.
+    let space = start(&w, &alice).await;
+    approve(&w, &alice, &space, &bob).await;
+    assert_eq!(to_keep(&w, &alice).await, [carol.did.as_str()]);
 }

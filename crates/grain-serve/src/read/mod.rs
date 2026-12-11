@@ -121,6 +121,10 @@ pub const METHODS: &[(&str, Method)] = &[
         "social.grain.graph.getFollowRequests",
         graph::get_follow_requests,
     ),
+    (
+        "social.grain.graph.getFollowersToKeep",
+        graph::get_followers_to_keep,
+    ),
     ("social.grain.graph.getMutes", graph::get_mutes),
     ("social.grain.story.getStories", story::get_stories),
     ("social.grain.story.getStory", story::get_story),
@@ -250,6 +254,7 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/graph/getBlocks.json"),
     include_str!("../../../../lexicons/social/grain/graph/getFollowers.json"),
     include_str!("../../../../lexicons/social/grain/graph/getFollowRequests.json"),
+    include_str!("../../../../lexicons/social/grain/graph/getFollowersToKeep.json"),
     include_str!("../../../../lexicons/social/grain/graph/getFollowing.json"),
     include_str!("../../../../lexicons/social/grain/graph/getKnownFollowers.json"),
     include_str!("../../../../lexicons/social/grain/graph/getMutes.json"),

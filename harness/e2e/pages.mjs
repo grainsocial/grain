@@ -109,6 +109,29 @@ export const pushTokens = (did) => {
 	}
 };
 
+/// `did`'s private space as grain-serve read it from the member list its
+/// PDS publishes (null where it reads none): whether that list is
+/// published, whether it names Grain's moderation account writing, and the
+/// people it names (Grain's own accounts left out), each its DID and
+/// whether it reads and writes. Read-only, as `reports` reads.
+export const privateSpace = (did) => {
+	const db = new DatabaseSync(world.index, { readOnly: true });
+	try {
+		const space = db
+			.prepare('SELECT published, moderated FROM private_space WHERE did = ?')
+			.get(did);
+		if (!space) return null;
+		const sql = 'SELECT did, read, write FROM private_member WHERE account = ? ORDER BY did';
+		const members = db
+			.prepare(sql)
+			.all(did)
+			.map((m) => ({ did: m.did, read: m.read === 1, write: m.write === 1 }));
+		return { published: space.published === 1, moderated: space.moderated === 1, members };
+	} finally {
+		db.close();
+	}
+};
+
 /// Until the page is still: its scripts loaded and the server's drawing
 /// hydrated, as a click before that reaches no handler.
 export const ready = (page) => page.waitForLoadState('networkidle');

@@ -2593,44 +2593,18 @@
 									"component": "Text",
 									"props": {
 										"value": {
-											"$w": "settings.privateAccount.whilePrivate.value"
+											"$w": "settings.privateAccount.about.value"
 										}
 									}
 								},
 								{
-									"component": "Stack",
+									"component": "Text",
 									"props": {
-										"gap": "xs"
-									},
-									"children": [
-										{
-											"component": "Text",
-											"props": {
-												"value": {
-													"$w": "settings.privateAccount.postedWhilePublic.value"
-												},
-												"style": "muted"
-											}
+										"value": {
+											"$w": "settings.privateAccount.caveat.value"
 										},
-										{
-											"component": "Text",
-											"props": {
-												"value": {
-													"$w": "settings.privateAccount.notEncrypted.value"
-												},
-												"style": "muted"
-											}
-										},
-										{
-											"component": "Text",
-											"props": {
-												"value": {
-													"$w": "settings.privateAccount.otherApps.value"
-												},
-												"style": "muted"
-											}
-										}
-									]
+										"style": "muted"
+									}
 								},
 								{
 									"component": "Stack",
@@ -2670,50 +2644,78 @@
 												},
 												"style": "button",
 												"reload": true,
-												"members": {
-													"space": {
-														"type": "social.grain.actor.private",
-														"at": {
-															"$root": "me.did"
-														}
-													},
-													"start": true,
-													"put": [
-														{
-															"did": "did:web:grain.social",
-															"read": true,
-															"write": false
-														},
-														{
-															"did": {
-																"$root": "joins.space.moderation"
-															},
-															"read": false,
-															"write": true,
-															"optional": true
-														}
-													]
-												},
-												"update": {
-													"collection": "social.grain.actor.profile",
-													"update": "self",
-													"record": {
-														"visibility": "followers",
-														"createdAt": {
-															"$first": [
-																{
-																	"$stored": "createdAt"
-																},
-																{
-																	"$now": true
-																}
-															]
-														}
-													}
-												}
+												"job": "goPrivate"
 											}
 										}
 									]
+								},
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$join": [
+												{
+													"$pick": [
+														{
+															"$job": "goPrivate.status"
+														},
+														{
+															"queued": {
+																"$w": "settings.privateAccount.keeping.value"
+															},
+															"running": {
+																"$w": "settings.privateAccount.keeping.value"
+															},
+															"waiting": {
+																"$w": "settings.privateAccount.keeping.value"
+															}
+														}
+													]
+												},
+												" ",
+												{
+													"$job": "goPrivate.done"
+												}
+											]
+										},
+										"style": "muted"
+									}
+								},
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$pick": [
+												{
+													"$job": "goPrivate.status"
+												},
+												{
+													"failed": {
+														"$w": "settings.privateAccount.jobFailed.value"
+													}
+												}
+											]
+										},
+										"style": "muted"
+									}
+								},
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$pick": [
+												{
+													"$job": "goPrivate.status"
+												},
+												{
+													"failed": {
+														"$w": "settings.privateAccount.jobRetry.value"
+													}
+												}
+											]
+										},
+										"style": "muted"
+									}
 								},
 								{
 									"component": "Stack",
@@ -2751,7 +2753,8 @@
 															]
 														}
 													}
-												}
+												},
+												"cancel": "goPrivate"
 											}
 										}
 									]

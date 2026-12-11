@@ -125,6 +125,7 @@
             "social.grain.graph.getBlocks",
             "social.grain.graph.getFollowRequests",
             "social.grain.graph.getFollowers",
+            "social.grain.graph.getFollowersToKeep",
             "social.grain.graph.getFollowing",
             "social.grain.graph.getKnownFollowers",
             "social.grain.graph.getMutes",
