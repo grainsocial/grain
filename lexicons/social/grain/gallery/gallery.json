@@ -24,6 +24,12 @@
           },
           "location": { "type": "ref", "ref": "community.lexicon.location.hthree" },
           "address": { "type": "ref", "ref": "community.lexicon.location.address" },
+          "langs": {
+            "type": "array",
+            "description": "The languages the title and description are written in, the main one first, as app.bsky.feed.post's langs.",
+            "maxLength": 3,
+            "items": { "type": "string", "format": "language" }
+          },
           "updatedAt": { "type": "string", "format": "datetime" },
           "createdAt": { "type": "string", "format": "datetime" }
         }

@@ -695,6 +695,7 @@ fn gallery_record(g: &Gallery) -> Value {
         ("labels", &g.labels),
         ("location", &g.location),
         ("address", &g.address),
+        ("langs", &g.langs),
     ] {
         put(&mut record, key, value.as_ref().map(|v| v.0.clone()));
     }

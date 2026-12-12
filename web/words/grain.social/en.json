@@ -1097,6 +1097,10 @@
 		"text": "Sexual content",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
+	"feed.newGallery.fields.langs.label": {
+		"text": "Languages",
+		"note": "A form field's label: the languages a new gallery's title and description are written in, at most three."
+	},
 	"feed.newGallery.fields.photos.label": {
 		"text": "Photos",
 		"note": "A button opening a form, or a part of that form. A form field's label."

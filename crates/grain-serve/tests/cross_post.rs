@@ -96,6 +96,7 @@ async fn a_gallery_is_shared_with_its_photos_and_linked_from_it() {
         "labels": labels,
         "location": { "value": "8a2a1072b59ffff", "name": "Fushimi Inari Taisha" },
         "address": { "locality": "Kyoto", "country": "JP" },
+        "langs": ["ja", "en"],
     });
     // A mention of an account the index knows is linked; one it does not, not.
     let title = format!("fog #mist @{} @nobody.invalid", account.handle);
@@ -148,6 +149,8 @@ async fn a_gallery_is_shared_with_its_photos_and_linked_from_it() {
     assert_eq!(images[0]["aspectRatio"], json!({ "width": 4, "height": 3 }));
     assert_eq!(post["labels"], labels);
     assert_eq!(post["tags"], json!(["grainsocial"]));
+    // In the gallery's languages, as it names them.
+    assert_eq!(post["langs"], json!(["ja", "en"]));
 
     // Written as it is, it fits Bluesky's lexicon, and the PDS takes it.
     let uri = b.make(POST, post.clone()).await;
@@ -175,6 +178,7 @@ async fn a_gallery_is_shared_with_its_photos_and_linked_from_it() {
     let read = format!("/xrpc/social.grain.gallery.getGallery?gallery={gallery}");
     let (status, view) = site.served.get(&read).await;
     assert_eq!(status, 200, "{view}");
+    assert_eq!(view["gallery"]["record"]["langs"], json!(["ja", "en"]));
     assert_eq!(
         view["gallery"]["crossPost"]["url"],
         format!(
@@ -202,6 +206,8 @@ async fn more_than_four_photos_are_a_bluesky_gallery_and_a_story_is_its_photo() 
     let (status, said) = cross_post(&site, &gallery).await;
     assert_eq!(status, 200, "{said}");
     let post = &said["post"];
+    // A gallery naming no language says none for its post.
+    assert!(post.get("langs").is_none(), "{post}");
     assert_eq!(post["embed"]["$type"], "app.bsky.embed.gallery");
     let items = post["embed"]["items"].as_array().unwrap();
     assert_eq!(items.len(), 10);

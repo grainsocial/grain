@@ -690,6 +690,9 @@
 																			"address": {
 																				"$value": "gallery.address"
 																			},
+																			"langs": {
+																				"$value": "gallery.langs"
+																			},
 																			"createdAt": {
 																				"$value": "gallery.createdAt"
 																			}

@@ -129,6 +129,7 @@ records! {
         address: Option<Json> = "address",
         updated_at: Option<String> = "updatedAt",
         created_at: String = "createdAt",
+        langs: Option<Json> = "langs",
     }
 
     /// A photo's place in a gallery.

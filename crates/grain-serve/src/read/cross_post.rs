@@ -100,7 +100,8 @@ fn cross_post(r: &Reader, p: &Params, site: &str) -> Result<Value, Failure> {
         Some(h) if h != "handle.invalid" => h,
         _ => did.to_string(),
     };
-    let (text, photos, labels) = match collection {
+    // A gallery's post is in the languages of its title, as the gallery says.
+    let (text, photos, labels, langs) = match collection {
         "social.grain.gallery" => {
             let gallery = r.rows::<Gallery>(&gallery_sql(), [&uri])?.pop();
             let gallery = gallery.ok_or_else(not_found)?;
@@ -114,7 +115,8 @@ fn cross_post(r: &Reader, p: &Params, site: &str) -> Result<Value, Failure> {
                 gallery.record.address.as_ref(),
             );
             let text = text(&url, &gallery_title(&gallery.record), &place);
-            (text, photos.collect(), gallery.record.labels)
+            let record = gallery.record;
+            (text, photos.collect(), record.labels, record.langs)
         }
         "social.grain.story" => {
             let story = r.rows::<Story>(&story_sql(), [&uri])?.pop();
@@ -127,7 +129,8 @@ fn cross_post(r: &Reader, p: &Params, site: &str) -> Result<Value, Failure> {
             let media = story.record.media.0;
             let alt = story.record.alt.unwrap_or_default();
             let photo = image(media, alt, story.record.aspect_ratio.0);
-            (text(&url, "", &place), vec![photo], story.record.labels)
+            let labels = story.record.labels;
+            (text(&url, "", &place), vec![photo], labels, None)
         }
         _ => return Err(not_found()),
     };
@@ -141,6 +144,7 @@ fn cross_post(r: &Reader, p: &Params, site: &str) -> Result<Value, Failure> {
     put(&mut post, "facets", (!facets.is_empty()).then_some(facets));
     put(&mut post, "embed", embed(photos));
     put(&mut post, "labels", labels.map(|l| l.0));
+    put(&mut post, "langs", langs.map(|l| l.0));
     Ok(json!({ "post": post }))
 }
 

@@ -344,6 +344,7 @@
 	"feed.newGallery.fields.labels.options.none.label": "Aucun",
 	"feed.newGallery.fields.labels.options.nudity.label": "Nudité",
 	"feed.newGallery.fields.labels.options.sexualContent.label": "Contenu sexuel",
+	"feed.newGallery.fields.langs.label": "Langues",
 	"feed.newGallery.fields.photos.label": "Photos",
 	"feed.newGallery.fields.place.label": "Lieu",
 	"feed.newGallery.fields.title.label": "Titre",

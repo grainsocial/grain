@@ -80,8 +80,13 @@ const base =
 // Arrays of bare values kept on purpose: refreshRecords takes `uris` as
 // opensocial's fyi.opensocial.refreshRecords does, so a client such as
 // HUD, whose app file names the method to call after a write, calls
-// either host alike. A record's URI is all it ever names.
-const bareKept = new Set(['social.grain.sync.refreshRecords#main.input.uris']);
+// either host alike. A record's URI is all it ever names. A gallery's
+// `langs` is app.bsky.feed.post's, language tags as atproto's records
+// carry them, which HUD's composer writes and a cross-post copies as is.
+const bareKept = new Set([
+	'social.grain.sync.refreshRecords#main.input.uris',
+	'social.grain.gallery#main.record.langs'
+]);
 
 // What this branch has that the guide would have otherwise, not yet
 // published (none of it is on main), each to be fixed before it is, or

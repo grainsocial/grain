@@ -581,7 +581,7 @@ await step("post to: carol's New gallery into Rainshadow Riders", async () => {
 		if (kind === 'phone') break;
 		await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
 	}
-	await page.getByRole('dialog').getByRole('button', { name: 'Post' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Post', exact: true }).click();
 	await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: 30_000 });
 	await page.setViewportSize(VIEWPORTS.desktop);
 });
@@ -636,7 +636,7 @@ await step('submission: bob adds a gallery to Desert Bike Gang', async () => {
 		kind: 'desktop',
 		file: 'submission-compose-bob-desktop.png'
 	});
-	await dialog.getByRole('button', { name: 'Post' }).click();
+	await dialog.getByRole('button', { name: 'Post', exact: true }).click();
 	await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
 });
 await step('submission: in the group, and its card', async () => {

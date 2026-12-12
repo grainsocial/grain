@@ -292,6 +292,15 @@
 																				]
 																			},
 																			{
+																				"name": "langs",
+																				"kind": "langs",
+																				"label": {
+																					"$w": "feed.newGallery.fields.langs.label"
+																				},
+																				"max": 3,
+																				"style": "button"
+																			},
+																			{
 																				"name": "to",
 																				"kind": "choice",
 																				"label": {
@@ -410,6 +419,9 @@
 																					},
 																					"address": {
 																						"$value": "place.address"
+																					},
+																					"langs": {
+																						"$value": "langs"
 																					},
 																					"labels": {
 																						"$when": ["labels"],
@@ -601,6 +613,15 @@
 																				]
 																			},
 																			{
+																				"name": "langs",
+																				"kind": "langs",
+																				"label": {
+																					"$w": "feed.newGallery.fields.langs.label"
+																				},
+																				"max": 3,
+																				"style": "button"
+																			},
+																			{
 																				"name": "to",
 																				"kind": "choice",
 																				"label": {
@@ -721,6 +742,9 @@
 																					},
 																					"address": {
 																						"$value": "place.address"
+																					},
+																					"langs": {
+																						"$value": "langs"
 																					},
 																					"labels": {
 																						"$when": ["labels"],
@@ -847,6 +871,9 @@
 																					},
 																					"address": {
 																						"$value": "place.address"
+																					},
+																					"langs": {
+																						"$value": "langs"
 																					},
 																					"labels": {
 																						"$when": ["labels"],

@@ -207,6 +207,6 @@ export async function post(page, title, to) {
 	const dialog = await compose(page, title);
 	await dialog.getByRole('combobox', { name: 'Post to' }).click();
 	await page.getByRole('option', { name: to }).click();
-	await dialog.getByRole('button', { name: 'Post' }).click();
+	await dialog.getByRole('button', { name: 'Post', exact: true }).click();
 	await expect(dialog).toBeHidden({ timeout: 30_000 });
 }
