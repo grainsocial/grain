@@ -1,0 +1,3 @@
+/* The permission prompts iOS shows for Grain, in Portuguese: every other word is grain.social's. */
+"NSCameraUsageDescription" = "O Grain usa sua câmera para tirar fotos para o seu story.";
+"NSLocalNetworkUsageDescription" = "O Grain se conecta a um servidor HUD na sua rede local, como um que você roda no seu Mac.";

@@ -52,7 +52,7 @@ targets:
         # Settings → Grain → Language and picks one for the app, and the
         # shell's web view asks grain.social for it. Every word but the
         # permission prompts (Grain/<lang>.lproj/InfoPlist.strings) is the site's.
-        CFBundleLocalizations: [en, fr]
+        CFBundleLocalizations: [en, de, es, fr, ja, pt]
     settings:
       base:
         # Grain's own icon, as its iOS app has it (~/code/grain-ios's AppIcon).

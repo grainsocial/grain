@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The notification channel's name and description, in Japanese: the rest of Grain's words come from grain.social. -->
+    <string name="notification_channel_social">ソーシャルアクティビティ</string>
+    <string name="notification_channel_social_description">お気に入り、コメント、返信、新しいフォロワー。</string>
+</resources>

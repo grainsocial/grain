@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The notification channel's name and description, in German: the rest of Grain's words come from grain.social. -->
+    <string name="notification_channel_social">Soziale Aktivität</string>
+    <string name="notification_channel_social_description">Favoriten, Kommentare, Antworten und neue Follower.</string>
+</resources>
