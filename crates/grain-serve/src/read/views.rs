@@ -409,9 +409,10 @@ impl Reader<'_> {
     /// The links of each of `rows` the viewer may follow, as `linkView`s,
     /// by the story's URI ([`story_links`]): an account's by its DID and
     /// `@handle`, a gallery's by its URI and title, a place's by its page
-    /// on [`SITE`] and its name. One the viewer may not follow is left out:
-    /// to a gallery deleted or taken down, an account taken down, blocking
-    /// or blocked by the viewer or muted by them, or one with no handle here.
+    /// on [`SITE`] and its name, a hashtag's by its page there and `#tag`.
+    /// One the viewer may not follow is left out: to a gallery deleted or
+    /// taken down, an account taken down, blocking or blocked by the viewer
+    /// or muted by them, or one with no handle here.
     fn link_views(&self, rows: &[Row<Story>]) -> rusqlite::Result<HashMap<String, Vec<Value>>> {
         let parsed: Vec<(&str, Vec<(Value, Linked)>)> = rows
             .iter()
@@ -426,7 +427,7 @@ impl Reader<'_> {
             match link {
                 Linked::Account(did) => dids.push(*did),
                 Linked::Gallery(uri) => uris.push(*uri),
-                Linked::Place(..) => {}
+                Linked::Place(..) | Linked::Tag(_) => {}
             }
         }
         let accounts: HashMap<String, Option<String>> = self
@@ -464,6 +465,10 @@ impl Reader<'_> {
                                 let href = format!("{SITE}/location/{cell}?{query}");
                                 let place = json!({"value": cell, "name": name});
                                 (href, name.to_string(), "place", place)
+                            }
+                            Linked::Tag(tag) => {
+                                let href = format!("{SITE}/hashtags/{}", segment(tag));
+                                (href, format!("#{tag}"), "tag", tag.into())
                             }
                         };
                         let label = lexicon::cut(&label, LABEL);
@@ -820,11 +825,14 @@ enum Linked<'a> {
     Gallery(&'a str),
     /// A place: its H3 cell and its name.
     Place(&'a str, Option<&'a str>),
+    /// A hashtag, without its `#`.
+    Tag(&'a str),
 }
 
 /// The links of a story's record that say where they are and what they
 /// open, as its lexicon has them: a box in thousandths, as a view gives
-/// it, and exactly one of `did`, `uri` and `place`.
+/// it, and exactly one of `did`, `uri`, `place` and `tag`, a tag being one
+/// word with no `#` before it.
 fn story_links(links: Option<&Json>) -> Vec<(Value, Linked<'_>)> {
     let Some(Json(Value::Array(links))) = links else {
         return Vec::new();
@@ -840,17 +848,40 @@ fn story_links(links: Option<&Json>) -> Vec<(Value, Linked<'_>)> {
                 "height": edge("height")?,
             });
             let place = link.get("place");
-            let linked = match (link["did"].as_str(), link["uri"].as_str(), place) {
-                (Some(did), None, None) => Linked::Account(did),
-                (None, Some(uri), None) => Linked::Gallery(uri),
-                (None, None, Some(place)) => {
+            let tag = link["tag"].as_str();
+            let linked = match (link["did"].as_str(), link["uri"].as_str(), place, tag) {
+                (Some(did), None, None, None) => Linked::Account(did),
+                (None, Some(uri), None, None) => Linked::Gallery(uri),
+                (None, None, Some(place), None) => {
                     Linked::Place(place["value"].as_str()?, place["name"].as_str())
+                }
+                (None, None, None, Some(tag))
+                    if !tag.is_empty()
+                        && !tag.starts_with('#')
+                        && !tag.chars().any(char::is_whitespace) =>
+                {
+                    Linked::Tag(tag)
                 }
                 _ => return None,
             };
             Some((at, linked))
         })
         .collect()
+}
+
+/// `text` as one segment of a URL's path: each byte but a letter, a digit
+/// and `-._~` percent-encoded.
+fn segment(text: &str) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(byte as char);
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
 }
 
 /// The viewer `?1`'s follows who favorited each of `?2`, the latest first, `?3` a gallery.

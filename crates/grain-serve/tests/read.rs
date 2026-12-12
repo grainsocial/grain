@@ -1099,6 +1099,11 @@ async fn a_storys_links_open_what_the_viewer_may_follow() {
         {"box": at(7), "uri": gone},
         {"box": at(8), "uri": down},
         {"box": at(9), "place": athens},
+        {"box": at(10), "tag": "filmphotography"},
+        {"box": at(11), "tag": "写真"},
+        {"box": at(12), "tag": "#doubled"},
+        {"box": at(13), "tag": "two words"},
+        {"box": at(14), "tag": "dual", "did": BOB},
     ]);
     let record = json!({
         "media": blob(), "aspectRatio": {"width": 1080, "height": 1920}, "createdAt": ago(60),
@@ -1117,6 +1122,20 @@ async fn a_storys_links_open_what_the_viewer_may_follow() {
     });
     let bob = json!({"box": at(1), "href": BOB, "label": "@bob.test", "did": BOB});
     let gallery = json!({"box": at(6), "href": fog, "label": "Fog", "uri": fog});
+    // A hashtag opens its page, one word with no # before it, and the only
+    // thing its link names.
+    let film = json!({
+        "box": at(10),
+        "href": "https://grain.social/hashtags/filmphotography",
+        "label": "#filmphotography",
+        "tag": "filmphotography",
+    });
+    let photo = json!({
+        "box": at(11),
+        "href": "https://grain.social/hashtags/%E5%86%99%E7%9C%9F",
+        "label": "#写真",
+        "tag": "写真",
+    });
     // The viewer follows no link to an account it muted or blocked, nor to
     // one taken down or unknown here, nor to a gallery gone or taken down.
     let (_, body) = w
@@ -1126,7 +1145,7 @@ async fn a_storys_links_open_what_the_viewer_may_follow() {
     assert_eq!(stories[0]["uri"], story);
     assert_eq!(
         stories[0]["links"],
-        json!([bob, gallery, place]),
+        json!([bob, gallery, place, film, photo]),
         "{}",
         stories[0]
     );
@@ -1141,7 +1160,7 @@ async fn a_storys_links_open_what_the_viewer_may_follow() {
     let erin = json!({"box": at(4), "href": ERIN, "label": "@erin.test", "did": ERIN});
     assert_eq!(
         body["story"]["links"],
-        json!([bob, carol, erin, gallery, place])
+        json!([bob, carol, erin, gallery, place, film, photo])
     );
 }
 

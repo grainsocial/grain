@@ -32,7 +32,7 @@
           "createdAt": { "type": "string", "format": "datetime" },
           "links": {
             "type": "array",
-            "description": "The places on the photo that open something when tapped: a mention of an account, a gallery, or a place, each where its sticker was drawn.",
+            "description": "The places on the photo that open something when tapped: a mention of an account, a gallery, a place, or a hashtag, each where its sticker was drawn.",
             "maxLength": 20,
             "items": { "type": "ref", "ref": "#link" }
           }
@@ -41,7 +41,7 @@
     },
     "link": {
       "type": "object",
-      "description": "A place on a story's photo that opens an account, a gallery or a place: exactly one of did, uri and place.",
+      "description": "A place on a story's photo that opens an account, a gallery, a place or a hashtag: exactly one of did, uri, place and tag.",
       "required": ["box"],
       "properties": {
         "box": { "type": "ref", "ref": "#box" },
@@ -55,7 +55,13 @@
           "format": "at-uri",
           "description": "The gallery shown there, by its AT URI."
         },
-        "place": { "type": "ref", "ref": "community.lexicon.location.hthree" }
+        "place": { "type": "ref", "ref": "community.lexicon.location.hthree" },
+        "tag": {
+          "type": "string",
+          "maxLength": 640,
+          "maxGraphemes": 64,
+          "description": "The hashtag shown there, without its #."
+        }
       }
     },
     "box": {

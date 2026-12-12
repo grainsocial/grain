@@ -60,17 +60,17 @@
     },
     "linkView": {
       "type": "object",
-      "description": "A link on a story's photo, as a client draws it: where it is, what it opens, and what it says it opens. Exactly one of did, uri and place says what it is.",
+      "description": "A link on a story's photo, as a client draws it: where it is, what it opens, and what it says it opens. Exactly one of did, uri, place and tag says what it is.",
       "required": ["box", "href", "label"],
       "properties": {
         "box": { "type": "ref", "ref": "social.grain.story#box" },
         "href": {
           "type": "string",
-          "description": "What it opens: an account's DID, a gallery's AT URI, or the URL of grain.social's page of a place."
+          "description": "What it opens: an account's DID, a gallery's AT URI, or the URL of grain.social's page of a place or a hashtag."
         },
         "label": {
           "type": "string",
-          "description": "What it opens, as its tip names it: @ and an account's handle, a gallery's title, or a place's name."
+          "description": "What it opens, as its tip names it: @ and an account's handle, a gallery's title, a place's name, or # and a hashtag."
         },
         "did": {
           "type": "string",
@@ -82,7 +82,11 @@
           "format": "at-uri",
           "description": "The gallery shown there."
         },
-        "place": { "type": "ref", "ref": "community.lexicon.location.hthree" }
+        "place": { "type": "ref", "ref": "community.lexicon.location.hthree" },
+        "tag": {
+          "type": "string",
+          "description": "The hashtag shown there, without its #."
+        }
       }
     },
     "viewerState": {
