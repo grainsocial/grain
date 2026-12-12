@@ -799,7 +799,7 @@
 				"args": {
 					"method": "social.grain.feed.getFeed",
 					"params": { "feed": "at://did:web:grain.social/social.grain.feed.generator/foryou" },
-					"compose": "New gallery"
+					"compose": true
 				}
 			}
 		},
