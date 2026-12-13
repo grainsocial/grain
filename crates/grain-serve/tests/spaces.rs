@@ -2,13 +2,14 @@
 //! whether an account's PDS is found to serve them, which decides who may
 //! post into a group's members-only pool; groups, read from their group
 //! host ([`groups`]); one-to-one conversations, read as a member under
-//! grain-serve's own DID ([`chat`]); and private accounts, read so too
+//! grain-serve's own DID ([`chat`]), whose world the tests of stories'
+//! clips play in too (`videos.rs`); and private accounts, read so too
 //! ([`private`]).
 
 use crate::{net, site};
 
 #[path = "chat/mod.rs"]
-mod chat;
+pub(crate) mod chat;
 #[path = "groups/mod.rs"]
 mod groups;
 #[path = "private/mod.rs"]

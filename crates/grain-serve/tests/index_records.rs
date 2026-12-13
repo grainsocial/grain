@@ -62,6 +62,7 @@ async fn caller_with(extra: &[(&str, &str)]) -> Caller {
         rankings: Default::default(),
         groups: None,
         admission: Default::default(),
+        videos: None,
     })
     .await;
     let account = net::account().await;

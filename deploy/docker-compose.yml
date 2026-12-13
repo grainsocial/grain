@@ -117,7 +117,8 @@ services:
       RUST_LOG: ${GRAIN_LOG:-info}
     env_file:
       # The secrets and key files: GRAIN_CDN_KEY, GRAIN_CDN_SALT,
-      # BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE (paths under
+      # BUNNY_API_KEY, the stories' Bunny Stream library's BUNNY_STREAM_*,
+      # GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE (paths under
       # /data/certs), CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN. Kept
       # on the host, never in the repository
       # (deploy/README.md).

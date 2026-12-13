@@ -13,7 +13,8 @@
           "media": {
             "type": "blob",
             "accept": ["image/*", "video/*"],
-            "maxSize": 5000000
+            "maxSize": 1000000,
+            "description": "The story's picture: the photo, or for a clip (video) its cover, the frame shown before it plays and by readers that draw no video, with its text and stickers drawn in. Grain writes only an image here; a video, which this field also accepts, comes from writers before video existed."
           },
           "alt": {
             "type": "string",
@@ -35,8 +36,38 @@
             "description": "The places on the photo that open something when tapped: a mention of an account, a gallery, a place, or a hashtag, each where its sticker was drawn.",
             "maxLength": 20,
             "items": { "type": "ref", "ref": "#link" }
+          },
+          "video": {
+            "type": "ref",
+            "ref": "#video",
+            "description": "The story's clip, where it is one: media is then its cover, the frame shown before it plays and by readers that draw no video, with its text and stickers drawn in."
           }
         }
+      }
+    },
+    "video": {
+      "type": "object",
+      "description": "A story's clip without its text and stickers, and those alone on a transparent image, drawn over it as it plays.",
+      "required": ["file"],
+      "properties": {
+        "file": {
+          "type": "blob",
+          "accept": ["video/mp4", "video/webm"],
+          "maxSize": 100000000,
+          "description": "The clip as recorded, without its text and stickers."
+        },
+        "overlay": {
+          "type": "blob",
+          "accept": ["image/png", "image/webp"],
+          "maxSize": 2000000,
+          "description": "The story's text and stickers on a transparent image the shape of its frame, drawn over the clip; links' boxes are in thousandths of it."
+        },
+        "duration": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The clip's length, in milliseconds."
+        },
+        "muted": { "type": "boolean", "description": "Whether the clip was recorded without sound." }
       }
     },
     "link": {

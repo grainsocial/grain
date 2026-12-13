@@ -61,6 +61,12 @@ pub const AVATAR_OG: &str = "avatar_og";
 pub const THUMBNAIL_OG: &str = "feed_thumbnail_og";
 pub const FULLSIZE_OG: &str = "feed_fullsize_og";
 
+/// A story's clip's overlay, its text and stickers on a transparent image
+/// drawn over the clip as it plays: imgproxy's `story_overlay` preset,
+/// kept WebP (`ext:webp`), alpha and all, whatever is asked, its URL ending
+/// bare as a twin's does. Bluesky's CDN draws it as a fullsize PNG.
+pub const STORY_OVERLAY: &str = "story_overlay";
+
 /// Every preset grain signs a URL at: all an image may be cached at.
 pub const PRESETS: &[&str] = &[
     AVATAR,
@@ -73,13 +79,37 @@ pub const PRESETS: &[&str] = &[
     AVATAR_OG,
     THUMBNAIL_OG,
     FULLSIZE_OG,
+    STORY_OVERLAY,
 ];
+
+/// Whether a URL drawn at `preset` ends bare, as one of a type whatever is
+/// asked: an OpenGraph twin's (JPEG) or an overlay's (WebP).
+fn bare(preset: &str) -> bool {
+    preset.ends_with("_og") || preset == STORY_OVERLAY
+}
 
 /// Where blob URLs point.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Cdn {
     signing: Option<Signing>,
     spaces: Option<Spaces>,
+    videos: Option<Videos>,
+}
+
+/// Where stories' clips play from, Bunny Stream's CDN for its library, and
+/// the key its URLs are signed with: its pull zone's token authentication
+/// key, as Bunny's advanced token authentication takes one.
+#[derive(Clone, PartialEq)]
+struct Videos {
+    url: String,
+    key: String,
+}
+
+impl std::fmt::Debug for Videos {
+    /// The CDN, never the key.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Videos").field("url", &self.url).finish()
+    }
 }
 
 /// Where grain-serve draws the pictures of groups' spaces, and the key it
@@ -118,7 +148,62 @@ impl Cdn {
         Ok(Cdn {
             signing: Some(Signing { url, key, salt }),
             spaces: None,
+            videos: None,
         })
+    }
+
+    /// This CDN, with stories' clips played from Bunny Stream's CDN at
+    /// `url`, their URLs signed with its token authentication `key`.
+    pub fn with_videos(mut self, url: &str, key: &str) -> Cdn {
+        let url = url.trim_end_matches('/').to_string();
+        self.videos = Some(Videos {
+            url,
+            key: key.to_string(),
+        });
+        self
+    }
+
+    /// The URLs a client plays the video `guid` from, at Bunny Stream's
+    /// CDN: its HLS playlist and, where it has one, its MP4 `mp4` (as
+    /// `play_720p.mp4`), each signed until a while from now with a token
+    /// for the video's own directory, written in the path, so that the
+    /// playlist's segments, named beside it, go with it. None where this
+    /// server plays no clips.
+    pub fn video_urls(&self, guid: &str, mp4: Option<&str>) -> Option<(String, Option<String>)> {
+        let now = grain::keys::now_secs();
+        let until = (now / SPACE_HOUR + 2) * SPACE_HOUR;
+        self.video_urls_until(guid, mp4, until)
+    }
+
+    fn video_urls_until(
+        &self,
+        guid: &str,
+        mp4: Option<&str>,
+        until: u64,
+    ) -> Option<(String, Option<String>)> {
+        let videos = self.videos.as_ref()?;
+        let dir = format!("/{guid}/");
+        // Bunny's advanced token: HMAC-SHA256 of the path signed (the
+        // directory), the expiry, and the parameters signed, `token_path`
+        // alone, as `key=value`.
+        let signed = format!("{dir}{until}token_path={dir}");
+        let mac = hmac_sha256(videos.key.as_bytes(), &[signed.as_bytes()]);
+        let token = format!("HS256-{}", URL_SAFE_NO_PAD.encode(mac));
+        let path: String = dir
+            .bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    (b as char).to_string()
+                }
+                b => format!("%{b:02X}"),
+            })
+            .collect();
+        let base = format!(
+            "{}/bcdn_token={token}&token_path={path}&expires={until}{dir}",
+            videos.url
+        );
+        let file = mp4.map(|mp4| format!("{base}{mp4}"));
+        Some((format!("{base}playlist.m3u8"), file))
     }
 
     /// This CDN, with the pictures of spaces drawn at `url`, their
@@ -182,16 +267,17 @@ impl Cdn {
             Some(s) => {
                 let path = format!("/{preset}/plain/{did}/{cid}");
                 let mac = hmac_sha256(&s.key, &[&s.salt, path.as_bytes()]);
-                let ext = if preset.ends_with("_og") { "" } else { ".jpg" };
+                let ext = if bare(preset) { "" } else { ".jpg" };
                 format!("{}/{}{path}{ext}", s.url, URL_SAFE_NO_PAD.encode(mac))
             }
             None => {
-                let preset = match preset.strip_suffix("_og").unwrap_or(preset) {
-                    SMALL => THUMBNAIL,
-                    LARGE | PANORAMA => FULLSIZE,
-                    preset => preset,
+                let (preset, ext) = match preset.strip_suffix("_og").unwrap_or(preset) {
+                    SMALL => (THUMBNAIL, "jpeg"),
+                    LARGE | PANORAMA => (FULLSIZE, "jpeg"),
+                    STORY_OVERLAY => (FULLSIZE, "png"),
+                    preset => (preset, "jpeg"),
                 };
-                format!("https://cdn.bsky.app/img/{preset}/plain/{did}/{cid}@jpeg")
+                format!("https://cdn.bsky.app/img/{preset}/plain/{did}/{cid}@{ext}")
             }
         }
     }
@@ -344,5 +430,54 @@ mod tests {
         );
         assert_eq!(why(Some("0g"), Some("00")), "GRAIN_CDN_KEY is not hex");
         assert_eq!(why(Some("00"), Some("000")), "GRAIN_CDN_SALT is not hex");
+    }
+
+    /// A clip's URLs are signed as Bunny's own signer signs a directory
+    /// token (BunnyWay/BunnyCDN.TokenAuthentication's `sign_url`, with
+    /// `is_directory` and `path_allowed` the video's directory), so that
+    /// the playlist's segments beside it pass with it.
+    #[test]
+    fn clips_are_signed_as_bunny_signs_a_directory() {
+        const GUID: &str = "0a1b2c3d-0000-4000-8000-00000000abcd";
+        assert_eq!(Cdn::default().video_urls(GUID, None), None);
+        let cdn = Cdn::default().with_videos(
+            "https://vz-test.b-cdn.net/",
+            "4742a81b-bf15-42fe-8b1c-8fcb9024c550",
+        );
+        let (playlist, file) = cdn
+            .video_urls_until(GUID, Some("play_720p.mp4"), 1798765200)
+            .unwrap();
+        let base = format!(
+            "https://vz-test.b-cdn.net/bcdn_token=HS256-fDYWkhs7rvYZfMVI3oKsdBD0MHsxogaB_mKv2bKDqb4&token_path=%2F{GUID}%2F&expires=1798765200/{GUID}/"
+        );
+        assert_eq!(playlist, format!("{base}playlist.m3u8"));
+        assert_eq!(file, Some(format!("{base}play_720p.mp4")));
+        // Good to the end of the hour after this one.
+        let (now, _) = cdn.video_urls(GUID, None).unwrap();
+        let until: u64 = now.split("&expires=").nth(1).unwrap()[..10]
+            .parse()
+            .unwrap();
+        let left = until - grain::keys::now_secs();
+        assert!((SPACE_HOUR..=2 * SPACE_HOUR).contains(&left), "{left}");
+        // Its key is never shown.
+        assert!(!format!("{cdn:?}").contains("4742a81b"), "{cdn:?}");
+    }
+
+    /// An overlay is drawn bare, as WebP whatever is asked; on Bluesky's
+    /// CDN, as a fullsize PNG, keeping its alpha.
+    #[test]
+    fn an_overlay_keeps_its_alpha() {
+        let cdn = Cdn::new(Some("https://cdn.grain.social"), Some("00"), Some("00")).unwrap();
+        let url = cdn.at("did:plc:alice", CID, STORY_OVERLAY);
+        assert!(
+            url.ends_with(&format!("/story_overlay/plain/did:plc:alice/{CID}")),
+            "{url}"
+        );
+        assert_eq!(cdn.cached_at("did:plc:alice", CID, STORY_OVERLAY), [url]);
+        assert!(PRESETS.contains(&STORY_OVERLAY));
+        assert_eq!(
+            Cdn::default().at("did:plc:alice", CID, STORY_OVERLAY),
+            format!("https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/{CID}@png")
+        );
     }
 }

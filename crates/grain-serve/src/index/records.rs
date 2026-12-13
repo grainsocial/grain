@@ -206,6 +206,7 @@ records! {
         created_at: String = "createdAt",
         alt: Option<String> = "alt",
         links: Option<Json> = "links",
+        video: Option<Json> = "video",
     }
 
     /// A member putting one of their public galleries in a group's public

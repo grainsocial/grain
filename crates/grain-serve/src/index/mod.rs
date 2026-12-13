@@ -33,6 +33,7 @@ pub mod records;
 pub mod schema;
 pub mod spaces;
 pub mod stories;
+pub mod video;
 
 use anyhow::{Context, bail};
 use atproto::lexicon::LexiconError;
@@ -59,6 +60,12 @@ pub struct Index {
     /// Where the CDN's keeper is told what to warm and forget
     /// ([`Index::edge_to`]).
     edge: std::sync::OnceLock<tokio::sync::mpsc::Sender<edge::Change>>,
+    /// Where the keeper of stories' clips at Bunny Stream is told what to
+    /// give it ([`Index::video_to`]).
+    video: std::sync::OnceLock<tokio::sync::mpsc::Sender<video::Change>>,
+    /// Woken as a video is kept to delete at Bunny Stream
+    /// ([`Index::video_deletes_told`]).
+    video_deleting: tokio::sync::Notify,
     /// Woken as a live path keeps a group's declaration, new or changed,
     /// for the group to be read at once ([`Index::declared`]).
     declared: tokio::sync::Notify,
@@ -302,6 +309,8 @@ impl Index {
             arrivals: std::sync::OnceLock::new(),
             classifying: std::sync::OnceLock::new(),
             edge: std::sync::OnceLock::new(),
+            video: std::sync::OnceLock::new(),
+            video_deleting: tokio::sync::Notify::new(),
             declared: tokio::sync::Notify::new(),
             path: None,
             feeds: crate::status::Feeds::default(),
@@ -504,6 +513,10 @@ impl Index {
         stamp(&tx, uri, rev, true)?;
         tx.execute("DELETE FROM self_label WHERE uri = ?1", [uri])?;
         let images = edge::record_images(&tx, uri)?;
+        let videos = match table {
+            "story" => video::forget_story(&tx, uri)?,
+            _ => 0,
+        };
         let named = match table {
             "group_submission" => groups::submission_group(&tx, uri)?,
             _ => None,
@@ -525,6 +538,7 @@ impl Index {
         }
         tx.commit()?;
         self.to_purge(images);
+        self.to_delete(videos);
         Ok(deleted > 0)
     }
 
@@ -642,6 +656,7 @@ impl Index {
             [&from, &to],
         )?;
         let images = edge::account_images(&tx, did)?;
+        let videos = video::forget_account(&tx, did)?;
         let mut purged = 0;
         for (_, table) in records::COLLECTIONS {
             purged += tx.execute(&format!("DELETE FROM {table} WHERE did = ?1"), [did])?;
@@ -651,6 +666,7 @@ impl Index {
         }
         tx.commit()?;
         self.to_purge(images);
+        self.to_delete(videos);
         Ok(purged)
     }
 

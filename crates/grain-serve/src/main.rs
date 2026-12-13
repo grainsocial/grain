@@ -74,5 +74,11 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     grain_serve::groups::sync::start(app.clone());
     grain_serve::chat::sync::start(app.clone());
     grain_serve::private::sync::start(app.clone());
+    let keeper = grain_serve::video::Keeper {
+        app: app.clone(),
+        timing: grain_serve::edge::Timing::default(),
+        most_bytes: grain_serve::video::MOST_BYTES,
+    };
+    keeper.start();
     grain_serve::serve(listener, app).await
 }

@@ -119,9 +119,12 @@ impl Index {
                 }
             }
         }
-        let mut images = Vec::new();
+        let (mut images, mut videos) = (Vec::new(), 0);
         for (table, uri) in &gone {
             images.extend(edge::record_images(&tx, uri)?);
+            if **table == "story" {
+                videos += super::video::forget_story(&tx, uri)?;
+            }
             tx.execute(&format!("DELETE FROM {table} WHERE uri = ?1"), [uri])?;
             tx.execute("DELETE FROM self_label WHERE uri = ?1", [uri])?;
             tx.execute("DELETE FROM record_rev WHERE uri = ?1", [uri])?;
@@ -139,6 +142,7 @@ impl Index {
         )?;
         tx.commit()?;
         self.to_purge(images);
+        self.to_delete(videos);
         Ok(gone.len())
     }
 

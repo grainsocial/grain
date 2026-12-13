@@ -52,6 +52,7 @@ async fn world() -> World {
         rankings: Default::default(),
         groups: None,
         admission: Default::default(),
+        videos: None,
     })
     .await;
     let account = net::account().await;
@@ -998,4 +999,26 @@ async fn a_story_mentioning_the_viewer_notifies_them_once() {
     assert_eq!(arising(&story), pairs(&[(CAROL, "story-mention")]));
     w.index.delete(&story).unwrap();
     assert_eq!(arising(&story), []);
+}
+
+/// A story whose media is a video, which imgproxy draws not, is pictured
+/// in its notification by Grain's still, as its view is.
+#[tokio::test]
+async fn a_story_whose_media_is_a_video_is_pictured_by_a_still() {
+    let w = world().await;
+    let me = w.did.clone();
+    let media =
+        json!({"$type": "blob", "ref": {"$link": BLOB}, "mimeType": "video/mp4", "size": 1000});
+    let sticker = json!({"box": {"x": 0, "y": 0, "width": 100, "height": 100}, "did": me});
+    let record =
+        json!({"media": media, "aspectRatio": {"width": 1080, "height": 1920}, "links": [sticker]});
+    let story = w.put(BOB, "social.grain.story", "s1", record, &day(3));
+    let (_, body) = w.get_as(LIST).await;
+    let mention = &body["notifications"][0];
+    assert_eq!(mention["storyUri"], story.as_str(), "{body}");
+    assert_eq!(
+        mention["storyThumb"],
+        grain_serve::read::views::VIDEO_STILL,
+        "{body}"
+    );
 }

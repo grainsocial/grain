@@ -69,7 +69,7 @@
 //! [`moderation`]: super::moderation
 
 use super::moderation::{shown, unblocked, unhidden, unhidden_by_author, unmuted};
-use super::views::{TITLE, galleries_at_sql, gallery_title, put};
+use super::views::{TITLE, VIDEO_STILL, galleries_at_sql, gallery_title, is_video, put};
 use super::{Params, Reader, list, page};
 use crate::cdn::AVATAR;
 use crate::index::moderation::notice;
@@ -700,7 +700,10 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
         .rows::<Story>(&stories_sql(), [&on])?
         .into_iter()
         .map(|s| {
-            let thumb = r.cdn.url(&s.did, &s.record.media.0, AVATAR);
+            let thumb = match is_video(&s.record.media.0) {
+                true => Some(VIDEO_STILL.to_string()),
+                false => r.cdn.url(&s.did, &s.record.media.0, AVATAR),
+            };
             (s.uri, thumb)
         })
         .collect();

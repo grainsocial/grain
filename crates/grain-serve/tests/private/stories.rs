@@ -2,10 +2,13 @@
 //! it" has them: written in its space, shown beside its public ones, merged
 //! in order and paged by one cursor, to the account and the followers it
 //! approved alone, and hidden at once from one who unfollows, blocks or is
-//! blocked, is denied or taken out. Every answer goes through `common`, so
+//! blocked, is denied or taken out; and a story's clip, read from the space
+//! and given to a stand-in Bunny Stream, played to those it shows to once
+//! Bunny says it plays, and one past what the keeper reads not read whole
+//! nor given. Every answer goes through `common`, so
 //! `harness/answers.mjs` holds it to its lexicon.
 
-use super::super::chat::{Person, World, q, world};
+use super::super::chat::{Person, World, q, with_videos, with_videos_reading, world};
 use super::{approve, comment, favorite, follow, profile, refresh, start, write};
 use grain_serve::flags::{GATED, PRIVATE_ACCOUNTS, State};
 use serde_json::{Value, json};
@@ -337,4 +340,108 @@ async fn a_private_story_hides_at_once_from_whom_it_no_longer_shows() {
     assert!(!sees(&w, &bob, &alice, &mine).await);
     assert!(author(&w, Some(&bob), &alice).await.is_none());
     assert!(sees(&w, &alice, &alice, &mine).await);
+}
+
+/// A clip: an MP4's first box, and then some.
+fn mp4() -> Vec<u8> {
+    let mut bytes = b"\0\0\0\x18ftypmp42\0\0\0\0mp42isom".to_vec();
+    bytes.extend((0..2048u32).map(|n| (n * 7) as u8));
+    bytes
+}
+
+#[tokio::test]
+async fn a_private_story_s_clip_is_given_to_bunny_from_its_space() {
+    let bunny = crate::bunny::stand().await;
+    let w = with_videos(bunny.library()).await;
+    let (alice, bob, carol) = (w.person().await, w.person().await, w.person().await);
+    profile(&w, &alice, "followers").await;
+    let space = start(&w, &alice).await;
+    follow(&w, &bob, &alice).await;
+    follow(&w, &carol, &alice).await;
+    approve(&w, &alice, &space, &bob).await;
+    let cover = w.upload(&alice, png(), "image/png").await;
+    let file = w.upload(&alice, mp4(), "video/mp4").await;
+    let mut made = record(&cover, 60);
+    made["video"] = json!({"file": file, "duration": 8000});
+    let mine = write(&w, &alice, &space, "social.grain.story", made).await;
+    refresh(&w, &alice, &mine).await;
+
+    // Read from the space, as grain-serve, a member, reads it, and given
+    // to Bunny byte for byte.
+    bunny.until("made", |b| b.made().len() == 1).await;
+    let (guid, title) = bunny.made()[0].clone();
+    assert_eq!(title, mine);
+    bunny
+        .until("uploaded", |b| b.uploaded(&guid).is_some())
+        .await;
+    assert_eq!(bunny.uploaded(&guid).unwrap(), mp4());
+    let path = format!("{STORY}?story={}", q(&mine));
+    let out = w.ok(&bob, &path).await;
+    assert!(out["story"].get("video").is_none(), "{out}");
+
+    // Bunny says it plays: bob, approved, is given its signed playlist;
+    // carol, not approved, not the story at all.
+    let body = crate::bunny::said(&guid, 4, "2026-12-12T10:00:00.0000000Z");
+    let answered = crate::bunny::call(&w.served, &body, crate::bunny::SECRET).await;
+    assert_eq!(answered, 200);
+    let out = w.ok(&bob, &path).await;
+    let video = &out["story"]["video"];
+    let playlist = video["playlist"].as_str().unwrap();
+    assert!(
+        playlist.starts_with(&format!("{}/bcdn_token=HS256-", crate::bunny::CDN)),
+        "{out}"
+    );
+    assert!(
+        playlist.ends_with(&format!("/{guid}/playlist.m3u8")),
+        "{out}"
+    );
+    assert_eq!(video["duration"], 8000);
+    assert_eq!(out["story"]["space"], space.as_str());
+    assert_eq!(story(&w, Some(&carol), &mine).await, None);
+
+    // A story whose media is itself a video: pictured by Grain's still, as
+    // the space's pictures route draws no video.
+    let media = w.upload(&alice, mp4(), "video/mp4").await;
+    let moving = private_story(&w, &alice, &space, &media, 30).await;
+    let out = w.ok(&bob, &format!("{STORY}?story={}", q(&moving))).await;
+    let still = grain_serve::read::views::VIDEO_STILL;
+    assert_eq!(out["story"]["thumb"], still, "{out}");
+    assert_eq!(out["story"]["fullsize"], still, "{out}");
+
+    // Its space forgotten: its video deleted at Bunny.
+    w.index.forget_private(&alice.did).unwrap();
+    bunny
+        .until("deleted", |b| b.deleted() == [guid.clone()])
+        .await;
+}
+
+#[tokio::test]
+async fn a_private_clip_past_what_the_keeper_reads_is_not_given() {
+    let bunny = crate::bunny::stand().await;
+    // A keeper reading no more of a clip than mp4() holds.
+    let w = with_videos_reading(bunny.library(), mp4().len() as u64).await;
+    let alice = w.person().await;
+    profile(&w, &alice, "followers").await;
+    let space = start(&w, &alice).await;
+    let cover = w.upload(&alice, png(), "image/png").await;
+    // Past it: its reading stops there, and Bunny is asked nothing.
+    let mut longer = mp4();
+    longer.extend(std::iter::repeat_n(7u8, 4096));
+    let file = w.upload(&alice, longer, "video/mp4").await;
+    let mut made = record(&cover, 60);
+    made["video"] = json!({"file": file, "duration": 8000});
+    let past = write(&w, &alice, &space, "social.grain.story", made).await;
+    refresh(&w, &alice, &past).await;
+    // Within it: given, after.
+    let file = w.upload(&alice, mp4(), "video/mp4").await;
+    let mut made = record(&cover, 30);
+    made["video"] = json!({"file": file, "duration": 8000});
+    let within = write(&w, &alice, &space, "social.grain.story", made).await;
+    refresh(&w, &alice, &within).await;
+
+    bunny.until("made", |b| b.made().len() == 1).await;
+    assert_eq!(bunny.made()[0].1, within);
+    // Busy once, then made: the clip past it never asked for.
+    assert_eq!(bunny.asked(), 2);
+    assert_eq!(w.index.held_video(&past).unwrap(), None);
 }

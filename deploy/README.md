@@ -38,6 +38,11 @@ The secrets are on the host alone, in `/etc/grain-serve/serve.env`
 GRAIN_CDN_KEY=<hex>            # imgproxy's IMGPROXY_KEY
 GRAIN_CDN_SALT=<hex>           # imgproxy's IMGPROXY_SALT
 BUNNY_API_KEY=<key>            # Bunny's account API key: purges the CDN of what is taken down or goes
+BUNNY_STREAM_LIBRARY=<id>      # the stories' Bunny Stream library (docs/video.md): all five or none
+BUNNY_STREAM_KEY=<key>         # its API key
+BUNNY_STREAM_CDN=https://vz-….b-cdn.net
+BUNNY_STREAM_TOKEN_KEY=<key>   # its pull zone's token authentication key
+BUNNY_STREAM_WEBHOOK_SECRET=<key>  # its read-only API key, which signs its webhook
 GRAIN_APNS_KEY_FILE=/data/certs/AuthKey.p8
 GRAIN_FCM_KEY_FILE=/data/certs/firebase.json
 CLOUDFLARE_ACCOUNT_ID=<id>
@@ -48,7 +53,9 @@ What is not a secret is a flag in `docker-compose.yml`, set from `.env`
 (`GRAIN_JETSTREAM`, `GRAIN_BACKFILL`, `GRAIN_CDN`, `GRAIN_APNS_*`, ...:
 deploy.sh's header lists them). Empty turns a part off. Without
 `BUNNY_API_KEY`, the CDN is still warmed with what arrives, and purged of
-nothing (`crates/grain-serve/src/edge.rs`).
+nothing (`crates/grain-serve/src/edge.rs`). Without the `BUNNY_STREAM_*`,
+no story's clip is given to Bunny Stream, and each is its cover
+(`docs/video.md`).
 
 ### The proxy
 

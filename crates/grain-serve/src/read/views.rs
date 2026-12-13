@@ -11,7 +11,8 @@
 use super::moderation::{not_orphaned, not_taken_down, shown, unblocked, unmuted};
 use super::{Reader, list, place};
 use crate::cdn::{
-    AVATAR, AVATAR_THUMBNAIL, Cdn, FULLSIZE, LARGE, PANORAMA, SMALL, THUMBNAIL, is_panorama,
+    AVATAR, AVATAR_THUMBNAIL, Cdn, FULLSIZE, LARGE, PANORAMA, SMALL, STORY_OVERLAY, THUMBNAIL,
+    is_panorama,
 };
 use crate::index::Row;
 use crate::index::private;
@@ -49,6 +50,29 @@ const SITE: &str = "https://grain.social";
 /// link's label.
 const LINKS: usize = 20;
 const LABEL: usize = 100;
+
+/// What a story whose media is a video, not a picture, shows as its
+/// picture: Grain's icon, as imgproxy draws no video. Its lexicon has let
+/// `media` be one from the start; Grain's own stories are never one, a
+/// clip being `video`'s, beside its cover.
+pub const VIDEO_STILL: &str = "https://grain.social/icon-512.png";
+
+/// Whether a story's `media` is a video rather than a picture.
+pub fn is_video(media: &Value) -> bool {
+    media["mimeType"]
+        .as_str()
+        .is_some_and(|m| m.starts_with("video/"))
+}
+
+/// The clip, by its story, that Bunny Stream plays ([`crate::video`]):
+/// the clip's CID, its video there, its MP4 and its length in
+/// milliseconds.
+type Playing = (String, String, Option<String>, Option<i64>);
+
+/// The clips of `?1` that play: each story's URI, then its [`Playing`].
+const PLAYING_SQL: &str = "SELECT uri, file, guid, mp4, length FROM story_video
+  WHERE uri IN (SELECT value FROM json_each(?1)) AND playable = 1";
+type PlayingRow = (String, String, String, Option<String>, Option<i64>);
 
 /// An account, as views name it.
 #[derive(Debug, Clone)]
@@ -133,6 +157,32 @@ const EXIFS_SQL: &str =
 
 /// Which of `?2` the viewer `?1` watched.
 const VIEWED_SQL: &str = "SELECT subject FROM story_view WHERE did = ?1 AND subject IN (SELECT value FROM json_each(?2))";
+
+/// A story's `videoView`: its record's clip `video`, as Bunny Stream plays
+/// it (`playing`, none until it does), its overlay drawn at `overlay`.
+/// None until it plays, where this server plays no clips, where the
+/// record's clip is no longer the one Bunny plays, or where neither the
+/// record nor Bunny says how long it is.
+fn video_view(
+    cdn: &Cdn,
+    video: Option<&Json>,
+    playing: Option<&Playing>,
+    overlay: impl FnOnce(&Value) -> Option<String>,
+) -> Option<Value> {
+    let Json(video) = video?;
+    let (file, guid, mp4, length) = playing?;
+    let clip = BlobRef::from_json(&video["file"])?;
+    if clip.cid.to_string() != *file {
+        return None;
+    }
+    let (playlist, mp4) = cdn.video_urls(guid, mp4.as_deref())?;
+    let duration = video["duration"].as_i64().or(*length)?;
+    let mut view = json!({"playlist": playlist, "duration": duration});
+    put(&mut view, "file", mp4);
+    put(&mut view, "overlay", overlay(&video["overlay"]));
+    put(&mut view, "muted", video["muted"].as_bool());
+    Some(view)
+}
 
 impl Reader<'_> {
     /// The accounts `dids` name, each one, known or not.
@@ -484,7 +534,17 @@ impl Reader<'_> {
             .collect())
     }
 
-    /// Each of `rows` as a `storyView`.
+    /// The clips of `uris`, stories, that Bunny Stream plays, by story.
+    fn playing(&self, uris: &[&str]) -> rusqlite::Result<HashMap<String, Playing>> {
+        let rows: Vec<PlayingRow> = self.all(PLAYING_SQL, [list(uris)])?;
+        let rows = rows.into_iter();
+        Ok(rows
+            .map(|(uri, file, guid, mp4, length)| (uri, (file, guid, mp4, length)))
+            .collect())
+    }
+
+    /// Each of `rows` as a `storyView`: its clip with it once Bunny Stream
+    /// plays it ([`video_view`]), its overlay drawn by grain's CDN.
     pub fn stories(&self, rows: Vec<Row<Story>>) -> rusqlite::Result<Vec<Value>> {
         let uris: Vec<&str> = rows.iter().map(|s| s.uri.as_str()).collect();
         let favorites = self.viewer_favorites(&uris)?;
@@ -512,16 +572,21 @@ impl Reader<'_> {
         let cross_posts = self.cross_posts(&authored, "story")?;
         let expired_before = ago(STORY_MICROS);
         let links = self.link_views(&rows)?;
+        let playing = self.playing(&uris)?;
         Ok(rows
             .iter()
             .map(|s| {
                 let r = &s.record;
+                let picture = |preset| match is_video(&r.media.0) {
+                    true => Some(VIDEO_STILL.to_string()),
+                    false => self.cdn.url(&s.did, &r.media.0, preset),
+                };
                 let mut view = json!({
                     "uri": s.uri,
                     "cid": s.cid,
                     "creator": creators[&s.did],
-                    "thumb": self.cdn.url(&s.did, &r.media.0, THUMBNAIL),
-                    "fullsize": self.cdn.url(&s.did, &r.media.0, LARGE),
+                    "thumb": picture(THUMBNAIL),
+                    "fullsize": picture(LARGE),
                     "aspectRatio": r.aspect_ratio.0,
                     "createdAt": r.created_at,
                     "expired": r.created_at < expired_before,
@@ -529,6 +594,9 @@ impl Reader<'_> {
                 });
                 locate(&mut view, r.location.as_ref(), r.address.as_ref());
                 put(&mut view, "alt", alt(&r.alt));
+                let overlay = |blob: &Value| self.cdn.url(&s.did, blob, STORY_OVERLAY);
+                let clip = video_view(self.cdn, r.video.as_ref(), playing.get(&s.uri), overlay);
+                put(&mut view, "video", clip);
                 put(&mut view, "links", links.get(&s.uri).cloned());
                 put(&mut view, "labels", labels.get(&s.uri).cloned());
                 put(
@@ -605,12 +673,20 @@ impl Reader<'_> {
         let creators = self.profiles(&dids)?;
         let expired_before = ago(STORY_MICROS);
         let links = self.link_views(&rows)?;
+        let playing = self.playing(&uris)?;
         Ok(rows
             .iter()
             .map(|s| {
                 let r = &s.record;
-                let cid = BlobRef::from_json(&r.media.0).map(|b| b.cid.to_string());
-                let url = cid.and_then(|cid| self.cdn.space_url(&s.did, "private", &s.did, &cid));
+                // A picture in the space, drawn at a URL signed for a while.
+                let drawn = |blob: &Value| {
+                    let cid = BlobRef::from_json(blob)?.cid.to_string();
+                    self.cdn.space_url(&s.did, "private", &s.did, &cid)
+                };
+                let url = match is_video(&r.media.0) {
+                    true => Some(VIDEO_STILL.to_string()),
+                    false => drawn(&r.media.0),
+                };
                 let mut view = json!({
                     "uri": s.uri,
                     "cid": s.cid,
@@ -625,6 +701,8 @@ impl Reader<'_> {
                 });
                 locate(&mut view, r.location.as_ref(), r.address.as_ref());
                 put(&mut view, "alt", alt(&r.alt));
+                let clip = video_view(self.cdn, r.video.as_ref(), playing.get(&s.uri), drawn);
+                put(&mut view, "video", clip);
                 put(&mut view, "links", links.get(&s.uri).cloned());
                 let comment = latest.get(&s.uri).map(|c| {
                     let mut said = comment_view(c, &creators[&c.did]);

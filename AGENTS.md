@@ -198,12 +198,14 @@ not handle, unless a DID is beside it. And that every schema evolves from
 main's, as the branch left main, only as atproto's Lexicon evolution
 allows (https://atproto.com/specs/lexicon, "Lexicon Evolution"), since
 main's are the ones published: new fields optional; a required field never
-removed or made optional; no field retyped; a closed union, an enum, a
-const or a limit (a length, a size, an integer's range) never changed. An
-optional field may be removed, though keeping it, marked deprecated in its
-description, is better. A bound or a DID that a published field lacks is
-left as it is, for the same reason. Fix anything either says, or say why
-not.
+removed or made optional; no field retyped; a closed union, an enum or a
+const never changed. A limit (a length, a size, an integer's range) is
+Grain's to change as it writes, unchecked: a tightened one refuses the
+records already over it wherever the lexicon is checked, grain-serve's
+index among them, so count them first. An optional field may be removed,
+though keeping it, marked deprecated in its description, is better. A DID
+that a published field lacks is left as it is, for the same reason. Fix
+anything either says, or say why not.
 
 It reads grain's own schemas, less `unspecced/`, the admin methods and the
 old pages' writes (`social.grain.repo.*`, `gallery.deleteGallery`) that
@@ -563,8 +565,13 @@ again), `chat_takedown` (what an admin took down in a
 conversation: lose it and those messages show again), `follow_denied`
 (the follow requests each private account denied: lose it and they ask
 again), `private_takedown` (what an admin took down in a private
-account's space: lose it and those records show again), and `takedown`,
-which is where an admin takedown lives.
+account's space: lose it and those records show again), `story_video`
+(which video at Bunny Stream holds each story's clip, `docs/video.md`:
+lose it and those stories are their covers, their videos left at Bunny,
+paid for, until deleted there by hand), `video_delete` (the videos at
+Bunny Stream still to delete: lose it and those are left there, paid for,
+until deleted by hand), and `takedown`, which is where an
+admin takedown lives.
 
 `takedown` is the trap: it reads as moderation bookkeeping beside tables
 backfill fills again, but each row is administrator intent that nothing

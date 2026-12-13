@@ -93,6 +93,12 @@
 //!   follower, and when, and `private_takedown`, what an admin took down
 //!   in a private account's space ([`super::private`]);
 //! - `mute`, `preference`, `push_token`, `story_view`, `space_support`;
+//! - `story_video`, the clips grain-serve gave Bunny Stream to play
+//!   ([`crate::video`]), by the video Bunny keeps each as: lose it and
+//!   those stories are their covers, their videos at Bunny kept and paid
+//!   for until deleted there by hand, as nothing uploads them again; and
+//!   `video_delete`, the videos there still to delete: lose it and those
+//!   are kept and paid for until deleted there by hand;
 //! - `notification_seen`, when each account last saw its notifications
 //!   (`updateSeen`'s `seenAt`, in UTC as [`grain::keys::iso`] writes it),
 //!   and `notification_pref`, how each kind of notification reaches it
@@ -140,7 +146,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38,
+    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39,
 ];
 
 const V1: &str = "
@@ -1138,4 +1144,44 @@ ALTER TABLE private_space ADD COLUMN lapsing INTEGER NOT NULL DEFAULT 0;
 /// for one with none, as every gallery before December 2026 is.
 const V38: &str = "
 ALTER TABLE gallery ADD COLUMN langs TEXT;
+";
+
+/// A story's clip (`story.video`), as its record has it; null for a
+/// photo's, as every story before December 2026 is. And the clips
+/// grain-serve gave Bunny Stream to play ([`crate::video`]): each by its
+/// story's URI (`at://`, or `at:space/` for a private account's) and
+/// author, the clip's CID (`file`), the video Bunny keeps it as (`guid`,
+/// what its webhook names), what Bunny last said of it (`status`, as of
+/// `status_at`, its webhook's `Timestamp`), whether it plays (`playable`:
+/// from the first status 3 or 4 on), the MP4 it has for a player with no
+/// HLS (`mp4`, as `play_720p.mp4`) and its length in milliseconds as Bunny
+/// measured it (`length`). And the videos at Bunny to delete there
+/// (`video_delete`): each by its GUID, kept until Bunny says it is gone,
+/// with how many times deleting it failed (`tries`) and when it is tried
+/// again (`due`, in microseconds since the epoch), so no video a story
+/// left is kept and paid for when a call fails or grain-serve stops.
+const V39: &str = "
+ALTER TABLE story ADD COLUMN video TEXT;
+
+CREATE TABLE story_video (
+  uri TEXT PRIMARY KEY,
+  did TEXT NOT NULL,
+  file TEXT NOT NULL,
+  guid TEXT NOT NULL,
+  status INTEGER,
+  status_at TEXT,
+  playable INTEGER NOT NULL DEFAULT 0,
+  mp4 TEXT,
+  length INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX story_video_guid ON story_video (guid);
+CREATE INDEX story_video_did ON story_video (did);
+
+CREATE TABLE video_delete (
+  guid TEXT PRIMARY KEY,
+  tries INTEGER NOT NULL DEFAULT 0,
+  due INTEGER NOT NULL
+);
+CREATE INDEX video_delete_due ON video_delete (due);
 ";

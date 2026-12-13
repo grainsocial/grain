@@ -7,7 +7,9 @@
 
 // What the tests share: the reference PDS's accounts (grain's own
 // tests' `common`, here `net`), grain-serve serving and the calls made to
-// it (`common`), a CDN (`cdn`) and a site with writers (`site`).
+// it (`common`), a CDN (`cdn`), a Bunny Stream (`bunny`) and a site with
+// writers (`site`).
+mod bunny;
 mod cdn;
 mod common;
 #[path = "../../grain/tests/common/mod.rs"]
@@ -39,6 +41,7 @@ mod replay;
 mod sitemap;
 mod spaces;
 mod stories;
+mod videos;
 
 /// Every file of tests/ is a module above: cargo builds this target
 /// alone (`autotests = false`), so a file left out would never run.

@@ -55,7 +55,32 @@
           "type": "array",
           "description": "The places on the story's photo that open something when tapped, as its record's links, those the requesting account may follow: none to a gallery deleted or taken down, nor to an account taken down, blocking or blocked by or muted by the viewer, or one the server knows no handle of. Absent when there is none.",
           "items": { "type": "ref", "ref": "#linkView" }
+        },
+        "video": {
+          "type": "ref",
+          "ref": "#videoView",
+          "description": "The story's clip, once it plays: absent until then, and for a story that is a photo, which is then its picture alone."
         }
+      }
+    },
+    "videoView": {
+      "type": "object",
+      "description": "A story's clip, as a client plays it.",
+      "required": ["duration"],
+      "properties": {
+        "playlist": { "type": "string", "format": "uri", "description": "Its HLS playlist." },
+        "file": {
+          "type": "string",
+          "format": "uri",
+          "description": "An MP4 of it, for a player with no HLS."
+        },
+        "overlay": {
+          "type": "string",
+          "format": "uri",
+          "description": "Its text and stickers on a transparent image of its frame, to draw over it."
+        },
+        "duration": { "type": "integer", "description": "Its length, in milliseconds." },
+        "muted": { "type": "boolean", "description": "Whether it has no sound." }
       }
     },
     "linkView": {

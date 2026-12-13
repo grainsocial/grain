@@ -43,6 +43,15 @@ pub const IMAGES: &[(&str, &str, &str)] = &[
     ("social.grain.actor.profile", "profile", "avatar"),
 ];
 
+/// The images a record carries besides its own ([`IMAGES`]), which the CDN
+/// forgets with it but is not warmed with: a story's clip's overlay, drawn
+/// over the clip as it plays ([`crate::cdn::STORY_OVERLAY`]).
+const ALSO: &[(&str, &str, &str)] = &[(
+    "social.grain.story",
+    "story",
+    "json_extract(video, '$.overlay')",
+)];
+
 /// The table and blob column of `collection`'s image, if it has one.
 fn image_column(collection: &str) -> Option<(&'static str, &'static str)> {
     let found = IMAGES.iter().find(|(c, _, _)| *c == collection);
@@ -68,22 +77,28 @@ fn image(r: &rusqlite::Row) -> rusqlite::Result<Option<Image>> {
     }))
 }
 
-/// The image of the record at `uri`, if it is of a collection with one
-/// and the index holds it.
+/// The images of the record at `uri`, if it is of a collection with any
+/// ([`IMAGES`], [`ALSO`]) and the index holds it.
 pub(super) fn record_images(db: &Connection, uri: &str) -> rusqlite::Result<Vec<Image>> {
-    let imaged = record_uri(uri).and_then(|(_, collection, _)| image_column(collection));
-    let Some((table, column)) = imaged else {
-        return Ok(Vec::new());
-    };
-    let sql = format!("SELECT did, {column} FROM {table} WHERE uri = ?1");
-    read(db, &sql, uri)
+    // A URI that names no record names no collection with an image.
+    let collection = record_uri(uri).map_or("", |(_, collection, _)| collection);
+    let mut images = Vec::new();
+    for (_, table, column) in IMAGES
+        .iter()
+        .chain(ALSO)
+        .filter(|(c, _, _)| *c == collection)
+    {
+        let sql = format!("SELECT did, {column} FROM {table} WHERE uri = ?1");
+        images.extend(read(db, &sql, uri)?);
+    }
+    Ok(images)
 }
 
-/// Every image of the account `did`: its photos', its stories' and its
-/// avatar.
+/// Every image of the account `did`: its photos', its stories' and their
+/// overlays, and its avatar.
 pub(super) fn account_images(db: &Connection, did: &str) -> rusqlite::Result<Vec<Image>> {
     let mut images = Vec::new();
-    for (_, table, column) in IMAGES {
+    for (_, table, column) in IMAGES.iter().chain(ALSO) {
         let sql = format!("SELECT did, {column} FROM {table} WHERE did = ?1");
         images.extend(read(db, &sql, did)?);
     }
@@ -115,8 +130,9 @@ impl Index {
 
     /// Says what a live path's put of the record at `uri` did: one new to
     /// the index arrived ([`Index::arrived`]), one new or changed with an
-    /// image has it warmed, and a group's declaration new or changed wakes
-    /// what reads new groups ([`Index::declared`]).
+    /// image has it warmed, a story new or changed has its clip given to
+    /// Bunny Stream ([`crate::video`]), and a group's declaration new or
+    /// changed wakes what reads new groups ([`Index::declared`]).
     pub fn kept(&self, uri: &str, applied: Applied) {
         if applied == Applied::Created {
             self.arrived(uri);
@@ -125,6 +141,9 @@ impl Index {
         let collection = record_uri(uri).map(|(_, c, _)| c);
         if changed && collection.is_some_and(|c| image_column(c).is_some()) {
             self.to_edge(Change::Warm(uri.to_string()));
+        }
+        if changed && collection == Some(super::records::Story::NSID) {
+            self.to_video(super::video::Change::Upload(uri.to_string()));
         }
         if changed && collection == Some(GroupDeclaration::NSID) {
             self.declared.notify_one();
@@ -135,7 +154,8 @@ impl Index {
     /// none where it holds no such record, its collection has no image, or
     /// it is not shown: its account taken down or gone, or a label that
     /// hides standing on it, its account or a gallery it is in. What a
-    /// takedown purged, a later write of it does not bring back.
+    /// takedown purged, a later write of it does not bring back. A story
+    /// whose media is a video has none, as imgproxy draws no video.
     pub fn shown_images(&self, uri: &str) -> rusqlite::Result<Vec<Image>> {
         let imaged = record_uri(uri).and_then(|(_, collection, _)| image_column(collection));
         let Some((table, column)) = imaged else {
@@ -143,6 +163,7 @@ impl Index {
         };
         let sql = format!(
             "SELECT t.did, t.{column} FROM {table} t WHERE t.uri = ?1 AND {} AND {} AND {}
+               AND coalesce(json_extract(t.{column}, '$.mimeType'), '') NOT LIKE 'video/%'
                AND NOT EXISTS (SELECT 1 FROM gallery_item i WHERE i.item = t.uri AND NOT ({}))",
             shown("t.did"),
             unhidden("t.uri"),
@@ -154,10 +175,13 @@ impl Index {
 
     /// Has the CDN forget the images of `subject`, an account's DID or a
     /// record's URI, which an admin took down: all of an account's, and a
-    /// gallery's photos'.
+    /// gallery's photos'; and Bunny Stream delete the clips of an account's
+    /// stories, or of a story ([`crate::video`]).
     pub fn uncache(&self, subject: &str) -> rusqlite::Result<()> {
         let images = self.read(|db| subject_images(db, subject))?;
         self.to_purge(images);
+        let videos = self.read(|db| super::video::forget_subject(db, subject))?;
+        self.to_delete(videos);
         Ok(())
     }
 

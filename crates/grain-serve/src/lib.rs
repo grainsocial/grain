@@ -13,8 +13,9 @@
 //! and serves the apps' OAuth client document ([`apps`]); what it does
 //! not answer is not found.
 //! Off the path of any request, its classifiers score what
-//! arrives for moderators to review ([`classify`]), and its CDN is warmed
-//! with what arrives and purged of what goes ([`edge`]).
+//! arrives for moderators to review ([`classify`]), its CDN is warmed
+//! with what arrives and purged of what goes ([`edge`]), and stories'
+//! clips are given to Bunny Stream to play ([`video`]).
 
 pub mod accounts;
 pub mod admission;
@@ -43,6 +44,7 @@ pub mod status;
 pub mod story;
 pub mod sync;
 pub mod telemetry;
+pub mod video;
 pub mod viewer;
 pub mod xrpc;
 
@@ -92,11 +94,12 @@ pub const FLAGS: &[&str] = &[
     "--founder-age-days",
     "--hud-url",
     "--hud-did",
+    "--bunny-stream-api",
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>]
-environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>] [--bunny-stream-api <https://api>]
+environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, BUNNY_STREAM_LIBRARY, BUNNY_STREAM_KEY, BUNNY_STREAM_CDN, BUNNY_STREAM_TOKEN_KEY, BUNNY_STREAM_WEBHOOK_SECRET, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
 /// secrets, key files and who its admins are, its environment.
@@ -193,6 +196,11 @@ pub struct Settings {
     /// `--hud-url` and `--hud-did`: the HUD that keeps Grain's feature
     /// flags, which grain-serve reads ([`flags`]). None gates nothing.
     pub hud: Option<flags::Hud>,
+    /// `BUNNY_STREAM_*` from the environment, and `--bunny-stream-api`
+    /// ([`video::Library::given`]): the Bunny Stream library stories'
+    /// clips are given to, to play. None gives it nothing: a story with a
+    /// clip is its cover.
+    pub videos: Option<video::Library>,
 }
 
 /// `grain-serve`'s settings, from its arguments, the first being the
@@ -275,6 +283,7 @@ impl Settings {
                 (None, None) => None,
                 _ => return Err("--hud-url and --hud-did go together".into()),
             },
+            videos: video::Library::given(get)?,
         })
     }
 
@@ -414,6 +423,9 @@ impl Settings {
         let did = self.public_url.as_deref().map(service_did).transpose()?;
         let [url, key, salt] = self.cdn.each_ref().map(Option::as_deref);
         let mut cdn = cdn::Cdn::new(url, key, salt)?;
+        if let Some(library) = &self.videos {
+            cdn = cdn.with_videos(&library.cdn, &library.token_key);
+        }
         let index = match &self.index {
             Some(path) => Some(Arc::new(index::Index::open(path)?)),
             None => None,
@@ -478,6 +490,7 @@ impl Settings {
                 old_days: self.founder_age_days.unwrap_or(admission::OLD_DAYS),
                 ..Default::default()
             },
+            videos: self.videos.clone().map(Arc::new),
         })
     }
 }
@@ -513,6 +526,9 @@ pub struct App {
     pub rankings: read::foryou::Rankings,
     /// What it vouches for people to start groups with ([`admission`]).
     pub admission: admission::Admission,
+    /// The Bunny Stream library stories' clips play from, if any
+    /// ([`video`]).
+    pub videos: Option<Arc<video::Library>>,
 }
 
 impl App {
@@ -532,6 +548,7 @@ impl App {
             cards: og::Cards::default(),
             rankings: Default::default(),
             admission: admission::Admission::default(),
+            videos: None,
         }
     }
 }
@@ -643,6 +660,7 @@ pub fn router(app: Arc<App>) -> Router {
             &format!("/xrpc/{}", accounts::GET_ACCOUNT_DELETION_PLAN),
             get(accounts::get_account_deletion_plan),
         )
+        .route(video::WEBHOOK, post(video::webhook))
         .route(apps::APP_METADATA, get(apps::app_client_metadata))
         .route("/xrpc/{*method}", any(not_implemented))
         .layer(axum::middleware::from_fn(viewer::answers))

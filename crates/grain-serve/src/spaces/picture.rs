@@ -41,7 +41,7 @@ async fn blob(
             let space = crate::private::sync::space_of(authority);
             let read = async {
                 let reading = super::member::Reading::new(app, &space, &[]).await?;
-                reading.blob(repo, cid).await
+                reading.blob(repo, cid, atproto_client::xrpc::AT_MOST).await
             };
             return Some(read.await);
         }

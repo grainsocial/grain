@@ -282,7 +282,9 @@ impl Reader<'_> {
             return Ok(MISSING);
         };
         let author = self.author(&story.did)?;
-        let photo = match author.labeled || self.labeled(&uri)? {
+        // A story whose media is a video has no picture imgproxy draws.
+        let video = crate::read::views::is_video(&story.record.media.0);
+        let photo = match author.labeled || video || self.labeled(&uri)? {
             true => None,
             false => self
                 .cdn

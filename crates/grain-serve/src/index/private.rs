@@ -195,6 +195,10 @@ pub const PURGED: &[&str] = &[
     "DELETE FROM follow_denied WHERE did = ?1",
 ];
 
+/// The collection of stories, whose clips go to Bunny Stream
+/// ([`super::video`]).
+const STORY: &str = "social.grain.story";
+
 /// The records of `?2`'s in the space of `?1`, each its collection, key
 /// and value.
 const MINE_SQL: &str =
@@ -626,7 +630,8 @@ impl Index {
     }
 
     /// Forgets `account`'s space and everything kept of it, logged to
-    /// those it showed to: whether the index held it.
+    /// those it showed to, the clips of its stories deleted at Bunny Stream
+    /// ([`super::video`]): whether the index held it.
     pub fn forget_private(&self, account: &str) -> rusqlite::Result<bool> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
@@ -640,9 +645,12 @@ impl Index {
             let sql = format!("DELETE FROM {table} WHERE account = ?1");
             tx.execute(&sql, [account])?;
         }
+        let videos = super::video::forget_under(&tx, &super::video::space_prefix(account, None))?;
         let held = tx.execute("DELETE FROM private_space WHERE did = ?1", [account])? == 1;
         space_changed(&tx, account, before, false)?;
         tx.commit()?;
+        drop(db);
+        self.to_delete(videos);
         Ok(held)
     }
 
@@ -711,6 +719,12 @@ impl Index {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
         let mut changed = false;
+        // The stories put new or changed, for their clips to go to Bunny
+        // Stream, and the videos there of those that went.
+        let (mut stories, mut videos): (Vec<String>, usize) = (Vec::new(), 0);
+        let story = |collection: &str, rkey: &str| {
+            (collection == STORY).then(|| uri_of(account, repo, collection, rkey))
+        };
         // Of a record put, whether it changed what is kept; one new to the
         // index noted in `new`.
         let mut new: Vec<(String, String)> = Vec::new();
@@ -735,12 +749,25 @@ impl Index {
                 for r in &all {
                     put(&tx, account, repo, r)?;
                     let key = (r.collection.clone(), r.rkey.clone());
-                    changed |= kept(r, held.get(&key).map(String::as_str));
+                    let was = held.get(&key).map(String::as_str);
+                    if was != Some(r.cid.as_str()) {
+                        stories.extend(story(&r.collection, &r.rkey));
+                    }
+                    changed |= kept(r, was);
                 }
-                let gone = held.keys().any(|(collection, rkey)| {
-                    !all.iter()
+                let mut gone = false;
+                for (collection, rkey) in held.keys() {
+                    if all
+                        .iter()
                         .any(|r| r.collection == *collection && r.rkey == *rkey)
-                });
+                    {
+                        continue;
+                    }
+                    gone = true;
+                    if let Some(uri) = story(collection, rkey) {
+                        videos += super::video::forget_story(&tx, &uri)?;
+                    }
+                }
                 changed |= gone;
             }
             Records::Changed(changes) => {
@@ -751,10 +778,16 @@ impl Index {
                     match now {
                         Some(r) => {
                             put(&tx, account, repo, r)?;
+                            if held.as_deref() != Some(r.cid.as_str()) {
+                                stories.extend(story(collection, rkey));
+                            }
                             changed |= kept(r, held.as_deref());
                         }
                         None => {
                             tx.execute(DROP_SQL, [account, repo, collection, rkey])?;
+                            if let Some(uri) = story(collection, rkey) {
+                                videos += super::video::forget_story(&tx, &uri)?;
+                            }
                             changed |= held.is_some();
                         }
                     }
@@ -784,6 +817,10 @@ impl Index {
         tx.commit()?;
         drop(db);
         arrived.iter().for_each(|uri| self.to_push(uri));
+        for uri in stories {
+            self.to_video(super::video::Change::Upload(uri));
+        }
+        self.to_delete(videos);
         Ok(())
     }
 
@@ -865,7 +902,9 @@ impl Index {
     /// word, or puts it back (`applied` false): a record by its `at:space/`
     /// URI, an account's records there by its DID, or the space by its
     /// URI ([`shown`]). Whether that changed what was kept: logged to those
-    /// the space shows to where it did, as a label is.
+    /// the space shows to where it did, as a label is. What it takes down
+    /// has the clips of its stories deleted at Bunny Stream
+    /// ([`super::video`]), which putting it back does not undo.
     pub fn take_down_private(
         &self,
         account: &str,
@@ -889,7 +928,13 @@ impl Index {
         if changed {
             space_changed(&tx, account, before, true)?;
         }
+        let videos = match applied {
+            true => super::video::forget_private(&tx, account, subject)?,
+            false => 0,
+        };
         tx.commit()?;
+        drop(db);
+        self.to_delete(videos);
         Ok(changed)
     }
 

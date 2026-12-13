@@ -75,15 +75,37 @@ async fn signed_in(ctx: &Ctx) -> Person {
 }
 
 pub(crate) async fn world() -> World {
-    made(false).await
+    made(false, None).await
 }
 
 /// [`world`], with Grain's moderation account and an admin.
 pub(crate) async fn moderated() -> World {
-    made(true).await
+    made(true, None).await
 }
 
-async fn made(moderated: bool) -> World {
+/// [`world`], stories' clips given to `library`, a stand-in Bunny
+/// Stream's, by a keeper started on it, and played from its CDN.
+pub(crate) async fn with_videos(library: grain_serve::video::Library) -> World {
+    with_videos_reading(library, grain_serve::video::MOST_BYTES).await
+}
+
+/// [`with_videos`], its keeper reading no more than `most_bytes` of a
+/// clip.
+pub(crate) async fn with_videos_reading(
+    library: grain_serve::video::Library,
+    most_bytes: u64,
+) -> World {
+    let w = made(false, Some(library)).await;
+    let keeper = grain_serve::video::Keeper {
+        app: w.app.clone(),
+        timing: crate::bunny::FAST,
+        most_bytes,
+    };
+    assert!(keeper.start());
+    w
+}
+
+async fn made(moderated: bool, videos: Option<grain_serve::video::Library>) -> World {
     let dir = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -100,6 +122,12 @@ async fn made(moderated: bool) -> World {
         true => (Some(signed_in(&ctx).await), Some(signed_in(&ctx).await)),
         false => (None, None),
     };
+    // Private accounts' pictures, drawn by this server itself.
+    let mut cdn = grain_serve::cdn::Cdn::default().with_spaces(&base, &secret);
+    if let Some(library) = &videos {
+        cdn = cdn.with_videos(&library.cdn, &library.token_key);
+    }
+    let videos = videos.map(Arc::new);
     let app = || App {
         index: Some(index.clone()),
         did: Some(did.clone()),
@@ -109,9 +137,9 @@ async fn made(moderated: bool) -> World {
             ..Default::default()
         },
         moderation: moderation.as_ref().map(|m| m.did.clone()),
-        // Private accounts' pictures, drawn by this server itself.
-        cdn: grain_serve::cdn::Cdn::default().with_spaces(&base, &secret),
+        cdn: cdn.clone(),
         admins: admin.iter().map(|a| a.did.clone()).collect(),
+        videos: videos.clone(),
         ..App::bare(ctx.clone())
     };
     let served = common::served_on(listener, app());

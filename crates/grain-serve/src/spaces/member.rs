@@ -491,11 +491,17 @@ impl<'a> Reading<'a> {
     }
 
     /// The file `cid` that `repo` holds in the space, at its PDS: its type
-    /// and bytes, which are what the CID says.
-    pub async fn blob(&self, repo: &str, cid: &str) -> Result<(String, axum::body::Bytes)> {
+    /// and bytes, which are what the CID says, read no further than
+    /// `at_most` bytes: past them, it stops reading, and fails.
+    pub async fn blob(
+        &self,
+        repo: &str,
+        cid: &str,
+        at_most: usize,
+    ) -> Result<(String, axum::body::Bytes)> {
         let cid = atproto::cid::Cid::parse(cid).map_err(|e| anyhow::anyhow!("{cid}: {e}"))?;
         let (at, _) = self.server_of(repo).await?;
-        let blob = self.reader.blob(&at, repo, &cid).await?;
+        let blob = self.reader.blob(&at.at_most(at_most), repo, &cid).await?;
         let mime = blob.mime_type.unwrap_or("application/octet-stream".into());
         Ok((mime, blob.bytes))
     }

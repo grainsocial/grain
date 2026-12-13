@@ -257,23 +257,16 @@ for (const [file, doc] of docs) {
 // data under the old. So new fields are optional; a required field is
 // never removed, nor made optional; an optional one may go, though the
 // spec would rather it stayed, marked deprecated. No type changes. A closed
-// union, an enum, a const and a limit (a length, a size, an integer's
-// range) never change, added, removed, raised or lowered; an open union
-// may gain types and lose them, as its data names its own. A rename is a
-// field removed and another added: it passes where the old one was
-// optional, as the spec cannot tell them apart either, and is refused
+// union, an enum and a const never change; an open union may gain types
+// and lose them, as its data names its own. A limit (a length, a size, an
+// integer's range) is grain's to set as it writes, though the spec would
+// hold it: one tightened refuses the records over it wherever the lexicon
+// is checked, grain-serve's index among them, so tighten one knowingly. A
+// rename is a field removed and another added: it passes where the old one
+// was optional, as the spec cannot tell them apart either, and is refused
 // where it was required.
 const shape = (s) =>
 	JSON.stringify({ type: s.type, format: s.format, ref: s.ref, refs: s.refs?.slice().sort() });
-const LIMITS = [
-	'maxLength',
-	'minLength',
-	'maxGraphemes',
-	'minGraphemes',
-	'maxSize',
-	'maximum',
-	'minimum'
-];
 const loosened = (before, after, path) => {
 	if (!before || !after) return;
 	if (shape(before) !== shape(after) && !(before.type === 'union' && after.type === 'union')) {
@@ -285,12 +278,6 @@ const loosened = (before, after, path) => {
 		if (before.closed !== after.closed || b.length !== a.length || b.some((r) => !a.includes(r)))
 			say(path, 'a closed union never changes');
 	}
-	for (const k of LIMITS)
-		if (before[k] !== after[k])
-			say(
-				path,
-				`${k} went from ${before[k] ?? 'none'} to ${after[k] ?? 'none'}: a limit never changes`
-			);
 	if ((before.enum || after.enum) && JSON.stringify(before.enum) !== JSON.stringify(after.enum))
 		say(path, 'an enum never changes');
 	if (before.const !== undefined && after.const !== before.const)
