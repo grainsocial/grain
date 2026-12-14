@@ -17,7 +17,9 @@
 //! A picture in a permissioned space, a group's or a private account's,
 //! which no CDN can fetch, is drawn by
 //! grain-serve itself ([`crate::spaces::picture`]), at a URL it signs for a
-//! while ([`Cdn::space_url`]).
+//! while ([`Cdn::space_url`]); and a story's clip, until Bunny Stream
+//! plays it, streamed by grain-serve ([`crate::clip`]) at one signed under
+//! the same key ([`Cdn::clip_url`]).
 
 use anyhow::{Context, bail};
 use atproto::blob::BlobRef;
@@ -125,6 +127,28 @@ struct Spaces {
 /// again within the hour names the same URL.
 const SPACE_HOUR: u64 = 60 * 60;
 
+/// When a URL signed now lapses, in seconds since 1970: the end of the
+/// hour after this one ([`SPACE_HOUR`]).
+fn until() -> u64 {
+    (grain::keys::now_secs() / SPACE_HOUR + 2) * SPACE_HOUR
+}
+
+/// What a clip's signature is made under before its path, so that no
+/// signature of a space's picture is one of a clip's, nor the other way.
+const CLIP: &[u8] = b"story-clip/";
+
+/// Whether `mac` is `want`, URL-safe base64, compared in as long as each
+/// other takes: no early return on the first difference.
+fn same(want: &[u8], mac: &str) -> bool {
+    let want = URL_SAFE_NO_PAD.encode(want);
+    want.len() == mac.len()
+        && want
+            .bytes()
+            .zip(mac.bytes())
+            .fold(0, |d, (a, b)| d | (a ^ b))
+            == 0
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct Signing {
     url: String,
@@ -170,9 +194,7 @@ impl Cdn {
     /// playlist's segments, named beside it, go with it. None where this
     /// server plays no clips.
     pub fn video_urls(&self, guid: &str, mp4: Option<&str>) -> Option<(String, Option<String>)> {
-        let now = grain::keys::now_secs();
-        let until = (now / SPACE_HOUR + 2) * SPACE_HOUR;
-        self.video_urls_until(guid, mp4, until)
+        self.video_urls_until(guid, mp4, until())
     }
 
     fn video_urls_until(
@@ -221,9 +243,7 @@ impl Cdn {
     /// draws none.
     pub fn space_url(&self, authority: &str, kind: &str, repo: &str, cid: &str) -> Option<String> {
         let spaces = self.spaces.as_ref()?;
-        let now = grain::keys::now_secs();
-        let until = (now / SPACE_HOUR + 2) * SPACE_HOUR;
-        let path = format!("{authority}/{kind}/{repo}/{cid}/{until}");
+        let path = format!("{authority}/{kind}/{repo}/{cid}/{}", until());
         let mac = URL_SAFE_NO_PAD.encode(hmac_sha256(&spaces.key, &[path.as_bytes()]));
         Some(format!(
             "{}{}/{path}/{mac}",
@@ -238,14 +258,45 @@ impl Cdn {
         let Some(spaces) = &self.spaces else {
             return false;
         };
-        let want = URL_SAFE_NO_PAD.encode(hmac_sha256(&spaces.key, &[path.as_bytes()]));
-        // As long as each other: no early return on the first difference.
-        want.len() == mac.len()
-            && want
-                .bytes()
-                .zip(mac.bytes())
-                .fold(0, |d, (a, b)| d | (a ^ b))
-                == 0
+        same(&hmac_sha256(&spaces.key, &[path.as_bytes()]), mac)
+    }
+
+    /// The URL, signed until a while from now, at which grain-serve
+    /// streams the clip `cid` of `did`'s story `rkey` ([`crate::clip`]):
+    /// a public one (`kind` `public`), or one in its private account's
+    /// space (`private`); none where this server draws no pictures of
+    /// spaces, whose address and key it shares.
+    pub fn clip_url(&self, kind: &str, did: &str, rkey: &str, cid: &str) -> Option<String> {
+        self.clip_url_until(kind, did, rkey, cid, until())
+    }
+
+    /// [`Cdn::clip_url`], signed until `until`, in seconds since 1970.
+    pub fn clip_url_until(
+        &self,
+        kind: &str,
+        did: &str,
+        rkey: &str,
+        cid: &str,
+        until: u64,
+    ) -> Option<String> {
+        let spaces = self.spaces.as_ref()?;
+        let path = format!("{kind}/{did}/{rkey}/{cid}/{until}");
+        let mac = hmac_sha256(&spaces.key, &[CLIP, path.as_bytes()]);
+        let mac = URL_SAFE_NO_PAD.encode(mac);
+        Some(format!(
+            "{}{}/{path}/{mac}",
+            spaces.url,
+            crate::clip::PREFIX
+        ))
+    }
+
+    /// Whether `mac` signs `path` (`kind/did/rkey/cid/until`) as
+    /// [`Cdn::clip_url`] does.
+    pub fn clip_signed(&self, path: &str, mac: &str) -> bool {
+        let Some(spaces) = &self.spaces else {
+            return false;
+        };
+        same(&hmac_sha256(&spaces.key, &[CLIP, path.as_bytes()]), mac)
     }
 
     /// Whether these are grain's own CDN's URLs, which it may warm and
@@ -479,5 +530,31 @@ mod tests {
             Cdn::default().at("did:plc:alice", CID, STORY_OVERLAY),
             format!("https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/{CID}@png")
         );
+    }
+
+    /// A clip grain-serve streams is signed under the spaces' key, for a
+    /// while, its signature none of a space's picture's of the same path;
+    /// with no spaces, none is signed and none holds.
+    #[test]
+    fn a_clip_s_url_is_signed_apart_from_pictures() {
+        assert_eq!(
+            Cdn::default().clip_url("public", "did:plc:a", "s", CID),
+            None
+        );
+        assert!(!Cdn::default().clip_signed("public/did:plc:a/s/c/1", "x"));
+        let cdn = Cdn::default().with_spaces("https://grain.test/", b"k");
+        let url = cdn.clip_url("public", "did:plc:a", "s1", CID).unwrap();
+        let rest = url.strip_prefix("https://grain.test/story-clip/").unwrap();
+        let (path, mac) = rest.rsplit_once('/').unwrap();
+        assert!(
+            path.starts_with(&format!("public/did:plc:a/s1/{CID}/")),
+            "{path}"
+        );
+        assert!(cdn.clip_signed(path, mac));
+        assert!(!cdn.space_signed(path, mac));
+        assert!(!cdn.clip_signed(&path.replace("public", "private"), mac));
+        let until: u64 = path.rsplit('/').next().unwrap().parse().unwrap();
+        let left = until - grain::keys::now_secs();
+        assert!((SPACE_HOUR..=2 * SPACE_HOUR).contains(&left), "{left}");
     }
 }

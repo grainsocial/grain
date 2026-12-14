@@ -152,6 +152,31 @@ pub fn private_story_sql() -> String {
     )
 }
 
+/// The story `?2` in `?1`'s space, where it shows to those the space
+/// shows to, whoever asks: the account still private, and neither it nor
+/// the story taken down.
+pub fn private_clip_sql() -> String {
+    format!(
+        "SELECT {} FROM private_record r WHERE r.account = ?1 AND r.did = ?1
+           AND r.collection = '{STORY}' AND r.rkey = ?2 AND {} AND {}",
+        private_columns(),
+        crate::index::private::private("?1"),
+        crate::index::private::shown("r")
+    )
+}
+
+/// The story at `uri`, public or in a private account's space (by its
+/// `at:space/` URI), whose clip grain-serve streams to whoever holds a
+/// URL it signed for it ([`crate::clip`]): where it shows, as
+/// [`get_story`] would answer it to one who sees it; none otherwise.
+pub fn clip_story(r: &Reader, uri: &str) -> rusqlite::Result<Option<Row<Story>>> {
+    let rows = match space_story(uri) {
+        Some((account, rkey)) => private_rows(r, &private_clip_sql(), params![account, rkey])?,
+        None => r.rows::<Story>(&story_sql(), [uri])?,
+    };
+    Ok(rows.into_iter().next())
+}
+
 /// `social.grain.story.getStory`: the story, labels and all, expired or
 /// not; nothing where there is none to show or an admin took it down. A
 /// private account's, by its `at:space/` URI, only to those who see it.
@@ -316,6 +341,7 @@ pub fn queries() -> Vec<String> {
         archive_sql(),
         private_stories_sql(),
         private_story_sql(),
+        private_clip_sql(),
         private_archive_sql(),
         private_authors_sql(),
         crate::index::stories::private_viewed_sql(),

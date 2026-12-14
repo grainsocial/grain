@@ -8,13 +8,15 @@ silent (`muted`). `media` stays a picture, the cover: the frame shown
 before the clip plays, its text and stickers drawn in, which old clients
 and other apps show as a still story. The clip lives on its author's PDS,
 as any blob; grain-serve gives Bunny Stream a copy to transcode for HLS,
-and `storyView.video` (`#videoView`) names it once Bunny says it plays.
-No Bunny URL or ID is ever in a record.
+and `storyView.video` (`#videoView`) names it from the moment the story is
+posted: the clip itself, which grain-serve streams, until Bunny says it
+plays, and Bunny's HLS and MP4 after. No Bunny URL or ID is ever in a
+record.
 
 ## What grain-serve does
 
-`crates/grain-serve/src/video.rs`, and `src/index/video.rs` for what the
-index keeps:
+`crates/grain-serve/src/video.rs` and `src/clip.rs`, and
+`src/index/video.rs` for what the index keeps:
 
 - A story a live path puts new or changed (Jetstream, `refreshRecords`,
   or a read of a private account's space), with a clip within the policy
@@ -26,32 +28,52 @@ index keeps:
   titled with the story's URI, and uploads the bytes. Either way it reads
   no more than 30 MB of the clip, whatever its record says: past that it
   stops reading, and gives nothing. Backfill gives nothing. A clip past
-  the policy is not given: the story is its cover.
+  the policy is not given, nor streamed: the story is its cover.
 - Bunny calls `POST /bunny-stream/webhook` as the video's status changes,
   signed with the library's read-only API key (HMAC-SHA256 of the body,
   lowercase hex, `X-BunnyStream-Signature`, v1). What it says is kept by
   its `Timestamp`, so a call again (Bunny tries again for about four hours
   until answered 2xx) or one out of order changes nothing. The first
-  status 3 (finished) or 4 (a resolution finished) makes the clip play;
-  5 (failed) is kept and the story stays its cover. On 3, grain-serve
-  asks Bunny which MP4s it made and how long the clip is: told on a
-  queue of 1,000, it answers 503 while the queue is full, for Bunny to
-  call again, rather than drop it.
-- `storyView.video`, once it plays: `playlist` (HLS) and `file` (the MP4
-  up to 720p) on the library's CDN, each signed with Bunny's token
-  authentication, a directory token for the video's own path written in
-  the path (`/bcdn_token=…&token_path=…&expires=…/<guid>/playlist.m3u8`),
-  so the playlist's segments pass with it, good to the end of the next
-  hour; `overlay` through grain's own CDN at the `story_overlay` preset
-  (WebP, alpha kept), or, for a private account's story, at a URL
-  grain-serve signs and draws from the space; `duration` and `muted`. A
-  private account's story is named so only to those its space shows to.
+  status 3 (finished) or 4 (a resolution finished) makes the clip play
+  from Bunny; 5 (failed) is kept, and the clip plays as grain-serve
+  streams it. On 3, grain-serve asks Bunny which MP4s it made and how
+  long the clip is: told on a queue of 1,000, it answers 503 while the
+  queue is full, for Bunny to call again, rather than drop it.
+- `storyView.video`, until Bunny plays it (and where no library is set,
+  or Bunny failed): `file` alone, the clip as its author recorded it, at
+  a URL grain-serve signs under the key it signs the pictures of spaces
+  with, at the address it draws them at (`--group-pictures`, else its
+  public URL), good to the end of the next hour:
+  `/story-clip/<public|private>/<did>/<rkey>/<cid>/<until>/<signature>`.
+  grain-serve answers it while the story shows (not deleted, not taken
+  down, its account neither taken down nor gone, and a private account
+  still private) and its record's `video.file` is that clip within the
+  policy, else 404: it streams the clip from the author's PDS
+  (`com.atproto.sync.getBlob`) or, for a private account's story, from
+  its space as grain-serve reads it, as it comes, never held whole and
+  no more than the record's size, with `Content-Type` as it is served,
+  or as its record says where that is no video (neither a video: 404),
+  `Accept-Ranges: bytes`, and one range of it as
+  asked (206 and `Content-Range`; 416 past its end), as Safari asks for
+  nothing else; cached `public`, or `private` for a private account's,
+  five minutes at most.
+- `storyView.video`, once Bunny plays it: `playlist` (HLS) and `file`
+  (the MP4 up to 720p, once Bunny made it) on the library's CDN, each
+  signed with Bunny's token authentication, a directory token for the
+  video's own path written in the path
+  (`/bcdn_token=…&token_path=…&expires=…/<guid>/playlist.m3u8`), so the
+  playlist's segments pass with it, good to the end of the next hour.
+- Either way, `overlay` through grain's own CDN at the `story_overlay`
+  preset (WebP, alpha kept), or, for a private account's story, at a URL
+  grain-serve signs and draws from the space; `duration` and `muted` as
+  its record says. A private account's story is named so only to those
+  its space shows to.
 - A story deleted (live or found gone by backfill), an account deleted
   or taken down, a story taken down, or a private account's story, records
   or space taken down or forgotten, has its videos deleted at Bunny,
   beside the CDN's purge; so has a video given in place of another, or
   one whose upload failed. Putting a takedown back gives nothing to Bunny
-  again: the story is its cover.
+  again: the clip plays as grain-serve streams it.
 - Each video to delete is kept in the index (`video_delete`), in the
   transaction that lets its story go, and the keeper deletes it at Bunny
   from there. One that fails (Bunny failing or out of reach, after the
@@ -70,8 +92,10 @@ backfill (AGENTS.md, "What the appview cannot rebuild").
 ## Settings
 
 All five in `/etc/grain-serve/serve.env`, or none. With none, nothing is
-given to Bunny and every story with a clip is its cover, so a deploy
-before Bunny is provisioned is safe.
+given to Bunny and every story with a clip plays as grain-serve streams
+it, so a deploy before Bunny is provisioned is safe. A server that signs
+no pictures of spaces (with no DID or no index) streams none either: a
+story with a clip is then its cover until Bunny plays it.
 
 | Variable | What |
 | --- | --- |
@@ -97,11 +121,13 @@ At Bunny, a Stream library for stories alone:
 
 Elsewhere:
 
-- Caddy (hetzner-infra, `stacks/grain`) sends `/bunny-stream/webhook` to
-  grain-serve beside its other paths.
+- Caddy (hetzner-infra, `stacks/grain`) sends `/bunny-stream/webhook` and
+  `/story-clip/*` to grain-serve beside its other paths.
 - imgproxy's `IMGPROXY_PRESETS` gains
   `story_overlay=rs:fit:1080:1920/q:90/ext:webp`.
-- HUD's `HUD_MEDIA_ORIGINS` names the library's CDN, for its CSP.
+- HUD's `HUD_MEDIA_ORIGINS` names the library's CDN and grain-serve's own
+  origin (`https://grain.social`), for its CSP: HUD drops a clip's URL on
+  any other.
 
 ## Not done
 
@@ -110,5 +136,10 @@ Elsewhere:
   story is deleted.
 - Frames are not classified: moderation sees the cover, as for a photo
   story.
-- A clip given to Bunny is never checked against its CID; it is read from
-  the author's PDS or space as any blob grain-serve reads.
+- A clip given to Bunny, or streamed by grain-serve, is never checked
+  against its CID; it is read from the author's PDS or space as any blob
+  grain-serve reads, and streamed as it comes.
+- grain-serve reads a clip from its start for each range asked of it,
+  passing on only the range: a seek late in a long clip waits on what
+  comes before it from the PDS. Clips are 30 MB at most, and Bunny plays
+  them within seconds.

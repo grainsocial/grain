@@ -59,20 +59,24 @@
         "video": {
           "type": "ref",
           "ref": "#videoView",
-          "description": "The story's clip, once it plays: absent until then, and for a story that is a photo, which is then its picture alone."
+          "description": "The story's clip, from the moment it is posted: absent for a story that is a photo, which is then its picture alone, and for a clip past what the server plays (longer than 20 seconds or larger than 30 MB, as its record says)."
         }
       }
     },
     "videoView": {
       "type": "object",
-      "description": "A story's clip, as a client plays it.",
+      "description": "A story's clip, as a client plays it: at first the clip itself (file alone), and once it is transcoded, its HLS playlist (playlist), with an MP4 of it as file once one is made. A client plays playlist where there is one, else file. Its URLs are signed for an hour or two: read the story again for new ones.",
       "required": ["duration"],
       "properties": {
-        "playlist": { "type": "string", "format": "uri", "description": "Its HLS playlist." },
+        "playlist": {
+          "type": "string",
+          "format": "uri",
+          "description": "Its HLS playlist, once it is transcoded: absent until then."
+        },
         "file": {
           "type": "string",
           "format": "uri",
-          "description": "An MP4 of it, for a player with no HLS."
+          "description": "The clip as one file, played as it downloads and seekable with HTTP range requests: until it is transcoded, the clip as its author recorded it (MP4 or WebM); after, an MP4 of it, for a player with no HLS, absent until one is made."
         },
         "overlay": {
           "type": "string",

@@ -10,6 +10,7 @@
 //! one-to-one conversations ([`chat`]),
 //! what goes with a gallery ([`gallery`]), accounts
 //! that go ([`accounts`]), draws the cards links unfurl into ([`og`]),
+//! streams stories' clips until Bunny Stream plays them ([`clip`]),
 //! and serves the apps' OAuth client document ([`apps`]); what it does
 //! not answer is not found.
 //! Off the path of any request, its classifiers score what
@@ -24,6 +25,7 @@ pub mod backfill;
 pub mod cdn;
 pub mod chat;
 pub mod classify;
+pub mod clip;
 pub mod csam;
 pub mod did;
 pub mod edge;
@@ -125,8 +127,9 @@ pub struct Settings {
     /// paths with ([`cdn::Cdn`]). None draws images from Bluesky's CDN.
     pub cdn: [Option<String>; 3],
     /// `--group-pictures`: where clients fetch the pictures of groups'
-    /// spaces, which grain-serve draws itself ([`spaces::picture`]): its
-    /// public URL unless this names another address of it.
+    /// spaces, which grain-serve draws itself ([`spaces::picture`]), and
+    /// stories' clips it streams ([`clip`]): its public URL unless this
+    /// names another address of it.
     pub group_pictures: Option<String>,
     /// `--groups-url`: where group hosts and browsers reach grain-serve
     /// for groups ([`groups::Groups::url`]): its group client's document,
@@ -689,6 +692,7 @@ pub fn router(app: Arc<App>) -> Router {
             get(accounts::get_account_deletion_plan),
         )
         .route(video::WEBHOOK, post(video::webhook))
+        .route(clip::PATH, get(clip::clip))
         .route(apps::APP_METADATA, get(apps::app_client_metadata))
         .route("/xrpc/{*method}", any(not_implemented))
         .layer(axum::middleware::from_fn(viewer::answers))

@@ -167,28 +167,46 @@ const VIEWED_SQL: &str = "SELECT subject FROM story_view WHERE did = ?1 AND subj
 
 /// A story's `videoView`: its record's clip `video`, as Bunny Stream plays
 /// it (`playing`, none until it does), its overlay drawn at `overlay`.
-/// None until it plays, where this server plays no clips, where the
-/// record's clip is no longer the one Bunny plays, or where neither the
-/// record nor Bunny says how long it is.
+/// Until Bunny plays it, where this server plays no clips from Bunny, or
+/// where the record's clip is no longer the one Bunny plays: the clip
+/// alone as `file`, at `own`, the URL grain-serve streams it at
+/// ([`crate::clip`]), where grain-serve takes it ([`crate::video::takes`])
+/// and its record says how long it is. None otherwise, or where neither
+/// the record nor Bunny says how long it is.
 fn video_view(
     cdn: &Cdn,
     video: Option<&Json>,
     playing: Option<&Playing>,
     overlay: impl FnOnce(&Value) -> Option<String>,
+    own: impl FnOnce(&BlobRef) -> Option<String>,
 ) -> Option<Value> {
     let Json(video) = video?;
-    let (file, guid, mp4, length) = playing?;
     let clip = BlobRef::from_json(&video["file"])?;
-    if clip.cid.to_string() != *file {
-        return None;
-    }
-    let (playlist, mp4) = cdn.video_urls(guid, mp4.as_deref())?;
-    let duration = video["duration"].as_i64().or(*length)?;
-    let mut view = json!({"playlist": playlist, "duration": duration});
-    put(&mut view, "file", mp4);
+    let bunny = playing
+        .filter(|(file, ..)| clip.cid.to_string() == *file)
+        .and_then(|(_, guid, mp4, length)| {
+            let (playlist, mp4) = cdn.video_urls(guid, mp4.as_deref())?;
+            let duration = video["duration"].as_i64().or(*length)?;
+            Some((Some(playlist), mp4, duration))
+        });
+    let (playlist, file, duration) = match bunny {
+        Some(bunny) => bunny,
+        None => {
+            let taken = crate::video::takes(video)?;
+            (None, Some(own(&taken)?), video["duration"].as_i64()?)
+        }
+    };
+    let mut view = json!({"duration": duration});
+    put(&mut view, "playlist", playlist);
+    put(&mut view, "file", file);
     put(&mut view, "overlay", overlay(&video["overlay"]));
     put(&mut view, "muted", video["muted"].as_bool());
     Some(view)
+}
+
+/// The record key of the record at `uri`: its last segment.
+fn rkey(uri: &str) -> &str {
+    uri.rsplit('/').next().unwrap_or_default()
 }
 
 impl Reader<'_> {
@@ -550,8 +568,9 @@ impl Reader<'_> {
             .collect())
     }
 
-    /// Each of `rows` as a `storyView`: its clip with it once Bunny Stream
-    /// plays it ([`video_view`]), its overlay drawn by grain's CDN.
+    /// Each of `rows` as a `storyView`: its clip with it, from Bunny Stream
+    /// once it plays it, else as grain-serve streams it ([`video_view`]),
+    /// its overlay drawn by grain's CDN.
     pub fn stories(&self, rows: Vec<Row<Story>>) -> rusqlite::Result<Vec<Value>> {
         let uris: Vec<&str> = rows.iter().map(|s| s.uri.as_str()).collect();
         let favorites = self.viewer_favorites(&uris)?;
@@ -602,7 +621,12 @@ impl Reader<'_> {
                 locate(&mut view, r.location.as_ref(), r.address.as_ref());
                 put(&mut view, "alt", alt(&r.alt));
                 let overlay = |blob: &Value| self.cdn.url(&s.did, blob, STORY_OVERLAY);
-                let clip = video_view(self.cdn, r.video.as_ref(), playing.get(&s.uri), overlay);
+                let own = |clip: &BlobRef| {
+                    let cid = clip.cid.to_string();
+                    self.cdn.clip_url("public", &s.did, rkey(&s.uri), &cid)
+                };
+                let playing = playing.get(&s.uri);
+                let clip = video_view(self.cdn, r.video.as_ref(), playing, overlay, own);
                 put(&mut view, "video", clip);
                 put(&mut view, "links", links.get(&s.uri).cloned());
                 put(&mut view, "labels", labels.get(&s.uri).cloned());
@@ -708,7 +732,12 @@ impl Reader<'_> {
                 });
                 locate(&mut view, r.location.as_ref(), r.address.as_ref());
                 put(&mut view, "alt", alt(&r.alt));
-                let clip = video_view(self.cdn, r.video.as_ref(), playing.get(&s.uri), drawn);
+                let own = |clip: &BlobRef| {
+                    let cid = clip.cid.to_string();
+                    self.cdn.clip_url("private", &s.did, rkey(&s.uri), &cid)
+                };
+                let playing = playing.get(&s.uri);
+                let clip = video_view(self.cdn, r.video.as_ref(), playing, drawn, own);
                 put(&mut view, "video", clip);
                 put(&mut view, "links", links.get(&s.uri).cloned());
                 let comment = latest.get(&s.uri).map(|c| {

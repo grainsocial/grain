@@ -1,7 +1,8 @@
 //! Stories' clips, played from Bunny Stream: a story whose record has a
 //! `video` keeps its clean clip on its author's PDS, and grain-serve gives
 //! Bunny a copy to transcode for HLS, in the stories' library, and views
-//! name it ([`crate::read::views`]) once Bunny says it plays.
+//! name it ([`crate::read::views`]) once Bunny says it plays; until then,
+//! the clip as grain-serve streams it from where it is ([`crate::clip`]).
 //!
 //! **Giving Bunny a clip.** A story a live path puts new or changed, public
 //! or in a private account's space, is told to the keeper
@@ -303,24 +304,7 @@ impl Keeper {
             let (_, bytes) = reading.blob(&found.did, cid, most).await?;
             return Ok(bytes);
         }
-        let pds = grain::identity::resolve_pds(&app.ctx, &found.did).await?;
-        let url = format!(
-            "{}/xrpc/com.atproto.sync.getBlob",
-            pds.trim_end_matches('/')
-        );
-        let mut res = app
-            .ctx
-            .guarded
-            .get(&url)?
-            .query(&[("did", found.did.as_str()), ("cid", cid)])
-            .timeout(TAKES)
-            .send()
-            .await?;
-        anyhow::ensure!(
-            res.status().is_success(),
-            "its PDS answered {}",
-            res.status()
-        );
+        let mut res = crate::clip::from_pds(app, &found.did, cid).await?;
         let mut bytes = Vec::new();
         while let Some(chunk) = res.chunk().await? {
             bytes.extend_from_slice(&chunk);
@@ -330,19 +314,27 @@ impl Keeper {
     }
 }
 
-/// The clip of `found` that Bunny should play: its record's `video.file`,
-/// within the policy, as its record says ([`MOST_MILLIS`], [`MOST_BYTES`]),
-/// of a story still in its day; none otherwise.
+/// The clip of `found` that Bunny should play: the one grain-serve takes
+/// ([`takes`]), of a story still in its day; none otherwise.
 pub fn clip(found: &Found) -> Option<BlobRef> {
     let story = &found.story;
-    let video = &story.video.as_ref()?.0;
-    let file = BlobRef::from_json(&video["file"])?;
     let live = story.created_at > crate::read::views::ago(crate::read::views::STORY_MICROS);
+    if !live {
+        return None;
+    }
+    takes(&story.video.as_ref()?.0)
+}
+
+/// The clip a story's `video` names that grain-serve takes, to give Bunny
+/// and to serve itself ([`crate::clip`]): its `file`, within the policy,
+/// as its record says ([`MOST_MILLIS`], [`MOST_BYTES`]); none otherwise.
+pub fn takes(video: &serde_json::Value) -> Option<BlobRef> {
+    let file = BlobRef::from_json(&video["file"])?;
     let short = video["duration"]
         .as_i64()
         .is_none_or(|ms| ms <= MOST_MILLIS);
     let small = file.size.is_none_or(|size| size <= MOST_BYTES);
-    (live && short && small).then_some(file)
+    (short && small).then_some(file)
 }
 
 /// Bunny Stream's API, for one library.

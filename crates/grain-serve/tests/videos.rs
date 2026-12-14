@@ -3,16 +3,17 @@
 //! story's clip, byte for byte, as its author's PDS, the reference PDS,
 //! serves it; its webhook, signed or not, said again or out of order, and
 //! answered 503 when the keeper cannot be told; a story's view naming the
-//! clip, signed, once Bunny says it plays and not before; what goes or is
-//! taken down deleted there, tried again until Bunny deletes it; and,
-//! with no library set, nothing given and nothing played. A private
-//! account's story's clip, read from its space, is in
-//! `private/stories.rs`. Every answer goes through `common`, so
-//! `harness/answers.mjs` holds it to its lexicon.
+//! clip, signed, once Bunny says it plays, and grain-serve's own stream of
+//! it before ([`grain_serve::clip`]), whole or a range, to whoever holds
+//! its signed URL while the story shows; what goes or is taken down
+//! deleted there, tried again until Bunny deletes it; and, with no
+//! library set, nothing given. A private account's story's clip, read
+//! from its space, is in `private/stories.rs`. Every answer goes through
+//! `common`, so `harness/answers.mjs` holds it to its lexicon.
 
 use crate::bunny::{self, CDN, FAST, SECRET, Stand, TOKEN_KEY};
 use crate::common::{self, Served};
-use crate::spaces::chat::{Person, World, q, with_videos};
+use crate::spaces::chat::{Person, World, q, with_videos, world};
 use grain::env::{Ctx, Env};
 use grain_serve::cdn::Cdn;
 use grain_serve::index::Index;
@@ -831,10 +832,15 @@ async fn a_story_s_clip_is_given_to_bunny_as_its_pds_serves_it() {
     assert_eq!(held.guid, guid);
     // Told again, as the stream delivers it again: nothing more.
     w.index.kept(&uri, grain_serve::index::Applied::Updated);
+    // Before Bunny says it plays: the clip as grain-serve streams it.
+    let path = format!("{STORY}?story={}", q(&uri));
+    let (status, out) = w.anyone(&path).await;
+    assert_eq!(status, 200, "{out}");
+    let cid = atproto::Cid::of_raw(&mp4()).to_string();
+    assert_eq!(own(&out["story"]["video"]), Some(cid), "{out}");
     // Bunny says it plays: alice's story names it.
     let body = bunny::said(&guid, 4, "2026-12-12T10:00:00.0000000Z");
     assert_eq!(bunny::call(&w.served, &body, SECRET).await, 200);
-    let path = format!("{STORY}?story={}", q(&uri));
     let (status, out) = w.anyone(&path).await;
     assert_eq!(status, 200, "{out}");
     let playlist = out["story"]["video"]["playlist"].as_str().unwrap();
@@ -843,10 +849,11 @@ async fn a_story_s_clip_is_given_to_bunny_as_its_pds_serves_it() {
         "{out}"
     );
     assert_eq!(out["story"]["video"]["duration"], 9000);
+    assert!(out["story"]["video"].get("file").is_none(), "{out}");
     assert_eq!(bunny.made().len(), 1);
 
-    // Its clip changed: the old video deleted, the new one given, and none
-    // named until Bunny says the new one plays.
+    // Its clip changed: the old video deleted, the new one given, and the
+    // new clip named as grain-serve streams it until Bunny says it plays.
     let mut changed = mp4();
     changed.extend(b"a second take");
     post(&w, &alice, "s1", changed.clone()).await;
@@ -863,7 +870,8 @@ async fn a_story_s_clip_is_given_to_bunny_as_its_pds_serves_it() {
         .await;
     assert_eq!(w.index.held_video(&uri).unwrap().unwrap().guid, again);
     let (_, out) = w.anyone(&path).await;
-    assert!(out["story"].get("video").is_none(), "{out}");
+    let cid = atproto::Cid::of_raw(&changed).to_string();
+    assert_eq!(own(&out["story"]["video"]), Some(cid), "{out}");
 
     // An upload Bunny refuses: the video it made is deleted, nothing held;
     // Bunny failing that delete the first time (each of its tries), it is
@@ -904,4 +912,161 @@ async fn a_story_s_clip_is_given_to_bunny_as_its_pds_serves_it() {
         .until("deleted", |b| b.deleted().contains(&again))
         .await;
     assert_eq!(w.index.held_video(&uri).unwrap(), None);
+}
+
+/// The clip `video` names as grain-serve streams it, by its CID, with no
+/// playlist beside it: none where it names Bunny's, or none at all.
+fn own(video: &Value) -> Option<String> {
+    if video.get("playlist").is_some() {
+        return None;
+    }
+    let file = video["file"].as_str()?;
+    let at = file.find(grain_serve::clip::PREFIX)?;
+    let path = &file[at + grain_serve::clip::PREFIX.len()..];
+    path.split('/').nth(4).map(String::from)
+}
+
+/// The clip at `url`, a URL grain-serve signed, asked of it through
+/// `common` with `range`, if any: its status, headers and bytes.
+async fn streamed(
+    w: &World,
+    url: &str,
+    range: Option<&str>,
+) -> (u16, reqwest::header::HeaderMap, Option<Vec<u8>>) {
+    let at = url.find(grain_serve::clip::PREFIX).unwrap();
+    let headers: Vec<(&str, &str)> = range.map(|r| ("range", r)).into_iter().collect();
+    w.served.fetch(&url[at..], &headers).await
+}
+
+/// The header `name` of `headers`, if they have it.
+fn header(headers: &reqwest::header::HeaderMap, name: &str) -> Option<String> {
+    let value = headers.get(name)?;
+    Some(value.to_str().unwrap().to_string())
+}
+
+#[tokio::test]
+async fn a_story_s_clip_streams_from_grain_serve_the_moment_it_is_posted() {
+    // No Bunny at all: the clip plays all the same.
+    let w = world().await;
+    let alice = w.person().await;
+    let uri = post(&w, &alice, "s1", mp4()).await;
+    let (status, out) = w.anyone(&format!("{STORY}?story={}", q(&uri))).await;
+    assert_eq!(status, 200, "{out}");
+    let video = &out["story"]["video"];
+    let bytes = mp4();
+    let cid = atproto::Cid::of_raw(&bytes).to_string();
+    assert_eq!(own(video), Some(cid.clone()), "{out}");
+    assert_eq!(video["duration"], 9000, "{out}");
+    assert!(video["overlay"].is_string(), "{out}");
+    let url = video["file"].as_str().unwrap();
+    let signed = format!("/story-clip/public/{}/s1/{cid}/", alice.did);
+    assert!(url.contains(&signed), "{url}");
+
+    // Whole: the bytes its PDS holds, as a video, for a while.
+    let total = bytes.len();
+    let (status, headers, body) = streamed(&w, url, None).await;
+    assert_eq!(status, 200);
+    assert_eq!(body.unwrap(), bytes);
+    assert_eq!(header(&headers, "content-type").unwrap(), "video/mp4");
+    assert_eq!(header(&headers, "accept-ranges").unwrap(), "bytes");
+    assert_eq!(header(&headers, "content-length"), Some(total.to_string()));
+    assert_eq!(
+        header(&headers, "x-content-type-options").unwrap(),
+        "nosniff"
+    );
+    let cache = header(&headers, "cache-control").unwrap();
+    assert!(cache.starts_with("public, max-age="), "{cache}");
+    // A range of it: its first bytes, its middle, its last.
+    for (range, from, to) in [
+        ("bytes=0-1", 0, 1),
+        ("bytes=100-1099", 100, 1099),
+        ("bytes=-10", total - 10, total - 1),
+        ("bytes=4000-", 4000, total - 1),
+    ] {
+        let (status, headers, body) = streamed(&w, url, Some(range)).await;
+        assert_eq!(status, 206, "{range}");
+        assert_eq!(body.unwrap(), &bytes[from..=to], "{range}");
+        let said = format!("bytes {from}-{to}/{total}");
+        assert_eq!(header(&headers, "content-range"), Some(said), "{range}");
+        let len = (to - from + 1).to_string();
+        assert_eq!(header(&headers, "content-length"), Some(len), "{range}");
+    }
+    // Past its end: none of it.
+    let past = format!("bytes={total}-");
+    let (status, headers, _) = streamed(&w, url, Some(&past)).await;
+    assert_eq!(status, 416);
+    let said = format!("bytes */{total}");
+    assert_eq!(header(&headers, "content-range"), Some(said));
+
+    // Signed otherwise, for another kind, or lapsed: refused.
+    let (head, mac) = url.rsplit_once('/').unwrap();
+    let forged = format!("{head}/AAAA{}", &mac[4..]);
+    let private = url.replace("/story-clip/public/", "/story-clip/private/");
+    let cdn = &w.app.cdn;
+    let lapsed = grain::keys::now_secs() - 1;
+    let lapsed = cdn.clip_url_until("public", &alice.did, "s1", &cid, lapsed);
+    // Signed for a blob no story's clip is (its cover), a story that is
+    // none, or a kind of none.
+    let cover = atproto::Cid::of_raw(&png()).to_string();
+    let refused = [
+        forged,
+        private,
+        lapsed.unwrap(),
+        cdn.clip_url("public", &alice.did, "s1", &cover).unwrap(),
+        cdn.clip_url("public", &alice.did, "none", &cid).unwrap(),
+        cdn.clip_url("group", &alice.did, "s1", &cid).unwrap(),
+    ];
+    for refused in &refused {
+        assert_eq!(streamed(&w, refused, None).await.0, 404, "{refused}");
+    }
+
+    // A clip its PDS does not hold: none.
+    let elsewhere = atproto::Cid::of_raw(b"never uploaded").to_string();
+    let cover = blob(&cover, "image/png", 100);
+    let video = json!({"file": blob(&elsewhere, "video/mp4", 100), "duration": 9000});
+    let nowhere = format!("at://{}/social.grain.story/nowhere", alice.did);
+    put(
+        &w.index,
+        &nowhere,
+        &story(cover.clone(), Some(video), 5),
+        false,
+    );
+    let at = cdn.clip_url("public", &alice.did, "nowhere", &elsewhere);
+    assert_eq!(streamed(&w, &at.unwrap(), None).await.0, 404);
+    // One past the policy: none, though its PDS holds it.
+    let large = json!({"file": blob(&cid, "video/mp4", MOST_BYTES + 1), "duration": 9000});
+    let large_uri = format!("at://{}/social.grain.story/large", alice.did);
+    put(
+        &w.index,
+        &large_uri,
+        &story(cover.clone(), Some(large), 5),
+        false,
+    );
+    let (_, out) = w.anyone(&format!("{STORY}?story={}", q(&large_uri))).await;
+    assert!(out["story"].get("video").is_none(), "{out}");
+    let at = cdn.clip_url("public", &alice.did, "large", &cid);
+    assert_eq!(streamed(&w, &at.unwrap(), None).await.0, 404);
+    // One whose record says it is longer than its PDS holds: broken off,
+    // before or after its head, rather than played as though whole.
+    let longer = json!({"file": blob(&cid, "video/mp4", total as u64 + 100), "duration": 9000});
+    let longer_uri = format!("at://{}/social.grain.story/longer", alice.did);
+    put(&w.index, &longer_uri, &story(cover, Some(longer), 5), false);
+    let at = cdn.clip_url("public", &alice.did, "longer", &cid).unwrap();
+    let (status, _, body) = streamed(&w, &at, None).await;
+    assert!(matches!((status, body), (0 | 200, None)), "{status}");
+    // Deleted: none.
+    w.index.delete(&longer_uri).unwrap();
+    assert_eq!(streamed(&w, &at, None).await.0, 404);
+
+    // Its account taken down, then put back; then the story taken down.
+    w.index.take_down(&alice.did).unwrap();
+    assert_eq!(streamed(&w, url, None).await.0, 404);
+    w.index.reverse_takedown(&alice.did).unwrap();
+    assert_eq!(streamed(&w, url, None).await.0, 200);
+    let now = grain::keys::now_iso();
+    let admin = "did:plc:admin";
+    w.index
+        .take_down_record(&w.did, &uri, true, &now, admin)
+        .unwrap();
+    assert_eq!(streamed(&w, url, None).await.0, 404);
 }

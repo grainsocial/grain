@@ -118,6 +118,31 @@ impl Served {
         self.answered(path, res).await
     }
 
+    /// What is not XRPC, such as a story's clip, sent with `headers`: its
+    /// status, headers and bytes, or no bytes where it broke off (and
+    /// status 0, with no headers, where it broke off before its head came).
+    /// Kept with no body, as an answer that is not JSON is.
+    pub async fn fetch(
+        &self,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> (u16, reqwest::header::HeaderMap, Option<Vec<u8>>) {
+        let mut req = self.http.get(format!("{}{path}", self.base));
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        let Ok(res) = req.send().await else {
+            return (0, reqwest::header::HeaderMap::new(), None);
+        };
+        let status = res.status().as_u16();
+        let headers = res.headers().clone();
+        let bytes = res.bytes().await.ok().map(|b| b.to_vec());
+        if let Some(dir) = std::env::var_os("GRAIN_ANSWERS") {
+            keep(&dir, &json!({ "path": path, "status": status }));
+        }
+        (status, headers, bytes)
+    }
+
     async fn answer(&self, path: &str, req: reqwest::RequestBuilder) -> (u16, Value) {
         let (status, _, body) = self.answered(path, req).await;
         (status, body)

@@ -28,7 +28,7 @@ use atproto::space::{LtHash, SpaceLabel, SpaceRef, WriterUpdate, standing_labels
 use atproto::space_auth::{self, Kind, Make, TokenError};
 use atproto_client::sender::BoxFuture;
 use atproto_client::space::{self, Change, Delegate, Oplog, OplogFrom, Reader};
-use atproto_client::xrpc::Xrpc;
+use atproto_client::xrpc::{Auth, Xrpc};
 use grain::crypto::P256Key;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -504,6 +504,34 @@ impl<'a> Reading<'a> {
         let blob = self.reader.blob(&at.at_most(at_most), repo, &cid).await?;
         let mime = blob.mime_type.unwrap_or("application/octet-stream".into());
         Ok((mime, blob.bytes))
+    }
+
+    /// The file `cid` that `repo` holds in the space, at its PDS, as it
+    /// comes (`com.atproto.space.getBlob` with the space's credential): an
+    /// answer that succeeded, its body left to read as it streams in, as a
+    /// story's clip is served ([`crate::clip`]). Unlike [`Reading::blob`],
+    /// nothing holds its bytes to the CID.
+    pub async fn blob_streamed(&self, repo: &str, cid: &str) -> Result<reqwest::Response> {
+        let (at, _) = self.server_of(repo).await?;
+        let credential = self.reader.credential().await?;
+        let Auth::Headers(signed) = credential.auth(repo) else {
+            anyhow::bail!("a space credential signs headers");
+        };
+        let url = format!("{}/xrpc/com.atproto.space.getBlob", at.base());
+        let space = self.space.to_string();
+        let mut asking = self.app.ctx.guarded.get(&url)?;
+        for (name, value) in signed.iter() {
+            asking = asking.header(name.clone(), value.clone());
+        }
+        let query = [("space", space.as_str()), ("repo", repo), ("cid", cid)];
+        let res = asking.query(&query).timeout(crate::clip::TAKES).send();
+        let res = res.await?;
+        anyhow::ensure!(
+            res.status().is_success(),
+            "its PDS answered {}",
+            res.status()
+        );
+        Ok(res)
     }
 }
 

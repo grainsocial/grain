@@ -3,10 +3,10 @@
 //! in order and paged by one cursor, to the account and the followers it
 //! approved alone, and hidden at once from one who unfollows, blocks or is
 //! blocked, is denied or taken out; and a story's clip, read from the space
-//! and given to a stand-in Bunny Stream, played to those it shows to once
-//! Bunny says it plays, and one past what the keeper reads not read whole
-//! nor given. Every answer goes through `common`, so
-//! `harness/answers.mjs` holds it to its lexicon.
+//! and streamed by grain-serve to those it shows to until a stand-in Bunny
+//! Stream, given it, says it plays, then played from Bunny, and one past
+//! what the keeper reads not read whole nor given. Every answer goes
+//! through `common`, so `harness/answers.mjs` holds it to its lexicon.
 
 use super::super::chat::{Person, World, q, with_videos, with_videos_reading, world};
 use super::{approve, comment, favorite, follow, profile, refresh, start, write};
@@ -375,9 +375,32 @@ async fn a_private_story_s_clip_is_given_to_bunny_from_its_space() {
         .until("uploaded", |b| b.uploaded(&guid).is_some())
         .await;
     assert_eq!(bunny.uploaded(&guid).unwrap(), mp4());
+    // Until Bunny says it plays: bob, approved, is given the clip as
+    // grain-serve streams it from the space, at a URL signed for a while.
     let path = format!("{STORY}?story={}", q(&mine));
     let out = w.ok(&bob, &path).await;
-    assert!(out["story"].get("video").is_none(), "{out}");
+    let video = &out["story"]["video"];
+    assert!(video.get("playlist").is_none(), "{out}");
+    assert_eq!(video["duration"], 8000);
+    let file = video["file"].as_str().unwrap();
+    let cid = atproto::Cid::of_raw(&mp4()).to_string();
+    let rkey = mine.rsplit('/').next().unwrap();
+    let signed = format!("/story-clip/private/{}/{rkey}/{cid}/", alice.did);
+    assert!(file.contains(&signed), "{file}");
+    let clip = &file[file.find("/story-clip/").unwrap()..];
+    let (status, headers, body) = w.served.fetch(clip, &[]).await;
+    assert_eq!((status, body), (200, Some(mp4())));
+    let cache = headers["cache-control"].to_str().unwrap();
+    assert!(cache.starts_with("private, max-age="), "{cache}");
+    let (status, headers, body) = w.served.fetch(clip, &[("range", "bytes=-16")]).await;
+    let tail = mp4()[mp4().len() - 16..].to_vec();
+    assert_eq!((status, body), (206, Some(tail)));
+    let total = mp4().len();
+    let said = format!("bytes {}-{}/{total}", total - 16, total - 1);
+    assert_eq!(headers["content-range"].to_str().unwrap(), said);
+    // The signature binds it to her space: as a public story's, refused.
+    let public = clip.replace("/story-clip/private/", "/story-clip/public/");
+    assert_eq!(w.served.fetch(&public, &[]).await.0, 404);
 
     // Bunny says it plays: bob, approved, is given its signed playlist;
     // carol, not approved, not the story at all.
@@ -408,8 +431,15 @@ async fn a_private_story_s_clip_is_given_to_bunny_from_its_space() {
     assert_eq!(out["story"]["thumb"], still, "{out}");
     assert_eq!(out["story"]["fullsize"], still, "{out}");
 
-    // Its space forgotten: its video deleted at Bunny.
-    w.index.forget_private(&alice.did).unwrap();
+    // Its clip still streams at the URL signed before, until an admin
+    // takes the story down in her space: then none, and its video is
+    // deleted at Bunny.
+    assert_eq!(w.served.fetch(clip, &[]).await.0, 200);
+    let admin = "did:plc:admin";
+    w.index
+        .take_down_private(&alice.did, &mine, admin, true)
+        .unwrap();
+    assert_eq!(w.served.fetch(clip, &[]).await.0, 404);
     bunny
         .until("deleted", |b| b.deleted() == [guid.clone()])
         .await;
