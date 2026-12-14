@@ -176,11 +176,21 @@ impl Index {
     }
 
     /// Wakes the clips' keeper for the videos `forgotten`, kept to delete
-    /// at Bunny, if there are any.
+    /// at Bunny, if there are any; and the sweeper of the copies of clips,
+    /// as what let them go may be a story.
     pub(super) fn to_delete(&self, forgotten: usize) {
         if forgotten > 0 {
             self.video_deleting.notify_one();
         }
+        self.clips.notify_one();
+    }
+
+    /// Waits until a story may have left the index or been taken down, or
+    /// Bunny Stream may play a clip, or did since this was last waited
+    /// on: for the copies of clips to be looked over
+    /// ([`crate::clip::copies`]).
+    pub async fn clips_told(&self) {
+        self.clips.notified().await;
     }
 
     /// Waits until a video is kept to delete at Bunny, or was since this
@@ -272,6 +282,14 @@ impl Index {
         .optional()
     }
 
+    /// The video Bunny plays the clip `file` of the story at `uri` as, by
+    /// its GUID, if it does.
+    pub fn playing_video(&self, uri: &str, file: &str) -> rusqlite::Result<Option<String>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT guid FROM story_video WHERE uri = ?1 AND file = ?2 AND playable = 1";
+        db.query_row(sql, [uri, file], |r| r.get(0)).optional()
+    }
+
     /// Keeps that Bunny holds the clip `file` of `did`'s story at `uri` as
     /// the video `guid`, in place of any it held of it, not yet playing.
     pub fn hold_video(&self, uri: &str, did: &str, file: &str, guid: &str) -> rusqlite::Result<()> {
@@ -319,6 +337,9 @@ impl Index {
             tx.execute(sql, [guid])?;
         }
         tx.commit()?;
+        if matches!(status, 3 | 4) {
+            self.clips.notify_one();
+        }
         Ok(held)
     }
 

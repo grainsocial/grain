@@ -8,9 +8,11 @@
 //! or in a private account's space, is told to the keeper
 //! ([`crate::index::video`]), which reads it from the index and, for a
 //! clip within the policy ([`MOST_MILLIS`], [`MOST_BYTES`]) of a story
-//! still in its day, fetches the clip's bytes itself (a public story's
-//! from its author's PDS, `com.atproto.sync.getBlob`; a private one's from
-//! the account's space, as grain-serve, a member, reads its pictures,
+//! still in its day, takes the clip's bytes from the copy grain-serve
+//! serves it from until Bunny plays it ([`crate::clip::copies`]), made
+//! then if it has none (a public story's from its author's PDS,
+//! `com.atproto.sync.getBlob`; a private one's from the account's space,
+//! as grain-serve, a member, reads its pictures,
 //! [`crate::spaces::member`]), makes a video in the library, uploads them
 //! to it, and keeps which video it is. A clip past the policy, or of a
 //! story past its day, is not given: the story is its cover. A story whose
@@ -174,8 +176,6 @@ pub struct Keeper {
     pub app: Arc<App>,
     /// How long a call Bunny failed waits to be tried again.
     pub timing: Timing,
-    /// The most of a clip it reads: [`MOST_BYTES`].
-    pub most_bytes: u64,
 }
 
 impl Keeper {
@@ -279,7 +279,12 @@ impl Keeper {
             return Ok(());
         };
         let file = clip.cid.to_string();
-        let bytes = self.fetch(&found, &file).await?;
+        let copied = crate::clip::Clip::of(&found, uri, &file);
+        let copied = copied.context("a story in a space another account holds")?;
+        // Its copy, which grain-serve serves the clip from until Bunny
+        // plays it ([`crate::clip`]): one fetch for both.
+        let copy = crate::clip::copies::open(&self.app, &copied, &clip).await?;
+        let bytes = copy.bytes().await?;
         let guid = bunny.create(uri).await?;
         index.hold_video(uri, &found.did, &file, &guid)?;
         let put = bunny.put(&guid, bytes).await;
@@ -289,28 +294,6 @@ impl Keeper {
             index.drop_video(uri, &guid)?;
         }
         put
-    }
-
-    /// The bytes of the clip `cid` of `found`, a story: from its author's
-    /// PDS, or the space of the private account that holds it. Read no
-    /// further than [`Keeper::most_bytes`].
-    async fn fetch(&self, found: &Found, cid: &str) -> anyhow::Result<Bytes> {
-        let app = &self.app;
-        let most = self.most_bytes;
-        if let Some(account) = &found.account {
-            let space = crate::private::sync::space_of(account);
-            let reading = crate::spaces::member::Reading::new(app, &space, &[]).await?;
-            let most = usize::try_from(most).unwrap_or(usize::MAX);
-            let (_, bytes) = reading.blob(&found.did, cid, most).await?;
-            return Ok(bytes);
-        }
-        let mut res = crate::clip::from_pds(app, &found.did, cid).await?;
-        let mut bytes = Vec::new();
-        while let Some(chunk) = res.chunk().await? {
-            bytes.extend_from_slice(&chunk);
-            anyhow::ensure!(bytes.len() as u64 <= most, "past {most} bytes");
-        }
-        Ok(bytes.into())
     }
 }
 

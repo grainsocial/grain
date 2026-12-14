@@ -13,8 +13,10 @@ use crate::{common, net};
 use grain::env::Ctx;
 use grain::session::{self, Session};
 use grain_serve::App;
+use grain_serve::clip::{Copies, copies};
 use grain_serve::groups::Groups;
 use grain_serve::index::Index;
+use grain_serve::video::MOST_BYTES;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
@@ -75,12 +77,12 @@ async fn signed_in(ctx: &Ctx) -> Person {
 }
 
 pub(crate) async fn world() -> World {
-    made(false, None).await
+    made(false, None, MOST_BYTES).await
 }
 
 /// [`world`], with Grain's moderation account and an admin.
 pub(crate) async fn moderated() -> World {
-    made(true, None).await
+    made(true, None, MOST_BYTES).await
 }
 
 /// [`world`], stories' clips given to `library`, a stand-in Bunny
@@ -89,23 +91,22 @@ pub(crate) async fn with_videos(library: grain_serve::video::Library) -> World {
     with_videos_reading(library, grain_serve::video::MOST_BYTES).await
 }
 
-/// [`with_videos`], its keeper reading no more than `most_bytes` of a
-/// clip.
+/// [`with_videos`], copying no more than `most_bytes` of a clip, for its
+/// keeper or anyone.
 pub(crate) async fn with_videos_reading(
     library: grain_serve::video::Library,
     most_bytes: u64,
 ) -> World {
-    let w = made(false, Some(library)).await;
+    let w = made(false, Some(library), most_bytes).await;
     let keeper = grain_serve::video::Keeper {
         app: w.app.clone(),
         timing: crate::bunny::FAST,
-        most_bytes,
     };
     assert!(keeper.start());
     w
 }
 
-async fn made(moderated: bool, videos: Option<grain_serve::video::Library>) -> World {
+async fn made(moderated: bool, videos: Option<grain_serve::video::Library>, most: u64) -> World {
     let dir = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -128,6 +129,9 @@ async fn made(moderated: bool, videos: Option<grain_serve::video::Library>) -> W
         cdn = cdn.with_videos(&library.cdn, &library.token_key);
     }
     let videos = videos.map(Arc::new);
+    // The copies of stories' clips, one for the server and its keeper.
+    let clips = dir.path().join("clips");
+    let clips = Arc::new(Copies::new(clips, copies::CAP, most, copies::KEEP));
     let app = || App {
         index: Some(index.clone()),
         did: Some(did.clone()),
@@ -140,11 +144,14 @@ async fn made(moderated: bool, videos: Option<grain_serve::video::Library>) -> W
         cdn: cdn.clone(),
         admins: admin.iter().map(|a| a.did.clone()).collect(),
         videos: videos.clone(),
+        clips: clips.clone(),
         ..App::bare(ctx.clone())
     };
     let served = common::served_on(listener, app());
+    let app = Arc::new(app());
+    copies::start(app.clone());
     World {
-        app: Arc::new(app()),
+        app,
         index,
         served,
         ctx,

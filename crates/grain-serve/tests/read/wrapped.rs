@@ -477,6 +477,7 @@ async fn a_server_with_no_public_url_or_index_has_no_years() {
         groups: None,
         admission: Default::default(),
         videos: None,
+        clips: Default::default(),
     })
     .await;
     let (status, body) = served.get(&format!("{YEAR}?actor={ALICE}")).await;

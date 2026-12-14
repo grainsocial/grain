@@ -1,31 +1,94 @@
-//! A story's clip, streamed by grain-serve itself until Bunny Stream plays
+//! A story's clip, served by grain-serve itself until Bunny Stream plays
 //! it ([`crate::video`]), so a story plays the moment it is posted: its
 //! `storyView.video` names it at a URL grain-serve signed for a while
 //! ([`crate::cdn::Cdn::clip_url`]), given only to a viewer the query let
-//! see the story, and this streams it from where it is, a public story's
-//! from its author's PDS (`com.atproto.sync.getBlob`), a private
-//! account's from its space as grain-serve, a member, reads it
-//! ([`crate::spaces::member`]), for whoever holds the URL until it lapses.
+//! see the story, and this serves it, for whoever holds the URL until it
+//! lapses, from a copy grain-serve keeps on disk ([`copies`]), made from
+//! where the clip is: a public story's from its author's PDS
+//! (`com.atproto.sync.getBlob`), a private account's from its space as
+//! grain-serve, a member, reads it ([`crate::spaces::member`]).
 //!
 //! Only the clip a story's record names in its `video.file`, within the
 //! policy ([`crate::video::takes`]), and only while the story shows: one
 //! deleted, taken down, or of an account taken down, gone, or no longer
 //! private for a private one, answers 404, as does any URL it did not
-//! sign. The bytes come as they arrive, never held whole, no more than
-//! its record says it is ([`crate::video::MOST_BYTES`] at most), a `Range`
-//! of them as a player seeking in it asks (Safari asks for nothing else).
+//! sign. The copy is the clip whole, its bytes held to its CID, no more
+//! than its record says it is ([`crate::video::MOST_BYTES`] at most); it
+//! is served whole, or a `Range` of it as a player seeking in it asks
+//! (Safari and iOS's player ask for nothing else, a range at a time), each
+//! from the file.
+
+pub mod copies;
+
+pub use copies::Copies;
 
 use crate::App;
+use crate::index::video::Found;
 use crate::private::{KEY, KIND};
 use crate::read::Reader;
-use crate::video::{MOST_BYTES, takes};
+use crate::video::takes;
 use atproto::blob::BlobRef;
-use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use std::sync::Arc;
 use std::time::Duration;
+
+/// Where a story is: public, or in its private account's space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Public,
+    Private,
+}
+
+impl Kind {
+    /// The kind a signed URL names: `public` or `private`.
+    fn named(kind: &str) -> Option<Kind> {
+        match kind {
+            "public" => Some(Kind::Public),
+            "private" => Some(Kind::Private),
+            _ => None,
+        }
+    }
+}
+
+/// A story's clip, as a signed URL names it: `did`'s story `rkey`, of
+/// `kind`, and the clip `cid` its record names.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Clip {
+    pub kind: Kind,
+    pub did: String,
+    pub rkey: String,
+    pub cid: String,
+}
+
+impl Clip {
+    /// The clip `cid` of `found`, the story at `uri`, as a URL would name
+    /// it: none for a story in a private account's space that another
+    /// account wrote, which no URL names.
+    pub fn of(found: &Found, uri: &str, cid: &str) -> Option<Clip> {
+        let kind = match &found.account {
+            Some(account) if *account != found.did => return None,
+            Some(_) => Kind::Private,
+            None => Kind::Public,
+        };
+        Some(Clip {
+            kind,
+            did: found.did.clone(),
+            rkey: uri.rsplit('/').next()?.into(),
+            cid: cid.into(),
+        })
+    }
+
+    /// The URI of its story.
+    fn story(&self) -> String {
+        let Clip { did, rkey, .. } = self;
+        match self.kind {
+            Kind::Public => format!("at://{did}/{STORY}/{rkey}"),
+            Kind::Private => format!("at:space/{did}/{KIND}/{KEY}/{did}/{STORY}/{rkey}"),
+        }
+    }
+}
 
 /// Where the clips are, before `kind/did/rkey/cid/until/mac`.
 pub const PREFIX: &str = "/story-clip";
@@ -57,23 +120,28 @@ pub async fn clip(
     if !app.cdn.clip_signed(&path, &mac) || until < grain::keys::now_secs() {
         return gone();
     }
-    let Some(file) = named(&app, &kind, &did, &rkey, &cid) else {
+    let Some(kind) = Kind::named(&kind) else {
         return gone();
     };
-    let res = match fetched(&app, &kind, &did, &cid).await {
-        Ok(res) => res,
+    let clip = Clip {
+        kind,
+        did,
+        rkey,
+        cid,
+    };
+    let Some(file) = named(&app, &clip) else {
+        app.clips.remove(&clip);
+        return gone();
+    };
+    let copy = match copies::open(&app, &clip, &file).await {
+        Ok(copy) => copy,
         Err(e) => {
+            let Clip { did, cid, .. } = &clip;
             tracing::info!(%did, %cid, error = %format!("{e:#}"), "a story's clip failed to come");
             return gone();
         }
     };
-    let served = res.headers().get(header::CONTENT_TYPE);
-    let served = served.and_then(|v| v.to_str().ok()).map(str::to_string);
-    let mime = served.filter(|m| playable(m)).unwrap_or(file.mime_type);
-    let total = file.size.or(res.content_length());
-    let (Some(total), true) = (total.filter(|t| *t <= MOST_BYTES), playable(&mime)) else {
-        return gone();
-    };
+    let total = copy.size;
     let (status, start, len) = match asked(headers.get(header::RANGE), total) {
         Asked::Whole => (StatusCode::OK, 0, total),
         Asked::Part(start, end) => (StatusCode::PARTIAL_CONTENT, start, end - start + 1),
@@ -87,11 +155,12 @@ pub async fn clip(
         }
     };
     let left = until.saturating_sub(grain::keys::now_secs()).min(KEPT);
-    let cache = match kind.as_str() {
-        "private" => format!("private, max-age={left}"),
-        _ => format!("public, max-age={left}"),
+    let cache = match clip.kind {
+        Kind::Private => format!("private, max-age={left}"),
+        Kind::Public => format!("public, max-age={left}"),
     };
-    let mut answer = Response::new(cut(res, start, len));
+    let mime = copy.mime.clone();
+    let mut answer = Response::new(copy.range(start, len));
     *answer.status_mut() = status;
     let headers = answer.headers_mut();
     let mut set = |name: header::HeaderName, value: String| {
@@ -120,16 +189,11 @@ pub async fn clip(
     answer
 }
 
-/// The clip `cid` of `did`'s story `rkey`, public (`kind` `public`) or in
-/// its private account's space (`private`), where the story shows and
-/// its record names that clip, within the policy; none otherwise.
-fn named(app: &App, kind: &str, did: &str, rkey: &str, cid: &str) -> Option<BlobRef> {
+/// The clip `clip` names, where its story shows and its record names that
+/// clip, within the policy; none otherwise.
+fn named(app: &App, clip: &Clip) -> Option<BlobRef> {
     let index = app.index.as_ref()?;
-    let uri = match kind {
-        "public" => format!("at://{did}/{STORY}/{rkey}"),
-        "private" => format!("at:space/{did}/{KIND}/{KEY}/{did}/{STORY}/{rkey}"),
-        _ => return None,
-    };
+    let uri = clip.story();
     let found = index.read(|db| {
         let reader = Reader {
             db,
@@ -143,21 +207,17 @@ fn named(app: &App, kind: &str, did: &str, rkey: &str, cid: &str) -> Option<Blob
         };
         crate::read::story::clip_story(&reader, &uri)
     });
-    let story = match found {
-        Ok(story) => story?,
-        Err(e) => {
-            tracing::warn!(%uri, error = %e, "reading a story for its clip");
-            return None;
-        }
-    };
+    let found = found.inspect_err(|e| tracing::warn!(%uri, error = %e, "reading a story's clip"));
+    let story = found.ok()??;
     let file = takes(&story.record.video.as_ref()?.0)?;
-    (file.cid.to_string() == cid).then_some(file)
+    (file.cid.to_string() == clip.cid).then_some(file)
 }
 
-/// The clip `cid` of `did`'s, a public story's (`kind` `public`) from its
-/// PDS, or a private one's from its space: the answer, its body unread.
-async fn fetched(app: &App, kind: &str, did: &str, cid: &str) -> anyhow::Result<reqwest::Response> {
-    if kind == "private" {
+/// The clip `clip` names, a public story's from its author's PDS, or a
+/// private one's from its space: the answer, its body unread.
+async fn fetched(app: &App, clip: &Clip) -> anyhow::Result<reqwest::Response> {
+    let Clip { did, cid, .. } = clip;
+    if clip.kind == Kind::Private {
         let space = crate::private::sync::space_of(did);
         let reading = crate::spaces::member::Reading::new(app, &space, &[]).await?;
         return reading.blob_streamed(did, cid).await;
@@ -227,32 +287,6 @@ fn asked(range: Option<&HeaderValue>, total: u64) -> Asked {
         return Asked::Past;
     }
     Asked::Part(start, end.min(total - 1))
-}
-
-/// The body `res` streams, its first `skip` bytes left out and no more
-/// than `len` passed on: cut short with an error where it ends before
-/// them, so a player is not given a clip shorter than it was told.
-fn cut(res: reqwest::Response, skip: u64, len: u64) -> Body {
-    let stream = futures::stream::unfold(Some((res, skip, len)), |state| async move {
-        let (mut res, mut skip, left) = state.filter(|(_, _, left)| *left > 0)?;
-        loop {
-            let ended = std::io::ErrorKind::UnexpectedEof;
-            let chunk = match res.chunk().await {
-                Ok(Some(chunk)) => chunk,
-                Ok(None) => return Some((Err(std::io::Error::from(ended)), None)),
-                Err(e) => return Some((Err(std::io::Error::other(e)), None)),
-            };
-            let n = chunk.len() as u64;
-            if skip >= n {
-                skip -= n;
-                continue;
-            }
-            let take = (n - skip).min(left);
-            let part = chunk.slice(skip as usize..(skip + take) as usize);
-            return Some((Ok(part), Some((res, 0, left - take))));
-        }
-    });
-    Body::from_stream(stream)
 }
 
 #[cfg(test)]

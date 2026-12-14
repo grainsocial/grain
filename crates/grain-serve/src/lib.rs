@@ -51,7 +51,7 @@ pub mod video;
 pub mod viewer;
 pub mod xrpc;
 
-use anyhow::bail;
+use anyhow::{Context, bail};
 use axum::http::StatusCode;
 use axum::{Json, Router, routing::any, routing::get, routing::post};
 use grain::env::Ctx;
@@ -461,6 +461,17 @@ impl Settings {
             Some(path) => Some(Arc::new(index::Index::open(path)?)),
             None => None,
         };
+        // The copies of stories' clips, beside the index's file
+        // (`clips/`), in the data directory.
+        let clips = match &self.index {
+            Some(path) => {
+                let dir = path.parent().unwrap_or(std::path::Path::new("."));
+                let root = dir.join("clips");
+                let copies = clip::Copies::under(&root);
+                copies.with_context(|| format!("clearing {}", root.display()))?
+            }
+            None => clip::Copies::default(),
+        };
         // What signs its URLs of groups' pictures and its notify tokens,
         // kept in the index, for a server with a DID.
         let made = || groups::private_jwk(&grain::crypto::P256Key::generate());
@@ -522,6 +533,7 @@ impl Settings {
                 ..Default::default()
             },
             videos: self.videos.clone().map(Arc::new),
+            clips: Arc::new(clips),
         })
     }
 }
@@ -560,11 +572,14 @@ pub struct App {
     /// The Bunny Stream library stories' clips play from, if any
     /// ([`video`]).
     pub videos: Option<Arc<video::Library>>,
+    /// The copies of stories' clips it serves them from ([`clip::copies`]).
+    pub clips: Arc<clip::Copies>,
 }
 
 impl App {
     /// A server that keeps no index and has no DID: one that answers its
-    /// health check.
+    /// health check. Its copies of clips are kept in a directory of their
+    /// own under the system's temporary one.
     pub fn bare(ctx: Ctx) -> App {
         App {
             ctx,
@@ -580,6 +595,7 @@ impl App {
             rankings: Default::default(),
             admission: admission::Admission::default(),
             videos: None,
+            clips: Default::default(),
         }
     }
 }

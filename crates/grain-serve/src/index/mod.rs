@@ -70,6 +70,10 @@ pub struct Index {
     /// Woken as a video is kept to delete at Bunny Stream
     /// ([`Index::video_deletes_told`]).
     video_deleting: tokio::sync::Notify,
+    /// Woken as a story leaves the index or is taken down, or Bunny Stream
+    /// plays a clip, for the copies of clips to be looked over
+    /// ([`Index::clips_told`]).
+    clips: tokio::sync::Notify,
     /// Woken as a live path keeps a group's declaration, new or changed,
     /// for the group to be read at once ([`Index::declared`]).
     declared: tokio::sync::Notify,
@@ -316,6 +320,7 @@ impl Index {
             scanning: std::sync::OnceLock::new(),
             video: std::sync::OnceLock::new(),
             video_deleting: tokio::sync::Notify::new(),
+            clips: tokio::sync::Notify::new(),
             declared: tokio::sync::Notify::new(),
             path: None,
             feeds: crate::status::Feeds::default(),

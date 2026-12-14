@@ -22,6 +22,7 @@ mod backfill;
 mod binary;
 mod classify;
 mod cli;
+mod clips;
 mod cross_post;
 mod deletes;
 mod edge;

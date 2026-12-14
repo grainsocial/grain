@@ -15,20 +15,20 @@ record.
 
 ## What grain-serve does
 
-`crates/grain-serve/src/video.rs` and `src/clip.rs`, and
-`src/index/video.rs` for what the index keeps:
+`crates/grain-serve/src/video.rs`, `src/clip.rs` and `src/clip/copies.rs`,
+and `src/index/video.rs` for what the index keeps:
 
 - A story a live path puts new or changed (Jetstream, `refreshRecords`,
   or a read of a private account's space), with a clip within the policy
   (20 seconds and 30 MB at most, as its record says) and still in its day,
-  is given to Bunny: grain-serve fetches the clip itself, from the
+  is given to Bunny: grain-serve copies the clip (below), from the
   author's PDS (`com.atproto.sync.getBlob`) or, for a private account's
   story, from its space as grain-serve, a member, reads it
   (`com.atproto.space.getBlob`), makes a video in the stories' library
-  titled with the story's URI, and uploads the bytes. Either way it reads
-  no more than 30 MB of the clip, whatever its record says: past that it
-  stops reading, and gives nothing. Backfill gives nothing. A clip past
-  the policy is not given, nor streamed: the story is its cover.
+  titled with the story's URI, and uploads the copy's bytes. Either way it
+  reads no more than 30 MB of the clip, whatever its record says: past
+  that it stops reading, and gives nothing. Backfill gives nothing. A clip
+  past the policy is not given, nor served: the story is its cover.
 - Bunny calls `POST /bunny-stream/webhook` as the video's status changes,
   signed with the library's read-only API key (HMAC-SHA256 of the body,
   lowercase hex, `X-BunnyStream-Signature`, v1). What it says is kept by
@@ -36,7 +36,7 @@ record.
   until answered 2xx) or one out of order changes nothing. The first
   status 3 (finished) or 4 (a resolution finished) makes the clip play
   from Bunny; 5 (failed) is kept, and the clip plays as grain-serve
-  streams it. On 3, grain-serve asks Bunny which MP4s it made and how
+  serves it. On 3, grain-serve asks Bunny which MP4s it made and how
   long the clip is: told on a queue of 1,000, it answers 503 while the
   queue is full, for Bunny to call again, rather than drop it.
 - `storyView.video`, until Bunny plays it (and where no library is set,
@@ -48,15 +48,38 @@ record.
   grain-serve answers it while the story shows (not deleted, not taken
   down, its account neither taken down nor gone, and a private account
   still private) and its record's `video.file` is that clip within the
-  policy, else 404: it streams the clip from the author's PDS
-  (`com.atproto.sync.getBlob`) or, for a private account's story, from
-  its space as grain-serve reads it, as it comes, never held whole and
-  no more than the record's size, with `Content-Type` as it is served,
-  or as its record says where that is no video (neither a video: 404),
-  `Accept-Ranges: bytes`, and one range of it as
-  asked (206 and `Content-Range`; 416 past its end), as Safari asks for
-  nothing else; cached `public`, or `private` for a private account's,
-  five minutes at most.
+  policy, else 404: it serves the clip from its copy (below), with
+  `Content-Type` as the PDS or space served it, or as its record says
+  where that is no video (neither a video: 404), `Accept-Ranges: bytes`,
+  and one range of it as asked (206 and `Content-Range`, `bytes=a-b`,
+  `bytes=a-` or the last `n`, `bytes=-n`; 416 past its end), as Safari
+  and iOS's player ask for nothing else; cached `public`, or `private`
+  for a private account's, five minutes at most.
+- The copies of clips (`src/clip/copies.rs`): iOS's player asks a clip a
+  range at a time, about one a second, and grain-serve once fetched the
+  clip anew from its start for each, from a private account's space at
+  half a second to over a second each, so a story buffered for seconds
+  before it played and stuttered as it did. So it keeps each clip it
+  serves whole on disk, and answers every range from the file. A copy is
+  made by one fetch, however many ask for it at once: by the keeper as it
+  gives the clip to Bunny, the moment the story is posted, or by the first
+  request for a clip with none (a request waits for the clip whole, then
+  is answered from the copy). Once whole, its bytes are held to the
+  clip's CID and to the size its record says: a clip that fails either,
+  or is past 30 MB, is refused (404) and kept nowhere. The copies are
+  kept under `clips/` beside the index's file (`/data/clips` in the
+  container, `/mnt/data/grain-serve/clips` on the host), in a directory
+  of each run's own; a run starting removes what runs before left there.
+  They keep to 2 GB, the least lately asked for dropped first, and none
+  past 24 hours.
+  A copy goes once its story no longer shows with that clip (deleted,
+  taken down, its account taken down or gone, a private account no longer
+  private) or once Bunny plays the clip and views name Bunny's in its
+  place: a sweeper looks over them as the index lets a story go or
+  Bunny's word comes, and each minute; and a request finding the story
+  gone drops its copy then. Each copy made is logged, `a story's clip
+  copied`, with its bytes and how long it took (`ms`); one refused, `a
+  story's clip not copied`, with why.
 - `storyView.video`, once Bunny plays it: `playlist` (HLS) and `file`
   (the MP4 up to 720p, once Bunny made it) on the library's CDN, each
   signed with Bunny's token authentication, a directory token for the
@@ -136,10 +159,7 @@ Elsewhere:
   story is deleted.
 - Frames are not classified: moderation sees the cover, as for a photo
   story.
-- A clip given to Bunny, or streamed by grain-serve, is never checked
-  against its CID; it is read from the author's PDS or space as any blob
-  grain-serve reads, and streamed as it comes.
-- grain-serve reads a clip from its start for each range asked of it,
-  passing on only the range: a seek late in a long clip waits on what
-  comes before it from the PDS. Clips are 30 MB at most, and Bunny plays
-  them within seconds.
+- A request for a clip with no copy yet waits for the clip whole before
+  its first byte (the keeper has usually copied it as it was posted). A
+  run's copies are its own: a rollout's new run makes again those it is
+  asked for, a fetch each.

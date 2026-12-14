@@ -509,8 +509,9 @@ impl<'a> Reading<'a> {
     /// The file `cid` that `repo` holds in the space, at its PDS, as it
     /// comes (`com.atproto.space.getBlob` with the space's credential): an
     /// answer that succeeded, its body left to read as it streams in, as a
-    /// story's clip is served ([`crate::clip`]). Unlike [`Reading::blob`],
-    /// nothing holds its bytes to the CID.
+    /// story's clip is copied ([`crate::clip::copies`]), which holds its
+    /// bytes to the CID as they come, rather than all at once as
+    /// [`Reading::blob`] does.
     pub async fn blob_streamed(&self, repo: &str, cid: &str) -> Result<reqwest::Response> {
         let (at, _) = self.server_of(repo).await?;
         let credential = self.reader.credential().await?;

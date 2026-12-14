@@ -53,6 +53,7 @@ async fn world() -> World {
         groups: None,
         admission: Default::default(),
         videos: None,
+        clips: Default::default(),
     })
     .await;
     let account = net::account().await;

@@ -113,7 +113,6 @@ async fn memory() -> Memory {
     let keeper = Keeper {
         app: Arc::new(app()),
         timing: FAST,
-        most_bytes: MOST_BYTES,
     };
     assert!(keeper.start());
     Memory {
@@ -198,7 +197,6 @@ async fn with_no_library_nothing_is_given_and_nothing_plays() {
     let keeper = Keeper {
         app: Arc::new(app()),
         timing: FAST,
-        most_bytes: MOST_BYTES,
     };
     assert!(!keeper.start(), "no library, no keeper");
     let served = common::served_app(app()).await;
@@ -441,7 +439,6 @@ async fn one_keeper_an_index_and_puts_never_wait_on_it() {
             ..App::bare(ctx())
         }),
         timing: FAST,
-        most_bytes: MOST_BYTES,
     };
     assert!(!again.start());
     // What the keeper is told of is only a story, public or in a private
@@ -496,7 +493,6 @@ async fn one_keeper_an_index_and_puts_never_wait_on_it() {
             ..App::bare(ctx())
         }),
         timing: FAST,
-        most_bytes: MOST_BYTES,
     };
     assert!(keeper.start());
     for rkey in ["a", "b"] {
@@ -1046,14 +1042,14 @@ async fn a_story_s_clip_streams_from_grain_serve_the_moment_it_is_posted() {
     assert!(out["story"].get("video").is_none(), "{out}");
     let at = cdn.clip_url("public", &alice.did, "large", &cid);
     assert_eq!(streamed(&w, &at.unwrap(), None).await.0, 404);
-    // One whose record says it is longer than its PDS holds: broken off,
-    // before or after its head, rather than played as though whole.
+    // One whose record says it is longer than its PDS holds: refused, as
+    // its bytes are not what its record says, rather than played as
+    // though whole.
     let longer = json!({"file": blob(&cid, "video/mp4", total as u64 + 100), "duration": 9000});
     let longer_uri = format!("at://{}/social.grain.story/longer", alice.did);
     put(&w.index, &longer_uri, &story(cover, Some(longer), 5), false);
     let at = cdn.clip_url("public", &alice.did, "longer", &cid).unwrap();
-    let (status, _, body) = streamed(&w, &at, None).await;
-    assert!(matches!((status, body), (0 | 200, None)), "{status}");
+    assert_eq!(streamed(&w, &at, None).await.0, 404);
     // Deleted: none.
     w.index.delete(&longer_uri).unwrap();
     assert_eq!(streamed(&w, &at, None).await.0, 404);

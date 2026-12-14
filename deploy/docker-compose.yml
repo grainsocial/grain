@@ -126,8 +126,9 @@ services:
       - path: /etc/grain-serve/serve.env
         required: false
     volumes:
-      # Owned by uid 1000, the node user the image runs as: the index, and
-      # the push key files under certs/.
+      # Owned by uid 1000, the node user the image runs as: the index, the
+      # push key files under certs/, and the copies of stories' clips
+      # under clips/ (2 GB at most; docs/video.md).
       - ${GRAIN_DATA:-/mnt/data/grain-serve}:/data
     networks:
       default: {}

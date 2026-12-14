@@ -28,8 +28,11 @@ project in `/etc/grain`: Caddy, the PDS, imgproxy and porxie. grain-serve
 is a project of its own beside it, in `/etc/grain-serve`, as knotless's is
 in `/etc/knotless`: deploy.sh writes `/etc/grain-serve/.env` and copies
 `docker-compose.yml` and `rollout.sh` there, and keeps its state in
-`GRAIN_DATA` (`/mnt/data/grain-serve`): `index.db`, and the push key files
-under `certs/`.
+`GRAIN_DATA` (`/mnt/data/grain-serve`): `index.db`, the push key files
+under `certs/`, and under `clips/` the copies of stories' clips it serves
+them from until Bunny Stream plays them (`docs/video.md`): 2 GB at most,
+a directory of each run's own, which the next run removes as it starts,
+so nothing there need be kept or backed up.
 
 The secrets are on the host alone, in `/etc/grain-serve/serve.env`
 (mode 600), never in the repository or the deploy's environment:
