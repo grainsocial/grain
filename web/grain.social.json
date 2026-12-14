@@ -1,6 +1,6 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.46.0/schemas/json/app.json",
-	"hud": ">=0.47.0-main.20261212224059.0aae1f1b54df",
+	"hud": ">=0.47.0-main.20261214005932.1592dc67414f",
 	"domain": "grain.social",
 	"name": "Grain",
 	"head": {
@@ -997,6 +997,9 @@
 		},
 		"storyComposer": {
 			"description": "The new story composer: the camera, text and stickers, each photo its own story"
+		},
+		"videoStories": {
+			"description": "Video stories: the story camera's shutter, held, records a clip of up to 15 seconds as a story (a clip posted plays for everyone)"
 		}
 	},
 	"labels": {

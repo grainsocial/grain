@@ -90,6 +90,13 @@
 				"links": {
 					"$": "links"
 				},
+				"?video": {
+					"hls": { "$": "video.playlist" },
+					"src": { "$": "video.file" },
+					"overlay": { "$": "video.overlay" },
+					"duration": { "$": "video.duration" },
+					"muted": { "$": "video.muted" }
+				},
 				"call": {
 					"method": "social.grain.story.markViewed",
 					"service": "did:web:grain.social#grain_appview",

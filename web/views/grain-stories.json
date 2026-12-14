@@ -94,6 +94,13 @@
 				"links": {
 					"$": "links"
 				},
+				"?video": {
+					"hls": { "$": "video.playlist" },
+					"src": { "$": "video.file" },
+					"overlay": { "$": "video.overlay" },
+					"duration": { "$": "video.duration" },
+					"muted": { "$": "video.muted" }
+				},
 				"href": {
 					"$": "uri"
 				},
@@ -170,191 +177,394 @@
 							},
 							"children": [
 								{
-									"component": "Compose",
-									"props": {
-										"label": {
-											"$w": "stories.addStory.label"
-										},
-										"icon": "plus",
-										"form": "story",
-										"title": {
-											"$w": "stories.addStory.title"
-										},
-										"send": {
-											"$w": "stories.addStory.storySend"
-										},
-										"fields": [
-											{
-												"name": "photos",
-												"kind": "photos",
+									"component": "Stack",
+									"props": { "when": { "$flag": "videoStories" } },
+									"children": [
+										{
+											"component": "Compose",
+											"props": {
 												"label": {
-													"$w": "stories.addStory.fields.photos.storyLabel"
+													"$w": "stories.addStory.label"
 												},
-												"required": true,
-												"min": 1,
-												"max": 10,
-												"alt": true,
-												"maxBytes": 1000000,
-												"maxSide": 2000,
-												"camera": true,
-												"exif": true,
-												"offer": {
-													"items": {
-														"$root": "joins.recent.items"
-													},
-													"of": {
-														"$": "items"
-													},
-													"src": {
-														"$": "fullsize"
-													},
-													"alt": {
-														"$": "alt"
-													},
-													"group": {
-														"$": "title"
-													},
-													"exif": {
-														"$": "exif"
-													}
+												"icon": "plus",
+												"form": "story",
+												"title": {
+													"$w": "stories.addStory.title"
 												},
-												"galleries": {
-													"items": {
-														"$root": "joins.recent.items"
-													},
-													"uri": {
-														"$": "uri"
-													},
-													"title": {
-														"$": "title"
-													},
-													"cover": {
-														"$": ["items.0.fullsize", "items.0.thumb"]
-													},
-													"unless": {
-														"$": "space"
-													}
+												"send": {
+													"$w": "stories.addStory.storySend"
 												},
-												"suggest": {
-													"method": "social.grain.actor.searchActorsTypeahead",
-													"service": "did:web:grain.social#grain_appview",
-													"param": "q",
-													"params": {
-														"limit": 8
-													},
-													"items": "actors",
-													"did": "did",
-													"handle": "handle",
-													"name": "displayName",
-													"avatar": "avatar"
-												},
-												"warnings": [
+												"fields": [
 													{
+														"name": "photos",
+														"kind": "photos",
 														"label": {
-															"$w": "stories.addStory.fields.photos.warnings.nudity.label"
+															"$w": "stories.addStory.fields.photos.storyLabel"
 														},
-														"value": {
-															"$type": "com.atproto.label.defs#selfLabels",
-															"values": [
-																{
-																	"val": "nudity"
-																}
-															]
-														}
-													},
-													{
-														"label": {
-															"$w": "stories.addStory.fields.photos.warnings.sexualContent.label"
+														"required": true,
+														"min": 1,
+														"max": 10,
+														"alt": true,
+														"maxBytes": 1000000,
+														"maxSide": 2000,
+														"camera": true,
+														"video": { "maxSeconds": 15, "maxBytes": 20000000 },
+														"exif": true,
+														"offer": {
+															"items": {
+																"$root": "joins.recent.items"
+															},
+															"of": {
+																"$": "items"
+															},
+															"src": {
+																"$": "fullsize"
+															},
+															"alt": {
+																"$": "alt"
+															},
+															"group": {
+																"$": "title"
+															},
+															"exif": {
+																"$": "exif"
+															}
 														},
-														"value": {
-															"$type": "com.atproto.label.defs#selfLabels",
-															"values": [
-																{
-																	"val": "sexual"
-																}
-															]
-														}
-													},
-													{
-														"label": {
-															"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
+														"galleries": {
+															"items": {
+																"$root": "joins.recent.items"
+															},
+															"uri": {
+																"$": "uri"
+															},
+															"title": {
+																"$": "title"
+															},
+															"cover": {
+																"$": ["items.0.fullsize", "items.0.thumb"]
+															},
+															"unless": {
+																"$": "space"
+															}
 														},
-														"value": {
-															"$type": "com.atproto.label.defs#selfLabels",
-															"values": [
-																{
-																	"val": "gore"
+														"suggest": {
+															"method": "social.grain.actor.searchActorsTypeahead",
+															"service": "did:web:grain.social#grain_appview",
+															"param": "q",
+															"params": {
+																"limit": 8
+															},
+															"items": "actors",
+															"did": "did",
+															"handle": "handle",
+															"name": "displayName",
+															"avatar": "avatar"
+														},
+														"warnings": [
+															{
+																"label": {
+																	"$w": "stories.addStory.fields.photos.warnings.nudity.label"
+																},
+																"value": {
+																	"$type": "com.atproto.label.defs#selfLabels",
+																	"values": [
+																		{
+																			"val": "nudity"
+																		}
+																	]
 																}
-															]
+															},
+															{
+																"label": {
+																	"$w": "stories.addStory.fields.photos.warnings.sexualContent.label"
+																},
+																"value": {
+																	"$type": "com.atproto.label.defs#selfLabels",
+																	"values": [
+																		{
+																			"val": "sexual"
+																		}
+																	]
+																}
+															},
+															{
+																"label": {
+																	"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
+																},
+																"value": {
+																	"$type": "com.atproto.label.defs#selfLabels",
+																	"values": [
+																		{
+																			"val": "gore"
+																		}
+																	]
+																}
+															}
+														],
+														"places": {
+															"$root": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
 														}
 													}
 												],
-												"places": {
-													"$root": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
-												}
-											}
-										],
-										"given": {
-											"private": {
-												"$first": [
-													{
-														"$unless": [
+												"given": {
+													"private": {
+														"$first": [
 															{
 																"$unless": [
 																	{
-																		"$root": "joins.who.visibility"
+																		"$unless": [
+																			{
+																				"$root": "joins.who.visibility"
+																			},
+																			"public"
+																		]
 																	},
-																	"public"
+																	{
+																		"$root": "joins.who.did"
+																	}
 																]
 															},
-															{
-																"$root": "joins.who.did"
-															}
+															null
 														]
-													},
-													null
-												]
-											}
-										},
-										"writes": [
-											{
-												"each": "photos",
-												"collection": "social.grain.story",
-												"space": {
-													"type": "social.grain.actor.private",
-													"at": {
-														"$value": "private"
 													}
 												},
-												"record": {
-													"media": {
-														"$item": "blob"
-													},
-													"alt": {
-														"$item": "alt"
-													},
-													"aspectRatio": {
-														"$item": "aspectRatio"
-													},
-													"labels": {
-														"$item": "labels"
-													},
-													"location": {
-														"$item": "location"
-													},
-													"address": {
-														"$item": "address"
-													},
-													"links": {
-														"$item": "links"
-													},
-													"createdAt": {
-														"$now": true
+												"writes": [
+													{
+														"each": "photos",
+														"collection": "social.grain.story",
+														"space": {
+															"type": "social.grain.actor.private",
+															"at": {
+																"$value": "private"
+															}
+														},
+														"record": {
+															"media": {
+																"$item": "blob"
+															},
+															"alt": {
+																"$item": "alt"
+															},
+															"aspectRatio": {
+																"$item": "aspectRatio"
+															},
+															"labels": {
+																"$item": "labels"
+															},
+															"location": {
+																"$item": "location"
+															},
+															"address": {
+																"$item": "address"
+															},
+															"links": {
+																"$item": "links"
+															},
+															"video": {
+																"$item": "video"
+															},
+															"createdAt": {
+																"$now": true
+															}
+														}
 													}
-												}
+												]
 											}
-										]
-									}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": { "unless": { "$flag": "videoStories" } },
+									"children": [
+										{
+											"component": "Compose",
+											"props": {
+												"label": {
+													"$w": "stories.addStory.label"
+												},
+												"icon": "plus",
+												"form": "story",
+												"title": {
+													"$w": "stories.addStory.title"
+												},
+												"send": {
+													"$w": "stories.addStory.storySend"
+												},
+												"fields": [
+													{
+														"name": "photos",
+														"kind": "photos",
+														"label": {
+															"$w": "stories.addStory.fields.photos.storyLabel"
+														},
+														"required": true,
+														"min": 1,
+														"max": 10,
+														"alt": true,
+														"maxBytes": 1000000,
+														"maxSide": 2000,
+														"camera": true,
+														"exif": true,
+														"offer": {
+															"items": {
+																"$root": "joins.recent.items"
+															},
+															"of": {
+																"$": "items"
+															},
+															"src": {
+																"$": "fullsize"
+															},
+															"alt": {
+																"$": "alt"
+															},
+															"group": {
+																"$": "title"
+															},
+															"exif": {
+																"$": "exif"
+															}
+														},
+														"galleries": {
+															"items": {
+																"$root": "joins.recent.items"
+															},
+															"uri": {
+																"$": "uri"
+															},
+															"title": {
+																"$": "title"
+															},
+															"cover": {
+																"$": ["items.0.fullsize", "items.0.thumb"]
+															},
+															"unless": {
+																"$": "space"
+															}
+														},
+														"suggest": {
+															"method": "social.grain.actor.searchActorsTypeahead",
+															"service": "did:web:grain.social#grain_appview",
+															"param": "q",
+															"params": {
+																"limit": 8
+															},
+															"items": "actors",
+															"did": "did",
+															"handle": "handle",
+															"name": "displayName",
+															"avatar": "avatar"
+														},
+														"warnings": [
+															{
+																"label": {
+																	"$w": "stories.addStory.fields.photos.warnings.nudity.label"
+																},
+																"value": {
+																	"$type": "com.atproto.label.defs#selfLabels",
+																	"values": [
+																		{
+																			"val": "nudity"
+																		}
+																	]
+																}
+															},
+															{
+																"label": {
+																	"$w": "stories.addStory.fields.photos.warnings.sexualContent.label"
+																},
+																"value": {
+																	"$type": "com.atproto.label.defs#selfLabels",
+																	"values": [
+																		{
+																			"val": "sexual"
+																		}
+																	]
+																}
+															},
+															{
+																"label": {
+																	"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
+																},
+																"value": {
+																	"$type": "com.atproto.label.defs#selfLabels",
+																	"values": [
+																		{
+																			"val": "gore"
+																		}
+																	]
+																}
+															}
+														],
+														"places": {
+															"$root": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
+														}
+													}
+												],
+												"given": {
+													"private": {
+														"$first": [
+															{
+																"$unless": [
+																	{
+																		"$unless": [
+																			{
+																				"$root": "joins.who.visibility"
+																			},
+																			"public"
+																		]
+																	},
+																	{
+																		"$root": "joins.who.did"
+																	}
+																]
+															},
+															null
+														]
+													}
+												},
+												"writes": [
+													{
+														"each": "photos",
+														"collection": "social.grain.story",
+														"space": {
+															"type": "social.grain.actor.private",
+															"at": {
+																"$value": "private"
+															}
+														},
+														"record": {
+															"media": {
+																"$item": "blob"
+															},
+															"alt": {
+																"$item": "alt"
+															},
+															"aspectRatio": {
+																"$item": "aspectRatio"
+															},
+															"labels": {
+																"$item": "labels"
+															},
+															"location": {
+																"$item": "location"
+															},
+															"address": {
+																"$item": "address"
+															},
+															"links": {
+																"$item": "links"
+															},
+															"createdAt": {
+																"$now": true
+															}
+														}
+													}
+												]
+											}
+										}
+									]
 								}
 							]
 						},
@@ -633,192 +843,396 @@
 					},
 					"children": [
 						{
-							"component": "Compose",
-							"props": {
-								"label": {
-									"$w": "stories.addStory.label"
-								},
-								"icon": "plus",
-								"style": "button",
-								"form": "story",
-								"title": {
-									"$w": "stories.addStory.title"
-								},
-								"send": {
-									"$w": "stories.addStory.storySend"
-								},
-								"fields": [
-									{
-										"name": "photos",
-										"kind": "photos",
+							"component": "Stack",
+							"props": { "when": { "$flag": "videoStories" } },
+							"children": [
+								{
+									"component": "Compose",
+									"props": {
 										"label": {
-											"$w": "stories.addStory.fields.photos.storyLabel"
+											"$w": "stories.addStory.label"
 										},
-										"required": true,
-										"min": 1,
-										"max": 10,
-										"alt": true,
-										"maxBytes": 1000000,
-										"maxSide": 2000,
-										"camera": true,
-										"exif": true,
-										"offer": {
-											"items": {
-												"$": "joins.recent.items"
-											},
-											"of": {
-												"$": "items"
-											},
-											"src": {
-												"$": "fullsize"
-											},
-											"alt": {
-												"$": "alt"
-											},
-											"group": {
-												"$": "title"
-											},
-											"exif": {
-												"$": "exif"
-											}
+										"icon": "plus",
+										"style": "button",
+										"form": "story",
+										"title": {
+											"$w": "stories.addStory.title"
 										},
-										"galleries": {
-											"items": {
-												"$": "joins.recent.items"
-											},
-											"uri": {
-												"$": "uri"
-											},
-											"title": {
-												"$": "title"
-											},
-											"cover": {
-												"$": ["items.0.fullsize", "items.0.thumb"]
-											},
-											"unless": {
-												"$": "space"
-											}
+										"send": {
+											"$w": "stories.addStory.storySend"
 										},
-										"suggest": {
-											"method": "social.grain.actor.searchActorsTypeahead",
-											"service": "did:web:grain.social#grain_appview",
-											"param": "q",
-											"params": {
-												"limit": 8
-											},
-											"items": "actors",
-											"did": "did",
-											"handle": "handle",
-											"name": "displayName",
-											"avatar": "avatar"
-										},
-										"warnings": [
+										"fields": [
 											{
+												"name": "photos",
+												"kind": "photos",
 												"label": {
-													"$w": "stories.addStory.fields.photos.warnings.nudity.label"
+													"$w": "stories.addStory.fields.photos.storyLabel"
 												},
-												"value": {
-													"$type": "com.atproto.label.defs#selfLabels",
-													"values": [
-														{
-															"val": "nudity"
-														}
-													]
-												}
-											},
-											{
-												"label": {
-													"$w": "stories.addStory.fields.photos.warnings.sexualContent.label"
+												"required": true,
+												"min": 1,
+												"max": 10,
+												"alt": true,
+												"maxBytes": 1000000,
+												"maxSide": 2000,
+												"camera": true,
+												"video": { "maxSeconds": 15, "maxBytes": 20000000 },
+												"exif": true,
+												"offer": {
+													"items": {
+														"$": "joins.recent.items"
+													},
+													"of": {
+														"$": "items"
+													},
+													"src": {
+														"$": "fullsize"
+													},
+													"alt": {
+														"$": "alt"
+													},
+													"group": {
+														"$": "title"
+													},
+													"exif": {
+														"$": "exif"
+													}
 												},
-												"value": {
-													"$type": "com.atproto.label.defs#selfLabels",
-													"values": [
-														{
-															"val": "sexual"
-														}
-													]
-												}
-											},
-											{
-												"label": {
-													"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
+												"galleries": {
+													"items": {
+														"$": "joins.recent.items"
+													},
+													"uri": {
+														"$": "uri"
+													},
+													"title": {
+														"$": "title"
+													},
+													"cover": {
+														"$": ["items.0.fullsize", "items.0.thumb"]
+													},
+													"unless": {
+														"$": "space"
+													}
 												},
-												"value": {
-													"$type": "com.atproto.label.defs#selfLabels",
-													"values": [
-														{
-															"val": "gore"
+												"suggest": {
+													"method": "social.grain.actor.searchActorsTypeahead",
+													"service": "did:web:grain.social#grain_appview",
+													"param": "q",
+													"params": {
+														"limit": 8
+													},
+													"items": "actors",
+													"did": "did",
+													"handle": "handle",
+													"name": "displayName",
+													"avatar": "avatar"
+												},
+												"warnings": [
+													{
+														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.nudity.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "nudity"
+																}
+															]
 														}
-													]
+													},
+													{
+														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.sexualContent.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "sexual"
+																}
+															]
+														}
+													},
+													{
+														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "gore"
+																}
+															]
+														}
+													}
+												],
+												"places": {
+													"$": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
 												}
 											}
 										],
-										"places": {
-											"$": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
-										}
-									}
-								],
-								"given": {
-									"private": {
-										"$first": [
-											{
-												"$unless": [
+										"given": {
+											"private": {
+												"$first": [
 													{
 														"$unless": [
 															{
-																"$": "joins.who.visibility"
+																"$unless": [
+																	{
+																		"$": "joins.who.visibility"
+																	},
+																	"public"
+																]
 															},
-															"public"
+															{
+																"$": "joins.who.did"
+															}
 														]
 													},
-													{
-														"$": "joins.who.did"
-													}
+													null
 												]
-											},
-											null
-										]
-									}
-								},
-								"writes": [
-									{
-										"each": "photos",
-										"collection": "social.grain.story",
-										"space": {
-											"type": "social.grain.actor.private",
-											"at": {
-												"$value": "private"
 											}
 										},
-										"record": {
-											"media": {
-												"$item": "blob"
-											},
-											"alt": {
-												"$item": "alt"
-											},
-											"aspectRatio": {
-												"$item": "aspectRatio"
-											},
-											"labels": {
-												"$item": "labels"
-											},
-											"location": {
-												"$item": "location"
-											},
-											"address": {
-												"$item": "address"
-											},
-											"links": {
-												"$item": "links"
-											},
-											"createdAt": {
-												"$now": true
+										"writes": [
+											{
+												"each": "photos",
+												"collection": "social.grain.story",
+												"space": {
+													"type": "social.grain.actor.private",
+													"at": {
+														"$value": "private"
+													}
+												},
+												"record": {
+													"media": {
+														"$item": "blob"
+													},
+													"alt": {
+														"$item": "alt"
+													},
+													"aspectRatio": {
+														"$item": "aspectRatio"
+													},
+													"labels": {
+														"$item": "labels"
+													},
+													"location": {
+														"$item": "location"
+													},
+													"address": {
+														"$item": "address"
+													},
+													"links": {
+														"$item": "links"
+													},
+													"video": {
+														"$item": "video"
+													},
+													"createdAt": {
+														"$now": true
+													}
+												}
 											}
-										}
+										]
 									}
-								]
-							}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": { "unless": { "$flag": "videoStories" } },
+							"children": [
+								{
+									"component": "Compose",
+									"props": {
+										"label": {
+											"$w": "stories.addStory.label"
+										},
+										"icon": "plus",
+										"style": "button",
+										"form": "story",
+										"title": {
+											"$w": "stories.addStory.title"
+										},
+										"send": {
+											"$w": "stories.addStory.storySend"
+										},
+										"fields": [
+											{
+												"name": "photos",
+												"kind": "photos",
+												"label": {
+													"$w": "stories.addStory.fields.photos.storyLabel"
+												},
+												"required": true,
+												"min": 1,
+												"max": 10,
+												"alt": true,
+												"maxBytes": 1000000,
+												"maxSide": 2000,
+												"camera": true,
+												"exif": true,
+												"offer": {
+													"items": {
+														"$": "joins.recent.items"
+													},
+													"of": {
+														"$": "items"
+													},
+													"src": {
+														"$": "fullsize"
+													},
+													"alt": {
+														"$": "alt"
+													},
+													"group": {
+														"$": "title"
+													},
+													"exif": {
+														"$": "exif"
+													}
+												},
+												"galleries": {
+													"items": {
+														"$": "joins.recent.items"
+													},
+													"uri": {
+														"$": "uri"
+													},
+													"title": {
+														"$": "title"
+													},
+													"cover": {
+														"$": ["items.0.fullsize", "items.0.thumb"]
+													},
+													"unless": {
+														"$": "space"
+													}
+												},
+												"suggest": {
+													"method": "social.grain.actor.searchActorsTypeahead",
+													"service": "did:web:grain.social#grain_appview",
+													"param": "q",
+													"params": {
+														"limit": 8
+													},
+													"items": "actors",
+													"did": "did",
+													"handle": "handle",
+													"name": "displayName",
+													"avatar": "avatar"
+												},
+												"warnings": [
+													{
+														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.nudity.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "nudity"
+																}
+															]
+														}
+													},
+													{
+														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.sexualContent.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "sexual"
+																}
+															]
+														}
+													},
+													{
+														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "gore"
+																}
+															]
+														}
+													}
+												],
+												"places": {
+													"$": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
+												}
+											}
+										],
+										"given": {
+											"private": {
+												"$first": [
+													{
+														"$unless": [
+															{
+																"$unless": [
+																	{
+																		"$": "joins.who.visibility"
+																	},
+																	"public"
+																]
+															},
+															{
+																"$": "joins.who.did"
+															}
+														]
+													},
+													null
+												]
+											}
+										},
+										"writes": [
+											{
+												"each": "photos",
+												"collection": "social.grain.story",
+												"space": {
+													"type": "social.grain.actor.private",
+													"at": {
+														"$value": "private"
+													}
+												},
+												"record": {
+													"media": {
+														"$item": "blob"
+													},
+													"alt": {
+														"$item": "alt"
+													},
+													"aspectRatio": {
+														"$item": "aspectRatio"
+													},
+													"labels": {
+														"$item": "labels"
+													},
+													"location": {
+														"$item": "location"
+													},
+													"address": {
+														"$item": "address"
+													},
+													"links": {
+														"$item": "links"
+													},
+													"createdAt": {
+														"$now": true
+													}
+												}
+											}
+										]
+									}
+								}
+							]
 						}
 					]
 				},

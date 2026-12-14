@@ -1,3 +1,4 @@
 /* The permission prompts iOS shows for Grain, in Japanese: every other word is grain.social's. */
-"NSCameraUsageDescription" = "Grainはストーリーズ用の写真を撮るためにカメラを使用します。";
+"NSCameraUsageDescription" = "Grainはストーリーズ用の写真や動画を撮るためにカメラを使用します。";
+"NSMicrophoneUsageDescription" = "Grainはストーリーズの動画の音声を録音するためにマイクを使用します。";
 "NSLocalNetworkUsageDescription" = "Grainは、Macで実行しているサーバーなど、ローカルネットワーク上のHUDサーバーに接続します。";

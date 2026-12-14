@@ -9,6 +9,9 @@
          `capture` input, as Android requires of an app declaring it. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- RECORD_AUDIO: a story clip's sound, from the same live camera in the page, granted
+         and asked for as CAMERA is. Refused, the page records the clip silent. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Push's notifications, asked for once someone signs in (Android 13 on). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

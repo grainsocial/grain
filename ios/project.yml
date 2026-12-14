@@ -42,10 +42,12 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Grain reaches a HUD server on your local network, as one you run on your Mac.
-        # A story's photos, taken with the camera: the story composer's live camera in the page
-        # (getUserMedia), which the shell grants the app's own pages, or the page's file input,
-        # which WebKit captures.
-        NSCameraUsageDescription: Grain uses your camera to take photos for your story.
+        # A story's photos and clips, taken with the camera: the story composer's live camera in
+        # the page (getUserMedia), which the shell grants the app's own pages, or the page's file
+        # input, which WebKit captures. A clip's sound comes from the microphone, granted the same
+        # way; refused, the clip is recorded silent.
+        NSCameraUsageDescription: Grain uses your camera to take photos and videos for your story.
+        NSMicrophoneUsageDescription: Grain uses your microphone to record sound for your story's videos.
         ITSAppUsesNonExemptEncryption: false
         # The languages Grain reads in, as web/words/grain.social/ has them
         # (check-apps.mjs holds this list to them): iOS offers them in
