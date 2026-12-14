@@ -16,6 +16,7 @@
 pub mod backfill;
 pub mod chat;
 pub mod classify;
+pub mod csam;
 pub mod edge;
 pub mod flags;
 pub mod graph;
@@ -60,6 +61,9 @@ pub struct Index {
     /// Where the CDN's keeper is told what to warm and forget
     /// ([`Index::edge_to`]).
     edge: std::sync::OnceLock<tokio::sync::mpsc::Sender<edge::Change>>,
+    /// Where the records live paths put new or changed with an image are
+    /// told, for the scans against known CSAM ([`Index::scan_to`]).
+    scanning: std::sync::OnceLock<tokio::sync::mpsc::Sender<String>>,
     /// Where the keeper of stories' clips at Bunny Stream is told what to
     /// give it ([`Index::video_to`]).
     video: std::sync::OnceLock<tokio::sync::mpsc::Sender<video::Change>>,
@@ -309,6 +313,7 @@ impl Index {
             arrivals: std::sync::OnceLock::new(),
             classifying: std::sync::OnceLock::new(),
             edge: std::sync::OnceLock::new(),
+            scanning: std::sync::OnceLock::new(),
             video: std::sync::OnceLock::new(),
             video_deleting: tokio::sync::Notify::new(),
             declared: tokio::sync::Notify::new(),

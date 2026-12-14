@@ -7,7 +7,9 @@
 //!   of lists, from grain's labeler ([`unhidden`]) or its author
 //!   ([`unhidden_by_author`]), though one asked for by its URI still
 //!   answers, with its labels, for the client to warn of; but not one an
-//!   admin took down ([`not_taken_down`]), which answers no one.
+//!   admin took down ([`not_taken_down`]), which answers no one, nor one
+//!   an open report holds while a person decides ([`unheld`]), as a
+//!   known-CSAM match does ([`crate::csam`]).
 //! - Accounts that block each other see nothing of one another
 //!   ([`unblocked`]), and one the viewer muted is left out of feeds and
 //!   lists of content ([`unmuted`]), as is a gallery in the pool of a
@@ -19,7 +21,7 @@
 //! for no row, so the same SQL leaves out nothing for a caller who did not
 //! say who they are.
 
-pub use crate::index::schema::{HIDDEN_LABELS, not_taken_down, shown, unhidden};
+pub use crate::index::schema::{HIDDEN_LABELS, not_taken_down, shown, unheld, unhidden};
 
 /// SQL that holds where neither the account `did` nor `viewer` blocks
 /// the other.
@@ -66,12 +68,15 @@ fn hidden_list() -> String {
 }
 
 /// SQL that holds where no label of grain's stands on the subject `uri`,
-/// whatever it says: for what can neither blur nor warn, such as a card.
+/// whatever it says, and no report holds it ([`unheld`]): for what can
+/// neither blur nor warn, such as a card.
 pub fn unlabeled(uri: &str) -> String {
     format!(
         "NOT EXISTS (SELECT 1 FROM label l WHERE l.uri = {uri} AND l.neg = 0
            AND (l.exp IS NULL OR l.exp > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
            AND NOT EXISTS (SELECT 1 FROM label n WHERE n.uri = l.uri AND n.val = l.val
-             AND (n.cts > l.cts OR (n.cts = l.cts AND n.id > l.id))))"
+             AND (n.cts > l.cts OR (n.cts = l.cts AND n.id > l.id))))
+         AND {}",
+        unheld(uri)
     )
 }

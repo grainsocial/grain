@@ -1,4 +1,4 @@
-_Last Updated: December 4, 2026_
+_Last Updated: December 12, 2026_
 
 ## Our commitment
 
@@ -35,6 +35,12 @@ Messages don't have a report control yet. To report a message, write to [support
 You can also write to [support@grain.social](mailto:support@grain.social) at any time. We accept reports from anyone, whether or not they hold a Grain account.
 
 Please do not download, save, or forward suspected child sexual abuse material in order to report it. Send us the link or the account name and we will take it from there.
+
+## Detecting known material
+
+Chad Miller (Grain Social) accesses Shield by Project Arachnid (https://projectarachnid.ca), a program of the Canadian Centre for Child Protection Inc., to facilitate the detection and removal of child sexual abuse material and harmful-abusive material of children and survivors of child sexual abuse on its services.
+
+Each new photo, story picture and avatar, and those posted before these checks began, is checked against a list of known material by a fingerprint that Grain's servers compute from it. The picture itself is never sent. A picture that matches is hidden at once and reported to our moderation queue, where a person reviews it. Fingerprints are checked again as the list grows.
 
 ## How we respond
 

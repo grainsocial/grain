@@ -1,8 +1,9 @@
 //! `grain-serve`: listens where `--listen` says, 127.0.0.1:2600 unless
 //! given, keeping the index at `--index`, backfilled when `--backfill`
 //! names directories and fed from `--jetstream` when that names one,
-//! pushing by APNs and FCM when their key files are named, and taking
-//! service tokens for the DID of `--public-url` when given
+//! pushing by APNs and FCM when their key files are named, checking
+//! images against known CSAM when Arachnid Shield's user is named, and taking service
+//! tokens for the DID of `--public-url` when given
 //! ([`grain_serve::Settings`], [`grain_serve::USAGE`]).
 
 use anyhow::Context;
@@ -41,7 +42,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
-    let app = settings.app(Ctx::new(Env::from_process()))?;
+    let app = Arc::new(settings.app(Ctx::new(Env::from_process()))?);
     settings.warn();
     if let Some(backfill) = settings.backfill(&app)? {
         tokio::spawn(backfill.run());
@@ -50,6 +51,7 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     settings.push(&app)?;
     settings.classify(&app);
     settings.edge(&app);
+    settings.csam(&app)?;
     settings.follow(&app)?;
     if let Some(index) = &app.index {
         grain_serve::read::photographer::start(index.clone());
@@ -70,7 +72,6 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     tokio::spawn(grain_serve::telemetry::summaries(
         grain_serve::telemetry::SUMMARY,
     ));
-    let app = Arc::new(app);
     grain_serve::groups::sync::start(app.clone());
     grain_serve::chat::sync::start(app.clone());
     grain_serve::private::sync::start(app.clone());

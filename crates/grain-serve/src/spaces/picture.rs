@@ -26,8 +26,9 @@ pub const PATH: &str = "/group-picture/{authority}/{kind}/{repo}/{cid}/{until}/{
 
 /// The file `cid` that `repo` holds in `authority`'s space of `kind`: a
 /// group's meta space (`meta`) or pool (`pool`), or a private account's
-/// (`private`); none for any other kind.
-async fn blob(
+/// (`private`); none for any other kind. The scans against known CSAM read
+/// a private account's pictures so too ([`crate::csam`]).
+pub(crate) async fn blob(
     app: &App,
     authority: &str,
     kind: &str,

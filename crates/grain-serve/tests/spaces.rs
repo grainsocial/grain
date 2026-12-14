@@ -3,13 +3,16 @@
 //! post into a group's members-only pool; groups, read from their group
 //! host ([`groups`]); one-to-one conversations, read as a member under
 //! grain-serve's own DID ([`chat`]), whose world the tests of stories'
-//! clips play in too (`videos.rs`); and private accounts, read so too
-//! ([`private`]).
+//! clips play in too (`videos.rs`); private accounts, read so too
+//! ([`private`]); and the scans against known CSAM of what accounts post
+//! there and in public, in the same world ([`csam`]).
 
 use crate::{net, site};
 
 #[path = "chat/mod.rs"]
 pub(crate) mod chat;
+#[path = "csam/mod.rs"]
+mod csam;
 #[path = "groups/mod.rs"]
 mod groups;
 #[path = "private/mod.rs"]

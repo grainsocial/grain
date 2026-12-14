@@ -47,6 +47,8 @@ GRAIN_APNS_KEY_FILE=/data/certs/AuthKey.p8
 GRAIN_FCM_KEY_FILE=/data/certs/firebase.json
 CLOUDFLARE_ACCOUNT_ID=<id>
 CLOUDFLARE_AI_TOKEN=<token>    # Workers AI only, for Clef
+ARACHNID_SHIELD_USERNAME=<user>  # Arachnid Shield's API user, from C3P
+ARACHNID_SHIELD_PASSWORD=<pass>  # its password: both or neither
 ```
 
 What is not a secret is a flag in `docker-compose.yml`, set from `.env`
@@ -55,7 +57,14 @@ deploy.sh's header lists them). Empty turns a part off. Without
 `BUNNY_API_KEY`, the CDN is still warmed with what arrives, and purged of
 nothing (`crates/grain-serve/src/edge.rs`). Without the `BUNNY_STREAM_*`,
 no story's clip is given to Bunny Stream, and each is its cover
-(`docs/video.md`).
+(`docs/video.md`). Without the
+`ARACHNID_SHIELD_*` pair, no image is hashed or checked; with one of the
+two alone, serve refuses to start; with both, serve checks each new
+image's PDQ hash against known CSAM with Arachnid Shield, sweeps all it
+holds daily for what it has not hashed (what it held before, what
+backfill puts), and holds a match for review (`docs/csam.md`).
+Shield's own URL is the default;
+`--arachnid-url` names another, as the tests' stand-in.
 
 ### The proxy
 

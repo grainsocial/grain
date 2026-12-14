@@ -1,4 +1,4 @@
-_Last Updated: December 4, 2026_
+_Last Updated: December 12, 2026_
 
 ## Who this covers
 
@@ -57,7 +57,7 @@ Grain doesn't yet let you delete a conversation, and deleting your account doesn
 - **Messages:** a copy of each conversation Grain can read, and when you last read each (see Messages).
 - **Push:** the device token and platform for each device you turn notifications on for (see Notifications below).
 - **Reports:** what you reported, the reason you chose, what you wrote, and your account; for a message, it and the messages around it (see Messages).
-- **Moderation:** the labels and takedowns we give out, and the scores described under Moderation below.
+- **Moderation:** the labels and takedowns we give out, the scores described under Moderation below, and a fingerprint of each picture checked, also described there.
 
 Grain also keeps the Bluesky posts and Bluesky follows of accounts that use Grain. These are public records. We use them to find a gallery's cross-post on Bluesky and to suggest people to follow.
 
@@ -95,6 +95,8 @@ To help moderators find spam, scams, impersonation and nudity, Grain sends some 
 
 Grain keeps each score with what was scored. A score never removes or hides anything by itself. A high score files a report, and a person reviews it. Accounts bridged from the fediverse by Bridgy Fed have their posts labelled as spam automatically.
 
+Grain also checks each new photo, story picture and avatar, and those posted before these checks began, against a list of known child sexual abuse material, as described under Who else handles data. Grain's servers compute a fingerprint of the picture (a PDQ hash), and only that fingerprint is sent for the check, never the picture. A picture that matches is hidden at once and reported, and a person reviews it. Grain keeps each picture's fingerprint while a post in its index shows the picture, so that it can check it again as the list grows. What the check found about a picture is kept with its report, for the person who reviews it.
+
 We keep reports, labels and takedowns, including after either account is deleted, so that we can enforce our rules.
 
 ## Notifications
@@ -123,6 +125,7 @@ We do not serve ads, use third-party tracking, or sell user data.
 - **Resend** sends email for accounts on our PDS.
 - **typeahead.waow.tech** suggests accounts as you type a handle to sign in.
 - **Bluesky** relays the network that Grain reads. Grain also searches for accounts through Bluesky's public API.
+- Chad Miller (Grain Social) accesses Shield by Project Arachnid (https://projectarachnid.ca), a program of the Canadian Centre for Child Protection Inc., to facilitate the detection and removal of child sexual abuse material and harmful-abusive material of children and survivors of child sexual abuse on its services. It receives only the fingerprints Grain's servers compute of the pictures checked, never the pictures, as described under Moderation.
 - **Germ:** when an account says on its profile that it takes messages on Germ, Grain shows a Message on Germ button. The button opens Germ, a separate service with its own policy.
 
 ## How long we keep data
@@ -132,6 +135,7 @@ We do not serve ads, use third-party tracking, or sell user data.
 - Story views: a week.
 - Logs: up to 30 days.
 - Backups: taken nightly and kept for 14 days.
+- Picture fingerprints: while a post in Grain's index shows the picture.
 - Reports, labels, takedowns and moderation scores: kept, as described under Moderation.
 
 ## Deleting your account

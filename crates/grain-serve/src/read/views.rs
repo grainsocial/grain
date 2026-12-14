@@ -116,9 +116,16 @@ pub fn ago(micros: u64) -> String {
 const HANDLES_SQL: &str =
     "SELECT did, handle FROM repo WHERE did IN (SELECT value FROM json_each(?1))";
 
-/// The profile record of each of `?1`.
-const PROFILES_SQL: &str =
-    "SELECT * FROM profile p WHERE p.did IN (SELECT value FROM json_each(?1)) ORDER BY p.uri";
+/// The profile record of each of `?1` that no report holds
+/// ([`super::moderation::unheld`]): one held is drawn as none, its avatar
+/// with it, until a person decides.
+fn profiles_sql() -> String {
+    format!(
+        "SELECT * FROM profile p WHERE p.did IN (SELECT value FROM json_each(?1)) AND {}
+         ORDER BY p.uri",
+        super::moderation::unheld("p.uri")
+    )
+}
 
 /// The labels standing on each of `?1` at `?2`.
 const LABELS_SQL: &str = "SELECT l.src, l.uri, l.val, l.cts, l.exp FROM label l
@@ -190,7 +197,7 @@ impl Reader<'_> {
         let dids = list(wanted);
         let handles: Vec<(String, Option<String>)> = self.all(HANDLES_SQL, [&dids])?;
         let handles: HashMap<String, Option<String>> = handles.into_iter().collect();
-        let profiles = self.rows::<Profile>(PROFILES_SQL, [&dids])?;
+        let profiles = self.rows::<Profile>(&profiles_sql(), [&dids])?;
         let mut profiles: HashMap<String, Row<Profile>> =
             profiles.into_iter().map(|p| (p.did.clone(), p)).collect();
         Ok(wanted
@@ -1026,7 +1033,7 @@ pub fn private_latest_comments_sql() -> String {
 pub fn queries() -> Vec<String> {
     let mut queries: Vec<String> = [
         HANDLES_SQL,
-        PROFILES_SQL,
+        &profiles_sql(),
         LABELS_SQL,
         SELF_LABELS_SQL,
         VIEWER_FAVORITES_SQL,

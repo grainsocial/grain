@@ -128,6 +128,41 @@ fn says_it_cannot_follow_jetstream_without_an_index() {
 }
 
 #[test]
+fn refuses_half_of_arachnid_shields_user_and_one_it_cannot_report_for() {
+    const USERNAME: &str = "ARACHNID_SHIELD_USERNAME";
+    const PASSWORD: &str = "ARACHNID_SHIELD_PASSWORD";
+    let listen = || format!("127.0.0.1:{}", free_port());
+    for (set, unset) in [(USERNAME, PASSWORD), (PASSWORD, USERNAME)] {
+        let out = Command::new(env!("CARGO_BIN_EXE_grain-serve"))
+            .args(["--listen", &listen()])
+            .env(set, "half")
+            .env_remove(unset)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(said.contains("go together"), "{said}");
+    }
+    // Both, on a server with no DID to file its reports by: it stops,
+    // saying so, never the password.
+    let dir = tempfile::tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_grain-serve"))
+        .args(["--listen", &listen(), "--index"])
+        .arg(dir.path().join("index.db"))
+        .env(USERNAME, "grain")
+        .env(PASSWORD, "shield-sekrit")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("--public-url, whose DID files its reports"),
+        "{said}"
+    );
+    assert!(!said.contains("shield-sekrit"), "{said}");
+}
+
+#[test]
 fn gives_its_usage_for_what_it_does_not_take() {
     let out = Command::new(env!("CARGO_BIN_EXE_grain-serve"))
         .args(["--listen"])

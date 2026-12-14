@@ -28,7 +28,9 @@
 //! Nothing of an account taken down, or gone from its host, is scored,
 //! and nothing of one that a report or a label ever said was about the
 //! safety of children ([`Index::may_classify`]): that is for a person to
-//! judge, and is never handed to a model.
+//! judge, and is never handed to a model. Matching hashes against known
+//! CSAM ([`crate::csam`]) is no model, and checks such an account's images
+//! as any.
 //!
 //! Bridged accounts are the exception that acts: a gallery, story or
 //! comment Bridgy Fed writes for one is labeled `spam`, which hides it, as

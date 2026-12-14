@@ -176,7 +176,10 @@ impl Index {
     /// ([`Index::child_safety`]: a report by its label or its reason type,
     /// in any state, or a `csae` label, negated since or not, or its
     /// author's own). What a report or label of that is about is for a
-    /// person to judge, and is never handed to a model.
+    /// person to judge, and is never handed to a model. The scans against
+    /// known CSAM ([`crate::csam`]) still hash its images: a hash checked
+    /// against a list of known images is no model's judgment, and an
+    /// account already reported is where finding more matters most.
     pub fn may_classify(&self, did: &str) -> rusqlite::Result<bool> {
         let shown: bool = {
             let db = self.db.lock().unwrap();

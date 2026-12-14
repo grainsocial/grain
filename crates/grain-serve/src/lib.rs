@@ -24,6 +24,7 @@ pub mod backfill;
 pub mod cdn;
 pub mod chat;
 pub mod classify;
+pub mod csam;
 pub mod did;
 pub mod edge;
 pub mod flags;
@@ -95,11 +96,12 @@ pub const FLAGS: &[&str] = &[
     "--hud-url",
     "--hud-did",
     "--bunny-stream-api",
+    "--arachnid-url",
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>] [--bunny-stream-api <https://api>]
-environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, BUNNY_STREAM_LIBRARY, BUNNY_STREAM_KEY, BUNNY_STREAM_CDN, BUNNY_STREAM_TOKEN_KEY, BUNNY_STREAM_WEBHOOK_SECRET, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, RUST_LOG";
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>] [--bunny-stream-api <https://api>] [--arachnid-url <https://host>]
+environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, BUNNY_STREAM_LIBRARY, BUNNY_STREAM_KEY, BUNNY_STREAM_CDN, BUNNY_STREAM_TOKEN_KEY, BUNNY_STREAM_WEBHOOK_SECRET, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, ARACHNID_SHIELD_USERNAME, ARACHNID_SHIELD_PASSWORD, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
 /// secrets, key files and who its admins are, its environment.
@@ -196,6 +198,12 @@ pub struct Settings {
     /// `--hud-url` and `--hud-did`: the HUD that keeps Grain's feature
     /// flags, which grain-serve reads ([`flags`]). None gates nothing.
     pub hud: Option<flags::Hud>,
+    /// `ARACHNID_SHIELD_USERNAME` and `ARACHNID_SHIELD_PASSWORD` from the
+    /// environment, both or neither, and `--arachnid-url`
+    /// ([`csam::arachnid::Config::given`]): Arachnid Shield, which images'
+    /// PDQ hashes are checked with against known CSAM ([`csam`]).
+    /// None checks none.
+    pub arachnid: Option<csam::arachnid::Config>,
     /// `BUNNY_STREAM_*` from the environment, and `--bunny-stream-api`
     /// ([`video::Library::given`]): the Bunny Stream library stories'
     /// clips are given to, to play. None gives it nothing: a story with a
@@ -283,6 +291,7 @@ impl Settings {
                 (None, None) => None,
                 _ => return Err("--hud-url and --hud-did go together".into()),
             },
+            arachnid: csam::arachnid::Config::given(given)?,
             videos: video::Library::given(get)?,
         })
     }
@@ -391,6 +400,25 @@ impl Settings {
             sweep: self.classify_galleries.unwrap_or(0),
         };
         classify.start()
+    }
+
+    /// Starts the scans of `app`'s index against known CSAM, on the
+    /// runtime this is called on, as these settings name the services
+    /// ([`csam`]); whether they name one. Refused for a server with no
+    /// index or no DID, which files the reports of what matches.
+    pub fn csam(&self, app: &Arc<App>) -> anyhow::Result<bool> {
+        let Some(arachnid) = self.arachnid.clone() else {
+            return Ok(false);
+        };
+        let url = arachnid.url.clone();
+        let timing = csam::Timing::default();
+        let Some(scanner) = csam::Scanner::new(app.clone(), arachnid, timing) else {
+            bail!(
+                "ARACHNID_SHIELD_USERNAME needs --index, and --public-url, whose DID files its reports"
+            );
+        };
+        tracing::info!(%url, "csam: checking images with Arachnid Shield");
+        Ok(scanner.start())
     }
 
     /// Starts keeping `app`'s CDN as its index says ([`edge`]), on the

@@ -83,6 +83,8 @@
 //!   whether it is `open`, `resolved` or `dismissed`, by whom and when;
 //!   for a message, the `messages` around it as Grain held them then, and
 //!   for a record in a private account's space, the `records` reported;
+//!   and whether it holds its subject out of view while open (`hold`), as
+//!   one a known-CSAM match files does ([`crate::csam`]);
 //! - `moderation_notice`, what grain's moderators decided that concerns
 //!   an account, as a notification to it ([`super::moderation`]);
 //! - `chat_takedown`, what an admin took down in a conversation: a
@@ -120,6 +122,13 @@
 //! subject ([`crate::index::classify`]), which scoring again would make,
 //! at the cost of asking Clef again.
 //!
+//! `csam_scan`, `csam_subject` and `csam_sweep` are neither: each image's
+//! PDQ hash, as grain-serve computed it, when a list of known CSAM was last
+//! checked for it and which service it matched, if one did, the records
+//! that carry it, and how far the sweep of the index's images has come
+//! ([`crate::index::csam`]), which hashing every image again would
+//! make.
+//!
 //! A migration may drop and remake a record table, which backfill refills;
 //! these it only alters in place.
 //!
@@ -146,7 +155,7 @@
 /// A step is only ever appended: one that has run is never changed.
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
-    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39,
+    V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
 ];
 
 const V1: &str = "
@@ -513,19 +522,21 @@ pub fn shown(did: &str) -> String {
 }
 
 /// SQL that holds where the subject `uri` carries no label of
-/// [`HIDDEN_LABELS`] that stands: one whose latest word is not a negation.
+/// [`HIDDEN_LABELS`] that stands, one whose latest word is not a negation,
+/// and is held by no report ([`unheld`]).
 pub fn unhidden(uri: &str) -> String {
     none_standing(uri, &HIDDEN_LABELS)
 }
 
-/// SQL that holds where no admin took the record `uri` down: no
-/// `!takedown` on it stands. What one took down answers no one, even
-/// asked for by its URI.
+/// SQL that holds where no admin took the record `uri` down, no
+/// `!takedown` on it standing, and no report holds it ([`unheld`]). What
+/// one took down answers no one, even asked for by its URI.
 pub fn not_taken_down(uri: &str) -> String {
     none_standing(uri, &[super::moderation::TAKEDOWN])
 }
 
-/// SQL that holds where no label of `vals` stands on the subject `uri`.
+/// SQL that holds where no label of `vals` stands on the subject `uri`,
+/// and no report holds it ([`unheld`]).
 fn none_standing(uri: &str, vals: &[&str]) -> String {
     let vals = vals
         .iter()
@@ -535,7 +546,21 @@ fn none_standing(uri: &str, vals: &[&str]) -> String {
     format!(
         "NOT EXISTS (SELECT 1 FROM label l WHERE l.uri = {uri} AND l.val IN ({vals})
            AND l.neg = 0 AND NOT EXISTS (SELECT 1 FROM label n WHERE n.uri = l.uri
-             AND n.val = l.val AND n.neg = 1 AND n.cts > l.cts))"
+             AND n.val = l.val AND n.neg = 1 AND n.cts > l.cts))
+         AND {}",
+        unheld(uri)
+    )
+}
+
+/// SQL that holds where no open report holds the subject `uri` out of
+/// view (`report.hold`): as one a known-CSAM match files does
+/// ([`crate::csam`]), until a person closes it. It hides as a takedown
+/// does, from lists and from one asking for it by its URI, but is no
+/// admin's takedown: dismissing the report shows it again.
+pub fn unheld(uri: &str) -> String {
+    format!(
+        "NOT EXISTS (SELECT 1 FROM report held WHERE held.subject_uri = {uri}
+           AND held.hold = 1 AND held.status = 'open')"
     )
 }
 
@@ -1184,4 +1209,31 @@ CREATE TABLE video_delete (
   due INTEGER NOT NULL
 );
 CREATE INDEX video_delete_due ON video_delete (due);
+";
+
+/// Checks against lists of known CSAM ([`crate::csam`],
+/// [`super::csam`]): each image blob's PDQ hash, by its CID and its part
+/// (0 for a picture; a video's keyframes by their order), with when it was
+/// hashed, when the service last answered for it (`scanned_at`), the
+/// service it matched then, if it did (`matched_by`, by its name; null for
+/// no match, or before it is first answered), and when
+/// it is next sent (`due_at`); the records that carry each blob
+/// (`csam_subject`); how far the sweep of the index's images has come
+/// (`csam_sweep`), each source it reads by the key it read last and when
+/// it was done, null while it is read; and `report.hold`, a report that
+/// holds its subject out of view while it is open, which a match files,
+/// with the partial index every read's check of it asks.
+const V40: &str = "
+CREATE TABLE csam_scan (
+  cid TEXT NOT NULL, part INTEGER NOT NULL, pdq TEXT NOT NULL, hashed_at TEXT NOT NULL,
+  scanned_at TEXT, matched_by TEXT, due_at TEXT NOT NULL,
+  PRIMARY KEY (cid, part)) WITHOUT ROWID;
+CREATE INDEX csam_scan_due ON csam_scan (due_at);
+CREATE TABLE csam_subject (
+  cid TEXT NOT NULL, uri TEXT NOT NULL, did TEXT NOT NULL,
+  PRIMARY KEY (cid, uri)) WITHOUT ROWID;
+CREATE TABLE csam_sweep (
+  source TEXT PRIMARY KEY, after TEXT NOT NULL, done_at TEXT) WITHOUT ROWID;
+ALTER TABLE report ADD COLUMN hold INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX report_held ON report (subject_uri) WHERE hold = 1 AND status = 'open';
 ";

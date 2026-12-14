@@ -27,6 +27,11 @@ futures = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 png = "0.18.1"
 p256 = { version = "0.14", features = ["ecdsa"] }
+# PDQ, Meta's perceptual hash, computed here for the checks against known
+# CSAM (crates/grain-serve/src/csam): darwinium's port, bit for bit Meta's
+# Java on the image it is given. It decodes with an older `image` of its
+# own; grain-serve decodes with the one above and hands it pixels.
+pdqhash = "0.1.1"
 rand_core = { version = "0.6", features = ["getrandom"] }
 ring = "0.17"
 reqwest = { version = "0.12", default-features = false, features = [

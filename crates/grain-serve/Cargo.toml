@@ -24,6 +24,7 @@ form_urlencoded.workspace = true
 futures.workspace = true
 image.workspace = true
 p256.workspace = true
+pdqhash.workspace = true
 reqwest.workspace = true
 resvg.workspace = true
 ring.workspace = true

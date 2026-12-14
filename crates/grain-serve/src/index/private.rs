@@ -167,17 +167,19 @@ pub fn record_uri(r: &str) -> String {
 
 /// SQL that holds where `r`, a row of `private_record`, shows: no
 /// `!takedown` label standing in its space, nor an admin's takedown
-/// (`private_takedown`), hides it, the space, or its author, and its author
-/// is an account Grain shows, neither taken down here nor gone or
-/// deactivated at its host.
+/// (`private_takedown`), hides it, the space, or its author, no open
+/// report holds it ([`super::schema::unheld`]), and its author is an
+/// account Grain shows, neither taken down here nor gone or deactivated at
+/// its host.
 pub fn shown(r: &str) -> String {
     format!(
         "NOT EXISTS (SELECT 1 FROM private_label spl WHERE spl.account = {r}.account
            AND spl.subject IN ({uri}, {r}.did, 'at:space/' || {r}.account || '/{KIND}/{KEY}'))
          AND NOT EXISTS (SELECT 1 FROM private_takedown spt WHERE spt.account = {r}.account
            AND spt.subject IN ({uri}, {r}.did, 'at:space/' || {r}.account || '/{KIND}/{KEY}'))
-         AND {author}",
+         AND {held} AND {author}",
         uri = record_uri(r),
+        held = super::schema::unheld(&record_uri(r)),
         author = super::schema::shown(&format!("{r}.did")),
     )
 }
@@ -708,7 +710,8 @@ impl Index {
     /// time). Where that changed what is kept, it is logged to those the
     /// space shows to ([`space_changed`]); each favorite or comment new to
     /// the index, to whom it notifies ([`private_notified`]), and pushed
-    /// ([`Index::to_push`]), so that one read again is neither.
+    /// ([`Index::to_push`]), so that one read again is neither; and each
+    /// photo or story new or changed, scanned ([`Index::to_scan`]).
     pub fn keep_private_repo(
         &self,
         account: &str,
@@ -726,13 +729,19 @@ impl Index {
             (collection == STORY).then(|| uri_of(account, repo, collection, rkey))
         };
         // Of a record put, whether it changed what is kept; one new to the
-        // index noted in `new`.
+        // index noted in `new`, and one with an image new or changed, in
+        // `scan`.
         let mut new: Vec<(String, String)> = Vec::new();
+        let mut scan: Vec<String> = Vec::new();
         let mut kept = |r: &Record, held: Option<&str>| {
             if held.is_none() {
                 new.push((r.collection.clone(), r.rkey.clone()));
             }
-            held != Some(r.cid.as_str())
+            let changed = held != Some(r.cid.as_str());
+            if changed && super::edge::image_column(&r.collection).is_some() {
+                scan.push(uri_of(account, repo, &r.collection, &r.rkey));
+            }
+            changed
         };
         match records {
             Records::Whole(all) => {
@@ -817,6 +826,7 @@ impl Index {
         tx.commit()?;
         drop(db);
         arrived.iter().for_each(|uri| self.to_push(uri));
+        scan.iter().for_each(|uri| self.to_scan(uri));
         for uri in stories {
             self.to_video(super::video::Change::Upload(uri));
         }

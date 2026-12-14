@@ -52,8 +52,9 @@ const ALSO: &[(&str, &str, &str)] = &[(
     "json_extract(video, '$.overlay')",
 )];
 
-/// The table and blob column of `collection`'s image, if it has one.
-fn image_column(collection: &str) -> Option<(&'static str, &'static str)> {
+/// The table and blob column of `collection`'s image, if it has one: the
+/// column named as the record's field.
+pub(super) fn image_column(collection: &str) -> Option<(&'static str, &'static str)> {
     let found = IMAGES.iter().find(|(c, _, _)| *c == collection);
     found.map(|(_, table, column)| (*table, *column))
 }
@@ -130,9 +131,10 @@ impl Index {
 
     /// Says what a live path's put of the record at `uri` did: one new to
     /// the index arrived ([`Index::arrived`]), one new or changed with an
-    /// image has it warmed, a story new or changed has its clip given to
-    /// Bunny Stream ([`crate::video`]), and a group's declaration new or
-    /// changed wakes what reads new groups ([`Index::declared`]).
+    /// image has it warmed and scanned ([`Index::to_scan`]), a story new or
+    /// changed has its clip given to Bunny Stream ([`crate::video`]), and a
+    /// group's declaration new or changed wakes what reads new groups
+    /// ([`Index::declared`]).
     pub fn kept(&self, uri: &str, applied: Applied) {
         if applied == Applied::Created {
             self.arrived(uri);
@@ -141,6 +143,7 @@ impl Index {
         let collection = record_uri(uri).map(|(_, c, _)| c);
         if changed && collection.is_some_and(|c| image_column(c).is_some()) {
             self.to_edge(Change::Warm(uri.to_string()));
+            self.to_scan(uri);
         }
         if changed && collection == Some(super::records::Story::NSID) {
             self.to_video(super::video::Change::Upload(uri.to_string()));
