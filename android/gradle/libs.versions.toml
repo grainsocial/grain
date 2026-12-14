@@ -8,7 +8,7 @@ coreKtx = "1.19.0"
 # HUD's native shell, place.hud:shell, from HUD's Maven registry
 # (settings.gradle.kts): the version web/package.json's @hud packages are,
 # a release or a preview of HUD (`just hud-version`).
-hud = "0.47.1-main.20261214040157.425ce6ddca3f"
+hud = "0.48.0"
 
 [libraries]
 hud-shell = { group = "place.hud", name = "shell", version.ref = "hud" }
