@@ -1,6 +1,6 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.48.3/schemas/json/app.json",
-	"hud": ">=0.48.3",
+	"hud": ">=0.49.0-main.20261214172226.2d98a2f49bc5",
 	"domain": "grain.social",
 	"name": "Grain",
 	"head": {
@@ -1016,12 +1016,14 @@
 		"gore": {
 			"name": { "$w": "shell.labels.gore.name" },
 			"blurs": "media",
-			"defaultSetting": "hide"
+			"defaultSetting": "warn",
+			"adultOnly": true
 		},
 		"graphic-media": {
 			"name": { "$w": "shell.labels.graphicMedia.name" },
 			"blurs": "media",
-			"defaultSetting": "hide"
+			"defaultSetting": "warn",
+			"adultOnly": true
 		},
 		"harassment": {
 			"name": { "$w": "shell.labels.harassment.name" },
@@ -1046,7 +1048,8 @@
 		"sexual": {
 			"name": { "$w": "shell.labels.sexual.name" },
 			"blurs": "media",
-			"defaultSetting": "warn"
+			"defaultSetting": "warn",
+			"adultOnly": true
 		},
 		"spam": {
 			"name": { "$w": "shell.labels.spam.name" },
@@ -1056,7 +1059,8 @@
 		"porn": {
 			"name": { "$w": "shell.labels.porn.name" },
 			"blurs": "media",
-			"defaultSetting": "warn"
+			"defaultSetting": "hide",
+			"adultOnly": true
 		},
 		"nsfl": {
 			"name": { "$w": "shell.labels.nsfl.name" },
@@ -1082,6 +1086,18 @@
 			"name": { "$w": "shell.labels.warn.name" },
 			"blurs": "content",
 			"defaultSetting": "warn"
+		}
+	},
+	"labelPreferences": {
+		"method": "social.grain.actor.getPreferences",
+		"service": "did:web:grain.social#grain_appview",
+		"adultContent": "preferences.@contentFiltersPref.adultContent",
+		"labels": {
+			"porn": "preferences.@contentFiltersPref.porn",
+			"sexual": "preferences.@contentFiltersPref.sexual",
+			"graphic-media": "preferences.@contentFiltersPref.graphicMedia",
+			"gore": "preferences.@contentFiltersPref.graphicMedia",
+			"nudity": "preferences.@contentFiltersPref.nudity"
 		}
 	},
 	"push": {

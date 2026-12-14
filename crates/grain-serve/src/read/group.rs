@@ -19,7 +19,7 @@
 //!   whether they asked to join, and, to an admin of a group with no
 //!   picture, Home's card asking for one.
 
-use super::feed::{chronological, listed};
+use super::feed::{chronological, listed, listed_to};
 use super::moderation::shown;
 use super::views::put;
 use super::{Params, Reader, list, page};
@@ -173,12 +173,13 @@ pub fn pooled(s: &str) -> String {
     )
 }
 
-/// A page of a public pool: its galleries, the latest put in first.
+/// A page of a public pool as the viewer `?1` sees it: its galleries, the
+/// latest put in first.
 pub fn public_pool_sql() -> String {
     let filter = format!(
         "s.group_did = ?5 AND g.did = s.did AND {} AND {}",
         pooled("s"),
-        listed("g")
+        listed_to("g")
     );
     chronological(
         "group_submission s JOIN gallery g ON g.uri = s.gallery",

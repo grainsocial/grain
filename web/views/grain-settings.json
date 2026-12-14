@@ -2244,6 +2244,409 @@
 						},
 						{
 							"component": "Stack",
+							"props": { "gap": "md" },
+							"children": [
+								{
+									"component": "Text",
+									"props": { "value": { "$w": "settings.contentFilters.value" }, "style": "strong" }
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"unless": {
+											"$platform": "ios"
+										}
+									},
+									"children": [
+										{
+											"component": "Toggle",
+											"props": {
+												"label": {
+													"$w": "settings.adultContent.label"
+												},
+												"about": {
+													"$w": "settings.adultContent.about"
+												},
+												"on": {
+													"$": "response.preferences.@contentFiltersPref.adultContent"
+												},
+												"default": false,
+												"confirm": {
+													"$w": "settings.adultContent.confirm"
+												},
+												"answer": {
+													"$w": "settings.adultContent.answer"
+												},
+												"call": {
+													"method": "social.grain.actor.setPreference",
+													"service": "did:web:grain.social#grain_appview",
+													"input": {
+														"preference": {
+															"$set": [
+																{
+																	"$first": [
+																		{
+																			"$": "response.preferences.@contentFiltersPref"
+																		},
+																		{
+																			"$type": "social.grain.actor.defs#contentFiltersPref"
+																		}
+																	]
+																},
+																"adultContent",
+																{
+																	"$on": true
+																}
+															]
+														}
+													}
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": {
+											"$platform": "ios"
+										}
+									},
+									"children": [
+										{
+											"component": "Stack",
+											"props": {
+												"when": "response.preferences.@contentFiltersPref.adultContent"
+											},
+											"children": [
+												{
+													"component": "Toggle",
+													"props": {
+														"label": {
+															"$w": "settings.adultContent.label"
+														},
+														"about": {
+															"$w": "settings.adultContent.about"
+														},
+														"on": {
+															"$": "response.preferences.@contentFiltersPref.adultContent"
+														},
+														"default": false,
+														"confirm": {
+															"$w": "settings.adultContent.confirm"
+														},
+														"answer": {
+															"$w": "settings.adultContent.answer"
+														},
+														"call": {
+															"method": "social.grain.actor.setPreference",
+															"service": "did:web:grain.social#grain_appview",
+															"input": {
+																"preference": {
+																	"$set": [
+																		{
+																			"$first": [
+																				{
+																					"$": "response.preferences.@contentFiltersPref"
+																				},
+																				{
+																					"$type": "social.grain.actor.defs#contentFiltersPref"
+																				}
+																			]
+																		},
+																		"adultContent",
+																		{
+																			"$on": true
+																		}
+																	]
+																}
+															}
+														}
+													}
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"unless": "response.preferences.@contentFiltersPref.adultContent",
+												"gap": "xs"
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$w": "settings.adultContent.label"
+														}
+													}
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$w": "settings.adultContent.ios"
+														},
+														"style": "muted"
+													}
+												}
+											]
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": "response.preferences.@contentFiltersPref.adultContent",
+										"gap": "md"
+									},
+									"children": [
+										{
+											"component": "Choice",
+											"props": {
+												"label": {
+													"$w": "settings.contentFilters.porn.label"
+												},
+												"about": {
+													"$w": "settings.contentFilters.porn.about"
+												},
+												"options": [
+													{
+														"label": {
+															"$w": "settings.contentFilters.hide.label"
+														},
+														"value": "hide"
+													},
+													{
+														"label": {
+															"$w": "settings.contentFilters.warn.label"
+														},
+														"value": "warn"
+													},
+													{
+														"label": {
+															"$w": "settings.contentFilters.ignore.label"
+														},
+														"value": "ignore"
+													}
+												],
+												"on": {
+													"$": "response.preferences.@contentFiltersPref.porn"
+												},
+												"default": "hide",
+												"call": {
+													"method": "social.grain.actor.setPreference",
+													"service": "did:web:grain.social#grain_appview",
+													"input": {
+														"preference": {
+															"$set": [
+																{
+																	"$first": [
+																		{
+																			"$": "response.preferences.@contentFiltersPref"
+																		},
+																		{
+																			"$type": "social.grain.actor.defs#contentFiltersPref"
+																		}
+																	]
+																},
+																"porn",
+																{
+																	"$on": true
+																}
+															]
+														}
+													}
+												}
+											}
+										},
+										{
+											"component": "Choice",
+											"props": {
+												"label": {
+													"$w": "settings.contentFilters.sexual.label"
+												},
+												"about": {
+													"$w": "settings.contentFilters.sexual.about"
+												},
+												"options": [
+													{
+														"label": {
+															"$w": "settings.contentFilters.hide.label"
+														},
+														"value": "hide"
+													},
+													{
+														"label": {
+															"$w": "settings.contentFilters.warn.label"
+														},
+														"value": "warn"
+													},
+													{
+														"label": {
+															"$w": "settings.contentFilters.ignore.label"
+														},
+														"value": "ignore"
+													}
+												],
+												"on": {
+													"$": "response.preferences.@contentFiltersPref.sexual"
+												},
+												"default": "warn",
+												"call": {
+													"method": "social.grain.actor.setPreference",
+													"service": "did:web:grain.social#grain_appview",
+													"input": {
+														"preference": {
+															"$set": [
+																{
+																	"$first": [
+																		{
+																			"$": "response.preferences.@contentFiltersPref"
+																		},
+																		{
+																			"$type": "social.grain.actor.defs#contentFiltersPref"
+																		}
+																	]
+																},
+																"sexual",
+																{
+																	"$on": true
+																}
+															]
+														}
+													}
+												}
+											}
+										},
+										{
+											"component": "Choice",
+											"props": {
+												"label": {
+													"$w": "settings.contentFilters.graphicMedia.label"
+												},
+												"about": {
+													"$w": "settings.contentFilters.graphicMedia.about"
+												},
+												"options": [
+													{
+														"label": {
+															"$w": "settings.contentFilters.hide.label"
+														},
+														"value": "hide"
+													},
+													{
+														"label": {
+															"$w": "settings.contentFilters.warn.label"
+														},
+														"value": "warn"
+													},
+													{
+														"label": {
+															"$w": "settings.contentFilters.ignore.label"
+														},
+														"value": "ignore"
+													}
+												],
+												"on": {
+													"$": "response.preferences.@contentFiltersPref.graphicMedia"
+												},
+												"default": "warn",
+												"call": {
+													"method": "social.grain.actor.setPreference",
+													"service": "did:web:grain.social#grain_appview",
+													"input": {
+														"preference": {
+															"$set": [
+																{
+																	"$first": [
+																		{
+																			"$": "response.preferences.@contentFiltersPref"
+																		},
+																		{
+																			"$type": "social.grain.actor.defs#contentFiltersPref"
+																		}
+																	]
+																},
+																"graphicMedia",
+																{
+																	"$on": true
+																}
+															]
+														}
+													}
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Choice",
+									"props": {
+										"label": {
+											"$w": "settings.contentFilters.nudity.label"
+										},
+										"about": {
+											"$w": "settings.contentFilters.nudity.about"
+										},
+										"options": [
+											{
+												"label": {
+													"$w": "settings.contentFilters.hide.label"
+												},
+												"value": "hide"
+											},
+											{
+												"label": {
+													"$w": "settings.contentFilters.warn.label"
+												},
+												"value": "warn"
+											},
+											{
+												"label": {
+													"$w": "settings.contentFilters.ignore.label"
+												},
+												"value": "ignore"
+											}
+										],
+										"on": {
+											"$": "response.preferences.@contentFiltersPref.nudity"
+										},
+										"default": "warn",
+										"call": {
+											"method": "social.grain.actor.setPreference",
+											"service": "did:web:grain.social#grain_appview",
+											"input": {
+												"preference": {
+													"$set": [
+														{
+															"$first": [
+																{
+																	"$": "response.preferences.@contentFiltersPref"
+																},
+																{
+																	"$type": "social.grain.actor.defs#contentFiltersPref"
+																}
+															]
+														},
+														"nudity",
+														{
+															"$on": true
+														}
+													]
+												}
+											}
+										}
+									}
+								},
+								{
+									"component": "Text",
+									"props": { "value": { "$w": "settings.contentFilters.about" }, "style": "muted" }
+								}
+							]
+						},
+						{
+							"component": "Stack",
 							"props": {
 								"when": {
 									"$flag": "moderationInbox"

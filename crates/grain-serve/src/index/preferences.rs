@@ -19,6 +19,13 @@ pub const DISMISSED_NOTICES: &str = "dismissedNotices";
 /// `follows` or `none`; none kept is `follows` ([`crate::chat`]).
 pub const ALLOW_INCOMING: &str = "allowIncoming";
 
+/// The `preference` key of what an account sees of labelled galleries and
+/// stories (`contentFiltersPref`): a JSON object, `adultContent` a boolean
+/// and each of `porn`, `sexual`, `graphicMedia` and `nudity` `ignore`,
+/// `warn` or `hide`; none kept is adult content off, each at its default
+/// ([`crate::read::moderation::unfiltered`]).
+pub const CONTENT_FILTERS: &str = "contentFilters";
+
 /// The `preference` key of the years an account shared of its Wrapped
 /// ([`crate::read::wrapped`]), as `shareYearInReview` still keeps them for
 /// the app builds that call it, though nothing reads them: every year is

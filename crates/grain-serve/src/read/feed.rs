@@ -7,7 +7,9 @@
 //! holds, beside the public galleries, those in the spaces of the private
 //! accounts the viewer sees that it takes ([`super::private`]).
 
-use super::moderation::{shown, unblocked, unhidden, unhidden_by_author, unmuted, unmuted_groups};
+use super::moderation::{
+    shown, unblocked, unfiltered, unhidden, unhidden_by_author, unmuted, unmuted_groups,
+};
 use super::private::Selection;
 use super::views::put;
 use super::{Params, Reader, camera, foryou, list, location};
@@ -178,13 +180,20 @@ pub fn listed(g: &str) -> String {
     )
 }
 
-/// [`listed`], of an account neither blocking nor blocked by the viewer
-/// `?1`, nor muted by them, nor in the pool of a group they muted.
+/// [`listed`], where the content filters of the viewer `?1` hide it not
+/// ([`unfiltered`]).
+pub fn listed_to(g: &str) -> String {
+    let (uri, did) = (format!("{g}.uri"), format!("{g}.did"));
+    format!("{} AND {}", listed(g), unfiltered(&uri, &did, "?1"))
+}
+
+/// [`listed_to`], of an account neither blocking nor blocked by the
+/// viewer `?1`, nor muted by them, nor in the pool of a group they muted.
 pub fn seen(g: &str) -> String {
     let did = format!("{g}.did");
     format!(
         "{} AND {} AND {} AND {}",
-        listed(g),
+        listed_to(g),
         unblocked(&did, "?1"),
         unmuted(&did, "?1"),
         unmuted_groups(g, "?1")
@@ -269,7 +278,7 @@ fn following(r: &Reader, p: &Params) -> Result<Value, Failure> {
 /// itself, its own in groups' members-only pools besides
 /// ([`super::group::own`]); of a group, its pool ([`super::group::pool`]).
 pub fn actor_sql() -> String {
-    let filter = format!("g.did = ?5 AND {}", listed("g"));
+    let filter = format!("g.did = ?5 AND {}", listed_to("g"));
     chronological("gallery g", "g.uri", "g.created_at", "g.uri", &filter)
 }
 

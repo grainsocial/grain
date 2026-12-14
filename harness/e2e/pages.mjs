@@ -96,6 +96,19 @@ export const reports = () => {
 	}
 };
 
+/// `name`'s content filters as grain-serve's index keeps them, `{}` for
+/// none set. Read-only, as `reports` reads.
+export const contentFilters = (name) => {
+	const db = new DatabaseSync(world.index, { readOnly: true });
+	try {
+		const sql = "SELECT value FROM preference WHERE did = ? AND key = 'contentFilters'";
+		const row = db.prepare(sql).get(who[name].did);
+		return row ? JSON.parse(row.value) : {};
+	} finally {
+		db.close();
+	}
+};
+
 /// The devices grain-serve's index holds to push to for `did`: each its
 /// token and platform. Read-only, as `reports` reads.
 export const pushTokens = (did) => {

@@ -8,17 +8,18 @@
 //!
 //! The index keeps them as [`crate::index::preferences`] does: the pinned
 //! feeds, the photo metadata an upload keeps, the theme, the invites
-//! dismissed, the announcements dismissed and who may start a
-//! conversation with the account are values of `preference` by key
-//! (`pinnedFeeds`, `includeExif`, `includeLocation`, `theme`,
-//! `dismissedInvites`, `dismissedNotices`, `allowIncoming`); how
-//! each kind of notification reaches the account is `notification_pref`,
-//! which listing notifications reads, one row for each kind set and none
-//! for a kind left at its default.
+//! dismissed, the announcements dismissed, who may start a conversation
+//! with the account and what it sees of labelled content are values of
+//! `preference` by key (`pinnedFeeds`, `includeExif`, `includeLocation`,
+//! `theme`, `dismissedInvites`, `dismissedNotices`, `allowIncoming`,
+//! `contentFilters`); how each kind of notification reaches the account is
+//! `notification_pref`, which listing notifications reads, one row for each
+//! kind set and none for a kind left at its default.
 
 use crate::App;
 use crate::index::preferences::{
-    ALLOW_INCOMING, DISMISSED_INVITES, DISMISSED_NOTICES, NotificationPref, Preferences,
+    ALLOW_INCOMING, CONTENT_FILTERS, DISMISSED_INVITES, DISMISSED_NOTICES, NotificationPref,
+    Preferences,
 };
 use crate::xrpc::Failure;
 use axum::Json;
@@ -43,10 +44,14 @@ const KEYS: &[&str] = &[
     DISMISSED_INVITES,
     DISMISSED_NOTICES,
     ALLOW_INCOMING,
+    CONTENT_FILTERS,
 ];
 
 /// Whom a `chatPref` may take messages from.
 const INCOMING: &[&str] = &["all", "follows", "none"];
+
+/// What a label may do for the viewer (`labelVisibility`).
+const VISIBILITY: &[&str] = &["ignore", "warn", "hide"];
 
 /// The most announcements a `dismissedNoticesPref` holds, and the longest
 /// name of one, as its lexicon bounds them.
@@ -87,6 +92,37 @@ enum Pref {
         #[serde(skip_serializing_if = "Option::is_none")]
         allow_incoming: Option<String>,
     },
+    #[serde(rename = "social.grain.actor.defs#contentFiltersPref")]
+    ContentFilters(ContentFilters),
+}
+
+/// What the viewer sees of labelled content, as `contentFiltersPref` has
+/// it and the index keeps it, less its `$type`.
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+struct ContentFilters {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    adult_content: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    porn: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sexual: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    graphic_media: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    nudity: Option<String>,
+}
+
+impl ContentFilters {
+    /// Each label's setting, by its field's name.
+    fn labels(&self) -> [(&'static str, &Option<String>); 4] {
+        [
+            ("porn", &self.porn),
+            ("sexual", &self.sexual),
+            ("graphicMedia", &self.graphic_media),
+            ("nudity", &self.nudity),
+        ]
+    }
 }
 
 /// A group whose invite was dismissed.
@@ -130,6 +166,7 @@ impl Pref {
             Pref::DismissedInvites { .. } => "dismissedInvitesPref",
             Pref::DismissedNotices { .. } => "dismissedNoticesPref",
             Pref::Chat { .. } => "chatPref",
+            Pref::ContentFilters(_) => "contentFiltersPref",
         }
     }
 
@@ -144,6 +181,7 @@ impl Pref {
             Pref::DismissedInvites { .. } => (&[DISMISSED_INVITES], false),
             Pref::DismissedNotices { .. } => (&[DISMISSED_NOTICES], false),
             Pref::Chat { .. } => (&[ALLOW_INCOMING], false),
+            Pref::ContentFilters(_) => (&[CONTENT_FILTERS], false),
         }
     }
 }
@@ -228,6 +266,20 @@ fn kept(prefs: Vec<Pref>) -> Result<Preferences, Failure> {
                     to.values.push((ALLOW_INCOMING.into(), json(&allow)));
                 }
             }
+            Pref::ContentFilters(filters) => {
+                for (name, setting) in filters.labels() {
+                    if let Some(odd) = setting
+                        .as_ref()
+                        .filter(|s| !VISIBILITY.contains(&s.as_str()))
+                    {
+                        let why = format!("{name} is ignore, warn or hide, not {odd}");
+                        return Err(Failure::invalid(why));
+                    }
+                }
+                if filters != ContentFilters::default() {
+                    to.values.push((CONTENT_FILTERS.into(), json(&filters)));
+                }
+            }
         }
     }
     Ok(to)
@@ -279,6 +331,10 @@ fn read(kept: Preferences) -> Vec<Pref> {
         prefs.push(Pref::Chat {
             allow_incoming: Some(allow),
         });
+    }
+    let filters = value(CONTENT_FILTERS).and_then(|v| serde_json::from_value(v).ok());
+    if let Some(filters) = filters {
+        prefs.push(Pref::ContentFilters(filters));
     }
     prefs
 }
@@ -508,6 +564,32 @@ mod tests {
         let odd = prefs(
             json!([{ "$type": "social.grain.actor.defs#chatPref", "allowIncoming": "friends" }]),
         );
+        assert_eq!(kept(odd).unwrap_err().error, "InvalidRequest");
+    }
+
+    #[test]
+    fn content_filters_are_kept_unless_all_default() {
+        let on = prefs(json!([{
+            "$type": "social.grain.actor.defs#contentFiltersPref",
+            "adultContent": true,
+            "porn": "warn",
+            "graphicMedia": "ignore",
+        }]));
+        let to = kept(on.clone()).unwrap();
+        assert_eq!(
+            to.values,
+            [(
+                "contentFilters".to_string(),
+                r#"{"adultContent":true,"porn":"warn","graphicMedia":"ignore"}"#.to_string()
+            )]
+        );
+        assert_eq!(read(to), on);
+        let unset = prefs(json!([{ "$type": "social.grain.actor.defs#contentFiltersPref" }]));
+        assert!(kept(unset).unwrap().values.is_empty());
+        let odd = prefs(json!([{
+            "$type": "social.grain.actor.defs#contentFiltersPref",
+            "nudity": "show",
+        }]));
         assert_eq!(kept(odd).unwrap_err().error, "InvalidRequest");
     }
 }

@@ -6,14 +6,16 @@
 // or test runs beside the others, a describe's flows in order as each
 // writes what the next reads, as accounts whose writes no other reads:
 // alice's gallery, which bob favorites and comments on; bob following
-// alice; erin's profile; carol's year; alice starting a group; dave
-// signing out.
+// alice; erin's profile; carol's year; alice starting a group; kim's
+// adult gallery, which lee turns adult content on to see; dave signing
+// out.
 
 import { expect } from '@playwright/test';
 import { BLUESKY_PROFILES } from './setup.mjs';
 import {
 	anew,
 	browse,
+	contentFilters,
 	drawn,
 	eventually,
 	go,
@@ -931,6 +933,116 @@ test('a private account, shown to the followers it keeps and approves alone', as
 	);
 	await expect(gina.getByRole('button', { name: 'Make account private' })).toBeVisible();
 	for (const page of [gina, hank, ivy]) await page.context().close();
+});
+
+// Content filters (Settings → Moderation): kim posts a gallery she labels
+// adult content, which no one signed out is shown, nor lee until he turns
+// adult content on and sets it to Warn; kim sees her own throughout. Each
+// screen shot for the pull.
+test('adult content is shown only to those who turn it on', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const kim = await signedInAs(browser, 'kim');
+	/// A gallery kim posts titled `title`, labelled `warning` if given,
+	/// shot with its warning chosen as `name`; its link on a page.
+	const post = async (title, warning, name) => {
+		await go(kim, '/');
+		await nav(kim).getByRole('button', { name: 'Create' }).click();
+		const compose = kim.getByRole('dialog', { name: 'New gallery' });
+		await compose.locator('input[type="file"]').setInputFiles(await photo(kim, `${title}.jpg`));
+		await compose.getByRole('textbox', { name: 'Title' }).fill(title);
+		if (warning) {
+			await compose.getByRole('combobox', { name: 'Content warning' }).click();
+			await kim.getByRole('option', { name: warning }).click();
+			await shots(kim, name);
+			await kim.keyboard.press('Escape');
+			await expect(compose).toBeVisible();
+		}
+		await compose.getByRole('button', { name: 'Post', exact: true }).click();
+		await expect(compose).toBeHidden({ timeout: 30_000 });
+		const [gallery] = (await records('kim', 'social.grain.gallery')).filter(
+			(r) => r.value.title === title
+		);
+		const rkey = gallery.uri.split('/').pop();
+		return {
+			gallery,
+			link: (page) => page.getByRole('main').locator(`a[href$="/gallery/${rkey}"]`)
+		};
+	};
+	const plain = await post('Harbour at noon');
+	const adult = await post(
+		'Figure study',
+		'Adult (explicit sexual content)',
+		'filters-01-new-gallery-warning'
+	);
+	expect(adult.gallery.value.labels?.values).toEqual([{ val: 'porn' }]);
+	expect(plain.gallery.value.labels).toBeUndefined();
+
+	/// That `page`, on kim's profile, shows her plain gallery and `shown`
+	/// her adult one: its card, or its card covered (its link drawn only
+	/// once shown), named for its label.
+	const sees = async (page, shown) => {
+		await go(page, '/profile/kim.test');
+		await anew(page, (expect) => expect(plain.link(page).first()).toBeVisible());
+		const main = page.getByRole('main');
+		const card = adult
+			.link(page)
+			.or(main.getByRole('button', { name: 'Show Adult content' }))
+			.or(main.getByRole('group', { name: /^Content warning: Adult content/i }));
+		if (shown) await expect(card.first()).toBeVisible();
+		else await expect(card).toHaveCount(0);
+	};
+	// Hers, she sees; signed out, it is left out, and opened by its link,
+	// locked: no Show, and how to see it.
+	await sees(kim, true);
+	const out = await browse(browser);
+	await sees(out, false);
+	const opened = `/profile/kim.test/gallery/${adult.gallery.uri.split('/').pop()}`;
+	await go(out, opened);
+	const signIn = out.getByText('Sign in and turn on adult content to see this.');
+	await anew(out, (expect) => expect(signIn.first()).toBeVisible());
+	await expect(out.getByRole('button', { name: /^Show/ })).toHaveCount(0);
+	await shots(out, 'filters-04-locked-signed-out');
+
+	// lee, with adult content off as everyone starts, sees it not either.
+	const lee = await signedInAs(browser, 'lee');
+	await sees(lee, false);
+	await go(lee, opened);
+	await anew(lee, (expect) =>
+		expect(lee.getByText('Turn on adult content in Settings to see this.').first()).toBeVisible()
+	);
+	await expect(lee.getByRole('button', { name: /^Show/ })).toHaveCount(0);
+	await go(lee, '/settings/moderation');
+	const on = lee.getByRole('switch', { name: 'Enable adult content' });
+	await anew(lee, (expect) => expect(on).toBeVisible());
+	await expect(lee.getByRole('radiogroup', { name: 'Adult content' })).toHaveCount(0);
+	await shots(lee, 'filters-02-settings-off');
+
+	// On, once he says he is 18 or older, each label is Hide, Warn or Show;
+	// Adult content hides until he sets it to Warn.
+	await on.click();
+	const question = lee.getByRole('dialog', { name: /^Turn on adult content\?/ });
+	await expect(question).toBeVisible();
+	await shots(lee, 'filters-05-confirm');
+	await question.getByRole('button', { name: "I'm 18 or older", exact: true }).click();
+	await expect(question).toBeHidden();
+	await eventually(
+		() => contentFilters('lee'),
+		(kept) => expect(kept).toMatchObject({ adultContent: true })
+	);
+	await sees(lee, false);
+	await go(lee, '/settings/moderation');
+	const porn = lee.getByRole('radiogroup', { name: 'Adult content' });
+	await anew(lee, (expect) => expect(porn).toBeVisible());
+	await porn.getByRole('radio', { name: 'Warn' }).click();
+	await eventually(
+		() => contentFilters('lee'),
+		(kept) => expect(kept).toMatchObject({ adultContent: true, porn: 'warn' })
+	);
+	await anew(lee, (expect) => expect(porn.getByRole('radio', { name: 'Warn' })).toBeChecked());
+	await shots(lee, 'filters-03-settings-on');
+	await sees(lee, true);
+	await sees(out, false);
+	for (const page of [kim, out, lee]) await page.context().close();
 });
 
 // Signing out revokes the session at HUD: the cookie the browser held,

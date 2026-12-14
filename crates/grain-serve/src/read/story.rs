@@ -6,7 +6,9 @@
 //! public ones: merged with them in order, and paged by one cursor of
 //! their time and URI across both.
 
-use super::moderation::{not_taken_down, shown, unblocked, unhidden, unhidden_by_author, unmuted};
+use super::moderation::{
+    not_taken_down, shown, unblocked, unfiltered, unhidden, unhidden_by_author, unmuted,
+};
 use super::views::{STORY_MICROS, ago, put};
 use super::{Params, Reader, page};
 use crate::index::Row;
@@ -103,12 +105,14 @@ fn views(r: &Reader, rows: Vec<(bool, Row<Story>)>) -> rusqlite::Result<Vec<Valu
     Ok(each.collect())
 }
 
-/// The stories `?1` posted since `?2`, the oldest first.
+/// The stories `?1` posted since `?2` that the viewer `?3` sees, the
+/// oldest first.
 pub fn stories_sql() -> String {
     format!(
-        "SELECT * FROM story s WHERE s.did = ?1 AND s.created_at > ?2 AND {}
+        "SELECT * FROM story s WHERE s.did = ?1 AND s.created_at > ?2 AND {} AND {}
          ORDER BY s.created_at, s.uri",
-        listed()
+        listed(),
+        unfiltered("s.uri", "s.did", "?3")
     )
 }
 
@@ -128,7 +132,7 @@ pub fn private_stories_sql() -> String {
 pub fn get_stories(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let did = r.actor(p)?;
     let since = ago(STORY_MICROS);
-    let public = r.rows::<Story>(&stories_sql(), params![did, since])?;
+    let public = r.rows::<Story>(&stories_sql(), params![did, since, r.viewer])?;
     let private = private_rows(r, &private_stories_sql(), params![did, r.viewer, since])?;
     let rows = merged(public, private, false);
     Ok(json!({ "stories": views(r, rows)? }))
@@ -202,11 +206,12 @@ pub fn get_story(r: &Reader, p: &Params) -> Result<Value, Failure> {
 /// `?2`, the latest first, after the cursor's `?3` and `?4`.
 pub fn archive_sql() -> String {
     format!(
-        "SELECT * FROM story s WHERE s.did = ?1 AND {} AND {}
+        "SELECT * FROM story s WHERE s.did = ?1 AND {} AND {} AND {}
            AND (s.created_at, s.uri) < (?3, ?4)
          ORDER BY s.created_at DESC, s.uri DESC LIMIT ?5",
         listed(),
-        unblocked("s.did", "?2")
+        unblocked("s.did", "?2"),
+        unfiltered("s.uri", "s.did", "?2")
     )
 }
 
@@ -255,11 +260,12 @@ pub fn authors_sql() -> String {
                 max(CASE WHEN v.subject IS NOT NULL THEN s.created_at END),
                 sum(CASE WHEN v.subject IS NULL THEN 1 ELSE 0 END)
          FROM story s LEFT JOIN story_view v ON v.did = ?2 AND v.subject = s.uri
-         WHERE s.created_at > ?1 AND {} AND {} AND {}
+         WHERE s.created_at > ?1 AND {} AND {} AND {} AND {}
          GROUP BY s.did ORDER BY latest DESC, s.did",
         listed(),
         unblocked("s.did", "?2"),
-        unmuted("s.did", "?2")
+        unmuted("s.did", "?2"),
+        unfiltered("s.uri", "s.did", "?2")
     )
 }
 

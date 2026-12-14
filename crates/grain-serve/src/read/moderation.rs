@@ -16,11 +16,18 @@
 //!   group they muted, from feeds ([`unmuted_groups`]), but not of lists
 //!   of who follows or favorited whom: a mute hides what someone says,
 //!   not that they are there.
+//! - A gallery or story labelled as adult content or nudity is left out
+//!   of feeds and lists where the viewer's content filters hide it
+//!   ([`unfiltered`]): adult content for anyone who did not turn it on, or
+//!   is signed out. Asked for by its URI it still answers, with its
+//!   labels, for the client to cover.
 //!
 //! The viewer is a parameter, bound as NULL for no one: `did = NULL` holds
 //! for no row, so the same SQL leaves out nothing for a caller who did not
-//! say who they are.
+//! say who they are, but the adult content their filters would have let
+//! them turn on.
 
+use crate::index::preferences::CONTENT_FILTERS;
 pub use crate::index::schema::{HIDDEN_LABELS, not_taken_down, shown, unheld, unhidden};
 
 /// SQL that holds where neither the account `did` nor `viewer` blocks
@@ -50,11 +57,62 @@ pub fn unmuted_groups(g: &str, viewer: &str) -> String {
 }
 
 /// SQL that holds where the record `uri`'s author gave it no self-label
-/// that hides.
+/// that hides. `gore` is not one: its author's word is a content warning,
+/// which the viewer's filters decide ([`unfiltered`]).
 pub fn unhidden_by_author(uri: &str) -> String {
     format!(
         "NOT EXISTS (SELECT 1 FROM self_label WHERE uri = {uri} AND val IN ({}))",
         hidden_list()
+    )
+}
+
+/// The labels a viewer's content filters (`contentFiltersPref`) decide:
+/// each its value, the filter's field that sets it, its setting where the
+/// viewer set none, and whether it is adult content, hidden while the
+/// viewer has adult content off whatever its setting, as Bluesky's
+/// moderation does with its `adult` labels.
+const FILTERED: [(&str, &str, &str, bool); 5] = [
+    ("porn", "porn", "hide", true),
+    ("sexual", "sexual", "warn", true),
+    ("graphic-media", "graphicMedia", "warn", true),
+    ("gore", "graphicMedia", "warn", true),
+    ("nudity", "nudity", "warn", false),
+];
+
+/// SQL that holds where the viewer `viewer` (NULL for no one) sees the
+/// record `uri` of `author` in a list: theirs, or carrying no label of
+/// [`FILTERED`] standing, from grain's labeler or its author, that the
+/// viewer's content filters ([`CONTENT_FILTERS`]) hide. Anyone signed out
+/// has adult content off.
+pub fn unfiltered(uri: &str, author: &str, viewer: &str) -> String {
+    let vals = FILTERED.map(|(v, ..)| format!("'{v}'")).join(",");
+    let filters = format!(
+        "(SELECT value FROM preference WHERE did = {viewer} AND key = '{CONTENT_FILTERS}')"
+    );
+    let pref = |field: &str| format!("json_extract({filters}, '$.{field}')");
+    let adult_off = format!("coalesce({}, 0) = 0", pref("adultContent"));
+    let cases: String = FILTERED
+        .iter()
+        .map(|(val, field, default, adult)| {
+            let hides = format!("coalesce({}, '{default}') = 'hide'", pref(field));
+            let hides = match adult {
+                true => format!("{adult_off} OR {hides}"),
+                false => hides,
+            };
+            format!(" WHEN '{val}' THEN {hides}")
+        })
+        .collect();
+    // Its own aliases are its own: `{uri}` names a column of the outer
+    // query, as `s.uri` of a story, which an inner `s` would shadow.
+    format!(
+        "({author} = {viewer} OR NOT EXISTS (SELECT 1 FROM
+           (SELECT cf_s.val FROM self_label cf_s WHERE cf_s.uri = {uri} AND cf_s.val IN ({vals})
+            UNION ALL
+            SELECT cf_l.val FROM label cf_l WHERE cf_l.uri = {uri} AND cf_l.val IN ({vals})
+              AND cf_l.neg = 0 AND NOT EXISTS (SELECT 1 FROM label cf_n
+                WHERE cf_n.uri = cf_l.uri AND cf_n.val = cf_l.val AND cf_n.neg = 1
+                  AND cf_n.cts > cf_l.cts)) filtered_label
+         WHERE CASE filtered_label.val{cases} END))"
     )
 }
 
@@ -64,7 +122,12 @@ pub fn not_orphaned(c: &str) -> String {
 }
 
 fn hidden_list() -> String {
-    HIDDEN_LABELS.map(|v| format!("'{v}'")).join(",")
+    HIDDEN_LABELS
+        .iter()
+        .filter(|v| **v != "gore")
+        .map(|v| format!("'{v}'"))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// SQL that holds where no label of grain's stands on the subject `uri`,

@@ -1518,6 +1518,55 @@ async fn recent_galleries_are_what_the_viewer_may_see() {
 }
 
 #[tokio::test]
+async fn adult_content_is_left_out_of_feeds_as_the_viewers_filters_say() {
+    let w = world().await;
+    let me = w.did.clone();
+    let labels = |val: &str| json!({"labels": {"$type": "com.atproto.label.defs#selfLabels", "values": [{"val": val}]}});
+    let plain = w.posted(ALICE, "g1", &before(1), json!({}));
+    let nudity = w.posted(ALICE, "g2", &before(2), labels("nudity"));
+    let sexual = w.posted(BOB, "g3", &before(3), labels("sexual"));
+    let porn = w.posted(BOB, "g4", &before(4), json!({}));
+    w.label(&porn, "porn", false, NOW);
+    let graphic = w.posted(CAROL, "g5", &before(5), labels("graphic-media"));
+    let mine = w.posted(&me, "g6", &before(6), labels("sexual"));
+    let filters = |value: Value| {
+        w.sql("DELETE FROM preference WHERE did = ?1", &[me.as_str()]);
+        let value = value.to_string();
+        w.sql(
+            "INSERT INTO preference VALUES (?1, 'contentFilters', ?2, ?3)",
+            &[me.as_str(), value.as_str(), NOW],
+        );
+    };
+
+    // Signed out, adult content is off: nudity is only warned of.
+    has(&w.feed("recent", "").await, &[&nudity, &plain]);
+    // Signed in with no filters set, the same, but for their own.
+    has(&w.feed_as("recent", "").await, &[&mine, &nudity, &plain]);
+    // Turned on, each at its default: porn hides, the rest warn.
+    filters(json!({"adultContent": true}));
+    has(
+        &w.feed_as("recent", "").await,
+        &[&mine, &graphic, &sexual, &nudity, &plain],
+    );
+    filters(json!({"adultContent": true, "porn": "warn", "nudity": "hide", "sexual": "hide"}));
+    has(
+        &w.feed_as("recent", "").await,
+        &[&mine, &graphic, &porn, &plain],
+    );
+    // Off, adult content hides whatever its setting; nudity is not adult.
+    filters(json!({"porn": "ignore", "sexual": "ignore", "nudity": "hide"}));
+    has(&w.feed_as("recent", "").await, &[&mine, &plain]);
+    // An account's own page leaves it out the same.
+    let (_, body) = w
+        .get(&format!(
+            "/xrpc/social.grain.feed.getFeed?feed={}&actor={BOB}",
+            feed_uri("actor")
+        ))
+        .await;
+    has(&body, &[]);
+}
+
+#[tokio::test]
 async fn following_is_the_viewers_follows() {
     let w = world().await;
     let me = w.did.clone();
@@ -2032,6 +2081,14 @@ async fn galleries_are_found_by_their_words_and_their_place() {
     );
     w.posted(DAVE, "g4", &before(4), json!({"title": "Pier again"}));
     w.index.take_down(DAVE).unwrap();
+    // Adult content, which search leaves out but for a viewer who turned it on.
+    let dusk = w.posted(
+        CAROL,
+        "g5",
+        &before(5),
+        json!({"title": "Pier at dusk",
+               "labels": {"$type": "com.atproto.label.defs#selfLabels", "values": [{"val": "sexual"}]}}),
+    );
     let w = &w;
     let search = |q: &'static str| async move { uris(&w.ok(SEARCH_GALLERIES, q).await) };
 
@@ -2048,6 +2105,22 @@ async fn galleries_are_found_by_their_words_and_their_place() {
     assert_eq!(search("q=lighthouse").await, Vec::<String>::new());
     assert_eq!(search("q=fran").await, [pier.as_str()]);
     assert_eq!(search("q=fran&fuzzy=false").await, Vec::<String>::new());
+    let signed_in = |q: &str| {
+        let path = format!("/xrpc/{SEARCH_GALLERIES}?{q}");
+        async move { uris(&w.get_as(&path).await.1) }
+    };
+    assert_eq!(signed_in("q=pier").await, [pier.as_str()]);
+    let me = w.did.clone();
+    w.sql(
+        "INSERT INTO preference VALUES (?1, 'contentFilters', '{\"adultContent\":true}', ?2)",
+        &[me.as_str(), NOW],
+    );
+    let mut found = signed_in("q=pier").await;
+    found.sort();
+    let mut want = [pier.clone(), dusk.clone()];
+    want.sort();
+    assert_eq!(found, want);
+    assert_eq!(search("q=pier").await, [pier.as_str()], "signed out");
 
     let body = w.ok(SEARCH_GALLERIES, "q=test&limit=1").await;
     let mut all = uris(&body);

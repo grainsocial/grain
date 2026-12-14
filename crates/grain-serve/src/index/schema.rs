@@ -498,8 +498,11 @@ CREATE TABLE web_session (
   updated_at INTEGER NOT NULL) WITHOUT ROWID;
 ";
 
-/// The label values that leave what carries them out of feeds: the
-/// imperative ones, and those whose default is to hide.
+/// The label values that leave what carries them out of feeds, whoever
+/// looks: the imperative ones, and those whose default is to hide, less
+/// `porn`, which each viewer's content filters decide
+/// ([`crate::read::moderation::unfiltered`]). `gore` given by grain's
+/// moderators hides; given by its author, the filters decide it.
 pub const HIDDEN_LABELS: [&str; 9] = [
     "!hide",
     "!takedown",

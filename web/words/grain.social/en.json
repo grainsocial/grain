@@ -916,8 +916,12 @@
 		"text": "Content warning",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
+	"feed.editGallery.fields.labels.options.adult.label": {
+		"text": "Adult (explicit sexual content)",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
 	"feed.editGallery.fields.labels.options.graphicMedia.label": {
-		"text": "Graphic media",
+		"text": "Graphic media (violence, gore)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.editGallery.fields.labels.options.none.label": {
@@ -925,11 +929,11 @@
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.editGallery.fields.labels.options.nudity.label": {
-		"text": "Nudity",
+		"text": "Nudity (artistic, not sexual)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.editGallery.fields.labels.options.sexualContent.label": {
-		"text": "Sexual content",
+		"text": "Suggestive (sexual, no nudity)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.editGallery.fields.title.label": {
@@ -1039,6 +1043,18 @@
 	},
 	"feed.list.items.groupsHere.text": "Share galleries with your camera club, crew or class.",
 	"feed.list.items.groupsHere.title": "Groups are here",
+	"feed.locked.settings": {
+		"text": "Open settings",
+		"note": "A link opening Settings \u2192 Moderation."
+	},
+	"feed.locked.signedIn": {
+		"text": "Turn on adult content in Settings to see this.",
+		"note": "Inside a cover over adult content, to someone signed in with adult content off."
+	},
+	"feed.locked.signedOut": {
+		"text": "Sign in and turn on adult content to see this.",
+		"note": "Inside a cover over adult content, to someone signed out."
+	},
 	"feed.lookBackYearGrain.value": "A look back at your year on Grain.",
 	"feed.more.label": {
 		"text": "More",
@@ -1081,8 +1097,12 @@
 		"text": "Content warning",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
+	"feed.newGallery.fields.labels.options.adult.label": {
+		"text": "Adult (explicit sexual content)",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
 	"feed.newGallery.fields.labels.options.graphicMedia.label": {
-		"text": "Graphic media",
+		"text": "Graphic media (violence, gore)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.newGallery.fields.labels.options.none.label": {
@@ -1090,11 +1110,11 @@
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.newGallery.fields.labels.options.nudity.label": {
-		"text": "Nudity",
+		"text": "Nudity (artistic, not sexual)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.newGallery.fields.labels.options.sexualContent.label": {
-		"text": "Sexual content",
+		"text": "Suggestive (sexual, no nudity)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.newGallery.fields.langs.label": {
@@ -1409,8 +1429,12 @@
 		"text": "Content warning",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
+	"galleryView.editGallery.fields.labels.options.adult.label": {
+		"text": "Adult (explicit sexual content)",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
 	"galleryView.editGallery.fields.labels.options.graphicMedia.label": {
-		"text": "Graphic media",
+		"text": "Graphic media (violence, gore)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"galleryView.editGallery.fields.labels.options.none.label": {
@@ -1418,11 +1442,11 @@
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"galleryView.editGallery.fields.labels.options.nudity.label": {
-		"text": "Nudity",
+		"text": "Nudity (artistic, not sexual)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"galleryView.editGallery.fields.labels.options.sexualContent.label": {
-		"text": "Sexual content",
+		"text": "Suggestive (sexual, no nudity)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"galleryView.editGallery.fields.title.label": {
@@ -1487,6 +1511,18 @@
 	"galleryView.leftOnlyCanSee.value": {
 		"text": "You left {displayName}. Only you can see this gallery.",
 		"note": "{displayName}: an account's or a group's display name, else its handle."
+	},
+	"galleryView.locked.settings": {
+		"text": "Open settings",
+		"note": "A link opening Settings \u2192 Moderation."
+	},
+	"galleryView.locked.signedIn": {
+		"text": "Turn on adult content in Settings to see this.",
+		"note": "Inside a cover over adult content, to someone signed in with adult content off."
+	},
+	"galleryView.locked.signedOut": {
+		"text": "Sign in and turn on adult content to see this.",
+		"note": "Inside a cover over adult content, to someone signed out."
 	},
 	"galleryView.more.label": {
 		"text": "More",
@@ -2378,12 +2414,84 @@
 		"note": "A screen's title."
 	},
 	"settings.accounts.value": "Accounts",
+	"settings.adultContent.about": {
+		"text": "Pictures labelled sexual, adult or graphic stay hidden while this is off. Turn it on only if you're 18 or older.",
+		"note": "Words under a switch: what it does, and who may turn it on."
+	},
+	"settings.adultContent.answer": {
+		"text": "I'm 18 or older",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"settings.adultContent.confirm": {
+		"text": "Turn on adult content? Pictures labelled sexual, adult or graphic will show as your filters say. You must be 18 or older.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"settings.adultContent.ios": {
+		"text": "Adult content can only be turned on at grain.social in a browser.",
+		"note": "Shown in the iOS app in place of the switch, while adult content is off."
+	},
+	"settings.adultContent.label": {
+		"text": "Enable adult content",
+		"note": "A switch's label."
+	},
 	"settings.app.label": "In the app",
 	"settings.appearance.title": {
 		"text": "Appearance",
 		"note": "A screen's title."
 	},
 	"settings.comments.value": "Comments",
+	"settings.contentFilters.about": {
+		"text": "Filters apply to labels from Grain's moderators and from the people who post.",
+		"note": "Words under a group of settings."
+	},
+	"settings.contentFilters.graphicMedia.about": {
+		"text": "Violence, blood or injury",
+		"note": "Words under a choice."
+	},
+	"settings.contentFilters.graphicMedia.label": {
+		"text": "Graphic media",
+		"note": "A choice and its options."
+	},
+	"settings.contentFilters.hide.label": {
+		"text": "Hide",
+		"note": "A choice and its options."
+	},
+	"settings.contentFilters.ignore.label": {
+		"text": "Show",
+		"note": "A choice and its options."
+	},
+	"settings.contentFilters.nudity.about": {
+		"text": "Artistic or non-sexual nudity",
+		"note": "Words under a choice."
+	},
+	"settings.contentFilters.nudity.label": {
+		"text": "Nudity",
+		"note": "A choice and its options."
+	},
+	"settings.contentFilters.porn.about": {
+		"text": "Explicit sexual activity or nudity",
+		"note": "Words under a choice."
+	},
+	"settings.contentFilters.porn.label": {
+		"text": "Adult content",
+		"note": "A choice and its options."
+	},
+	"settings.contentFilters.sexual.about": {
+		"text": "Sexual, without nudity",
+		"note": "Words under a choice."
+	},
+	"settings.contentFilters.sexual.label": {
+		"text": "Suggestive",
+		"note": "A choice and its options."
+	},
+	"settings.contentFilters.value": {
+		"text": "Content filters",
+		"note": "A heading over a group of settings: what the viewer sees of labelled posts."
+	},
+	"settings.contentFilters.warn.label": {
+		"text": "Warn",
+		"note": "A choice and its options."
+	},
 	"settings.copyDID.label": {
 		"text": "Copy DID",
 		"note": "A link or menu item."
@@ -2827,7 +2935,7 @@
 		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
 	},
 	"shell.labels.sexual.name": {
-		"text": "Sexual content",
+		"text": "Suggestive",
 		"note": "The name of a moderation label Grain's moderators put on a post or an account, as the warning over what it labels names it."
 	},
 	"shell.labels.spam.name": {
@@ -2926,8 +3034,12 @@
 		"text": "Content warning",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
+	"stories.addStory.fields.labels.options.adult.label": {
+		"text": "Adult (explicit sexual content)",
+		"note": "A button opening a form, or a part of that form. One option of a form's choice."
+	},
 	"stories.addStory.fields.labels.options.graphicMedia.label": {
-		"text": "Graphic media",
+		"text": "Graphic media (violence, gore)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"stories.addStory.fields.labels.options.none.label": {
@@ -2935,11 +3047,11 @@
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"stories.addStory.fields.labels.options.nudity.label": {
-		"text": "Nudity",
+		"text": "Nudity (artistic, not sexual)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"stories.addStory.fields.labels.options.sexualContent.label": {
-		"text": "Sexual content",
+		"text": "Suggestive (sexual, no nudity)",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"stories.addStory.fields.photos.label": {
@@ -2950,16 +3062,20 @@
 		"text": "Photos",
 		"note": "The story composer (behind the storyComposer flag): a form field's label, the photos picked, each its own story."
 	},
+	"stories.addStory.fields.photos.warnings.adult.label": {
+		"text": "Adult (explicit sexual content)",
+		"note": "A story composer's content warning, chosen for one story: one of its choices."
+	},
 	"stories.addStory.fields.photos.warnings.graphicMedia.label": {
-		"text": "Graphic media",
+		"text": "Graphic media (violence, gore)",
 		"note": "A story composer's content warning, chosen for one story: one of its choices."
 	},
 	"stories.addStory.fields.photos.warnings.nudity.label": {
-		"text": "Nudity",
+		"text": "Nudity (artistic, not sexual)",
 		"note": "A story composer's content warning, chosen for one story: one of its choices."
 	},
 	"stories.addStory.fields.photos.warnings.sexualContent.label": {
-		"text": "Sexual content",
+		"text": "Suggestive (sexual, no nudity)",
 		"note": "A story composer's content warning, chosen for one story: one of its choices."
 	},
 	"stories.addStory.fields.place.label": {

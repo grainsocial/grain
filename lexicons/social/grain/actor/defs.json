@@ -201,7 +201,8 @@
           "#notificationsPref",
           "#dismissedInvitesPref",
           "#dismissedNoticesPref",
-          "#chatPref"
+          "#chatPref",
+          "#contentFiltersPref"
         ]
       }
     },
@@ -287,6 +288,43 @@
           "description": "all, anyone; follows, the accounts the viewer follows; none, no one."
         }
       }
+    },
+    "contentFiltersPref": {
+      "type": "object",
+      "description": "What the viewer sees of galleries and stories labelled, by grain's moderators or their authors. Adult content (porn, sexual, graphic-media) is hidden while adultContent is off, whatever its setting; it is off for anyone signed out. A label left out takes its default: porn hide, sexual warn, graphicMedia warn, nudity warn.",
+      "properties": {
+        "adultContent": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether the viewer, 18 or older, chose to see adult content as the settings below say."
+        },
+        "porn": {
+          "type": "ref",
+          "ref": "#labelVisibility",
+          "description": "Sexual activity or erotic nudity (the porn label)."
+        },
+        "sexual": {
+          "type": "ref",
+          "ref": "#labelVisibility",
+          "description": "Suggestive pictures meant for adults (the sexual label)."
+        },
+        "graphicMedia": {
+          "type": "ref",
+          "ref": "#labelVisibility",
+          "description": "Violence, blood or injury (the graphic-media label, and gore, its older name)."
+        },
+        "nudity": {
+          "type": "ref",
+          "ref": "#labelVisibility",
+          "description": "Artistic or non-erotic nudity (the nudity label). Not adult content: it applies with adultContent off too."
+        }
+      }
+    },
+    "labelVisibility": {
+      "type": "string",
+      "maxLength": 16,
+      "knownValues": ["ignore", "warn", "hide"],
+      "description": "What a label does for the viewer: ignore, shown as if unlabelled; warn, covered until the viewer chooses to see it; hide, left out of feeds and lists, and covered where opened."
     },
     "dismissedInvitesPref": {
       "type": "object",

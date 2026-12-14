@@ -357,8 +357,9 @@ export default async function setup() {
 				// moderation: Grain's moderation account, which each
 				// conversation's first send names a writer (docs/chat.md), and a
 				// private account's space too (docs/private.md); gina, hank and
-				// ivy: the private account, its follower and an outsider.
-				...['--accounts', 'alice,bob,carol,dave,erin,frank,gina,hank,ivy,moderation'],
+				// ivy: the private account, its follower and an outsider; kim and
+				// lee: an adult gallery's author and a viewer who turns it on.
+				...['--accounts', 'alice,bob,carol,dave,erin,frank,gina,hank,ivy,kim,lee,moderation'],
 				...['--services', services],
 				...['--lexicons', join(root, 'web/lexicons')]
 			],

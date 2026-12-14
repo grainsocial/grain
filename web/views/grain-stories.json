@@ -286,6 +286,19 @@
 															},
 															{
 																"label": {
+																	"$w": "stories.addStory.fields.photos.warnings.adult.label"
+																},
+																"value": {
+																	"$type": "com.atproto.label.defs#selfLabels",
+																	"values": [
+																		{
+																			"val": "porn"
+																		}
+																	]
+																}
+															},
+															{
+																"label": {
 																	"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
 																},
 																"value": {
@@ -482,6 +495,19 @@
 															},
 															{
 																"label": {
+																	"$w": "stories.addStory.fields.photos.warnings.adult.label"
+																},
+																"value": {
+																	"$type": "com.atproto.label.defs#selfLabels",
+																	"values": [
+																		{
+																			"val": "porn"
+																		}
+																	]
+																}
+															},
+															{
+																"label": {
 																	"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
 																},
 																"value": {
@@ -644,6 +670,16 @@
 														"value": [
 															{
 																"val": "sexual"
+															}
+														]
+													},
+													{
+														"label": {
+															"$w": "stories.addStory.fields.labels.options.adult.label"
+														},
+														"value": [
+															{
+																"val": "porn"
 															}
 														]
 													},
@@ -953,6 +989,19 @@
 													},
 													{
 														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.adult.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "porn"
+																}
+															]
+														}
+													},
+													{
+														"label": {
 															"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
 														},
 														"value": {
@@ -1150,6 +1199,19 @@
 													},
 													{
 														"label": {
+															"$w": "stories.addStory.fields.photos.warnings.adult.label"
+														},
+														"value": {
+															"$type": "com.atproto.label.defs#selfLabels",
+															"values": [
+																{
+																	"val": "porn"
+																}
+															]
+														}
+													},
+													{
+														"label": {
 															"$w": "stories.addStory.fields.photos.warnings.graphicMedia.label"
 														},
 														"value": {
@@ -1315,6 +1377,16 @@
 												"value": [
 													{
 														"val": "sexual"
+													}
+												]
+											},
+											{
+												"label": {
+													"$w": "stories.addStory.fields.labels.options.adult.label"
+												},
+												"value": [
+													{
+														"val": "porn"
 													}
 												]
 											},

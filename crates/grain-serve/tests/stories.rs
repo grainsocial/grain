@@ -221,3 +221,40 @@ async fn what_the_viewer_watched_follows_them() {
         (401, Some("AuthenticationRequired"))
     );
 }
+
+#[tokio::test]
+async fn adult_stories_are_left_out_for_anyone_signed_out() {
+    let w = world().await;
+    let plain = w.story(ALICE, "s1", 120);
+    let labelled = |did: &str, rkey: &str, val: &str| {
+        let uri = format!("at://{did}/social.grain.story/{rkey}");
+        let record = json!({
+            "$type": "social.grain.story",
+            "media": {"$type": "blob", "ref": {"$link": BLOB}, "mimeType": "image/jpeg", "size": 1000},
+            "aspectRatio": {"width": 9, "height": 16},
+            "labels": {"$type": "com.atproto.label.defs#selfLabels", "values": [{"val": val}]},
+            "createdAt": ago(60),
+        });
+        w.index.put(&uri, &cid(&uri), &record).unwrap();
+        uri
+    };
+    let nudity = labelled(ALICE, "s2", "nudity");
+    labelled(ALICE, "s3", "sexual");
+    labelled(BOB, "s4", "porn");
+
+    // A story's own labels, not another's, leave it out.
+    let (_, body) = w.served.get(&format!("{STORIES}?actor={ALICE}")).await;
+    assert_eq!(uris(&body), [plain.as_str(), nudity.as_str()]);
+    let (_, body) = w.served.get(&format!("{ARCHIVE}?actor={ALICE}")).await;
+    assert_eq!(uris(&body), [nudity.as_str(), plain.as_str()]);
+    // Bob, whose only story is adult content, has none to show.
+    let (_, body) = w.served.get(AUTHORS).await;
+    let authors: Vec<&str> = body["authors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["profile"]["did"].as_str().unwrap_or_default())
+        .collect();
+    assert!(!authors.contains(&BOB), "{body}");
+    assert_eq!(body["authors"][0]["storyCount"], 2, "{body}");
+}

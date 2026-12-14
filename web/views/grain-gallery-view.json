@@ -377,6 +377,16 @@
 																	},
 																	{
 																		"label": {
+																			"$w": "galleryView.editGallery.fields.labels.options.adult.label"
+																		},
+																		"value": [
+																			{
+																				"val": "porn"
+																			}
+																		]
+																	},
+																	{
+																		"label": {
 																			"$w": "galleryView.editGallery.fields.labels.options.graphicMedia.label"
 																		},
 																		"value": [
@@ -1021,6 +1031,65 @@
 					"props": {
 						"labels": {
 							"$": "response.gallery.labels"
+						},
+						"locked": {
+							"component": "Stack",
+							"props": {
+								"gap": "sm"
+							},
+							"children": [
+								{
+									"component": "Stack",
+									"props": {
+										"when": {
+											"$root": "me"
+										},
+										"gap": "sm"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "galleryView.locked.signedIn"
+												},
+												"style": "muted"
+											}
+										},
+										{
+											"component": "Link",
+											"props": {
+												"label": {
+													"$w": "galleryView.locked.settings"
+												},
+												"open": {
+													"query": "social.grain.actor.getPreferences",
+													"at": "moderation"
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"unless": {
+											"$root": "me"
+										}
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "galleryView.locked.signedOut"
+												},
+												"style": "muted"
+											}
+										}
+									]
+								}
+							]
 						}
 					},
 					"children": [

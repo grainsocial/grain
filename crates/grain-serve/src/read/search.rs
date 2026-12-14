@@ -13,7 +13,7 @@
 //! no key to resume from.
 
 use super::feed::listed;
-use super::moderation::shown;
+use super::moderation::{shown, unfiltered};
 use super::views::{put, put_avatar};
 use super::{Params, Reader};
 use crate::xrpc::Failure;
@@ -116,35 +116,38 @@ pub fn actors_sql() -> String {
     )
 }
 
-/// The galleries whose words match `?1`, of those a list shows, best
-/// first: `?2` of them from `?3`.
+/// The galleries whose words match `?1`, of those a list shows the viewer
+/// `?4`, best first: `?2` of them from `?3`.
 pub fn galleries_sql() -> String {
     format!(
         "SELECT g.uri FROM gallery_search JOIN search_doc d ON d.id = gallery_search.rowid
          JOIN gallery g ON g.uri = d.uri
-         WHERE gallery_search MATCH ?1 AND {}
+         WHERE gallery_search MATCH ?1 AND {} AND {}
          ORDER BY gallery_search.rank, g.uri LIMIT ?2 OFFSET ?3",
-        listed("g")
+        listed("g"),
+        unfiltered("g.uri", "g.did", "?4")
     )
 }
 
 /// The rows `sql` ranks for `q` from `from`, one past `limit`, and
-/// whether there are more.
+/// whether there are more; with `viewer`, the viewer bound as `?4`.
 fn ranked(
     r: &Reader,
     sql: &str,
     q: Option<String>,
     limit: usize,
     from: usize,
+    viewer: bool,
 ) -> Result<(Vec<String>, bool), Failure> {
     let Some(q) = q else {
         return Ok((vec![], false));
     };
-    let mut rows: Vec<String> = r
-        .all::<(String,)>(sql, params![q, (limit + 1) as i64, from as i64])?
-        .into_iter()
-        .map(|(v,)| v)
-        .collect();
+    let (limit_, from_) = ((limit + 1) as i64, from as i64);
+    let rows: Vec<(String,)> = match viewer {
+        true => r.all(sql, params![q, limit_, from_, r.viewer])?,
+        false => r.all(sql, params![q, limit_, from_])?,
+    };
+    let mut rows: Vec<String> = rows.into_iter().map(|(v,)| v).collect();
     let more = rows.len() > limit;
     rows.truncate(limit);
     Ok((rows, more))
@@ -193,7 +196,7 @@ pub fn search_actors(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let q = searched(p)?;
     let limit = p.limit();
     let from = offset(p)?;
-    let (dids, more) = ranked(r, &actors_sql(), q, limit, from)?;
+    let (dids, more) = ranked(r, &actors_sql(), q, limit, from, false)?;
     let dids: Vec<&str> = dids.iter().map(String::as_str).collect();
     Ok(paged(
         "items",
@@ -208,7 +211,7 @@ pub fn search_galleries(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let q = searched(p)?;
     let limit = p.limit();
     let from = offset(p)?;
-    let (uris, more) = ranked(r, &galleries_sql(), q, limit, from)?;
+    let (uris, more) = ranked(r, &galleries_sql(), q, limit, from, true)?;
     let uris: Vec<&str> = uris.iter().map(String::as_str).collect();
     Ok(paged("items", r.galleries_at(&uris)?, more, from + limit))
 }
@@ -218,7 +221,7 @@ pub fn search_galleries(r: &Reader, p: &Params) -> Result<Value, Failure> {
 pub fn typeahead_grain(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let q = query(p.required("q")?, Prefix::Last);
     let limit = p.limit();
-    let (dids, _) = ranked(r, &actors_sql(), q, limit, 0)?;
+    let (dids, _) = ranked(r, &actors_sql(), q, limit, 0, false)?;
     let dids: Vec<&str> = dids.iter().map(String::as_str).collect();
     Ok(json!({"actors": profiles(r, &dids, false)?}))
 }
