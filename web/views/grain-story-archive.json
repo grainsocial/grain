@@ -124,9 +124,6 @@
 				"reverse": true,
 				"empty": {
 					"$w": "storyArchive.noStoriesYet.empty"
-				},
-				"like": {
-					"$w": "storyArchive.noStoriesYet.like"
 				}
 			},
 			"children": [

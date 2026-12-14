@@ -138,9 +138,6 @@
 				"empty": {
 					"$w": "stories.noStoriesRightNow.empty"
 				},
-				"like": {
-					"$w": "stories.noStoriesRightNow.like"
-				},
 				"comment": {
 					"$": "latestComment.text"
 				},

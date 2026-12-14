@@ -3003,10 +3003,6 @@
 		"text": "No stories right now",
 		"note": "Shown where a list has nothing in it."
 	},
-	"stories.noStoriesRightNow.like": {
-		"text": "Favorite",
-		"note": "The label of a favorite button."
-	},
 	"stories.share.label": {
 		"text": "Share",
 		"note": "A link or menu item."
@@ -3050,10 +3046,6 @@
 	"storyArchive.noStoriesYet.empty": {
 		"text": "No stories yet",
 		"note": "Shown where a list has nothing in it."
-	},
-	"storyArchive.noStoriesYet.like": {
-		"text": "Favorite",
-		"note": "The label of a favorite button."
 	},
 	"storyArchive.share.label": {
 		"text": "Share",
