@@ -793,8 +793,9 @@ async fn the_sweep_goes_on_after_a_restart_from_where_it_stood() {
     assert!(!then.sweep().await.unwrap());
 }
 
-/// When the sweep's last pass ended, once every source is done: the
-/// stories with a clip, photos, stories, profiles and private spaces.
+/// When the sweep's last passes ended, once every source is done: the
+/// clips' pass, and the images' photos, stories, profiles and private
+/// spaces.
 fn pass_ended(w: &World) -> Option<String> {
     w.index.read(|db| {
         let sql = "SELECT CASE WHEN count(done_at) = 5 THEN max(done_at) END FROM csam_sweep";
@@ -845,7 +846,7 @@ async fn what_backfill_puts_after_a_pass_is_swept_on_the_next() {
 
 /// A clip of ffmpeg's test pattern, 144 by 256: H.264 in MP4, four
 /// seconds long, so four frames, a second apart.
-fn h264() -> Vec<u8> {
+pub(crate) fn h264() -> Vec<u8> {
     std::fs::read(fixture()).unwrap()
 }
 
@@ -854,7 +855,7 @@ fn fixture() -> std::path::PathBuf {
 }
 
 /// The hashes of the frames of [`h264`], in order, as Shield is sent them.
-async fn frame_hashes() -> Vec<String> {
+pub(crate) async fn frame_hashes() -> Vec<String> {
     let frames = grain_serve::clip::frames::frames(&fixture()).await.unwrap();
     let hashes = frames.into_iter().filter_map(|f| pdq::hash_frame(f.image));
     hashes.map(|h| pdq::encode(&h)).collect()
@@ -1036,45 +1037,82 @@ async fn a_clip_ffmpeg_cannot_read_is_refused_at_once_and_never_served() {
     assert!(clip_path(&w, &uri).await.is_none());
 }
 
-#[tokio::test]
-async fn clips_posted_before_the_checks_are_swept_first() {
-    let bunny = crate::bunny::stand().await;
-    let w = super::chat::with_videos(bunny.library()).await;
-    let alice = w.person().await;
-    // Posted, and put in the index, before the scans began: served by
-    // nothing until checked.
-    let file = w.upload(&alice, h264(), "video/mp4").await;
-    let cover = w.upload(&alice, gradient(64, 48, 98), "image/png").await;
+/// `who` posts a story of a cover by `shift` and the clip [`h264`], and
+/// it is put in the index as it was before clips were checked, telling
+/// the scans nothing: its URI and the clip's CID.
+async fn old_clip_story(w: &World, who: &Person, shift: u32) -> (String, String) {
+    let file = w.upload(who, h264(), "video/mp4").await;
+    let cover = w.upload(who, gradient(64, 48, shift), "image/png").await;
     let record = json!({"$type": "social.grain.story", "media": cover,
         "aspectRatio": {"width": 9, "height": 16}, "createdAt": now(),
         "video": {"file": file, "duration": 4000}});
-    let input = json!({"repo": alice.did, "collection": "social.grain.story", "record": record});
-    let made = w
-        .at_pds(&alice, "com.atproto.repo.createRecord", input)
-        .await;
+    let input = json!({"repo": who.did, "collection": "social.grain.story", "record": record});
+    let made = w.at_pds(who, "com.atproto.repo.createRecord", input).await;
     let uri = made["uri"].as_str().unwrap().to_string();
     w.index
         .put(&uri, made["cid"].as_str().unwrap(), &record)
         .unwrap();
+    (uri, cid(&file))
+}
+
+#[tokio::test]
+async fn clips_posted_before_the_checks_are_swept_before_photos() {
+    let bunny = crate::bunny::stand().await;
+    let w = super::chat::with_videos(bunny.library()).await;
+    let alice = w.person().await;
+    // A photo and a story's clip, indexed while nothing checked clips:
+    // the clip served by nothing until checked.
+    let png = gradient(64, 48, 99);
+    let blob = w.upload(&alice, png.clone(), "image/png").await;
+    photo(&w, &alice, &blob).await;
+    let (uri, clip) = old_clip_story(&w, &alice, 98).await;
     assert!(clip_path(&w, &uri).await.is_none());
-    let (stand, _) = scanning(&w, quick()).await;
-    eventually("swept and served", async || {
-        clip_path(&w, &uri).await.is_some()
-    })
-    .await;
-    // Its frames went in a request of their own, as soon as they were read.
+
+    // The sweep's first page is the clips': checked, its frames sent at
+    // once in a request of their own, and served; the photo not yet read.
+    let (stand, config) = stand().await;
+    let scanner = Scanner::new(w.app.clone(), config, quick()).unwrap();
+    assert!(scanner.sweep().await.unwrap());
+    assert!(w.index.clip_cleared(&clip).unwrap());
     let frames = frame_hashes().await;
     let asked = stand.asked.lock().unwrap().clone();
     assert!(asked.iter().any(|(_, h)| *h == frames), "{asked:?}");
-    // The stories with a clip, read first, are done once its page is.
-    let clips_read = || {
-        w.index.read(|db| {
-            let sql = "SELECT after FROM csam_sweep WHERE source = 'clip' AND done_at IS NOT NULL";
-            db.query_row(sql, [], |r| r.get::<_, String>(0)).ok()
-        })
+    assert!(scanned(&w, &cid(&blob)).is_empty(), "photos after");
+    assert!(clip_path(&w, &uri).await.is_some());
+    let through: Option<String> = w.index.read(|db| {
+        let sql = "SELECT done_at FROM csam_sweep WHERE source = 'clips'";
+        db.query_row(sql, [], |r| r.get(0)).unwrap()
+    });
+    assert!(through.is_some(), "the clips' pass is through");
+
+    // Then the images'.
+    scanner.send_due().await.unwrap();
+    scanner.sweep().await.unwrap();
+    assert!(!scanned(&w, &cid(&blob)).is_empty());
+}
+
+#[tokio::test]
+async fn a_clip_posted_before_the_checks_is_checked_once_read_and_named_by_the_next_read() {
+    let bunny = crate::bunny::stand().await;
+    let w = super::chat::with_videos(bunny.library()).await;
+    let alice = w.person().await;
+    let (uri, clip) = old_clip_story(&w, &alice, 100).await;
+    // Checking, but sweeping nothing: a tick an hour long.
+    let timing = Timing {
+        tick: Duration::from_secs(3600),
+        ..quick()
     };
-    eventually("its page kept", async || {
-        clips_read().as_deref() == Some(uri.as_str())
-    })
-    .await;
+    let (stand, _) = scanning(&w, timing).await;
+    // A read: its cover, and its clip asked to be checked, at once.
+    assert!(clip_path(&w, &uri).await.is_none());
+    eventually("checked", async || w.index.clip_cleared(&clip).unwrap()).await;
+    // The next read names it, and it is served.
+    let path = clip_path(&w, &uri).await.unwrap();
+    let (status, _, body) = w.served.fetch(&path, &[]).await;
+    assert_eq!((status, body), (200, Some(h264())));
+    // Checked once, its frames sent in a request of their own.
+    let frames = frame_hashes().await;
+    let asked = stand.asked.lock().unwrap().clone();
+    let sent = asked.iter().filter(|(_, h)| *h == frames).count();
+    assert_eq!(sent, 1, "{asked:?}");
 }

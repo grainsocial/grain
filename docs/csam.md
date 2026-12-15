@@ -113,6 +113,23 @@ fetch; the last of a pass logs that it is through. Grain holds about
 37,000 images (December 2026; see below), which a pass reads in about
 six hours.
 
+Stories' clips are swept in a pass of their own, apart from the images':
+every story with a clip, public and in private accounts' spaces, the
+newest first, so that those of the day, which play, go before those
+archived. While that pass has a clip to read, each ten minutes reads a
+page of them instead of images, whatever the images' pass is at, so a
+pass of images begun before clips were checked reads them first too; it
+keeps its own place (`csam_sweep`'s `clips`) and starts again with the
+images' pass. A read of a story whose clip no check has passed yet
+(`getStories`, `getStory`, `getArchive`, public or private) asks for that
+clip to be checked at once, never waiting on it: each clip once in five
+minutes, 64 asked for waiting at most, checked ahead of new images and
+the sweep, so the next read, a couple of seconds after, names it. A
+record told of, asked for or swept is checked within ten minutes or
+given up and logged (`csam: not hashed`, `given up after 600 s`), and
+the sweep waits ten minutes at most on what arrives, so nothing stuck
+holds the rest.
+
 ## Why every six days
 
 PDQ hashes are checked again because lists of known material grow
@@ -195,8 +212,10 @@ frames (ffmpeg's test pattern in H.264, `tests/fixtures`): with no match
 served and given to Bunny, its overlay checked too; one frame in the
 middle matching, held and never served nor given; waiting while the
 service is down, then served; a clip ffmpeg cannot read, refused at
-once; and clips posted before the checks began, swept first.
+once; clips posted before the checks began, swept before photos; and
+one checked as soon as a read meets it, named by the next read.
 `tests/private/csam.rs` covers a private account's picture, new and
-swept, and `tests/binary.rs` covers refusing to start with one setting
+swept, and its stories' clips: checked as they arrive, as a read asks,
+and swept before photos; `tests/binary.rs` covers refusing to start with one setting
 alone. PDQ is checked against a known hash of a fixed synthetic image
 (`csam/pdq.rs`).

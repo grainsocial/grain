@@ -65,6 +65,9 @@ pub struct Index {
     /// Where the records live paths put new or changed with an image are
     /// told, for the scans against known CSAM ([`Index::scan_to`]).
     scanning: std::sync::OnceLock<tokio::sync::mpsc::Sender<String>>,
+    /// Where the reads of stories ask for clips not yet cleared to be
+    /// checked at once ([`Index::ask_to`]).
+    asks: csam::Asks,
     /// Where the keeper of stories' clips at Bunny Stream is told what to
     /// give it ([`Index::video_to`]).
     video: std::sync::OnceLock<tokio::sync::mpsc::Sender<video::Change>>,
@@ -319,6 +322,7 @@ impl Index {
             classifying: std::sync::OnceLock::new(),
             edge: std::sync::OnceLock::new(),
             scanning: std::sync::OnceLock::new(),
+            asks: csam::Asks::default(),
             video: std::sync::OnceLock::new(),
             video_deleting: tokio::sync::Notify::new(),
             clips: tokio::sync::Notify::new(),

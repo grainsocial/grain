@@ -71,6 +71,7 @@ pub async fn get_cross_post(State(app): State<Arc<App>>, uri: Uri) -> Result<Jso
             moderation: app.moderation.as_deref(),
             groups: None,
             public: Some(public_url.as_str()),
+            asks: None,
         };
         cross_post(&reader, &params, public_url).map(Json)
     })

@@ -64,6 +64,7 @@ pub async fn set_gallery_mode(
             moderation: app.moderation.as_deref(),
             groups: None,
             public: app.public_url.as_deref(),
+            asks: None,
         };
         let Some(g) = reader.group_kept(&input.group)? else {
             return Ok(None);

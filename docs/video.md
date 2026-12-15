@@ -41,10 +41,13 @@ and `src/index/video.rs` for what the index keeps:
   cores); Shield answers a request in about a second (`docs/csam.md`).
   Each clip checked is logged `csam: a story's clip checked`, with its
   frames, how long reading them took (`read`) and all of it (`ms`).
-  Stories posted before this were checked by the sweep, which reads
-  stories with a clip first; a private account's are reached in its pass
-  over private spaces. `clip_check` keeps what each check said of each
-  clip (`src/clip.rs`, `CHECKS`).
+  A clip with no check passed yet is asked to be checked by the first
+  read that meets its story (`getStories`, `getStory`, `getArchive`,
+  public or private), at once and never waiting on it, so the next read
+  names it; and the sweep's pass over clips, public and private, the
+  newest first, reads them before any image (`docs/csam.md`, "The
+  sweep"). `clip_check` keeps what each check said of each clip
+  (`src/clip.rs`, `CHECKS`).
 - A story a live path puts new or changed (Jetstream, `refreshRecords`,
   or a read of a private account's space), with a clip within the policy
   (20 seconds and 30 MB at most, as its record says) and still in its day,

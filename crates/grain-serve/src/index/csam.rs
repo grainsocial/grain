@@ -10,7 +10,11 @@
 //! time, and read again from the start a while after each pass ends, so
 //! that what backfill puts is checked too; how far it has come, and when
 //! its last pass ended, are kept in `csam_sweep`, so that it goes on where
-//! it was after a restart.
+//! it was after a restart. Stories' clips are swept in a pass of their own
+//! ([`Index::clip_sweep_page`]), the newest first, public and private
+//! together, read before any page of images until it is through, whatever
+//! the images' pass is at; and a read of a story whose clip is not cleared
+//! asks for it to be checked at once ([`Asks`]).
 //!
 //! `csam_scan` keeps each image blob's PDQ hash, by its CID and part,
 //! when the service last answered for it and which service it matched,
@@ -27,6 +31,9 @@ use super::records::Json;
 use atproto::blob::BlobRef;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{Sender, error::TrySendError};
 
 /// When a hash new to the index is due: before any due to be sent again,
@@ -81,9 +88,98 @@ const CHECKED: &[(&str, &[&str])] = &[
 /// Where a story's clip is in its record.
 const CLIP_PATH: &str = "video.file";
 
-/// The source the sweep reads first, before [`IMAGES`]: the stories with a
-/// clip, so that those posted before clips were checked are checked soon.
-const CLIPS: (&str, (&str, &str)) = ("clip", ("story", "video"));
+/// The pass of the sweep over stories' clips, by its name in
+/// `csam_sweep`: apart from the images' pass ([`sweep_sources`]), with a
+/// key of its own, so that it reads clips first however far that pass is
+/// ([`Index::clip_sweep_page`]).
+pub const CLIPS: &str = "clips";
+
+/// A key above any a story's `created_at` is: where the clips' pass starts.
+const TOP: &str = "\u{10FFFF}";
+
+/// The public stories with a clip made before `?1`, or at `?1` with a URI
+/// before `?2`, the newest first, `?3` at most: each its URI and when it
+/// was made.
+const CLIPS_SQL: &str = "SELECT uri, created_at FROM story
+  WHERE video IS NOT NULL AND created_at <= ?1 AND (created_at < ?1 OR uri < ?2)
+  ORDER BY created_at DESC, uri DESC LIMIT ?3";
+
+/// [`CLIPS_SQL`] of the stories private accounts posted in their spaces,
+/// by their `at:space/` URIs.
+fn private_clips_sql() -> String {
+    let uri = super::private::record_uri("r");
+    let story = super::stories::STORY;
+    format!(
+        "SELECT {uri}, r.created_at FROM private_record r
+         WHERE r.collection = '{story}' AND r.did = r.account
+           AND json_extract(r.value, '$.video.file') IS NOT NULL
+           AND r.created_at <= ?1 AND (r.created_at < ?1 OR {uri} < ?2)
+         ORDER BY r.created_at DESC, {uri} DESC LIMIT ?3"
+    )
+}
+
+/// A page of the clips' pass of the sweep: the stories it read, public and
+/// private, the newest first; the key of the last, when it was made and
+/// its URI, a space between, to go on after; and whether the pass is
+/// through.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ClipSweep {
+    pub uris: Vec<String>,
+    pub after: String,
+    pub done: bool,
+}
+
+/// How long after a read asked for a clip to be checked it is not asked
+/// for again: a check takes seconds.
+const ASK_AGAIN: Duration = Duration::from_secs(5 * 60);
+
+/// How many clips are remembered as asked for, at most: past it, no more
+/// is asked for until some are forgotten.
+const ASKED_MOST: usize = 4096;
+
+/// The clips the reads of stories ask to be checked at once, ahead of
+/// what arrives and the sweep ([`crate::csam::Scanner`]): where they are
+/// sent, and when each was last asked for, by its CID, so that each is
+/// asked for once in [`ASK_AGAIN`] however often its story is read.
+#[derive(Default)]
+pub struct Asks {
+    to: OnceLock<Sender<String>>,
+    asked: Mutex<HashMap<String, Instant>>,
+}
+
+impl Asks {
+    /// Asks for the clip `cid` of the story at `uri`, public or by its
+    /// `at:space/` URI, to be checked at once, unless it was asked for
+    /// lately; never waiting. Where the checks are behind by
+    /// [`crate::csam::ASKED`], or none run, it is not, and a later read
+    /// asks again.
+    pub fn ask(&self, cid: &str, uri: &str) {
+        let Some(to) = self.to.get() else {
+            return;
+        };
+        let now = Instant::now();
+        let mut asked = self.asked.lock().unwrap();
+        let lately = |at: &Instant| now.duration_since(*at) < ASK_AGAIN;
+        if asked.get(cid).is_some_and(lately) {
+            return;
+        }
+        if asked.len() >= ASKED_MOST {
+            asked.retain(|_, at| lately(at));
+            if asked.len() >= ASKED_MOST {
+                return;
+            }
+        }
+        match to.try_send(uri.to_string()) {
+            Ok(()) => {
+                asked.insert(cid.to_string(), now);
+            }
+            Err(TrySendError::Full(_)) => {
+                tracing::debug!(%uri, "csam: behind, a clip not asked for")
+            }
+            Err(TrySendError::Closed(_)) => {}
+        }
+    }
+}
 
 /// A hash due to be sent: its blob's CID, its part, and the hash as the
 /// services take it, in base64.
@@ -192,18 +288,15 @@ fn column_of(path: &str) -> &str {
     path.split('.').next().unwrap_or(path)
 }
 
-/// What the sweep reads, in order, each by its name: the stories with a
-/// clip ([`CLIPS`]), each table of [`IMAGES`], with the column of its
-/// blob, then the records of private accounts' spaces ([`PRIVATE`]).
+/// What the images' pass of the sweep reads, in order, each by its name:
+/// each table of [`IMAGES`], with the column of its blob, then the
+/// records of private accounts' spaces ([`PRIVATE`]). Stories' clips are a
+/// pass of their own ([`CLIPS`]).
 fn sweep_sources() -> impl Iterator<Item = (&'static str, Option<(&'static str, &'static str)>)> {
     let public = IMAGES
         .iter()
         .map(|(_, table, column)| (*table, Some((*table, *column))));
-    let (clips, column) = CLIPS;
-    [(clips, Some(column))]
-        .into_iter()
-        .chain(public)
-        .chain([(PRIVATE, None)])
+    public.chain([(PRIVATE, None)])
 }
 
 /// The records of private accounts' spaces after the key `?1` to `?4`, in
@@ -264,6 +357,17 @@ impl Index {
     /// on; whether none was named before.
     pub fn scan_to(&self, to: Sender<String>) -> bool {
         self.scanning.set(to).is_ok()
+    }
+
+    /// Has the stories whose clips the reads ask to be checked ([`Asks`])
+    /// sent to `to`, from then on; whether none was named before.
+    pub fn ask_to(&self, to: Sender<String>) -> bool {
+        self.asks.to.set(to).is_ok()
+    }
+
+    /// What the reads of stories ask the checks of clips through.
+    pub fn asks(&self) -> &Asks {
+        &self.asks
     }
 
     /// Tells the scans of the record at `uri`, which a live path put new
@@ -463,7 +567,8 @@ impl Index {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
         if page.anew {
-            tx.execute("DELETE FROM csam_sweep", [])?;
+            let sql = "DELETE FROM csam_sweep WHERE source <> ?1";
+            tx.execute(sql, [CLIPS])?;
         }
         for (source, after, done) in &page.sources {
             tx.execute(
@@ -473,6 +578,56 @@ impl Index {
             )?;
         }
         tx.commit()
+    }
+
+    /// The next page of the clips' pass of the sweep, `n` stories at most:
+    /// those with a clip, public and in private accounts' spaces (their
+    /// own), the newest first, after where it stood, so that the stories
+    /// of the day, which play, go first and those archived after. Once it
+    /// is through, none until `since` is past when it was; then the first
+    /// page of a pass anew. Apart from the images' pass ([`Index::sweep_page`]),
+    /// so that a pass of it begun before clips were checked reads them too.
+    pub fn clip_sweep_page(&self, n: usize, since: &str) -> rusqlite::Result<Option<ClipSweep>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT after, done_at FROM csam_sweep WHERE source = ?1";
+        let row: Option<(String, Option<String>)> = db
+            .query_row(sql, [CLIPS], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        let after = match row {
+            Some((_, Some(done))) if done.as_str() > since => return Ok(None),
+            Some((after, None)) => after,
+            _ => String::new(),
+        };
+        let (at, uri) = after.rsplit_once(' ').unwrap_or((TOP, ""));
+        let mut read: Vec<(String, String)> = Vec::new();
+        let private = private_clips_sql();
+        for sql in [CLIPS_SQL, private.as_str()] {
+            let mut stmt = db.prepare_cached(sql)?;
+            let rows =
+                stmt.query_map(params![at, uri, n as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            read.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
+        }
+        read.sort_by(|(a, a_at), (b, b_at)| (b_at, b).cmp(&(a_at, a)));
+        let done = read.len() < n;
+        read.truncate(n);
+        let after = match read.last() {
+            Some((uri, at)) => format!("{at} {uri}"),
+            None => after,
+        };
+        let uris = read.into_iter().map(|(uri, _)| uri).collect();
+        Ok(Some(ClipSweep { uris, after, done }))
+    }
+
+    /// Keeps where the clips' pass of the sweep stands after `page`, read
+    /// at `now`: through, as at `now`.
+    pub fn clip_swept(&self, page: &ClipSweep, now: &str) -> rusqlite::Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO csam_sweep (source, after, done_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (source) DO UPDATE SET after = excluded.after, done_at = excluded.done_at",
+            params![CLIPS, page.after, page.done.then_some(now)],
+        )?;
+        Ok(())
     }
 
     /// The records that carry the blob `cid` now, each its URI and author.
@@ -947,6 +1102,95 @@ mod tests {
         let next = index.sweep_page(2, LATER).unwrap().unwrap();
         assert!(!next.anew);
         assert_eq!((next.uris[0].as_str(), next.read), (photos[2].as_str(), 2));
+    }
+
+    #[test]
+    fn the_clips_pass_reads_every_clip_newest_first_whatever_the_images_pass_is_at() {
+        let index = Index::memory().unwrap();
+        let at = |hour: u32| format!("2026-12-12T{hour:02}:00:00.000Z");
+        let story = |hour: u32, clip: bool| {
+            let mut value = story_value();
+            value["createdAt"] = at(hour).into();
+            if !clip {
+                value.as_object_mut().unwrap().remove("video");
+            }
+            value
+        };
+        // Public: with a clip at 1 and 3, without one at 5.
+        let public = |rkey: &str, hour: u32, clip: bool| {
+            let uri = format!("at://{ALICE}/social.grain.story/{rkey}");
+            let cid = atproto::Cid::of_cbor(uri.as_bytes()).to_string();
+            index.put(&uri, &cid, &story(hour, clip)).unwrap();
+            uri
+        };
+        let (one, three) = (public("a", 1, true), public("c", 3, true));
+        public("e", 5, false);
+        // In alice's space: hers with a clip at 2 and 4, one without at 6,
+        // and bob's with a clip, which no URL names.
+        let record = |rkey: &str, hour: u32, clip: bool| Record {
+            collection: "social.grain.story".into(),
+            rkey: rkey.into(),
+            cid: format!("bafy{rkey}"),
+            value: story(hour, clip).to_string(),
+            subject: None,
+            created_at: at(hour),
+        };
+        let hers = vec![
+            record("b", 2, true),
+            record("d", 4, true),
+            record("f", 6, false),
+        ];
+        index
+            .keep_private_repo(ALICE, ALICE, None, Records::Whole(hers))
+            .unwrap();
+        let theirs = vec![record("g", 7, true)];
+        index
+            .keep_private_repo(ALICE, "did:plc:bob", None, Records::Whole(theirs))
+            .unwrap();
+        let private =
+            |rkey: &str| crate::index::private::uri_of(ALICE, ALICE, "social.grain.story", rkey);
+        // The images' pass begun before clips were checked, as one was:
+        // its photos done, its stories halfway.
+        index.read(|db| {
+            db.execute_batch(
+                "INSERT INTO csam_sweep (source, after, done_at) VALUES
+                   ('photo', 'at://x', '2026-12-11T03:00:05.000Z'), ('story', 'at://y', NULL)",
+            )
+            .unwrap()
+        });
+
+        // Every clip, public and private, the newest first, two a page.
+        const BEFORE: &str = "2026-12-11T12:00:00.000Z";
+        let mut pages = Vec::new();
+        while let Some(page) = index.clip_sweep_page(2, BEFORE).unwrap() {
+            index.clip_swept(&page, NOW).unwrap();
+            pages.push((page.uris, page.done));
+        }
+        assert_eq!(
+            pages,
+            [
+                (vec![private("d"), three.clone()], false),
+                (vec![private("b"), one], false),
+                (vec![], true),
+            ]
+        );
+        // Through at NOW: none until `since` is past it, then anew.
+        assert_eq!(index.clip_sweep_page(2, BEFORE).unwrap(), None);
+        let again = index.clip_sweep_page(2, NOW).unwrap().unwrap();
+        assert_eq!(again.uris, [private("d"), three]);
+
+        // The images' pass went on where it stood, and a pass of it anew
+        // leaves the clips' where it is.
+        let page = index.sweep_page(10, BEFORE).unwrap().unwrap();
+        assert!(!page.anew);
+        assert_eq!(page.sources[0].0, "story");
+        while let Some(page) = index.sweep_page(10, BEFORE).unwrap() {
+            index.swept(&page, NOW).unwrap();
+        }
+        let anew = index.sweep_page(10, LATER).unwrap().unwrap();
+        assert!(anew.anew);
+        index.swept(&anew, LATER).unwrap();
+        assert_eq!(index.clip_sweep_page(2, BEFORE).unwrap(), None);
     }
 
     #[test]

@@ -72,6 +72,10 @@ pub struct Reader<'a> {
     /// Where the server is reached (`--public-url`), with no trailing
     /// slash, for what links back to it, if it says.
     pub public: Option<&'a str>,
+    /// Where a story's clip not yet cleared is asked to be checked at
+    /// once ([`crate::index::csam::Asks`]): an XRPC query's reader alone,
+    /// so that a read of it names the clip soon after.
+    pub asks: Option<&'a crate::index::csam::Asks>,
 }
 
 /// A query: its answer, from the index, for its parameters.
@@ -215,6 +219,7 @@ async fn answer(
             moderation: app.moderation.as_deref(),
             groups: app.groups.as_ref().map(|g| g.browser.as_str()),
             public: app.public_url.as_deref(),
+            asks: Some(index.asks()),
         };
         let params = reader.checked(nsid, &uri)?;
         method(&reader, &params).map(Json)

@@ -872,6 +872,7 @@ pub async fn share_year_in_review(
                 moderation: app.moderation.as_deref(),
                 groups: None,
                 public: app.public_url.as_deref(),
+                asks: None,
             };
             reader.year_counts(&did, year)
         })?;
@@ -1066,6 +1067,7 @@ mod tests {
                 moderation: None,
                 groups: None,
                 public: Some("https://grain.test"),
+                asks: None,
             };
             reader.year_offered(ME, today).unwrap()
         })

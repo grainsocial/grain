@@ -171,7 +171,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42,
+    V41, V42, V43,
 ];
 
 const V1: &str = "
@@ -1309,4 +1309,16 @@ const V42: &str = "
 CREATE TABLE clip_check (
   cid TEXT NOT NULL, name TEXT NOT NULL, passed_at TEXT, refused_at TEXT,
   PRIMARY KEY (cid, name)) WITHOUT ROWID;
+";
+
+/// The clips' pass of the sweep ([`super::csam::CLIPS`]), apart from the
+/// images' and the newest first: public stories with a clip by when they
+/// were made (`story_clip`), and the stories in private accounts' spaces
+/// (`private_record_story`). The images' pass no longer reads clips, so
+/// where its source of them (`clip`, by URI) stood is dropped.
+const V43: &str = "
+CREATE INDEX story_clip ON story (created_at) WHERE video IS NOT NULL;
+CREATE INDEX private_record_story ON private_record (created_at)
+  WHERE collection = 'social.grain.story';
+DELETE FROM csam_sweep WHERE source = 'clip';
 ";

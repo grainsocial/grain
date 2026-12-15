@@ -41,10 +41,25 @@
 //! does not tell of, is checked within about that. A record whose blob is
 //! hashed already is read and passed over. It yields to what arrives: it
 //! reads no page while a new hash, or one of its own, waits to be sent,
-//! nor hashes while a new image is being hashed; its hashes are sent after
-//! new ones and before any checked again. How far it has come, and when
-//! its last pass ended, are kept in the index, so a restart goes on from
-//! there; the log counts what each page read, hashed and failed to fetch.
+//! nor hashes while a new image is being hashed (for [`TAKES`] at most);
+//! its hashes are sent after new ones and before any checked again. How
+//! far it has come, and when its last pass ended, are kept in the index,
+//! so a restart goes on from there; the log counts what each page read,
+//! hashed and failed to fetch. Stories' clips are a pass of their own
+//! ([`Index::clip_sweep_page`]): public and private, the newest first, a
+//! page of them every tick, before any page of images, until it is
+//! through, wherever the images' pass stands, then again with it.
+//!
+//! **Asked for.** A read of a story whose clip is not cleared asks for it
+//! to be checked ([`crate::index::csam::Asks`]), never waiting on it: once
+//! a clip in five minutes, [`ASKED`] waiting at most, each checked at
+//! once, [`Timing::at_once`] at a time, ahead of what arrives and of the
+//! sweep, so that a clip posted before the checks, or one whose arrival
+//! was missed, is named by the next read, a couple of seconds after.
+//!
+//! **Bounded.** A record told of, asked for or swept is checked within
+//! [`TAKES`] or given up, said in the log, for the sweep or a read to ask
+//! again: nothing it waits on holds the rest, nor the sweep, for longer.
 //!
 //! **Sending.** New hashes gather for [`Timing::gather`] and go to the
 //! service [`Timing::batch`] to a request; every [`Timing::tick`], those
@@ -94,6 +109,17 @@ pub const CHECK: &str = "csam";
 
 /// How many records wait to be hashed before more are dropped.
 pub const QUEUED: usize = 10_000;
+
+/// How many stories whose clips the reads asked to be checked wait, before
+/// more are dropped, to be asked for again by a later read.
+pub const ASKED: usize = 64;
+
+/// How long checking a record may take, its blobs fetched, read and
+/// hashed and a clip's hashes sent, before it is given up: past the
+/// longest each of those may take (a fetch's three tries of a minute, a
+/// clip's copy's two minutes, ffmpeg's twenty seconds), so that only one
+/// stuck is.
+pub const TAKES: Duration = Duration::from_secs(10 * 60);
 
 /// What fetches a blob from its account's PDS.
 const GET_BLOB: &str = "com.atproto.sync.getBlob";
@@ -198,15 +224,18 @@ impl Scanner {
         }))
     }
 
-    /// Starts hashing what its index says, sweeping what it holds,
-    /// and sending the hashes, on the runtime this is called on; whether it
-    /// was not already.
+    /// Starts hashing what its index says, checking the clips reads ask
+    /// for, sweeping what it holds, and sending the hashes, on the runtime
+    /// this is called on; whether it was not already.
     pub fn start(self: &Arc<Self>) -> bool {
         let (to, from) = mpsc::channel(QUEUED);
         if !self.index().scan_to(to) {
             return false;
         }
+        let (ask, asked) = mpsc::channel(ASKED);
+        self.index().ask_to(ask);
         tokio::spawn(self.clone().arrivals(from));
+        tokio::spawn(self.clone().asked(asked));
         tokio::spawn(self.clone().sweeping());
         tokio::spawn(self.clone().sending());
         true
@@ -218,33 +247,53 @@ impl Scanner {
 
     /// Hashes the image of each record told of, [`Timing::at_once`] at a
     /// time, until its sender is gone.
-    async fn arrivals(self: Arc<Self>, mut from: mpsc::Receiver<String>) {
+    async fn arrivals(self: Arc<Self>, from: mpsc::Receiver<String>) {
+        self.checking(from, "csam: not hashed").await;
+    }
+
+    /// Checks the clip of each story a read asked for, [`Timing::at_once`]
+    /// at a time, apart from what arrives, so that none waits behind it,
+    /// until its sender is gone.
+    async fn asked(self: Arc<Self>, from: mpsc::Receiver<String>) {
+        self.checking(from, "csam: a clip asked for not checked")
+            .await;
+    }
+
+    /// Checks what each record `from` names carries as new ([`FIRST`]),
+    /// [`Timing::at_once`] at a time, each within [`TAKES`], the sweep
+    /// waiting while one is ([`Scanner::quiet`]); logging what failed as
+    /// `failed`.
+    async fn checking(self: Arc<Self>, mut from: mpsc::Receiver<String>, failed: &'static str) {
         let turns = Arc::new(Semaphore::new(self.timing.at_once));
         while let Some(uri) = from.recv().await {
-            self.busy.fetch_add(1, Ordering::SeqCst);
+            let busy = Busy::new(&self);
             let (this, turns) = (self.clone(), turns.clone());
             tokio::spawn(async move {
                 let _turn = turns.acquire().await.expect("never closed");
-                if let Err(e) = this.arrived(&uri).await {
-                    tracing::warn!(%uri, error = %format!("{e:#}"), "csam: not hashed");
+                if let Err(e) = timed(this.arrived(&uri)).await {
+                    tracing::warn!(%uri, error = %format!("{e:#}"), "{failed}");
                 }
-                if this.busy.fetch_sub(1, Ordering::SeqCst) == 1 {
-                    this.idle.notify_waiters();
-                }
+                drop(busy);
             });
         }
     }
 
-    /// Waits until no record told of is being hashed.
+    /// Waits until no record told of or asked for is being checked, for
+    /// [`TAKES`] at most.
     async fn quiet(&self) {
-        loop {
-            let idle = self.idle.notified();
-            tokio::pin!(idle);
-            idle.as_mut().enable();
-            if self.busy.load(Ordering::SeqCst) == 0 {
-                return;
+        let quiet = async {
+            loop {
+                let idle = self.idle.notified();
+                tokio::pin!(idle);
+                idle.as_mut().enable();
+                if self.busy.load(Ordering::SeqCst) == 0 {
+                    return;
+                }
+                idle.await;
             }
-            idle.await;
+        };
+        if tokio::time::timeout(TAKES, quiet).await.is_err() {
+            tracing::warn!("csam: the sweep waited its longest on what arrives, and goes on");
         }
     }
 
@@ -341,8 +390,8 @@ impl Scanner {
         Ok(())
     }
 
-    /// Sweeps a page of the index's images ([`Index::sweep_page`]) every
-    /// [`Timing::tick`].
+    /// Sweeps a page of stories' clips ([`Index::clip_sweep_page`]) or of
+    /// the index's images ([`Index::sweep_page`]) every [`Timing::tick`].
     async fn sweeping(self: Arc<Self>) {
         loop {
             tokio::time::sleep(self.timing.tick).await;
@@ -352,28 +401,35 @@ impl Scanner {
         }
     }
 
-    /// Hashes the images of the sweep's next page, [`Timing::sweep`]
-    /// records, unless a hash new or of its own waits to be sent; whether
-    /// its pass has more to read. Each record waits for new ones being
-    /// hashed, its image's hashes sent after theirs ([`SWEPT`]). A pass
-    /// done, the next starts [`Timing::again`] after it ended.
+    /// Checks the next page of the sweep: of stories' clips while that
+    /// pass has any to read, whatever the images' pass is at; else of
+    /// images, [`Timing::sweep`] records, unless a hash new or of its own
+    /// waits to be sent. Whether a pass has more to read. Each record
+    /// waits for new ones being checked, its hashes sent after theirs
+    /// ([`SWEPT`]), a clip's at once. A pass done, the next starts
+    /// [`Timing::again`] after it ended.
     pub async fn sweep(&self) -> anyhow::Result<bool> {
         let index = self.index();
+        let micros = grain::keys::now_micros().saturating_sub(self.timing.again.as_micros() as u64);
+        let since = grain::keys::iso(micros);
+        if let Some(mut page) = index.clip_sweep_page(self.timing.sweep, &since)? {
+            let uris = std::mem::take(&mut page.uris);
+            let read = uris.len();
+            let (hashed, failed) = self.sweep_records(uris).await;
+            index.clip_swept(&page, &grain::keys::now_iso())?;
+            if read > 0 {
+                tracing::info!(read, hashed, failed, "csam: swept stories' clips");
+                self.kept.notify_one();
+                return Ok(true);
+            }
+        }
         if index.sweep_waits()? {
             return Ok(true);
         }
-        let micros = grain::keys::now_micros().saturating_sub(self.timing.again.as_micros() as u64);
-        let Some(mut page) = index.sweep_page(self.timing.sweep, &grain::keys::iso(micros))? else {
+        let Some(mut page) = index.sweep_page(self.timing.sweep, &since)? else {
             return Ok(false);
         };
-        let uris = std::mem::take(&mut page.uris);
-        let scans = futures::stream::iter(uris).map(|uri| async move {
-            self.quiet().await;
-            self.scan_record(&uri, SWEPT).await
-        });
-        let done: Vec<_> = scans.buffer_unordered(self.timing.at_once).collect().await;
-        let hashed = done.iter().filter(|d| matches!(d, Ok(true))).count();
-        let failed = done.iter().filter(|d| d.is_err()).count();
+        let (hashed, failed) = self.sweep_records(std::mem::take(&mut page.uris)).await;
         index.swept(&page, &grain::keys::now_iso())?;
         let read = page.read;
         tracing::info!(
@@ -388,6 +444,21 @@ impl Scanner {
         }
         self.kept.notify_one();
         Ok(page.more)
+    }
+
+    /// Checks what each of `uris` carries as the sweep found it
+    /// ([`SWEPT`]), [`Timing::at_once`] at a time, each within [`TAKES`]
+    /// once what arrives is ([`Scanner::quiet`]): how many it hashed, and
+    /// how many failed.
+    async fn sweep_records(&self, uris: Vec<String>) -> (usize, usize) {
+        let scans = futures::stream::iter(uris).map(|uri| async move {
+            self.quiet().await;
+            timed(self.scan_record(&uri, SWEPT)).await
+        });
+        let done: Vec<_> = scans.buffer_unordered(self.timing.at_once).collect().await;
+        let hashed = done.iter().filter(|d| matches!(d, Ok(true))).count();
+        let failed = done.iter().filter(|d| d.is_err()).count();
+        (hashed, failed)
     }
 
     /// Has `bytes`, the image blob `cid` that the record `uri` of `did`
@@ -601,6 +672,33 @@ impl Scanner {
         );
         let now = grain::keys::now_iso();
         Ok(self.index().hold(uri, did, &reason, by, &now)?)
+    }
+}
+
+/// A record being checked as told of or asked for, counted while it is
+/// ([`Scanner::quiet`]), however its check ends, a panic among them.
+struct Busy(Arc<Scanner>);
+
+impl Busy {
+    fn new(scanner: &Arc<Scanner>) -> Busy {
+        scanner.busy.fetch_add(1, Ordering::SeqCst);
+        Busy(scanner.clone())
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        if self.0.busy.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.0.idle.notify_waiters();
+        }
+    }
+}
+
+/// What `check` comes to within [`TAKES`]; past it, given up, as failed.
+async fn timed<T>(check: impl Future<Output = anyhow::Result<T>>) -> anyhow::Result<T> {
+    match tokio::time::timeout(TAKES, check).await {
+        Ok(done) => done,
+        Err(_) => anyhow::bail!("given up after {} s", TAKES.as_secs()),
     }
 }
 

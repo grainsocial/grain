@@ -87,6 +87,7 @@ pub(crate) fn reader<'a>(
         moderation: app.moderation.as_deref(),
         groups: app.groups.as_ref().map(|g| g.browser.as_str()),
         public: app.public_url.as_deref(),
+        asks: None,
     }
 }
 

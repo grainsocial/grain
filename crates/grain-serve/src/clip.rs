@@ -218,6 +218,7 @@ fn named(app: &App, clip: &Clip) -> Option<BlobRef> {
             moderation: app.moderation.as_deref(),
             groups: None,
             public: None,
+            asks: None,
         };
         crate::read::story::clip_story(&reader, &uri)
     });

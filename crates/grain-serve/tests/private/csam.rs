@@ -2,12 +2,16 @@
 //! ones are (`tests/csam/mod.rs`): read from its space as Grain, a member,
 //! hashed here, and only the hash sent; a match held in the space and
 //! reported with the record as Grain holds it, as a person's report of one
-//! is.
+//! is. Its stories' clips likewise: checked as they arrive, as a read
+//! asks for one posted before clips were checked, and by the sweep's
+//! clips' pass before any photo.
 
-use super::super::chat::{World, eventually, world};
-use super::super::csam::{gradient, hash_of, quick, scanning};
+use super::super::chat::{Person, World, eventually, q, with_videos, world};
+use super::super::csam::{frame_hashes, gradient, h264, hash_of, quick, scanning, stand};
 use super::{profile, refresh, start, write};
+use grain_serve::csam::{Scanner, Timing};
 use serde_json::{Value, json};
+use std::time::Duration;
 
 /// The keys of `account`'s records in its space that show.
 fn shown(w: &World, account: &str) -> Vec<String> {
@@ -79,4 +83,118 @@ async fn a_private_accounts_picture_indexed_before_the_checks_is_swept() {
     assert_eq!(stand.hashes(), [hash_of(&png)]);
     assert_eq!(reports(&w)[0].0, made);
     assert!(shown(&w, &alice.did).is_empty());
+}
+
+const STORY: &str = "/xrpc/social.grain.story.getStory";
+
+/// `who`, private, posts a story of a cover by `shift` and the clip
+/// [`h264`] in `space`, grain-serve told of it as the clients tell it: its
+/// URI and the clip's CID.
+async fn clip_story(w: &World, who: &Person, space: &str, shift: u32) -> (String, String) {
+    let cover = w.upload(who, gradient(64, 48, shift), "image/png").await;
+    let file = w.upload(who, h264(), "video/mp4").await;
+    let record = json!({"$type": "social.grain.story", "media": cover,
+        "aspectRatio": {"width": 9, "height": 16}, "createdAt": grain::keys::now_iso(),
+        "video": {"file": file, "duration": 4000}});
+    let made = write(w, who, space, "social.grain.story", record).await;
+    refresh(w, who, &made).await;
+    let cid = file["ref"]["$link"].as_str().unwrap().to_string();
+    (made, cid)
+}
+
+/// The URL of the story `uri`'s clip as `who` is given it, if they are.
+async fn named(w: &World, who: &Person, uri: &str) -> Option<String> {
+    let out = w.ok(who, &format!("{STORY}?story={}", q(uri))).await;
+    out["story"]["video"]["file"].as_str().map(String::from)
+}
+
+/// Checking, but sweeping nothing: a tick an hour long.
+fn no_sweep() -> Timing {
+    Timing {
+        tick: Duration::from_secs(3600),
+        ..quick()
+    }
+}
+
+#[tokio::test]
+async fn a_private_clip_posted_before_the_checks_is_checked_once_read_and_named_by_the_next_read() {
+    let bunny = crate::bunny::stand().await;
+    let w = with_videos(bunny.library()).await;
+    let alice = w.person().await;
+    profile(&w, &alice, "followers").await;
+    let space = start(&w, &alice).await;
+    // Posted, and read into the index, before clips were checked.
+    let (uri, clip) = clip_story(&w, &alice, &space, 30).await;
+    let (stand, _) = scanning(&w, no_sweep()).await;
+    // A read: its cover, and its clip asked to be checked, at once.
+    assert_eq!(named(&w, &alice, &uri).await, None);
+    eventually("checked", async || w.index.clip_cleared(&clip).unwrap()).await;
+    let frames = frame_hashes().await;
+    assert!(
+        stand
+            .asked
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, h)| *h == frames)
+    );
+    // The next read names it, streamed from her space.
+    let file = named(&w, &alice, &uri).await.expect("named");
+    assert!(file.contains("/story-clip/private/"), "{file}");
+    let path = &file[file.find("/story-clip/").unwrap()..];
+    let (status, _, body) = w.served.fetch(path, &[]).await;
+    assert_eq!((status, body), (200, Some(h264())));
+}
+
+#[tokio::test]
+async fn a_private_clip_is_checked_as_it_arrives() {
+    let bunny = crate::bunny::stand().await;
+    let w = with_videos(bunny.library()).await;
+    let (stand, _) = scanning(&w, no_sweep()).await;
+    let alice = w.person().await;
+    profile(&w, &alice, "followers").await;
+    let space = start(&w, &alice).await;
+    // Checked as grain-serve reads it from her space, no read asking.
+    let (uri, clip) = clip_story(&w, &alice, &space, 32).await;
+    eventually("checked", async || w.index.clip_cleared(&clip).unwrap()).await;
+    let frames = frame_hashes().await;
+    assert!(
+        stand
+            .asked
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, h)| *h == frames)
+    );
+    assert!(named(&w, &alice, &uri).await.is_some());
+}
+
+#[tokio::test]
+async fn a_private_clip_posted_before_the_checks_is_swept_before_photos() {
+    let bunny = crate::bunny::stand().await;
+    let w = with_videos(bunny.library()).await;
+    let alice = w.person().await;
+    profile(&w, &alice, "followers").await;
+    let space = start(&w, &alice).await;
+    let png = gradient(64, 48, 34);
+    let media = w.upload(&alice, png.clone(), "image/png").await;
+    let record = json!({"$type": "social.grain.photo", "photo": media, "alt": "",
+        "aspectRatio": {"width": 64, "height": 48}, "createdAt": grain::keys::now_iso()});
+    let photo = write(&w, &alice, &space, "social.grain.photo", record).await;
+    refresh(&w, &alice, &photo).await;
+    let (uri, clip) = clip_story(&w, &alice, &space, 35).await;
+
+    // The sweep's first page is the clips', public and private: hers is
+    // checked and named, the photo not yet read.
+    let (stand, config) = stand().await;
+    let scanner = Scanner::new(w.app.clone(), config, quick()).unwrap();
+    assert!(scanner.sweep().await.unwrap());
+    assert!(w.index.clip_cleared(&clip).unwrap());
+    assert!(!stand.hashes().contains(&hash_of(&png)));
+    assert!(named(&w, &alice, &uri).await.is_some());
+    // Then the images'.
+    scanner.send_due().await.unwrap();
+    scanner.sweep().await.unwrap();
+    scanner.send_due().await.unwrap();
+    assert!(stand.hashes().contains(&hash_of(&png)));
 }

@@ -637,6 +637,7 @@ pub fn rank_year(index: &Index, year: Year, now: &str) -> anyhow::Result<usize> 
                 moderation: None,
                 groups: None,
                 public: None,
+                asks: None,
             };
             reader.year_signals(did, year)
         })?;

@@ -639,6 +639,7 @@ async fn answer(
                     moderation: None,
                     groups: None,
                     public: None,
+                    asks: None,
                 })
             });
             let card = match card {

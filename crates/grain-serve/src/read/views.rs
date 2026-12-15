@@ -580,21 +580,29 @@ impl Reader<'_> {
             .collect())
     }
 
-    /// The clips of `rows`, stories, that every check passed, by CID.
+    /// The clips of `rows`, stories, that every check passed, by CID; each
+    /// of the rest asked to be checked at once, where the reader asks
+    /// ([`Reader::asks`]), for a read after to name it.
     fn cleared(&self, rows: &[Row<Story>]) -> rusqlite::Result<HashSet<String>> {
         let clips = rows.iter().filter_map(|s| {
             let Json(video) = s.record.video.as_ref()?;
-            Some(BlobRef::from_json(&video["file"])?.cid.to_string())
+            let cid = BlobRef::from_json(&video["file"])?.cid.to_string();
+            Some((cid, s.uri.as_str()))
         });
-        let clips: Vec<String> = clips.collect();
+        let clips: Vec<(String, &str)> = clips.collect();
         if clips.is_empty() {
             return Ok(HashSet::new());
         }
-        let clips: Vec<&str> = clips.iter().map(String::as_str).collect();
+        let cids: Vec<&str> = clips.iter().map(|(cid, _)| cid.as_str()).collect();
         let checks = crate::clip::CHECKS;
-        let at = params![list(&clips), list(checks), checks.len() as i64];
-        let rows: Vec<(String,)> = self.all(CLEARED_SQL, at)?;
-        Ok(rows.into_iter().map(|(cid,)| cid).collect())
+        let at = params![list(&cids), list(checks), checks.len() as i64];
+        let found: Vec<(String,)> = self.all(CLEARED_SQL, at)?;
+        let cleared: HashSet<String> = found.into_iter().map(|(cid,)| cid).collect();
+        if let Some(asks) = self.asks {
+            let unchecked = clips.iter().filter(|(cid, _)| !cleared.contains(cid));
+            unchecked.for_each(|(cid, uri)| asks.ask(cid, uri));
+        }
+        Ok(cleared)
     }
 
     /// Each of `rows` as a `storyView`: its clip with it, from Bunny Stream
