@@ -58,14 +58,32 @@ pub struct Sweep {
     pub anew: bool,
 }
 
-/// An image to hash: the account whose repo holds the blob, its CID, and
-/// its type.
+/// A blob to hash: the account whose repo holds it, its CID, its type,
+/// and whether it is a story's clip, which its frames' hashes stand for,
+/// rather than an image.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Blob {
     pub did: String,
     pub cid: String,
     pub mime: String,
+    pub clip: bool,
 }
+
+/// The blobs each collection's records carry that are checked, each by
+/// its path in the record, the first named as its column: the image
+/// [`IMAGES`] names, and a story's overlay and clip besides.
+const CHECKED: &[(&str, &[&str])] = &[
+    ("social.grain.photo", &["photo"]),
+    ("social.grain.story", &["media", "video.overlay", CLIP_PATH]),
+    ("social.grain.actor.profile", &["avatar"]),
+];
+
+/// Where a story's clip is in its record.
+const CLIP_PATH: &str = "video.file";
+
+/// The source the sweep reads first, before [`IMAGES`]: the stories with a
+/// clip, so that those posted before clips were checked are checked soon.
+const CLIPS: (&str, (&str, &str)) = ("clip", ("story", "video"));
 
 /// A hash due to be sent: its blob's CID, its part, and the hash as the
 /// services take it, in base64.
@@ -98,50 +116,94 @@ fn private_record(db: &Connection, uri: &str) -> rusqlite::Result<Option<(String
     }))
 }
 
-/// The blob the record at `uri` carries, as the index holds it: a photo's,
-/// a story's or a profile's avatar, in public or in a private account's
-/// space. None for a record it does not hold, or of another collection.
-fn blob_of(db: &Connection, uri: &str) -> rusqlite::Result<Option<Blob>> {
-    let found = match crate::private::moderation::named(uri) {
+/// The blobs the record at `uri` carries that are checked ([`CHECKED`]),
+/// as the index holds it: a photo's, a story's picture, overlay and clip,
+/// or a profile's avatar, in public or in a private account's space. An
+/// image where an image is, a video where its clip is; none for a record
+/// it does not hold, or of another collection.
+fn blobs_of(db: &Connection, uri: &str) -> rusqlite::Result<Vec<Blob>> {
+    let (collection, did, value) = match crate::private::moderation::named(uri) {
         Some(at) => {
-            let field = image_column(&at.collection).map(|(_, column)| column);
-            let record = field
-                .map(|_| private_record(db, uri))
-                .transpose()?
-                .flatten();
-            record.and_then(|(_, value, did)| {
-                let blob = BlobRef::from_json(&value[field?])?;
-                Some((did, blob))
-            })
+            let collection = at.collection.clone();
+            let Some((_, value, did)) = private_record(db, uri)? else {
+                return Ok(Vec::new());
+            };
+            (collection, did, value)
         }
         None => {
-            let imaged = super::record_uri(uri).and_then(|(_, c, _)| image_column(c));
-            let Some((table, column)) = imaged else {
-                return Ok(None);
+            let Some((_, collection, _)) = super::record_uri(uri) else {
+                return Ok(Vec::new());
             };
-            let sql = format!("SELECT did, {column} FROM {table} WHERE uri = ?1");
-            let row: Option<(String, Option<Json>)> = db
-                .prepare_cached(&sql)?
-                .query_row([uri], |r| Ok((r.get(0)?, r.get(1)?)))
-                .optional()?;
-            row.and_then(|(did, blob)| Some((did, BlobRef::from_json(&blob?.0)?)))
+            let (Some((table, _)), Some(paths)) = (image_column(collection), checked(collection))
+            else {
+                return Ok(Vec::new());
+            };
+            let mut columns: Vec<&str> = paths.iter().map(|p| column_of(p)).collect();
+            columns.dedup();
+            let sql = format!(
+                "SELECT did, {} FROM {table} WHERE uri = ?1",
+                columns.join(", ")
+            );
+            let row = db.prepare_cached(&sql)?.query_row([uri], |r| {
+                let mut value = serde_json::Map::new();
+                for (i, column) in columns.iter().enumerate() {
+                    if let Some(Json(v)) = r.get::<_, Option<Json>>(i + 1)? {
+                        value.insert(column.to_string(), v);
+                    }
+                }
+                Ok((r.get::<_, String>(0)?, Value::Object(value)))
+            });
+            let Some((did, value)) = row.optional()? else {
+                return Ok(Vec::new());
+            };
+            (collection.to_string(), did, value)
         }
     };
-    Ok(found.map(|(did, blob)| Blob {
-        did,
-        cid: blob.cid.to_string(),
-        mime: blob.mime_type,
-    }))
+    let mut blobs: Vec<Blob> = Vec::new();
+    for path in checked(&collection).unwrap_or_default() {
+        let at = path.split('.').try_fold(&value, |v, key| v.get(key));
+        let Some(blob) = at.and_then(BlobRef::from_json) else {
+            continue;
+        };
+        let clip = *path == CLIP_PATH;
+        let kind = if clip { "video/" } else { "image/" };
+        let cid = blob.cid.to_string();
+        if blob.mime_type.starts_with(kind) && !blobs.iter().any(|b| b.cid == cid) {
+            blobs.push(Blob {
+                did: did.clone(),
+                cid,
+                mime: blob.mime_type,
+                clip,
+            });
+        }
+    }
+    Ok(blobs)
 }
 
-/// What the sweep reads, in order, each by its name: each table of
-/// [`IMAGES`], with the column of its blob, then the records of private
-/// accounts' spaces ([`PRIVATE`]).
+/// The paths of the blobs checked of `collection`'s records ([`CHECKED`]).
+fn checked(collection: &str) -> Option<&'static [&'static str]> {
+    let found = CHECKED.iter().find(|(c, _)| *c == collection);
+    found.map(|(_, paths)| *paths)
+}
+
+/// The column of a record's table that holds the field at `path`: its
+/// first key.
+fn column_of(path: &str) -> &str {
+    path.split('.').next().unwrap_or(path)
+}
+
+/// What the sweep reads, in order, each by its name: the stories with a
+/// clip ([`CLIPS`]), each table of [`IMAGES`], with the column of its
+/// blob, then the records of private accounts' spaces ([`PRIVATE`]).
 fn sweep_sources() -> impl Iterator<Item = (&'static str, Option<(&'static str, &'static str)>)> {
     let public = IMAGES
         .iter()
         .map(|(_, table, column)| (*table, Some((*table, *column))));
-    public.chain([(PRIVATE, None)])
+    let (clips, column) = CLIPS;
+    [(clips, Some(column))]
+        .into_iter()
+        .chain(public)
+        .chain([(PRIVATE, None)])
 }
 
 /// The records of private accounts' spaces after the key `?1` to `?4`, in
@@ -218,13 +280,11 @@ impl Index {
         }
     }
 
-    /// The image blob the record at `uri` carries, as the index holds it
-    /// now ([`blob_of`]): none for a blob that is not an image, as a
-    /// story's video, which only its keyframes' hashes stand for
-    /// ([`crate::csam::Scanner::scan_hashes`]).
-    pub fn scan_blob(&self, uri: &str) -> rusqlite::Result<Option<Blob>> {
-        let blob = blob_of(&self.db.lock().unwrap(), uri)?;
-        Ok(blob.filter(|b| b.mime.starts_with("image/")))
+    /// The blobs the record at `uri` carries that are checked, as the
+    /// index holds it now ([`blobs_of`]): its images, and a story's clip,
+    /// which its frames' hashes stand for ([`crate::clip::frames`]).
+    pub fn scan_blobs(&self, uri: &str) -> rusqlite::Result<Vec<Blob>> {
+        blobs_of(&self.db.lock().unwrap(), uri)
     }
 
     /// Notes that the record at `uri`, of `did`, carries the blob `cid`.
@@ -279,6 +339,23 @@ impl Index {
                    ORDER BY due_at LIMIT ?2";
         let mut stmt = db.prepare_cached(sql)?;
         let rows = stmt.query_map(params![now, n as i64], |r| {
+            Ok(Due {
+                cid: r.get(0)?,
+                part: r.get(1)?,
+                pdq: r.get(2)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// The hashes of the blob `cid` the service has not answered for yet,
+    /// in order of their parts: a clip's, sent at once.
+    pub fn unanswered(&self, cid: &str) -> rusqlite::Result<Vec<Due>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT cid, part, pdq FROM csam_scan WHERE cid = ?1 AND scanned_at IS NULL
+                   ORDER BY part";
+        let mut stmt = db.prepare_cached(sql)?;
+        let rows = stmt.query_map([cid], |r| {
             Ok(Due {
                 cid: r.get(0)?,
                 part: r.get(1)?,
@@ -401,7 +478,8 @@ impl Index {
     /// The records that carry the blob `cid` now, each its URI and author.
     /// Of those noted ([`Index::link_scan`]), one the index no longer
     /// holds, or that carries another blob now, is forgotten; and with the
-    /// last of them, the blob's hashes, which no one needs checked again.
+    /// last of them, the blob's hashes, which no one needs checked again,
+    /// and what the checks of a clip said of it.
     pub fn scan_subjects(&self, cid: &str) -> rusqlite::Result<Vec<(String, String)>> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
@@ -413,7 +491,7 @@ impl Index {
         };
         let mut carry = Vec::new();
         for (uri, did) in noted {
-            match blob_of(&tx, &uri)?.is_some_and(|b| b.cid == cid) {
+            match blobs_of(&tx, &uri)?.iter().any(|b| b.cid == cid) {
                 true => carry.push((uri, did)),
                 false => {
                     let sql = "DELETE FROM csam_subject WHERE cid = ?1 AND uri = ?2";
@@ -423,9 +501,110 @@ impl Index {
         }
         if carry.is_empty() {
             tx.execute("DELETE FROM csam_scan WHERE cid = ?1", [cid])?;
+            tx.execute("DELETE FROM clip_check WHERE cid = ?1", [cid])?;
         }
         tx.commit()?;
         Ok(carry)
+    }
+
+    /// Notes that the check `name` is to pass the clip `cid` before it is
+    /// served, unless it said something of it already.
+    pub fn clip_waits(&self, cid: &str, name: &str) -> rusqlite::Result<()> {
+        let db = self.db.lock().unwrap();
+        let sql = "INSERT OR IGNORE INTO clip_check (cid, name) VALUES (?1, ?2)";
+        db.execute(sql, [cid, name])?;
+        Ok(())
+    }
+
+    /// Whether the check `name` refused the clip `cid`.
+    pub fn clip_refusal(&self, cid: &str, name: &str) -> rusqlite::Result<bool> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT EXISTS (SELECT 1 FROM clip_check
+                     WHERE cid = ?1 AND name = ?2 AND refused_at IS NOT NULL)";
+        db.query_row(sql, [cid, name], |r| r.get(0))
+    }
+
+    /// Keeps that the check `name` refused the clip `cid` at `now`: it is
+    /// never served, nor checked again.
+    pub fn clip_refused(&self, cid: &str, name: &str, now: &str) -> rusqlite::Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO clip_check (cid, name, refused_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (cid, name) DO UPDATE SET passed_at = NULL, refused_at = excluded.refused_at",
+            [cid, name, now],
+        )?;
+        Ok(())
+    }
+
+    /// Keeps that the check `name` passed the clip `cid` at `now`, unless
+    /// it refused it. Once every check of [`crate::clip::CHECKS`] has, the
+    /// clips' keeper is told of each story carrying it
+    /// ([`crate::video`]). Whether this cleared it.
+    pub fn clip_passed(&self, cid: &str, name: &str, now: &str) -> rusqlite::Result<bool> {
+        let db = self.db.lock().unwrap();
+        let passed = db.execute(
+            "INSERT INTO clip_check (cid, name, passed_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (cid, name) DO UPDATE SET passed_at = excluded.passed_at
+               WHERE passed_at IS NULL AND refused_at IS NULL",
+            [cid, name, now],
+        )? > 0;
+        if !passed || !cleared(&db, cid)? {
+            return Ok(false);
+        }
+        let stories: Vec<String> = {
+            let sql = "SELECT uri FROM csam_subject WHERE cid = ?1 ORDER BY uri";
+            let mut stmt = db.prepare_cached(sql)?;
+            let rows = stmt.query_map([cid], |r| r.get(0))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        drop(db);
+        for uri in stories {
+            self.to_video(super::video::Change::Upload(uri));
+        }
+        Ok(true)
+    }
+
+    /// Keeps that the check `name` holds the clip `cid`: it is not served,
+    /// whatever it said before.
+    pub fn clip_held(&self, cid: &str, name: &str) -> rusqlite::Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO clip_check (cid, name) VALUES (?1, ?2)
+             ON CONFLICT (cid, name) DO UPDATE SET passed_at = NULL",
+            [cid, name],
+        )?;
+        Ok(())
+    }
+
+    /// Whether every check of [`crate::clip::CHECKS`] passed the clip
+    /// `cid`, for it to be served.
+    pub fn clip_cleared(&self, cid: &str) -> rusqlite::Result<bool> {
+        cleared(&self.db.lock().unwrap(), cid)
+    }
+
+    /// Passes or holds the clip `cid` as the service's answers for its
+    /// frames' hashes say, once it has answered for each, at `now`: held
+    /// where one matched. Only for a clip that waits on this check
+    /// ([`Index::clip_waits`]). Whether that cleared it.
+    pub fn clip_answered(&self, cid: &str, now: &str) -> rusqlite::Result<bool> {
+        let check = crate::csam::CHECK;
+        let settled = {
+            let db = self.db.lock().unwrap();
+            let sql = "SELECT EXISTS (SELECT 1 FROM clip_check WHERE cid = ?1 AND name = ?2)";
+            if !db.query_row(sql, [cid, check], |r| r.get::<_, bool>(0))? {
+                return Ok(false);
+            }
+            let sql = "SELECT count(*), count(scanned_at), max(matched_by) IS NOT NULL
+                       FROM csam_scan WHERE cid = ?1";
+            let (parts, answered, matched): (i64, i64, bool) =
+                db.query_row(sql, [cid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            (parts > 0 && parts == answered).then_some(matched)
+        };
+        match settled {
+            Some(false) => self.clip_passed(cid, check, now),
+            Some(true) => self.clip_held(cid, check).map(|()| false),
+            None => Ok(false),
+        }
     }
 
     /// Holds the record at `uri`, of `did`, out of view: files a
@@ -465,6 +644,16 @@ impl Index {
     }
 }
 
+/// Whether every check of [`crate::clip::CHECKS`] passed the clip `cid`.
+fn cleared(db: &Connection, cid: &str) -> rusqlite::Result<bool> {
+    let checks = crate::clip::CHECKS;
+    let sql = "SELECT count(*) FROM clip_check WHERE cid = ?1 AND passed_at IS NOT NULL
+                 AND name IN (SELECT value FROM json_each(?2))";
+    let names = serde_json::to_string(checks).expect("names");
+    let passed: i64 = db.query_row(sql, params![cid, names], |r| r.get(0))?;
+    Ok(passed as usize == checks.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -492,35 +681,60 @@ mod tests {
         uri
     }
 
+    const CLIP: &str = "bafkreigepa3b42djv4szobuculctsz5nxsfen2kct364ms4wguop2uxbh4";
+    const OVERLAY: &str = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";
+
+    fn image(cid: &str, mime: &str) -> Blob {
+        let clip = mime.starts_with("video/");
+        Blob {
+            did: ALICE.into(),
+            cid: cid.into(),
+            mime: mime.into(),
+            clip,
+        }
+    }
+
+    /// A story of a picture, its clip and the clip's overlay.
+    fn story_value() -> Value {
+        json!({"$type": "social.grain.story", "media": blob(OTHER, "image/jpeg"),
+            "video": {"file": blob(CLIP, "video/mp4"), "overlay": blob(OVERLAY, "image/png"),
+              "duration": 5000},
+            "aspectRatio": {"width": 9, "height": 16}, "createdAt": NOW})
+    }
+
     #[test]
-    fn a_records_image_is_found_in_public_and_in_a_space() {
+    fn a_records_blobs_are_found_in_public_and_in_a_space() {
         let index = Index::memory().unwrap();
         let uri = photo(&index, "p", PHOTO);
-        let found = index.scan_blob(&uri).unwrap().unwrap();
-        assert_eq!(
-            found,
-            Blob {
-                did: ALICE.into(),
-                cid: PHOTO.into(),
-                mime: "image/png".into()
-            }
-        );
-        // A story's video, a record not held and a collection with no
-        // image are not.
+        let found = index.scan_blobs(&uri).unwrap();
+        assert_eq!(found, [image(PHOTO, "image/png")]);
+        // A story's picture, its overlay and its clip.
         let story = format!("at://{ALICE}/social.grain.story/s");
+        index.put(&story, "bafystory", &story_value()).unwrap();
+        assert_eq!(
+            index.scan_blobs(&story).unwrap(),
+            [
+                image(OTHER, "image/jpeg"),
+                image(OVERLAY, "image/png"),
+                image(CLIP, "video/mp4")
+            ]
+        );
+        // A video where a picture is, a record not held and a collection
+        // with no image are not.
+        let odd = format!("at://{ALICE}/social.grain.story/odd");
         let record = json!({"$type": "social.grain.story", "media": blob(OTHER, "video/mp4"),
             "aspectRatio": {"width": 9, "height": 16}, "createdAt": NOW});
-        index.put(&story, "bafystory", &record).unwrap();
-        assert_eq!(index.scan_blob(&story).unwrap(), None);
-        assert_eq!(index.scan_blob(&format!("{uri}x")).unwrap(), None);
+        index.put(&odd, "bafystoryodd", &record).unwrap();
+        assert_eq!(index.scan_blobs(&odd).unwrap(), []);
+        assert_eq!(index.scan_blobs(&format!("{uri}x")).unwrap(), []);
         let gallery = format!("at://{ALICE}/social.grain.gallery/g");
-        assert_eq!(index.scan_blob(&gallery).unwrap(), None);
-        assert_eq!(index.scan_blob("nonsense").unwrap(), None);
+        assert_eq!(index.scan_blobs(&gallery).unwrap(), []);
+        assert_eq!(index.scan_blobs("nonsense").unwrap(), []);
 
-        // In a private account's space: its photo, by its at:space/ URI;
-        // not a gallery there, nor one it does not hold.
+        // In a private account's space: its photo and story, by their
+        // at:space/ URIs; not a gallery there, nor one it does not hold.
         let value = json!({"$type": "social.grain.photo", "photo": blob(OTHER, "image/jpeg")});
-        let record = |collection: &str, rkey: &str| Record {
+        let record = |collection: &str, rkey: &str, value: &Value| Record {
             collection: collection.into(),
             rkey: rkey.into(),
             cid: format!("bafy{rkey}"),
@@ -529,19 +743,79 @@ mod tests {
             created_at: NOW.into(),
         };
         let kept = vec![
-            record("social.grain.photo", "p"),
-            record("social.grain.gallery", "g"),
+            record("social.grain.photo", "p", &value),
+            record("social.grain.gallery", "g", &value),
+            record("social.grain.story", "s", &story_value()),
         ];
         index
             .keep_private_repo(ALICE, ALICE, None, Records::Whole(kept))
             .unwrap();
         let at = crate::index::private::uri_of(ALICE, ALICE, "social.grain.photo", "p");
-        let found = index.scan_blob(&at).unwrap().unwrap();
-        assert_eq!((found.did.as_str(), found.cid.as_str()), (ALICE, OTHER));
+        assert_eq!(index.scan_blobs(&at).unwrap(), [image(OTHER, "image/jpeg")]);
+        let at = crate::index::private::uri_of(ALICE, ALICE, "social.grain.story", "s");
+        let cids: Vec<String> = index
+            .scan_blobs(&at)
+            .unwrap()
+            .into_iter()
+            .map(|b| b.cid)
+            .collect();
+        assert_eq!(cids, [OTHER, OVERLAY, CLIP]);
         let gallery = crate::index::private::uri_of(ALICE, ALICE, "social.grain.gallery", "g");
-        assert_eq!(index.scan_blob(&gallery).unwrap(), None);
+        assert_eq!(index.scan_blobs(&gallery).unwrap(), []);
         let gone = crate::index::private::uri_of(ALICE, ALICE, "social.grain.photo", "q");
-        assert_eq!(index.scan_blob(&gone).unwrap(), None);
+        assert_eq!(index.scan_blobs(&gone).unwrap(), []);
+    }
+
+    #[test]
+    fn a_clip_is_cleared_once_every_part_is_answered_with_no_match() {
+        let index = Index::memory().unwrap();
+        let (to, mut told) = tokio::sync::mpsc::channel(10);
+        assert!(index.video_to(to));
+        let story = format!("at://{ALICE}/social.grain.story/s");
+        index.put(&story, "bafystory", &story_value()).unwrap();
+        while told.try_recv().is_ok() {}
+        let check = crate::csam::CHECK;
+        index.link_scan(CLIP, &story, ALICE).unwrap();
+        // Not waited on: nothing to pass.
+        assert!(!index.clip_answered(CLIP, NOW).unwrap());
+        index.clip_waits(CLIP, check).unwrap();
+        index
+            .hashed(CLIP, &["a".into(), "b".into()], NOW, FIRST)
+            .unwrap();
+        assert_eq!(index.unanswered(CLIP).unwrap().len(), 2);
+        let due = index.due_scans(NOW, 10).unwrap();
+        // One part answered: it waits.
+        index.scanned(&due[0], None, NOW, LATER).unwrap();
+        assert!(!index.clip_answered(CLIP, NOW).unwrap());
+        assert!(!index.clip_cleared(CLIP).unwrap());
+        assert_eq!(index.unanswered(CLIP).unwrap(), [due[1].clone()]);
+        // Both: cleared, and the keeper told of its story, once.
+        index.scanned(&due[1], None, NOW, LATER).unwrap();
+        assert!(index.clip_answered(CLIP, NOW).unwrap());
+        assert!(index.clip_cleared(CLIP).unwrap());
+        let upload = told.try_recv().unwrap();
+        assert_eq!(format!("{upload:?}"), format!("Upload({story:?})"));
+        assert!(!index.clip_answered(CLIP, NOW).unwrap());
+        assert!(told.try_recv().is_err());
+        // Checked again, a part now matching: held, whatever it said.
+        index.scanned(&due[1], Some("S"), LATER, LATER).unwrap();
+        assert!(!index.clip_answered(CLIP, LATER).unwrap());
+        assert!(!index.clip_cleared(CLIP).unwrap());
+        // Refused: never passed, nor waiting again.
+        index.clip_refused(OVERLAY, check, NOW).unwrap();
+        index.clip_waits(OVERLAY, check).unwrap();
+        assert!(index.clip_refusal(OVERLAY, check).unwrap());
+        assert!(!index.clip_passed(OVERLAY, check, NOW).unwrap());
+        assert!(!index.clip_cleared(OVERLAY).unwrap());
+        assert!(!index.clip_refusal(CLIP, check).unwrap());
+        // No record carrying it: what the checks said is forgotten.
+        index.delete(&story).unwrap();
+        assert!(index.scan_subjects(CLIP).unwrap().is_empty());
+        let left: i64 = index.read(|db| {
+            let sql = "SELECT count(*) FROM clip_check WHERE cid = ?1";
+            db.query_row(sql, [CLIP], |r| r.get(0)).unwrap()
+        });
+        assert_eq!(left, 0);
     }
 
     #[test]

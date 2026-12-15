@@ -363,6 +363,7 @@ async fn a_private_story_s_clip_is_given_to_bunny_from_its_space() {
     let file = w.upload(&alice, mp4(), "video/mp4").await;
     let mut made = record(&cover, 60);
     made["video"] = json!({"file": file, "duration": 8000});
+    crate::bunny::checked(&w.index, &made);
     let mine = write(&w, &alice, &space, "social.grain.story", made).await;
     refresh(&w, &alice, &mine).await;
 
@@ -460,12 +461,14 @@ async fn a_private_clip_past_what_the_keeper_reads_is_not_given() {
     let file = w.upload(&alice, longer, "video/mp4").await;
     let mut made = record(&cover, 60);
     made["video"] = json!({"file": file, "duration": 8000});
+    crate::bunny::checked(&w.index, &made);
     let past = write(&w, &alice, &space, "social.grain.story", made).await;
     refresh(&w, &alice, &past).await;
     // Within it: given, after.
     let file = w.upload(&alice, mp4(), "video/mp4").await;
     let mut made = record(&cover, 30);
     made["video"] = json!({"file": file, "duration": 8000});
+    crate::bunny::checked(&w.index, &made);
     let within = write(&w, &alice, &space, "social.grain.story", made).await;
     refresh(&w, &alice, &within).await;
 

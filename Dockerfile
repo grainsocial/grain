@@ -7,6 +7,15 @@
 #
 #   docker build -t grain-serve:current .
 
+# The ffmpeg grain-serve reads stories' clips' frames with: built from
+# FFmpeg's release with nothing but the MP4 and WebM demuxers, the H.264,
+# HEVC, VP8 and VP9 decoders, scaling and a PPM encoder
+# (deploy/ffmpeg.sh), 6.2 MB, in a stage of its own that Docker's
+# cache keeps until the script changes.
+FROM rust:1.98-bookworm AS ffmpeg
+COPY deploy/ffmpeg.sh /ffmpeg.sh
+RUN sh /ffmpeg.sh /opt/ffmpeg
+
 FROM rust:1.98-bookworm AS serve
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
@@ -33,6 +42,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tini \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=serve /grain-serve /grain /grain-mcp /usr/local/bin/
+COPY --from=ffmpeg /opt/ffmpeg/bin/ffmpeg /usr/local/bin/
 USER node
 ENTRYPOINT ["tini", "--"]
 CMD ["grain-serve", "--listen", "0.0.0.0:2600"]

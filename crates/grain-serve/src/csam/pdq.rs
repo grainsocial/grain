@@ -31,9 +31,20 @@ pub fn hash(bytes: &[u8]) -> anyhow::Result<Option<Hash>> {
     let orientation = decoder.orientation()?;
     let mut image = DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
+    Ok(hash_image(image))
+}
+
+/// The PDQ hash of `frame`, a clip's frame as decoded
+/// ([`crate::clip::frames`]); none for one under [`LEAST`] pixels a side.
+pub fn hash_frame(frame: image::RgbImage) -> Option<Hash> {
+    hash_image(DynamicImage::ImageRgb8(frame))
+}
+
+/// The PDQ hash of `image`, turned as it is shown.
+fn hash_image(mut image: DynamicImage) -> Option<Hash> {
     let (w, h) = (image.width(), image.height());
     if w < LEAST || h < LEAST {
-        return Ok(None);
+        return None;
     }
     if w > EDGE || h > EDGE {
         image = image.thumbnail_exact(w.min(EDGE), h.min(EDGE));
@@ -42,7 +53,7 @@ pub fn hash(bytes: &[u8]) -> anyhow::Result<Option<Hash>> {
     let (w, h) = rgb.dimensions();
     let rgb = pdqhash::image::RgbImage::from_raw(w, h, rgb.into_raw()).expect("its own size");
     let image = pdqhash::image::DynamicImage::ImageRgb8(rgb);
-    Ok(Some(pdqhash::generate_pdq_full_size(&image).0))
+    Some(pdqhash::generate_pdq_full_size(&image).0)
 }
 
 /// `hash` as the services take it: base64.

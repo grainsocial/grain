@@ -260,8 +260,10 @@ impl Keeper {
     }
 
     /// Gives Bunny the clip of the story at `uri`, if it should play one
-    /// ([`clip`]) that Bunny does not hold, deleting there any other it
-    /// held of it.
+    /// ([`clip`]) that Bunny does not hold and every check passed
+    /// ([`crate::clip::CHECKS`]), deleting there any other it held of it.
+    /// One not yet checked is given once it is, as the checks tell it
+    /// ([`Index::clip_passed`]).
     async fn upload(&self, index: &Index, bunny: &Bunny, uri: &str) -> anyhow::Result<()> {
         let found = index.found_story(uri)?;
         let clip = found.as_ref().and_then(clip);
@@ -279,6 +281,9 @@ impl Keeper {
             return Ok(());
         };
         let file = clip.cid.to_string();
+        if !crate::clip::cleared(&self.app, &file) {
+            return Ok(());
+        }
         let copied = crate::clip::Clip::of(&found, uri, &file);
         let copied = copied.context("a story in a space another account holds")?;
         // Its copy, which grain-serve serves the clip from until Bunny

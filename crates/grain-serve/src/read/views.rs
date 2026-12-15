@@ -24,7 +24,7 @@ use atproto::label::Label;
 use grain::lexicon;
 use rusqlite::params;
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// How many of the viewer's follows a gallery's facepile shows.
 const FACEPILE: i64 = 3;
@@ -73,6 +73,13 @@ type Playing = (String, String, Option<String>, Option<i64>);
 const PLAYING_SQL: &str = "SELECT uri, file, guid, mp4, length FROM story_video
   WHERE uri IN (SELECT value FROM json_each(?1)) AND playable = 1";
 type PlayingRow = (String, String, String, Option<String>, Option<i64>);
+
+/// Which clips of `?1` every check of `?2`, `?3` of them, passed
+/// ([`crate::clip::CHECKS`]).
+const CLEARED_SQL: &str = "SELECT cid FROM clip_check
+  WHERE cid IN (SELECT value FROM json_each(?1)) AND passed_at IS NOT NULL
+    AND name IN (SELECT value FROM json_each(?2))
+  GROUP BY cid HAVING count(*) = ?3";
 
 /// An account, as views name it.
 #[derive(Debug, Clone)]
@@ -171,17 +178,22 @@ const VIEWED_SQL: &str = "SELECT subject FROM story_view WHERE did = ?1 AND subj
 /// where the record's clip is no longer the one Bunny plays: the clip
 /// alone as `file`, at `own`, the URL grain-serve streams it at
 /// ([`crate::clip`]), where grain-serve takes it ([`crate::video::takes`])
-/// and its record says how long it is. None otherwise, or where neither
-/// the record nor Bunny says how long it is.
+/// and its record says how long it is. None otherwise, where neither the
+/// record nor Bunny says how long it is, or where the clip is not among
+/// `cleared`, those every check passed ([`crate::clip::CHECKS`]).
 fn video_view(
     cdn: &Cdn,
     video: Option<&Json>,
     playing: Option<&Playing>,
+    cleared: &HashSet<String>,
     overlay: impl FnOnce(&Value) -> Option<String>,
     own: impl FnOnce(&BlobRef) -> Option<String>,
 ) -> Option<Value> {
     let Json(video) = video?;
     let clip = BlobRef::from_json(&video["file"])?;
+    if !cleared.contains(&clip.cid.to_string()) {
+        return None;
+    }
     let bunny = playing
         .filter(|(file, ..)| clip.cid.to_string() == *file)
         .and_then(|(_, guid, mp4, length)| {
@@ -568,6 +580,23 @@ impl Reader<'_> {
             .collect())
     }
 
+    /// The clips of `rows`, stories, that every check passed, by CID.
+    fn cleared(&self, rows: &[Row<Story>]) -> rusqlite::Result<HashSet<String>> {
+        let clips = rows.iter().filter_map(|s| {
+            let Json(video) = s.record.video.as_ref()?;
+            Some(BlobRef::from_json(&video["file"])?.cid.to_string())
+        });
+        let clips: Vec<String> = clips.collect();
+        if clips.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let clips: Vec<&str> = clips.iter().map(String::as_str).collect();
+        let checks = crate::clip::CHECKS;
+        let at = params![list(&clips), list(checks), checks.len() as i64];
+        let rows: Vec<(String,)> = self.all(CLEARED_SQL, at)?;
+        Ok(rows.into_iter().map(|(cid,)| cid).collect())
+    }
+
     /// Each of `rows` as a `storyView`: its clip with it, from Bunny Stream
     /// once it plays it, else as grain-serve streams it ([`video_view`]),
     /// its overlay drawn by grain's CDN.
@@ -599,6 +628,7 @@ impl Reader<'_> {
         let expired_before = ago(STORY_MICROS);
         let links = self.link_views(&rows)?;
         let playing = self.playing(&uris)?;
+        let cleared = self.cleared(&rows)?;
         Ok(rows
             .iter()
             .map(|s| {
@@ -626,7 +656,7 @@ impl Reader<'_> {
                     self.cdn.clip_url("public", &s.did, rkey(&s.uri), &cid)
                 };
                 let playing = playing.get(&s.uri);
-                let clip = video_view(self.cdn, r.video.as_ref(), playing, overlay, own);
+                let clip = video_view(self.cdn, r.video.as_ref(), playing, &cleared, overlay, own);
                 put(&mut view, "video", clip);
                 put(&mut view, "links", links.get(&s.uri).cloned());
                 put(&mut view, "labels", labels.get(&s.uri).cloned());
@@ -705,6 +735,7 @@ impl Reader<'_> {
         let expired_before = ago(STORY_MICROS);
         let links = self.link_views(&rows)?;
         let playing = self.playing(&uris)?;
+        let cleared = self.cleared(&rows)?;
         Ok(rows
             .iter()
             .map(|s| {
@@ -737,7 +768,7 @@ impl Reader<'_> {
                     self.cdn.clip_url("private", &s.did, rkey(&s.uri), &cid)
                 };
                 let playing = playing.get(&s.uri);
-                let clip = video_view(self.cdn, r.video.as_ref(), playing, drawn, own);
+                let clip = video_view(self.cdn, r.video.as_ref(), playing, &cleared, drawn, own);
                 put(&mut view, "video", clip);
                 put(&mut view, "links", links.get(&s.uri).cloned());
                 let comment = latest.get(&s.uri).map(|c| {

@@ -16,8 +16,10 @@ trait or registry of services.
 
 ## How it works
 
-1. **What is hashed.** A photo (`social.grain.photo`), a story's picture
-   (`social.grain.story`) or an avatar (`social.grain.actor.profile`) that
+1. **What is hashed.** A photo (`social.grain.photo`), a story's picture,
+   its clip's overlay and its clip (`social.grain.story`'s `media`,
+   `video.overlay` and `video.file`) or an avatar
+   (`social.grain.actor.profile`) that
    a live path puts new or changed in the index: the Jetstream,
    `refreshRecords`, or the read of a private account's space; and every
    one the index holds, by a sweep that goes through it again each day
@@ -26,10 +28,22 @@ trait or registry of services.
    already reads blobs: `com.atproto.sync.getBlob` at the account's PDS,
    or, for a private account's picture, the space as Grain, a member. It
    hashes the image off the request path, two at a time. A blob hashed
-   before is not fetched again: the record is noted as carrying it. A
-   story's video is not hashed here. `csam::Scanner::scan_hashes` takes
-   keyframes' hashes for a subject, and `csam::Scanner::scan_bytes` takes
-   an image's bytes, for what fetches its own.
+   before is not fetched again: the record is noted as carrying it.
+   `csam::Scanner::scan_bytes` takes an image's bytes, for what fetches
+   its own.
+
+   A story's clip is hashed as its frames, each a part of it in order:
+   its first and about one a second after, decoded by ffmpeg (a build of
+   H.264, HEVC, VP8 and VP9 alone, `deploy/ffmpeg.sh`) in a process held
+   to 20 s, 30 s of CPU and 2 GB, from the copy grain-serve serves it
+   from, and downscaled to 256 pixels on the longer side. Its hashes are
+   sent at once rather than gathered, as the clip is neither served, nor
+   given to Bunny Stream, nor named in its story's view until every one is
+   answered with no match (`docs/video.md`, "Checked first"). A clip
+   ffmpeg cannot read is refused: never served, nor read again. So is one
+   longer than the policy's 20 seconds, as its record's `duration` is the
+   author's word and the clip is served whole: more than 20 frames come
+   of the 22 seconds read, and none of it is checked.
 2. **The hash.** PDQ is computed with darwinium's `pdqhash`. The image is
    first decoded, turned as its EXIF says, and downsampled to 512 pixels
    a side at most, as `pdqhash` does. An image under 5 pixels a side is
@@ -171,12 +185,17 @@ match of an avatar; a 401, a 500 and an answer missing a hash before
 success; a hash left out of every answer, which holds up no other; a
 failure sent again after its wait rather than the next tick; a 429
 waited out for as long as its `RateLimit` header says; a hash listed
-later caught when checked again; keyframes' hashes and bytes from
+later caught when checked again; bytes from
 elsewhere; images indexed before the checks began, swept; the sweep
 waiting on a new image being hashed and its hashes sent after a new
 one's; the sweep going on after a restart from where it stood; what
 backfill puts after a pass, swept on the next pass and not before it is
-due; and nothing asked with the settings unset.
+due; nothing asked with the settings unset; and a story's clip, by its
+frames (ffmpeg's test pattern in H.264, `tests/fixtures`): with no match
+served and given to Bunny, its overlay checked too; one frame in the
+middle matching, held and never served nor given; waiting while the
+service is down, then served; a clip ffmpeg cannot read, refused at
+once; and clips posted before the checks began, swept first.
 `tests/private/csam.rs` covers a private account's picture, new and
 swept, and `tests/binary.rs` covers refusing to start with one setting
 alone. PDQ is checked against a known hash of a fixed synthetic image

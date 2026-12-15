@@ -272,3 +272,18 @@ pub async fn call(served: &crate::common::Served, body: &[u8], secret: &str) -> 
         .await;
     status
 }
+
+/// Has every check of a clip ([`grain_serve::clip::CHECKS`]) pass the
+/// clip `record`, a story, names, if it names one, as the checks would
+/// once they read its frames: for the tests of what is done with a clip
+/// once it may be served, whose clips are no video ffmpeg would read
+/// (`tests/csam` checks real ones).
+pub fn checked(index: &grain_serve::index::Index, record: &Value) {
+    let Some(cid) = record["video"]["file"]["ref"]["$link"].as_str() else {
+        return;
+    };
+    let now = grain::keys::now_iso();
+    for check in grain_serve::clip::CHECKS {
+        index.clip_passed(cid, check, &now).unwrap();
+    }
+}

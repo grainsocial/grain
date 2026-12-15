@@ -5,9 +5,9 @@
 //! Project Arachnid's, through Arachnid Shield ([`arachnid`]). A second
 //! service would be a sibling of that file, which the scan loop asks too.
 //!
-//! **Hashing.** A photo, a story's picture or an avatar a live path puts
-//! new or changed in the index, in public (the stream, `refreshRecords`)
-//! or in a private account's space, is told here
+//! **Hashing.** A photo, a story's picture, its clip's overlay or an
+//! avatar a live path puts new or changed in the index, in public (the
+//! stream, `refreshRecords`) or in a private account's space, is told here
 //! ([`crate::index::csam`]); backfill's are not, as what it puts is not
 //! new. Its blob is fetched where grain-serve reads blobs, from its
 //! account's PDS (`com.atproto.sync.getBlob`) or, for a private account's,
@@ -18,6 +18,20 @@
 //! report or label concerns are hashed as any: matching a hash against a
 //! list is not a model judging them, which [`Index::may_classify`] keeps
 //! from them.
+//!
+//! **A story's clip** (`video.file`) is hashed as its frames: its first
+//! and about one a second, read by ffmpeg from the copy grain-serve serves
+//! it from ([`crate::clip::frames`]), each hashed as a part of it, in
+//! order. They are sent at once, not gathered, as the clip is neither
+//! served, nor given to Bunny, nor named in its story's view until the
+//! service has answered for every one with no match ([`CHECK`],
+//! [`crate::clip::CHECKS`]); the story is its cover until then. A 15 s
+//! 1080x1920 clip at 8 Mbps is read in about a second. The service
+//! failing, its hashes wait and go again as any do, the clip unserved. A
+//! clip ffmpeg cannot read within its limits is refused, logged, and never
+//! served nor read again. One that matches is held as an image is, and
+//! stays unserved whatever its report's end: a person who dismisses it
+//! shows its story, as its cover.
 //!
 //! **The sweep.** What the index holds, in public and in private accounts'
 //! spaces, is read [`Timing::sweep`] records every [`Timing::tick`]
@@ -64,14 +78,19 @@ pub mod arachnid;
 pub mod pdq;
 
 use crate::App;
+use crate::clip::frames::{self, Refused};
 use crate::index::Index;
-use crate::index::csam::{Blob, FIRST, SWEPT};
+use crate::index::csam::{Blob, Due, FIRST, SWEPT};
 use bytes::Bytes;
 use futures::StreamExt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{Notify, Semaphore, mpsc};
+
+/// The check of a story's clip against known CSAM, by name
+/// ([`crate::clip::CHECKS`]).
+pub const CHECK: &str = "csam";
 
 /// How many records wait to be hashed before more are dropped.
 pub const QUEUED: usize = 10_000;
@@ -235,19 +254,91 @@ impl Scanner {
         self.scan_record(uri, FIRST).await.map(drop)
     }
 
-    /// Hashes the image the record at `uri` carries now, its hashes `due`
-    /// then, unless its blob's hashes are kept already; whether it fetched
-    /// and hashed it.
+    /// Hashes the blobs the record at `uri` carries now
+    /// ([`Index::scan_blobs`]), its hashes `due` then, each unless its
+    /// hashes are kept already: an image fetched and hashed, a story's
+    /// clip as its frames ([`Scanner::scan_clip`]). Whether it hashed one;
+    /// the first that failed, after trying the rest.
     async fn scan_record(&self, uri: &str, due: &str) -> anyhow::Result<bool> {
-        let Some(blob) = self.index().scan_blob(uri)? else {
-            return Ok(false);
-        };
-        if self.linked(uri, &blob.did, &blob.cid)? {
+        let (mut hashed, mut failed) = (false, None);
+        for blob in self.index().scan_blobs(uri)? {
+            if self.linked(uri, &blob.did, &blob.cid)? {
+                continue;
+            }
+            let scanned = match blob.clip {
+                true => self.scan_clip(uri, &blob, due).await,
+                false => self.scan_image(uri, &blob, due).await.map(|()| true),
+            };
+            match scanned {
+                Ok(done) => hashed |= done,
+                Err(e) => failed = failed.or(Some(e)),
+            }
+        }
+        failed.map_or(Ok(hashed), Err)
+    }
+
+    /// Fetches the image `blob` the record `uri` carries, and hashes it.
+    async fn scan_image(&self, uri: &str, blob: &Blob, due: &str) -> anyhow::Result<()> {
+        let bytes = self.fetched(uri, blob).await?;
+        self.hash(&blob.cid, bytes, due).await
+    }
+
+    /// Reads the frames of `blob`, the clip of the story at `uri`, from its
+    /// copy ([`frames::of_story`]), hashes each, and sends the hashes at
+    /// once, rather than after [`Timing::gather`], as the clip is not
+    /// served until they are answered ([`crate::clip::CHECKS`]); one that
+    /// fails to go waits, sent again as any hash is. A clip ffmpeg cannot
+    /// read within its limits, or with no frame to hash, is refused: never
+    /// served, nor read again. Whether it hashed it.
+    async fn scan_clip(&self, uri: &str, blob: &Blob, due: &str) -> anyhow::Result<bool> {
+        let index = self.index();
+        let cid = blob.cid.as_str();
+        if index.clip_refusal(cid, CHECK)? {
             return Ok(false);
         }
-        let bytes = self.fetched(uri, &blob).await?;
-        self.hash(&blob.cid, bytes, due).await?;
+        index.clip_waits(cid, CHECK)?;
+        let started = Instant::now();
+        let frames = match frames::of_story(&self.app, uri).await {
+            // The story names another clip now, or none grain-serve takes.
+            Ok(found) if found.as_ref().is_none_or(|(c, _)| c != cid) => return Ok(false),
+            Ok(found) => found.expect("found").1,
+            Err(e) => match e.downcast_ref::<Refused>() {
+                Some(refused) => return self.refuse(blob, refused).map(|()| false),
+                None => return Err(e),
+            },
+        };
+        let count = frames.len();
+        let read = started.elapsed().as_millis() as u64;
+        let hashed = tokio::task::spawn_blocking(move || {
+            let hashes = frames.into_iter().map(|f| pdq::hash_frame(f.image));
+            hashes.flatten().collect::<Vec<_>>()
+        });
+        let hashes = hashed.await?;
+        if hashes.is_empty() {
+            return self
+                .refuse(blob, &Refused("no frame to hash".into()))
+                .map(|()| false);
+        }
+        self.keep(cid, &hashes, due)?;
+        let sent = self.send(index.unanswered(cid)?).await;
+        let ms = started.elapsed().as_millis() as u64;
+        match sent {
+            Ok(()) => tracing::info!(frames = count, read, ms, "csam: a story's clip checked"),
+            Err(e) => {
+                let error = format!("{e:#}");
+                tracing::warn!(frames = count, read, %error, "csam: a story's clip waits, to be sent again");
+            }
+        }
         Ok(true)
+    }
+
+    /// Refuses the clip `blob`, as `why` says.
+    fn refuse(&self, blob: &Blob, why: &Refused) -> anyhow::Result<()> {
+        let now = grain::keys::now_iso();
+        self.index().clip_refused(&blob.cid, CHECK, &now)?;
+        let Blob { did, cid, .. } = blob;
+        tracing::warn!(%did, %cid, %why, "csam: a story's clip refused, never to be served");
+        Ok(())
     }
 
     /// Sweeps a page of the index's images ([`Index::sweep_page`]) every
@@ -313,22 +404,6 @@ impl Scanner {
             return Ok(());
         }
         self.hash(cid, bytes, FIRST).await
-    }
-
-    /// Has `hashes`, the PDQ hashes of the blob `cid` that the record
-    /// `uri` of `did` carries, in order of its parts, checked, unless its
-    /// hashes are kept already: for a video, its keyframes'.
-    pub fn scan_hashes(
-        &self,
-        uri: &str,
-        did: &str,
-        cid: &str,
-        hashes: &[pdq::Hash],
-    ) -> anyhow::Result<()> {
-        if self.linked(uri, did, cid)? {
-            return Ok(());
-        }
-        self.keep(cid, hashes, FIRST)
     }
 
     /// Notes that the record `uri` of `did` carries the blob `cid`, held
@@ -454,50 +529,65 @@ impl Scanner {
     pub async fn send_due(&self) -> anyhow::Result<()> {
         let index = self.index();
         for _ in 0..self.timing.turns {
-            let now = grain::keys::now_iso();
-            let due = index.due_scans(&now, self.timing.batch)?;
+            let due = index.due_scans(&grain::keys::now_iso(), self.timing.batch)?;
             if due.is_empty() {
                 break;
             }
-            let mut sent = Vec::new();
-            for d in due {
-                if !index.scan_subjects(&d.cid)?.is_empty() {
-                    sent.push(d);
-                }
+            self.send(due).await?;
+        }
+        Ok(())
+    }
+
+    /// Sends `due` in one request, keeping what the service says of each
+    /// as [`Scanner::send_due`] says, and passing or holding each clip
+    /// whose hashes are all answered then ([`Index::clip_answered`]).
+    async fn send(&self, due: Vec<Due>) -> anyhow::Result<()> {
+        let index = self.index();
+        let now = grain::keys::now_iso();
+        let mut sent = Vec::new();
+        for d in due {
+            if !index.scan_subjects(&d.cid)?.is_empty() {
+                sent.push(d);
             }
-            if sent.is_empty() {
+        }
+        if sent.is_empty() {
+            return Ok(());
+        }
+        let hashes: Vec<&str> = sent.iter().map(|d| d.pdq.as_str()).collect();
+        let answers = arachnid::scan(&self.app.ctx.http, &self.arachnid, &hashes).await?;
+        let later =
+            |by: Duration| grain::keys::iso(grain::keys::now_micros() + by.as_micros() as u64);
+        let (next, retry) = (later(self.timing.rescan), later(self.timing.retry));
+        let (mut held, mut unanswered) = (0, 0);
+        for d in &sent {
+            let Some(found) = answers.get(&d.pdq) else {
+                index.postpone(d, &retry)?;
+                unanswered += 1;
+                continue;
+            };
+            let matched_by = found.matched().then_some(arachnid::NAME);
+            if !index.scanned(d, matched_by, &now, &next)? {
                 continue;
             }
-            let hashes: Vec<&str> = sent.iter().map(|d| d.pdq.as_str()).collect();
-            let answers = arachnid::scan(&self.app.ctx.http, &self.arachnid, &hashes).await?;
-            let later =
-                |by: Duration| grain::keys::iso(grain::keys::now_micros() + by.as_micros() as u64);
-            let (next, retry) = (later(self.timing.rescan), later(self.timing.retry));
-            let (mut held, mut unanswered) = (0, 0);
-            for d in &sent {
-                let Some(found) = answers.get(&d.pdq) else {
-                    index.postpone(d, &retry)?;
-                    unanswered += 1;
-                    continue;
-                };
-                let matched_by = found.matched().then_some(arachnid::NAME);
-                if !index.scanned(d, matched_by, &now, &next)? {
-                    continue;
-                }
-                let said = found.said();
-                for (uri, did) in index.scan_subjects(&d.cid)? {
-                    held += usize::from(self.hold(&uri, &did, &said)?);
-                }
+            let said = found.said();
+            for (uri, did) in index.scan_subjects(&d.cid)? {
+                held += usize::from(self.hold(&uri, &did, &said)?);
             }
-            if unanswered > 0 {
-                tracing::warn!(
-                    unanswered,
-                    "csam: the service left hashes out of its answer"
-                );
-            }
-            if held > 0 {
-                tracing::warn!(held, "csam: known images matched; held for review");
-            }
+        }
+        let mut cids: Vec<&str> = sent.iter().map(|d| d.cid.as_str()).collect();
+        cids.sort_unstable();
+        cids.dedup();
+        for cid in cids {
+            index.clip_answered(cid, &now)?;
+        }
+        if unanswered > 0 {
+            tracing::warn!(
+                unanswered,
+                "csam: the service left hashes out of its answer"
+            );
+        }
+        if held > 0 {
+            tracing::warn!(held, "csam: known images matched; held for review");
         }
         Ok(())
     }

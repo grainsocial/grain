@@ -8,20 +8,48 @@ silent (`muted`). `media` stays a picture, the cover: the frame shown
 before the clip plays, its text and stickers drawn in, which old clients
 and other apps show as a still story. The clip lives on its author's PDS,
 as any blob; grain-serve gives Bunny Stream a copy to transcode for HLS,
-and `storyView.video` (`#videoView`) names it from the moment the story is
-posted: the clip itself, which grain-serve streams, until Bunny says it
-plays, and Bunny's HLS and MP4 after. No Bunny URL or ID is ever in a
-record.
+and `storyView.video` (`#videoView`) names it once its frames are checked
+against known CSAM, about a second or two after it is posted (below):
+the clip itself, which grain-serve streams, until Bunny says it plays,
+and Bunny's HLS and MP4 after. No Bunny URL or ID is ever in a record.
 
 ## What grain-serve does
 
 `crates/grain-serve/src/video.rs`, `src/clip.rs` and `src/clip/copies.rs`,
 and `src/index/video.rs` for what the index keeps:
 
+- **Checked first.** A story's clip is checked before anything is done
+  with it (`src/clip/frames.rs`, `src/csam/mod.rs`): a story a live path
+  puts new or changed is told to the CSAM scans, which copy the clip
+  (below), have ffmpeg read its first frame and about one a second after
+  it from the copy, each at most 256 pixels on its longer side, hash each
+  with PDQ and send the hashes to Arachnid Shield at once, in one request
+  (`docs/csam.md`). Until Shield has answered for every one with no
+  match, the clip is not served (`/story-clip/*` answers 404), not given
+  to Bunny, and `storyView.video` is absent: the story shows its cover, as
+  before it could play. A match holds the story for review, as a matched
+  photo is held, and its clip is never served nor given. Shield failing,
+  the hashes wait and go again as an image's do, the clip unserved until
+  it answers. A clip ffmpeg cannot read within its limits (20 s, 30 s of
+  CPU, 2 GB of address space, 4K a frame) is refused, logged
+  `csam: a story's clip refused, never to be served`, and is its story's
+  cover for good; so is one longer than the policy's 20 seconds, whatever
+  its record's `duration` says, as it is served and given whole: ffmpeg
+  reads 22 seconds of it, one frame a second from the first, and more than
+  20 frames refuse it. A 15 s 1080x1920 clip at 8 Mbps is read in 0.6 to 1 s
+  (4 threads, measured on an Apple M-series machine; about 1.1 s on 2
+  cores); Shield answers a request in about a second (`docs/csam.md`).
+  Each clip checked is logged `csam: a story's clip checked`, with its
+  frames, how long reading them took (`read`) and all of it (`ms`).
+  Stories posted before this were checked by the sweep, which reads
+  stories with a clip first; a private account's are reached in its pass
+  over private spaces. `clip_check` keeps what each check said of each
+  clip (`src/clip.rs`, `CHECKS`).
 - A story a live path puts new or changed (Jetstream, `refreshRecords`,
   or a read of a private account's space), with a clip within the policy
   (20 seconds and 30 MB at most, as its record says) and still in its day,
-  is given to Bunny: grain-serve copies the clip (below), from the
+  is given to Bunny once it is checked: grain-serve copies the clip
+  (below), from the
   author's PDS (`com.atproto.sync.getBlob`) or, for a private account's
   story, from its space as grain-serve, a member, reads it
   (`com.atproto.space.getBlob`), makes a video in the stories' library
@@ -47,8 +75,8 @@ and `src/index/video.rs` for what the index keeps:
   `/story-clip/<public|private>/<did>/<rkey>/<cid>/<until>/<signature>`.
   grain-serve answers it while the story shows (not deleted, not taken
   down, its account neither taken down nor gone, and a private account
-  still private) and its record's `video.file` is that clip within the
-  policy, else 404: it serves the clip from its copy (below), with
+  still private), its record's `video.file` is that clip within the
+  policy, and it was checked (above), else 404: it serves the clip from its copy (below), with
   `Content-Type` as the PDS or space served it, or as its record says
   where that is no video (neither a video: 404), `Accept-Ranges: bytes`,
   and one range of it as asked (206 and `Content-Range`, `bytes=a-b`,
@@ -118,7 +146,9 @@ All five in `/etc/grain-serve/serve.env`, or none. With none, nothing is
 given to Bunny and every story with a clip plays as grain-serve streams
 it, so a deploy before Bunny is provisioned is safe. A server that signs
 no pictures of spaces (with no DID or no index) streams none either: a
-story with a clip is then its cover until Bunny plays it.
+story with a clip is then its cover until Bunny plays it. A server that
+checks no clips (no `ARACHNID_SHIELD_*`, or no `ffmpeg` on its `PATH`)
+serves and gives none: every story with a clip is its cover.
 
 | Variable | What |
 | --- | --- |
@@ -158,7 +188,7 @@ Elsewhere:
   plays it while its record stands. Each costs Bunny storage until the
   story is deleted.
 - Frames are not classified: moderation sees the cover, as for a photo
-  story.
+  story. They are checked against known CSAM alone (above).
 - A request for a clip with no copy yet waits for the clip whole before
   its first byte (the keeper has usually copied it as it was posted). A
   run's copies are its own: a rollout's new run makes again those it is

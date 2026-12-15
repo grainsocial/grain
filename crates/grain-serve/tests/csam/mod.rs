@@ -502,7 +502,8 @@ async fn hashes_and_bytes_from_elsewhere_are_checked_and_what_is_gone_is_not() {
     w.index.kept(&photo, Applied::Created);
     assert!(scanner.arrived(&photo).await.is_err());
 
-    // A story's video, by its keyframes' hashes, one of them listed.
+    // A story whose picture is a video: no image to hash, nor a clip,
+    // which only `video.file` is (`clip_frames_*` below).
     let video = "bafkreigepa3b42djv4szobuculctsz5nxsfen2kct364ms4wguop2uxbh4";
     let media =
         json!({"$type": "blob", "ref": {"$link": video}, "mimeType": "video/mp4", "size": 10});
@@ -513,31 +514,28 @@ async fn hashes_and_bytes_from_elsewhere_are_checked_and_what_is_gone_is_not() {
         json!({"media": media, "aspectRatio": ratio}),
     );
     assert!(scanner.arrived(&clip).await.is_ok(), "no image to hash");
-    let hash = |shift| pdq::hash(&gradient(64, 48, shift)).unwrap().unwrap();
-    let frames = [hash(6), hash(7)];
-    stand.list(&pdq::encode(&frames[1]), "csam", "near");
-    scanner
-        .scan_hashes(&clip, &alice.did, video, &frames)
-        .unwrap();
-    eventually("a frame held it", async || {
-        reports(&w).iter().any(|r| r.1 == clip)
-    })
-    .await;
-    assert_eq!(
-        scanned(&w, video),
-        [(true, Some(false)), (true, Some(true))]
-    );
-    assert_eq!(w.served.get(&format!("{STORY}{clip}")).await.1, json!({}));
-    // Kept already, by hashes or bytes: not again.
-    scanner
-        .scan_hashes(&clip, &alice.did, video, &frames)
-        .unwrap();
-    let again = gradient(64, 48, 6).into();
-    scanner
-        .scan_bytes(&clip, &alice.did, video, again)
-        .await
-        .unwrap();
-    assert_eq!(scanned(&w, video).len(), 2);
+    assert!(scanned(&w, video).is_empty());
+    // Bytes from elsewhere kept already: not hashed again.
+    for _ in 0..2 {
+        let again = gradient(64, 48, 6).into();
+        scanner
+            .scan_bytes(&clip, &alice.did, video, again)
+            .await
+            .unwrap();
+    }
+    // A clip its PDS does not have: no copy, so no frames, tried again
+    // later rather than refused.
+    let lost_clip = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
+    let file =
+        json!({"$type": "blob", "ref": {"$link": lost_clip}, "mimeType": "video/mp4", "size": 10});
+    let cover =
+        json!({"$type": "blob", "ref": {"$link": lost}, "mimeType": "image/png", "size": 10});
+    let record = json!({"media": cover, "aspectRatio": ratio,
+        "video": {"file": file, "duration": 4000}});
+    let story = backfilled(&w, &alice, "social.grain.story", record);
+    assert!(scanner.arrived(&story).await.is_err());
+    let check = grain_serve::csam::CHECK;
+    assert!(!w.index.clip_refusal(lost_clip, check).unwrap());
 
     // Bytes fetched elsewhere, too small to hash: nothing kept.
     let tiny = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";
@@ -795,10 +793,11 @@ async fn the_sweep_goes_on_after_a_restart_from_where_it_stood() {
     assert!(!then.sweep().await.unwrap());
 }
 
-/// When the sweep's last pass ended, once every source is done.
+/// When the sweep's last pass ended, once every source is done: the
+/// stories with a clip, photos, stories, profiles and private spaces.
 fn pass_ended(w: &World) -> Option<String> {
     w.index.read(|db| {
-        let sql = "SELECT CASE WHEN count(done_at) = 4 THEN max(done_at) END FROM csam_sweep";
+        let sql = "SELECT CASE WHEN count(done_at) = 5 THEN max(done_at) END FROM csam_sweep";
         db.query_row(sql, [], |r| r.get(0)).unwrap()
     })
 }
@@ -842,4 +841,240 @@ async fn what_backfill_puts_after_a_pass_is_swept_on_the_next() {
             .unwrap()
     });
     assert!(after >= 2.99, "hashed {after} s after the pass ended");
+}
+
+/// A clip of ffmpeg's test pattern, 144 by 256: H.264 in MP4, four
+/// seconds long, so four frames, a second apart.
+fn h264() -> Vec<u8> {
+    std::fs::read(fixture()).unwrap()
+}
+
+fn fixture() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clip-h264.mp4")
+}
+
+/// The hashes of the frames of [`h264`], in order, as Shield is sent them.
+async fn frame_hashes() -> Vec<String> {
+    let frames = grain_serve::clip::frames::frames(&fixture()).await.unwrap();
+    let hashes = frames.into_iter().filter_map(|f| pdq::hash_frame(f.image));
+    hashes.map(|h| pdq::encode(&h)).collect()
+}
+
+/// `who` posts a story of a cover, the clip `bytes` and an overlay of its
+/// own by `shift`, told to grain-serve as the clients tell it: its URI,
+/// the clip's CID, and the overlay's PNG.
+async fn clip_story(
+    w: &World,
+    who: &Person,
+    bytes: Vec<u8>,
+    shift: u32,
+) -> (String, String, Vec<u8>) {
+    let cover = w.upload(who, gradient(64, 48, shift), "image/png").await;
+    let file = w.upload(who, bytes, "video/mp4").await;
+    let overlay_png = gradient(48, 64, shift + 1);
+    let overlay = w.upload(who, overlay_png.clone(), "image/png").await;
+    let record = json!({"$type": "social.grain.story", "media": cover,
+        "aspectRatio": {"width": 9, "height": 16}, "createdAt": now(),
+        "video": {"file": file, "overlay": overlay, "duration": 4000}});
+    let uri = post(w, who, "social.grain.story", None, record).await;
+    (uri, cid(&file), overlay_png)
+}
+
+/// The story at `uri`'s clip as anyone is given it, if they are: its
+/// path at grain-serve.
+async fn clip_path(w: &World, uri: &str) -> Option<String> {
+    let (_, out) = w.served.get(&format!("{STORY}{uri}")).await;
+    let file = out["story"]["video"]["file"].as_str()?;
+    Some(file[file.find(grain_serve::clip::PREFIX)?..].to_string())
+}
+
+/// The path the story `uri`'s clip `cid` would be at, signed.
+fn signed(w: &World, uri: &str, cid: &str) -> String {
+    let (did, rkey) = (
+        uri.split('/').nth(2).unwrap(),
+        uri.rsplit('/').next().unwrap(),
+    );
+    let url = w.app.cdn.clip_url("public", did, rkey, cid).unwrap();
+    url[url.find(grain_serve::clip::PREFIX).unwrap()..].to_string()
+}
+
+#[tokio::test]
+async fn a_clip_with_no_match_is_served_and_given_to_bunny_once_checked() {
+    let bunny = crate::bunny::stand().await;
+    let w = super::chat::with_videos(bunny.library()).await;
+    let (stand, _) = scanning(&w, quick()).await;
+    let alice = w.person().await;
+    let started = std::time::Instant::now();
+    let (uri, clip, overlay) = clip_story(&w, &alice, h264(), 90).await;
+    eventually("served", async || clip_path(&w, &uri).await.is_some()).await;
+    eprintln!(
+        "a 4 s clip, posted, checked and served in {:?}",
+        started.elapsed()
+    );
+    let path = clip_path(&w, &uri).await.unwrap();
+    let (status, _, body) = w.served.fetch(&path, &[]).await;
+    assert_eq!((status, body), (200, Some(h264())));
+    // Its frames' hashes went, in order, in one request of their own, and
+    // the overlay's too.
+    let frames = frame_hashes().await;
+    assert_eq!(frames.len(), 4);
+    let asked = stand.asked.lock().unwrap().clone();
+    assert!(asked.iter().any(|(_, h)| *h == frames), "{asked:?}");
+    assert!(stand.hashes().contains(&hash_of(&overlay)));
+    assert_eq!(scanned(&w, &clip).len(), 4);
+    // Given to Bunny, byte for byte.
+    bunny.until("made", |b| b.made().len() == 1).await;
+    let (guid, title) = bunny.made()[0].clone();
+    assert_eq!(title, uri);
+    bunny
+        .until("uploaded", |b| b.uploaded(&guid).is_some())
+        .await;
+    assert_eq!(bunny.uploaded(&guid).unwrap(), h264());
+    assert!(reports(&w).is_empty());
+}
+
+#[tokio::test]
+async fn a_frame_in_the_middle_that_matches_holds_the_story_and_its_clip_is_never_served() {
+    let bunny = crate::bunny::stand().await;
+    let w = super::chat::with_videos(bunny.library()).await;
+    let (stand, _) = scanning(&w, quick()).await;
+    let frames = frame_hashes().await;
+    stand.list(&frames[2], "csam", "near");
+    let alice = w.person().await;
+    let (uri, clip, _) = clip_story(&w, &alice, h264(), 92).await;
+    eventually("held", async || reports(&w).iter().any(|r| r.1 == uri)).await;
+    let (_, subject, label, reason, hold) = reports(&w).remove(0);
+    assert_eq!(
+        (subject.as_str(), label.as_str(), hold),
+        (uri.as_str(), "csae", true)
+    );
+    assert!(
+        reason.starts_with("Arachnid Shield: known CSAM, near match. Held"),
+        "{reason}"
+    );
+    assert_eq!(
+        matched_by(&w, &clip),
+        [None, None, Some("Arachnid Shield".into()), None]
+    );
+    // Out of view; its clip at no URL, though one were signed; and never
+    // given to Bunny.
+    assert_eq!(w.served.get(&format!("{STORY}{uri}")).await.1, json!({}));
+    assert_eq!(w.served.fetch(&signed(&w, &uri, &clip), &[]).await.0, 404);
+    assert!(!w.index.clip_cleared(&clip).unwrap());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(bunny.made(), []);
+}
+
+#[tokio::test]
+async fn a_clip_waits_while_the_service_is_down_and_is_served_once_it_answers() {
+    let bunny = crate::bunny::stand().await;
+    let w = super::chat::with_videos(bunny.library()).await;
+    let (stand, _) = scanning(&w, quick()).await;
+    stand.down(true);
+    let alice = w.person().await;
+    let (uri, clip, _) = clip_story(&w, &alice, h264(), 94).await;
+    // Its frames read, hashed and sent at once, and refused.
+    let frames = frame_hashes().await;
+    eventually("its frames sent", async || {
+        let asked = stand.asked.lock().unwrap();
+        asked.iter().any(|(_, h)| *h == frames)
+    })
+    .await;
+    assert_eq!(scanned(&w, &clip), [(false, None); 4]);
+    // The story shows, as its cover; its clip nowhere.
+    let (status, out) = w.served.get(&format!("{STORY}{uri}")).await;
+    assert_eq!(status, 200, "{out}");
+    assert!(out["story"].get("video").is_none(), "{out}");
+    assert_eq!(w.served.fetch(&signed(&w, &uri, &clip), &[]).await.0, 404);
+    assert_eq!(bunny.made(), []);
+    // Up again: checked as it is sent again, then served and given.
+    stand.down(false);
+    eventually("served", async || clip_path(&w, &uri).await.is_some()).await;
+    bunny.until("made", |b| b.made().len() == 1).await;
+}
+
+#[tokio::test]
+async fn a_clip_ffmpeg_cannot_read_is_refused_at_once_and_never_served() {
+    let bunny = crate::bunny::stand().await;
+    let w = super::chat::with_videos(bunny.library()).await;
+    let (stand, _) = scanning(&w, quick()).await;
+    let alice = w.person().await;
+    let mut broken = b"\0\0\0\x18ftypmp42\0\0\0\0mp42isom".to_vec();
+    broken.extend((0..4096u32).map(|n| (n * 13) as u8));
+    let started = std::time::Instant::now();
+    let (uri, clip, overlay) = clip_story(&w, &alice, broken, 96).await;
+    let check = grain_serve::csam::CHECK;
+    eventually("refused", async || {
+        w.index.clip_refusal(&clip, check).unwrap()
+    })
+    .await;
+    assert!(started.elapsed() < grain_serve::clip::frames::TAKES);
+    // Nothing of it sent, its overlay checked all the same; the story its
+    // cover, its clip nowhere, nor at Bunny.
+    eventually("overlay", async || {
+        stand.hashes().contains(&hash_of(&overlay))
+    })
+    .await;
+    assert!(scanned(&w, &clip).is_empty());
+    let (_, out) = w.served.get(&format!("{STORY}{uri}")).await;
+    assert!(out["story"].get("video").is_none(), "{out}");
+    assert_eq!(w.served.fetch(&signed(&w, &uri, &clip), &[]).await.0, 404);
+    // Told again, as the stream delivers it again: not read again.
+    w.index.kept(&uri, Applied::Updated);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(w.index.clip_refusal(&clip, check).unwrap());
+    assert_eq!(bunny.made(), []);
+
+    // A clip whose frames are too small to hash, 4 by 4: refused too.
+    let tiny = std::fs::read(fixture().with_file_name("clip-tiny.mp4")).unwrap();
+    let (uri, clip, _) = clip_story(&w, &alice, tiny, 97).await;
+    eventually("refused", async || {
+        w.index.clip_refusal(&clip, check).unwrap()
+    })
+    .await;
+    assert!(scanned(&w, &clip).is_empty());
+    assert!(clip_path(&w, &uri).await.is_none());
+}
+
+#[tokio::test]
+async fn clips_posted_before_the_checks_are_swept_first() {
+    let bunny = crate::bunny::stand().await;
+    let w = super::chat::with_videos(bunny.library()).await;
+    let alice = w.person().await;
+    // Posted, and put in the index, before the scans began: served by
+    // nothing until checked.
+    let file = w.upload(&alice, h264(), "video/mp4").await;
+    let cover = w.upload(&alice, gradient(64, 48, 98), "image/png").await;
+    let record = json!({"$type": "social.grain.story", "media": cover,
+        "aspectRatio": {"width": 9, "height": 16}, "createdAt": now(),
+        "video": {"file": file, "duration": 4000}});
+    let input = json!({"repo": alice.did, "collection": "social.grain.story", "record": record});
+    let made = w
+        .at_pds(&alice, "com.atproto.repo.createRecord", input)
+        .await;
+    let uri = made["uri"].as_str().unwrap().to_string();
+    w.index
+        .put(&uri, made["cid"].as_str().unwrap(), &record)
+        .unwrap();
+    assert!(clip_path(&w, &uri).await.is_none());
+    let (stand, _) = scanning(&w, quick()).await;
+    eventually("swept and served", async || {
+        clip_path(&w, &uri).await.is_some()
+    })
+    .await;
+    // Its frames went in a request of their own, as soon as they were read.
+    let frames = frame_hashes().await;
+    let asked = stand.asked.lock().unwrap().clone();
+    assert!(asked.iter().any(|(_, h)| *h == frames), "{asked:?}");
+    // The stories with a clip, read first, are done once its page is.
+    let clips_read = || {
+        w.index.read(|db| {
+            let sql = "SELECT after FROM csam_sweep WHERE source = 'clip' AND done_at IS NOT NULL";
+            db.query_row(sql, [], |r| r.get::<_, String>(0)).ok()
+        })
+    };
+    eventually("its page kept", async || {
+        clips_read().as_deref() == Some(uri.as_str())
+    })
+    .await;
 }

@@ -69,13 +69,20 @@ steps:
       git checkout -q FETCH_HEAD
       cargo build --locked -p group-host --bin group-host -p atgrp --bin atgrp
       echo "$GROUP_HOST_COMMIT" > .built
+  - name: ffmpeg
+    run: |
+      # The ffmpeg grain-serve reads stories' clips' frames with, built as
+      # its image builds it (deploy/ffmpeg.sh), into /opt/tools, kept in
+      # the cache and built again only when the script changes.
+      sh deploy/ffmpeg.sh /opt/tools/ffmpeg
+      ls -l /opt/tools/ffmpeg/bin/ffmpeg
   # Each file the cached build saw unchanged given back its time then, so
   # cargo rebuilds only the crates a change touches (harness/mtimes.mjs).
   - name: mtimes
     run: /opt/node/bin/node harness/mtimes.mjs target/mtimes.json
   - name: test
     run: |
-      export PATH=/opt/node/bin:$PATH GRAIN_GROUP_HOST=/opt/group-host
+      export PATH=/opt/node/bin:/opt/tools/ffmpeg/bin:$PATH GRAIN_GROUP_HOST=/opt/group-host
       # Ten runs at once over two PDSes (harness/cov.mjs). The runs wait on
       # the network far more than they compute: at ten, they used 1.6 of
       # the container's 4 CPUs and each PDS, one node process, 0.3, and

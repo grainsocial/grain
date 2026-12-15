@@ -230,7 +230,8 @@ impl World {
     }
 
     /// Puts the story `rkey`, its record naming the clip `cid` of `size`
-    /// bytes, in the index, as backfill would: its URI.
+    /// bytes, in the index, as backfill would, the clip's checks passed:
+    /// its URI.
     fn story(&self, rkey: &str, cid: &str, size: usize) -> String {
         let blob = |cid: &str, mime: &str, size: usize| json!({"$type": "blob", "ref": {"$link": cid}, "mimeType": mime, "size": size});
         let record = json!({
@@ -242,6 +243,7 @@ impl World {
         });
         let uri = format!("at://{}/social.grain.story/{rkey}", self.pds.did);
         let at = atproto::Cid::of_cbor(record.to_string().as_bytes()).to_string();
+        bunny::checked(&self.index, &record);
         self.index.put(&uri, &at, &record).unwrap();
         uri
     }
@@ -343,6 +345,22 @@ async fn a_clip_asked_a_range_at_a_time_is_fetched_once() {
         assert_eq!(body.unwrap(), &other[n * 1000..n * 1000 + 1000]);
     }
     assert_eq!(w.pds.asked(&cid), 1);
+}
+
+#[tokio::test]
+async fn a_clip_no_check_passed_is_not_served() {
+    let w = world(QUICK, copies::CAP, copies::KEEP, None).await;
+    let (_, cid) = w.post("s1", mp4(10_000, 3));
+    let path = w.url("s1", &cid);
+    // Held by a check: 404, and not fetched.
+    let check = grain_serve::csam::CHECK;
+    w.index.clip_held(&cid, check).unwrap();
+    assert_eq!(w.ask(&path, None).await.0, 404);
+    assert_eq!(w.pds.asked(&cid), 0);
+    // Passed again: served.
+    let now = grain::keys::now_iso();
+    w.index.clip_passed(&cid, check, &now).unwrap();
+    assert_eq!(w.ask(&path, None).await.0, 200);
 }
 
 #[tokio::test]

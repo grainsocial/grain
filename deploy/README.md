@@ -69,6 +69,20 @@ backfill puts), and holds a match for review (`docs/csam.md`).
 Shield's own URL is the default;
 `--arachnid-url` names another, as the tests' stand-in.
 
+The image carries an ffmpeg of its own, `/usr/local/bin/ffmpeg`, which
+serve reads stories' clips' frames with before a clip is served or given
+to Bunny Stream (`docs/video.md`, "Checked first"): built in a stage of
+the `Dockerfile` by `deploy/ffmpeg.sh` from FFmpeg's release tarball,
+held to its SHA-256, with nothing but the MP4 and WebM demuxers, the
+H.264, HEVC, VP8 and VP9 decoders, scaling and a PPM encoder, and no
+network, device or external library: one binary of 6.2 MB on x86-64
+(6,212,880 bytes), what it adds to the image. serve runs it without stdin, reading the clip's
+copy under `/data/clips` and writing frames to a pipe, two clips at a
+time, each held to 20 seconds, 30 seconds of CPU, 2 GB of address space
+and no file written (`crates/grain-serve/src/clip/frames.rs`): within
+the container's 2 CPUs and 2 GB. Its stage is rebuilt only when the
+script changes; a first build takes about a minute.
+
 ### The proxy
 
 TLS is Caddy's, in hetzner-infra. It reaches grain-serve on the external

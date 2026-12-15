@@ -123,8 +123,9 @@ async fn memory() -> Memory {
 }
 
 /// Puts `record` at `uri`, as a live path does when `live`: told to the
-/// keeper.
+/// keeper. Its clip, if it has one, the checks passed.
 fn put(index: &Index, uri: &str, record: &Value, live: bool) {
+    crate::bunny::checked(index, record);
     let cid = atproto::Cid::of_cbor(record.to_string().as_bytes()).to_string();
     let applied = index.put(uri, &cid, record).unwrap();
     if live {
@@ -796,8 +797,9 @@ async fn post(w: &World, who: &Person, rkey: &str, bytes: Vec<u8>) -> String {
 }
 
 /// `who` puts `record` as their story `rkey` at their PDS, put in the index
-/// as the stream would: its URI.
+/// as the stream would, its clip the checks passed: its URI.
 async fn put_at_pds(w: &World, who: &Person, rkey: &str, record: Value) -> String {
+    crate::bunny::checked(&w.index, &record);
     let input = json!({"repo": who.did, "collection": "social.grain.story", "rkey": rkey, "record": record});
     let made = w.at_pds(who, "com.atproto.repo.putRecord", input).await;
     let uri = made["uri"].as_str().unwrap();

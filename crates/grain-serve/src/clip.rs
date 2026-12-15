@@ -17,8 +17,19 @@
 //! is served whole, or a `Range` of it as a player seeking in it asks
 //! (Safari and iOS's player ask for nothing else, a range at a time), each
 //! from the file.
+//!
+//! **Checked first.** A clip is served, given to Bunny ([`crate::video`])
+//! and named in its story's view only once every check of [`CHECKS`] has
+//! passed it ([`crate::index::Index::clip_cleared`]): until then, and for
+//! a clip one refused or held, its URL answers 404 and its story is its
+//! cover. The one check is against known CSAM ([`crate::csam`]), of the
+//! PDQ hashes of its frames ([`frames`]), read from its copy.
 
 pub mod copies;
+pub mod frames;
+
+/// The checks that pass a clip before it is served, by name.
+pub const CHECKS: &[&str] = &[crate::csam::CHECK];
 
 pub use copies::Copies;
 
@@ -133,6 +144,9 @@ pub async fn clip(
         app.clips.remove(&clip);
         return gone();
     };
+    if !cleared(&app, &clip.cid) {
+        return gone();
+    }
     let copy = match copies::open(&app, &clip, &file).await {
         Ok(copy) => copy,
         Err(e) => {
@@ -211,6 +225,19 @@ fn named(app: &App, clip: &Clip) -> Option<BlobRef> {
     let story = found.ok()??;
     let file = takes(&story.record.video.as_ref()?.0)?;
     (file.cid.to_string() == clip.cid).then_some(file)
+}
+
+/// Whether every check of [`CHECKS`] passed the clip `cid`
+/// ([`crate::index::Index::clip_cleared`]): none did on a server with no
+/// index.
+pub fn cleared(app: &App, cid: &str) -> bool {
+    let Some(index) = app.index.as_ref() else {
+        return false;
+    };
+    let cleared = index.clip_cleared(cid);
+    let cleared = cleared
+        .inspect_err(|e| tracing::warn!(%cid, error = %e, "reading whether a clip was checked"));
+    cleared.unwrap_or(false)
 }
 
 /// The clip `clip` names, a public story's from its author's PDS, or a
@@ -335,5 +362,14 @@ mod tests {
         assert!(!playable("text/html"));
         assert!(!playable("image/svg+xml"));
         assert!(!playable(""));
+    }
+
+    #[test]
+    fn no_clip_is_cleared_on_a_server_with_no_index() {
+        let ctx = grain::env::Ctx::new(grain::env::Env::from_vars(|_| None));
+        assert!(!cleared(
+            &App::bare(ctx),
+            "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m"
+        ));
     }
 }

@@ -214,6 +214,7 @@ impl Copies {
             Ok(file) => Some(Opened {
                 size: copy.size,
                 mime,
+                path: copy.file.clone(),
                 file,
             }),
             Err(_) => {
@@ -327,10 +328,12 @@ async fn fill(
     Ok((size, mime))
 }
 
-/// A copy, whole, opened to serve: its size and type.
+/// A copy, whole, opened to serve: its size and type, and where it is,
+/// for what reads its frames ([`super::frames`]).
 pub struct Opened {
     pub size: u64,
     pub mime: String,
+    pub path: PathBuf,
     file: std::fs::File,
 }
 
