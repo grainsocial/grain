@@ -7,7 +7,7 @@
 //! report or label is about is shown here in full, and only here.
 
 use crate::env::{Ctx, Env};
-use crate::moderation::Appview;
+use crate::moderation::{Appview, ReportFilter};
 use crate::{oauth, session};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
@@ -195,7 +195,12 @@ async fn admin(ctx: &Ctx, args: &mut Args<'_>, out: &mut dyn Write) -> Result<()
                     other => bail!("unexpected {other}"),
                 }
             }
-            let found = appview.reports(status, label, limit, cursor).await?;
+            let filter = ReportFilter {
+                status,
+                label,
+                ..Default::default()
+            };
+            let found = appview.reports(&filter, limit, cursor).await?;
             for report in found["reports"].as_array().into_iter().flatten() {
                 writeln!(out, "{}", report_line(report))?;
             }

@@ -13,6 +13,7 @@
 //! names no revision is stamped with now. Each record is checked against
 //! its lexicon first ([`grain::lexicon`]), and refused if it does not fit.
 
+pub mod automatic;
 pub mod backfill;
 pub mod chat;
 pub mod classify;

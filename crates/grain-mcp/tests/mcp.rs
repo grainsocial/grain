@@ -320,6 +320,178 @@ async fn an_admin_moderates_and_never_sees_what_child_safety_is_about() {
 }
 
 #[tokio::test]
+async fn automatic_actions_are_listed_undone_and_confirmed_but_child_safety_is_withheld() {
+    /// What a known-CSAM hold, and a label on an account with a csae
+    /// label, said: never to reach the client.
+    const WITHHELD: [&str; 2] = [
+        "Arachnid Shield: known CSAM, exact match",
+        "nsfw: porn on an account labeled csae",
+    ];
+    let admin = net::account().await;
+    let w = world(&admin.did).await;
+    let now = grain::keys::now_iso();
+    let gallery = |did: &str| format!("at://{did}/social.grain.gallery/3l3qo2vuowo2a");
+    let threshold = "report-threshold: reported by 3 established accounts within 24 hours";
+    let repeat = "repeat-offender: 3 of its records labelled porn or sexual within 7 days";
+    let given = [
+        (gallery(CAROL), "porn", "nsfw: porn 0.97"),
+        (gallery(CAROL), "!hide", threshold),
+        (CAROL.to_string(), "sexual", repeat),
+        (gallery(DAVE), "porn", WITHHELD[1]),
+    ];
+    for (uri, val, reason) in &given {
+        assert!(w.index.auto_label(AUD, uri, val, reason, &now).unwrap());
+    }
+    w.index
+        .label(&Label {
+            src: AUD.into(),
+            uri: DAVE.into(),
+            val: "csae".into(),
+            neg: false,
+            cts: now.clone(),
+            exp: None,
+        })
+        .unwrap();
+    let report = |subject: &str, label: &str| {
+        let new = NewReport {
+            subject,
+            subject_did: CAROL,
+            label,
+            reason_type: None,
+            reason: Some(repeat),
+            reported_by: AUD,
+            created_at: &now,
+        };
+        w.index.file_report(&new).unwrap().id
+    };
+    let on_gallery = report(&gallery(CAROL), "spam");
+    let on_carol = report(CAROL, "sexual");
+    assert!(
+        w.index
+            .hold(&gallery(BOB), BOB, WITHHELD[0], AUD, &now)
+            .unwrap()
+    );
+
+    let c = Client::of(w.ctx(&admin)).await;
+    let tools = c.peer.list_all_tools().await.unwrap();
+    let tool = tools.iter().find(|t| t.name == "list_automatic_actions");
+    let about = tool.unwrap().description.as_deref().unwrap_or_default();
+    assert!(about.contains("grain command line"), "{about}");
+    let info = c.peer.peer_info().unwrap();
+    let said = info.instructions.as_deref().unwrap();
+    assert!(said.contains("list_automatic_actions"), "{said}");
+
+    // Everything grain did, newest first, a known-CSAM hold and what
+    // stands on an account that is child safety by ids and dates alone.
+    let listed = c.json("list_automatic_actions", json!({})).await;
+    let actions = listed["actions"].as_array().unwrap();
+    assert_eq!(actions.len(), 5, "{listed}");
+    let of = |subject: &str, val: &str| {
+        let found = actions
+            .iter()
+            .find(|a| a["subject"] == subject && (a["val"] == val || a.get("val").is_none()));
+        found
+            .unwrap_or_else(|| panic!("{subject} {val}: {listed}"))
+            .clone()
+    };
+    let hold = of(&gallery(BOB), "csae");
+    assert_eq!(hold["kind"], "csamHold");
+    assert_eq!(hold["withheld"], grain_mcp::HUMAN);
+    assert!(hold["id"].as_str().unwrap().starts_with("hold:"), "{hold}");
+    assert!(
+        hold["createdAt"].is_string() && hold.get("reason").is_none(),
+        "{hold}"
+    );
+    let dave = of(&gallery(DAVE), "porn");
+    assert_eq!(dave["withheld"], grain_mcp::HUMAN);
+    assert_eq!(dave["childSafety"], true);
+    let classified = of(&gallery(CAROL), "porn");
+    assert_eq!(
+        (
+            &classified["kind"],
+            &classified["reason"],
+            &classified["state"]
+        ),
+        (
+            &json!("classifier"),
+            &json!("nsfw: porn 0.97"),
+            &json!("standing")
+        )
+    );
+    assert_eq!(of(&gallery(CAROL), "!hide")["report"], on_gallery);
+    assert_eq!(of(CAROL, "sexual")["kind"], "repeatOffender");
+
+    // By kind and by time.
+    let held = c
+        .json("list_automatic_actions", json!({"kind": "csamHold"}))
+        .await;
+    assert_eq!(held["actions"].as_array().unwrap().len(), 1);
+    let later = json!({"since": "2999-01-01T00:00:00Z"});
+    let none = c.json("list_automatic_actions", later).await;
+    assert!(none["actions"].as_array().unwrap().is_empty());
+    let page = c.json("list_automatic_actions", json!({"limit": 2})).await;
+    let cursor = page["cursor"].as_str().unwrap();
+    let next = c
+        .json(
+            "list_automatic_actions",
+            json!({"limit": 3, "cursor": cursor}),
+        )
+        .await;
+    assert_eq!(next["actions"].as_array().unwrap().len(), 3);
+    let holds = c.json("list_reports", json!({"kind": "hold"})).await;
+    assert_eq!(holds["reports"][0]["hold"], true);
+    assert_eq!(holds["reports"][0]["withheld"], grain_mcp::HUMAN);
+    let appeals = c.json("list_reports", json!({"kind": "appeal"})).await;
+    assert_eq!(appeals["total"], 0);
+    let recent = json!({"since": "2000-01-01T00:00:00Z", "until": "2999-01-01T00:00:00Z"});
+    assert_eq!(c.json("list_reports", recent).await["total"], 3);
+
+    // Undone for good, and confirmed by resolving its report.
+    let undo = json!({"subject": CAROL, "val": "sexual", "negate": true});
+    c.json("label", undo).await;
+    let args = json!({"id": on_gallery, "action": "resolve"});
+    c.json("resolve_report", args).await;
+    let listed = c.json("list_automatic_actions", json!({})).await;
+    let state = |subject: &str, val: &str| {
+        let actions = listed["actions"].as_array().unwrap();
+        let found = actions
+            .iter()
+            .find(|a| a["subject"] == subject && a["val"] == val);
+        found.unwrap()["state"].clone()
+    };
+    assert_eq!(state(CAROL, "sexual"), "negated");
+    assert_eq!(state(&gallery(CAROL), "!hide"), "confirmed");
+    assert!(!w.index.labeled(AUD, CAROL, "sexual").unwrap());
+    let rules = grain_serve::automatic::Rules::default();
+    assert!(!w.index.repeat_offender(AUD, CAROL, &rules, &now).unwrap());
+    // grain's own report of it waits on no one any more.
+    assert_eq!(
+        w.index.report(on_carol).unwrap().unwrap().status,
+        "dismissed"
+    );
+
+    // What concerns the safety of a child is not undone here.
+    let args = json!({"subject": DAVE, "val": "porn", "negate": true});
+    assert_eq!(c.refused("label", args).await, grain_mcp::HUMAN);
+    let private =
+        format!("at:space/{DAVE}/social.grain.actor.private/self/{DAVE}/social.grain.story/s1");
+    let args = json!({"subject": private, "val": "nudity", "negate": true});
+    assert_eq!(c.refused("label", args).await, grain_mcp::HUMAN);
+    // A whole space is its owner's, and so refused for the same reason.
+    let space = format!("at:space/{DAVE}/social.grain.actor.private/self");
+    let args = json!({"subject": space, "val": "nudity", "negate": true});
+    assert_eq!(c.refused("label", args).await, grain_mcp::HUMAN);
+    let args = json!({"subject": "at:space/nope", "val": "nudity", "negate": true});
+    let why = c.refused("label", args).await;
+    assert!(why.starts_with("at:space/nope"), "{why}");
+
+    let seen = c.seen.lock().unwrap().join("\n");
+    for secret in WITHHELD {
+        assert!(!seen.contains(secret), "{secret} reached the client");
+    }
+}
+
+#[tokio::test]
 async fn with_no_login_a_tool_says_so() {
     let w = world("did:plc:nobody").await;
     let dir = w.dir.path().join("nobody");

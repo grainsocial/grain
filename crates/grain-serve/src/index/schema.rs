@@ -177,7 +177,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45,
+    V41, V42, V43, V44, V45, V46,
 ];
 
 const V1: &str = "
@@ -1354,4 +1354,15 @@ const V45: &str = "
 CREATE TABLE story_hold (
   uri TEXT PRIMARY KEY, did TEXT NOT NULL, until TEXT NOT NULL) WITHOUT ROWID;
 CREATE INDEX story_hold_until ON story_hold (until);
+";
+
+/// What grain did of its own, newest first, for its operator to read and
+/// undo ([`super::automatic`]): the labels it gave automatically
+/// (`label_automatic`, those with a reason) and in private accounts'
+/// spaces (`private_content_label_cts`), and the holds known-CSAM matches
+/// filed (`report_hold`).
+const V46: &str = "
+CREATE INDEX label_automatic ON label (cts) WHERE reason IS NOT NULL;
+CREATE INDEX private_content_label_cts ON private_content_label (cts);
+CREATE INDEX report_hold ON report (created_at) WHERE hold = 1;
 ";

@@ -53,6 +53,9 @@ pub struct Report {
     /// a gallery the photos it places, as Grain held them when it was
     /// reported, as a JSON array.
     pub records: Option<String>,
+    /// Whether it holds its subject out of view while it is open, as a
+    /// known-CSAM match files one ([`Index::hold`]).
+    pub hold: bool,
 }
 
 impl Report {
@@ -81,22 +84,44 @@ pub struct Filter<'a> {
     pub status: Option<&'a str>,
     /// Asking for this label, or any.
     pub label: Option<&'a str>,
+    /// Of this kind ([`KINDS`]), or any.
+    pub kind: Option<&'a str>,
+    /// Made at or after this time, if given.
+    pub since: Option<&'a str>,
+    /// Made at or before this time, if given.
+    pub until: Option<&'a str>,
+}
+
+/// The kinds of report a list may be of: a person's report (`report`),
+/// an appeal ([`APPEALS`]), or a hold ([`Report::hold`]).
+pub const KINDS: [&str; 3] = ["report", "appeal", "hold"];
+
+/// SQL that holds where the report `r` is of `kind`, one of [`KINDS`], or
+/// of any kind for none; none for a kind that is not one.
+pub fn of_kind(r: &str, kind: Option<&str>) -> Option<String> {
+    Some(match kind {
+        None => "1".into(),
+        Some("report") => format!("{r}.hold = 0 AND NOT {}", appeal(r)),
+        Some("appeal") => appeal(r),
+        Some("hold") => format!("{r}.hold = 1"),
+        Some(_) => return None,
+    })
 }
 
 /// The reports `filter` names with the rest of a query, `rest`, each with
 /// its reporter's handle.
-fn reports_where(rest: &str) -> String {
+pub(super) fn reports_where(rest: &str) -> String {
     format!(
         "SELECT r.id, r.subject_uri, r.subject_did, r.label, r.reason_type, r.reason,
            r.reported_by, h.handle, r.status, r.resolved_by, r.resolved_at, r.created_at,
-           r.messages, r.records
+           r.messages, r.records, r.hold
          FROM report r LEFT JOIN repo h ON h.did = r.reported_by {rest}"
     )
 }
 
 /// SQL that holds where the label `l` stands: no later word on its subject
 /// and value, given or negated, and not expired at `now`.
-fn standing(l: &str, now: &str) -> String {
+pub(super) fn standing(l: &str, now: &str) -> String {
     format!(
         "{l}.neg = 0 AND ({l}.exp IS NULL OR {l}.exp > {now})
          AND NOT EXISTS (SELECT 1 FROM label n WHERE n.uri = {l}.uri AND n.val = {l}.val
@@ -123,7 +148,7 @@ pub(super) fn of_account(uri: &str, did: &str) -> String {
     )
 }
 
-fn report(r: &rusqlite::Row) -> rusqlite::Result<Report> {
+pub(super) fn report(r: &rusqlite::Row) -> rusqlite::Result<Report> {
     let handle: Option<String> = r.get(7)?;
     Ok(Report {
         id: r.get(0)?,
@@ -140,6 +165,7 @@ fn report(r: &rusqlite::Row) -> rusqlite::Result<Report> {
         created_at: r.get(11)?,
         messages: r.get(12)?,
         records: r.get(13)?,
+        hold: r.get(14)?,
     })
 }
 
@@ -451,7 +477,7 @@ fn stands(db: &Connection, src: &str, uri: &str, val: &str) -> rusqlite::Result<
 }
 
 /// [`Index::child_safety`], on `db`.
-fn child_safety_on(db: &Connection, did: &str) -> rusqlite::Result<bool> {
+pub(super) fn child_safety_on(db: &Connection, did: &str) -> rusqlite::Result<bool> {
     let sql = reports_where("WHERE r.subject_did = ?1");
     let mut stmt = db.prepare_cached(&sql)?;
     let reports = stmt.query_map([did], report)?;
@@ -535,7 +561,8 @@ impl Index {
     }
 
     /// The reports `filter` holds, newest first, from before the id
-    /// `before` if given, `limit` at most; and how many it holds in all.
+    /// `before` if given, `limit` at most; and how many it holds in all. A
+    /// kind not of [`KINDS`] holds none.
     pub fn reports(
         &self,
         filter: Filter,
@@ -544,20 +571,32 @@ impl Index {
     ) -> rusqlite::Result<(Vec<Report>, i64)> {
         let db = self.db.lock().unwrap();
         let before = before.unwrap_or(i64::MAX);
-        let sql = reports_where(
-            "WHERE (?1 IS NULL OR r.status = ?1) AND (?2 IS NULL OR r.label = ?2) AND r.id < ?3
-             ORDER BY r.id DESC LIMIT ?4",
-        );
+        let kind = of_kind("r", filter.kind).unwrap_or_else(|| "0".into());
+        let held = "(?1 IS NULL OR r.status = ?1) AND (?2 IS NULL OR r.label = ?2)
+          AND (?3 IS NULL OR r.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', ?3))
+          AND (?4 IS NULL OR r.created_at <= strftime('%Y-%m-%dT%H:%M:%fZ', ?4))";
+        let sql = reports_where(&format!(
+            "WHERE {held} AND {kind} AND r.id < ?5 ORDER BY r.id DESC LIMIT ?6"
+        ));
         let mut stmt = db.prepare_cached(&sql)?;
-        let at = params![filter.status, filter.label, before, limit as i64];
+        let (since, until) = (filter.since, filter.until);
+        let at = params![
+            filter.status,
+            filter.label,
+            since,
+            until,
+            before,
+            limit as i64
+        ];
         let reports = stmt
             .query_map(at, report)?
             .collect::<rusqlite::Result<_>>()?;
         let total = db.query_row(
-            "SELECT count(*) FROM report WHERE (?1 IS NULL OR status = ?1)
-               AND (?2 IS NULL OR label = ?2)
-             -- scans: report, as only moderators ask, and reports are few beside records",
-            params![filter.status, filter.label],
+            &format!(
+                "SELECT count(*) FROM report r WHERE {held} AND {kind}
+                 -- scans: report, as only moderators ask, and reports are few beside records"
+            ),
+            params![filter.status, filter.label, since, until],
             |r| r.get(0),
         )?;
         Ok((reports, total))

@@ -87,10 +87,11 @@ pub fn filtered(val: &str) -> bool {
 
 /// SQL that holds where the viewer `viewer` (NULL for no one) sees the
 /// record `uri` of `author` in a list: theirs, or carrying no label of
-/// [`FILTERED`] standing, from grain's labeler, a labeler grain follows
-/// ([`crate::index::schema::honoured_stands`]) or its author, that the
-/// viewer's content filters ([`CONTENT_FILTERS`]) hide. Anyone signed out
-/// has adult content off.
+/// [`FILTERED`] standing, from grain's labeler on it or on its author's
+/// account (as a repeat offender's, [`crate::automatic`]), a labeler
+/// grain follows ([`crate::index::schema::honoured_stands`]) or its
+/// author, that the viewer's content filters ([`CONTENT_FILTERS`]) hide.
+/// Anyone signed out has adult content off.
 pub fn unfiltered(uri: &str, author: &str, viewer: &str) -> String {
     let vals = filtered_list();
     // Its own aliases are its own: `{uri}` names a column of the outer
@@ -98,8 +99,8 @@ pub fn unfiltered(uri: &str, author: &str, viewer: &str) -> String {
     let labels = format!(
         "SELECT cf_s.val FROM self_label cf_s WHERE cf_s.uri = {uri} AND cf_s.val IN ({vals})
          UNION ALL
-         SELECT cf_l.val FROM label cf_l WHERE cf_l.uri = {uri} AND cf_l.val IN ({vals})
-           AND cf_l.neg = 0 AND NOT EXISTS (SELECT 1 FROM label cf_n
+         SELECT cf_l.val FROM label cf_l WHERE cf_l.uri IN ({uri}, {author})
+           AND cf_l.val IN ({vals}) AND cf_l.neg = 0 AND NOT EXISTS (SELECT 1 FROM label cf_n
              WHERE cf_n.uri = cf_l.uri AND cf_n.val = cf_l.val AND cf_n.neg = 1
                AND cf_n.cts > cf_l.cts)
          UNION ALL

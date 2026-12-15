@@ -83,5 +83,6 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     };
     keeper.start();
     grain_serve::clip::copies::start(app.clone());
+    grain_serve::automatic::start(app.clone(), grain_serve::automatic::EVERY);
     grain_serve::serve(listener, app).await
 }

@@ -16,12 +16,14 @@
 //! Off the path of any request, its classifiers score what
 //! arrives for moderators to review ([`classify`]), its CDN is warmed
 //! with what arrives and purged of what goes ([`edge`]), stories'
-//! clips are given to Bunny Stream to play ([`video`]), and what the
-//! labelers it follows take down is hidden ([`labeler`]).
+//! clips are given to Bunny Stream to play ([`video`]), what the labelers
+//! it follows take down is hidden ([`labeler`]), and accounts whose
+//! records it labelled often are labelled themselves ([`automatic`]).
 
 pub mod accounts;
 pub mod admission;
 pub mod apps;
+pub mod automatic;
 pub mod backfill;
 pub mod cdn;
 pub mod chat;
@@ -107,7 +109,7 @@ pub const FLAGS: &[&str] = &[
 
 /// What `grain-serve` says of its flags when given one it does not take.
 pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>] [--bunny-stream-api <https://api>] [--arachnid-url <https://host>] [--labelers <did>[=<value>+...][,...]] [--clip-wait-ms <n>]
-environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, BUNNY_STREAM_LIBRARY, BUNNY_STREAM_KEY, BUNNY_STREAM_CDN, BUNNY_STREAM_TOKEN_KEY, BUNNY_STREAM_WEBHOOK_SECRET, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, ARACHNID_SHIELD_USERNAME, ARACHNID_SHIELD_PASSWORD, RUST_LOG";
+environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, BUNNY_STREAM_LIBRARY, BUNNY_STREAM_KEY, BUNNY_STREAM_CDN, BUNNY_STREAM_TOKEN_KEY, BUNNY_STREAM_WEBHOOK_SECRET, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, ARACHNID_SHIELD_USERNAME, ARACHNID_SHIELD_PASSWORD, GRAIN_AUTO_HIDE_REPORTS, GRAIN_AUTO_HIDE_HOURS, GRAIN_AUTO_ESTABLISHED_DAYS, GRAIN_AUTO_REPEAT_LABELS, GRAIN_AUTO_REPEAT_DAYS, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
 /// secrets, key files and who its admins are, its environment.
@@ -224,6 +226,9 @@ pub struct Settings {
     /// clips are given to, to play. None gives it nothing: a story with a
     /// clip is its cover.
     pub videos: Option<video::Library>,
+    /// `GRAIN_AUTO_*` from the environment ([`automatic::rules`]): when
+    /// grain hides what is reported and labels accounts of its own.
+    pub automatic: automatic::Rules,
 }
 
 /// `grain-serve`'s settings, from its arguments, the first being the
@@ -320,6 +325,7 @@ impl Settings {
                 .collect::<Result<_, _>>()?,
             arachnid: csam::arachnid::Config::given(given)?,
             videos: video::Library::given(get)?,
+            automatic: automatic::rules(get)?,
         })
     }
 
@@ -573,6 +579,7 @@ impl Settings {
             },
             videos: self.videos.clone().map(Arc::new),
             clips: Arc::new(clips),
+            automatic: self.automatic,
             clip_wait: self.clip_wait.unwrap_or(clip::WAIT),
         })
     }
@@ -614,6 +621,9 @@ pub struct App {
     pub videos: Option<Arc<video::Library>>,
     /// The copies of stories' clips it serves them from ([`clip::copies`]).
     pub clips: Arc<clip::Copies>,
+    /// When grain hides what is reported and labels accounts of its own
+    /// ([`automatic`]).
+    pub automatic: automatic::Rules,
     /// How long `refreshRecords` waits for the clips of the stories it is
     /// told of to be checked, from when it is called ([`sync`]).
     pub clip_wait: std::time::Duration,
@@ -639,6 +649,7 @@ impl App {
             admission: admission::Admission::default(),
             videos: None,
             clips: Default::default(),
+            automatic: automatic::Rules::default(),
             clip_wait: clip::WAIT,
         }
     }

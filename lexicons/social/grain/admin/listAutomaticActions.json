@@ -1,0 +1,46 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.admin.listAutomaticActions",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "What grain did of its own, newest first: the labels its labeler gave automatically (by a classifier, a threshold of reports from established accounts, or an account's records labelled often), in public or in a private account's space, and the holds of known-CSAM matches; each with whether it stands, a person negated it, or a person confirmed it. negateLabel undoes a label for good; resolveReport confirms one by its report. Requires an admin session.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "knownValues": ["classifier", "reportThreshold", "repeatOffender", "bridged", "csamHold"],
+            "description": "Only actions of this kind."
+          },
+          "since": {
+            "type": "string",
+            "format": "datetime",
+            "description": "Only actions taken at or after this time."
+          },
+          "until": {
+            "type": "string",
+            "format": "datetime",
+            "description": "Only actions taken at or before this time."
+          },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
+          "cursor": { "type": "string" }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["actions"],
+          "properties": {
+            "actions": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.admin.defs#automaticAction" }
+            },
+            "cursor": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

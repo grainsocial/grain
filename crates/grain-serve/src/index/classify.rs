@@ -94,6 +94,38 @@ const PRIVATE_LABEL_SQL: &str =
      SELECT ?1, ?2, ?3, 0, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM private_content_label
        WHERE uri = ?2 AND val = ?3)";
 
+/// The one writer of what grain labels of its own, the classifiers and
+/// [`super::automatic`]'s rules alike: gives out `src`'s `val` on `uri`
+/// (an account's bare DID or a record's AT-URI) at `now`, `reason` saying
+/// why, unless any label of `val` was ever given it, or negated, so a
+/// moderator who took one off is not overruled and nothing is given
+/// twice. A story in a private account's space is labeled in
+/// `private_content_label`, Grain's own. Its owner is told, as of a
+/// moderator's label, the notifications to push put in `told`. Whether
+/// it gave one.
+pub(super) fn give_automatically(
+    db: &Connection,
+    src: &str,
+    uri: &str,
+    val: &str,
+    reason: &str,
+    now: &str,
+    told: &mut Vec<String>,
+) -> rusqlite::Result<bool> {
+    let given = match space_story(uri) {
+        Some((account, _)) => db
+            .prepare_cached(PRIVATE_LABEL_SQL)?
+            .execute(params![account, uri, val, now, reason])?,
+        None => db
+            .prepare_cached(AUTO_LABEL_SQL)?
+            .execute(params![src, uri, val, now, reason])?,
+    } > 0;
+    if given {
+        super::moderation::tell_owner(db, src, uri, notice::LABELED, Some(val), now, told)?;
+    }
+    Ok(given)
+}
+
 impl Index {
     /// Has the records [`Index::arrived`] names sent to `to` as well, from
     /// then on; whether none was named before.
@@ -145,11 +177,8 @@ impl Index {
     }
 
     /// Gives out `src`'s `val` on `uri` at `now`, for `reason`, as grain
-    /// gives what it decides of its own, unless any label of `val` was
-    /// ever given it, or negated: a moderator who took one off is not
-    /// overruled. A story in a private account's space is labeled in
-    /// `private_content_label`, Grain's own. Its owner is told, as of a
-    /// moderator's label. Whether it gave one.
+    /// gives what it decides of its own ([`give_automatically`]). Whether
+    /// it gave one.
     pub fn auto_label(
         &self,
         src: &str,
@@ -160,17 +189,8 @@ impl Index {
     ) -> rusqlite::Result<bool> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
-        let given = match space_story(uri) {
-            Some((account, _)) => {
-                tx.execute(PRIVATE_LABEL_SQL, params![account, uri, val, now, reason])?
-            }
-            None => tx.execute(AUTO_LABEL_SQL, params![src, uri, val, now, reason])?,
-        } > 0;
         let mut told = Vec::new();
-        if given {
-            let val = Some(val);
-            super::moderation::tell_owner(&tx, src, uri, notice::LABELED, val, now, &mut told)?;
-        }
+        let given = give_automatically(&tx, src, uri, val, reason, now, &mut told)?;
         tx.commit()?;
         drop(db);
         told.iter().for_each(|uri| self.to_push(uri));

@@ -66,6 +66,7 @@ async fn world_of(cdn: Cdn, bsky_appview: Option<String>) -> World {
         admission: Default::default(),
         videos: None,
         clips: Default::default(),
+        automatic: Default::default(),
         clip_wait: grain_serve::clip::WAIT,
     })
     .await;
@@ -1292,6 +1293,7 @@ async fn the_viewer_is_who_their_token_says() {
         admission: Default::default(),
         videos: None,
         clips: Default::default(),
+        automatic: Default::default(),
         clip_wait: grain_serve::clip::WAIT,
     })
     .await;
@@ -1437,6 +1439,7 @@ async fn the_feeds_are_named_by_uri() {
         admission: Default::default(),
         videos: None,
         clips: Default::default(),
+        automatic: Default::default(),
         clip_wait: grain_serve::clip::WAIT,
     })
     .await;

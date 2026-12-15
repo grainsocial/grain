@@ -40,11 +40,28 @@ pub const REPORT_FIELDS: &[&str] = &[
     "resolvedBy",
     "resolvedAt",
     "createdAt",
+    "hold",
 ];
 
 /// What a tool says of an account with a child-safety report or label
 /// ([`REPORT_FIELDS`] of each report).
 pub const ACCOUNT_FIELDS: &[&str] = &["did", "handle", "status", "counts", "labels", "childSafety"];
+
+/// What a tool says of an automatic action that concerns the safety of a
+/// child, a known-CSAM match's hold or any on an account with a
+/// child-safety report or label: its ids, state and dates.
+pub const ACTION_FIELDS: &[&str] = &[
+    "id",
+    "kind",
+    "subject",
+    "subjectDid",
+    "state",
+    "report",
+    "private",
+    "childSafety",
+    "decidedAt",
+    "createdAt",
+];
 
 /// `value` with only the fields `kept` names.
 fn only(value: &Value, kept: &[&str]) -> Value {
@@ -123,6 +140,42 @@ pub fn shown_account(found: &Value) -> Value {
     shown
 }
 
+/// `action`, a `social.grain.admin.defs#automaticAction`, as a model may
+/// see it: whole, or for a known-CSAM match's hold, or an action on an
+/// account grain's appview does not say is clear of child safety, its ids,
+/// state and dates ([`ACTION_FIELDS`]) and why the rest is withheld.
+pub fn shown_action(action: &Value) -> Value {
+    let hold = action["kind"] == "csamHold";
+    if !hold && action["childSafety"].as_bool() == Some(false) {
+        return action.clone();
+    }
+    let mut shown = only(action, ACTION_FIELDS);
+    shown["withheld"] = HUMAN.into();
+    shown
+}
+
+/// `listAutomaticActions`'s answer as a model may see it ([`shown_action`]).
+pub fn shown_actions(found: &Value) -> Value {
+    let mut shown = found.clone();
+    if let Some(actions) = shown["actions"].as_array_mut() {
+        for action in actions {
+            *action = shown_action(action);
+        }
+    }
+    shown
+}
+
+/// The accounts a record or space named by its `at:space/` URI is of: its
+/// space's owner, and a record's author.
+fn space_accounts(target: &str) -> anyhow::Result<Vec<String>> {
+    use atproto::space::{SpaceRecordUri, SpaceRef};
+    if let Ok(at) = SpaceRecordUri::parse(target) {
+        return Ok(vec![at.space.authority.to_string(), at.author.to_string()]);
+    }
+    let space = SpaceRef::parse(target).map_err(|e| anyhow::anyhow!("{target}: {e}"))?;
+    Ok(vec![space.authority.to_string()])
+}
+
 /// A tool's answer: JSON, or an error the model can read and act on.
 fn answer(res: anyhow::Result<Value>) -> Result<CallToolResult, McpError> {
     Ok(match res {
@@ -161,6 +214,28 @@ pub struct Reports {
     pub status: Option<String>,
     /// Only reports asking for this label.
     pub label: Option<String>,
+    /// Only reports of this kind: report (a person's), appeal, or hold (a
+    /// known-CSAM match holding its subject out of view).
+    pub kind: Option<String>,
+    /// Only reports made at or after this time (an RFC 3339 datetime).
+    pub since: Option<String>,
+    /// Only reports made at or before this time (an RFC 3339 datetime).
+    pub until: Option<String>,
+    /// How many, newest first: 50 by default, 100 at most.
+    pub limit: Option<usize>,
+    /// The cursor the last page gave, for the next.
+    pub cursor: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct Actions {
+    /// Only actions of this kind: classifier, reportThreshold,
+    /// repeatOffender, bridged or csamHold.
+    pub kind: Option<String>,
+    /// Only actions taken at or after this time (an RFC 3339 datetime).
+    pub since: Option<String>,
+    /// Only actions taken at or before this time (an RFC 3339 datetime).
+    pub until: Option<String>,
     /// How many, newest first: 50 by default, 100 at most.
     pub limit: Option<usize>,
     /// The cursor the last page gave, for the next.
@@ -191,7 +266,9 @@ pub struct Subject {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct Label {
-    /// An account (its handle or DID) or a record (its at:// URI).
+    /// An account (its handle or DID), a record (its at:// URI), or a story
+    /// in a private account's space (its at:space/ URI, as
+    /// list_automatic_actions names it).
     pub subject: String,
     /// The label, one of list_label_definitions'.
     pub val: String,
@@ -234,17 +311,20 @@ impl Server {
 
     /// Refuses, for a person, acting on `target`'s account when grain's
     /// appview has had a child-safety report about it or a `csae` label on
-    /// it ([`HUMAN`]).
+    /// it ([`HUMAN`]): for a record in a space, its author's or the
+    /// space's.
     async fn not_child_safety(&self, appview: &Appview, target: &str) -> anyhow::Result<()> {
         let target = target.trim().trim_start_matches('@');
-        let uri = match target.starts_with("at://") {
-            true => Some(atproto::AtUri::parse(target)?),
-            false => None,
+        let accounts = match target {
+            t if t.starts_with("at:space/") => space_accounts(t)?,
+            t if t.starts_with("at://") => vec![atproto::AtUri::parse(t)?.authority().to_string()],
+            t => vec![t.to_string()],
         };
-        let authority = uri.as_ref().map_or(target, atproto::AtUri::authority);
-        let did = moderation::account(&self.ctx, authority).await?;
-        if !clear(appview, &did).await {
-            anyhow::bail!("{HUMAN}");
+        for account in accounts {
+            let did = moderation::account(&self.ctx, &account).await?;
+            if !clear(appview, &did).await {
+                anyhow::bail!("{HUMAN}");
+            }
         }
         Ok(())
     }
@@ -285,7 +365,7 @@ impl Server {
     }
 
     #[tool(
-        description = "As an admin of grain's appview (an account its GRAIN_ADMIN_DIDS names), the reports, newest first, open ones unless status says otherwise. A child-safety report (label csae, or a child-safety reason type), and every report on an account with any child-safety report or label, is answered by its ids, label and dates alone: its text is never shown to a model, and it is for a person to handle with the grain command line."
+        description = "As an admin of grain's appview (an account its GRAIN_ADMIN_DIDS names), the reports, newest first, open ones unless status says otherwise: what waits on a person, appeals among them (kind appeal). Filter by kind (report, appeal, hold) and by when each was made (since, until). A child-safety report (label csae, or a child-safety reason type), a known-CSAM match's hold, and every report on an account with any child-safety report or label, is answered by its ids, label and dates alone: its text is never shown to a model, and it is for a person to handle with the grain command line."
     )]
     async fn list_reports(
         &self,
@@ -294,12 +374,42 @@ impl Server {
         answer(
             async {
                 let appview = self.appview().await?;
-                let (status, label) = (p.status.as_deref(), p.label.as_deref());
+                let filter = moderation::ReportFilter {
+                    status: p.status.as_deref(),
+                    label: p.label.as_deref(),
+                    kind: p.kind.as_deref(),
+                    since: p.since.as_deref(),
+                    until: p.until.as_deref(),
+                };
                 let limit = p.limit.unwrap_or(50);
-                let found = appview.reports(status, label, limit, p.cursor.as_deref());
+                let found = appview.reports(&filter, limit, p.cursor.as_deref());
                 let found = found.await?;
                 let clear = cleared(&appview, &found).await;
                 Ok(shown_reports(&found, &clear))
+            }
+            .await,
+        )
+    }
+
+    #[tool(
+        description = "As an admin, what grain did of its own, newest first, for a person to check and undo: labels its labeler gave automatically, by a classifier (porn, sexual, nudity; on a story in a private account's space too, private true), by a threshold of reports from established accounts (!hide, kind reportThreshold), on an account whose records were labelled often (sexual, kind repeatOffender), or on a bridged account's post (spam), and the holds of known-CSAM matches (kind csamHold). Each says its state: standing (waiting on a person), negated or confirmed. Undo one with label, its subject and val, negate true: it never comes back. Confirm one by resolving its report (resolve_report with its report). Filter by kind and by when it was taken (since, until). A child-safety action (a csamHold, or any on an account with a child-safety report or label) is answered by its ids, state and dates alone, and acting on it is for a person with the grain command line."
+    )]
+    async fn list_automatic_actions(
+        &self,
+        Parameters(p): Parameters<Actions>,
+    ) -> Result<CallToolResult, McpError> {
+        answer(
+            async {
+                let appview = self.appview().await?;
+                let filter = moderation::ReportFilter {
+                    kind: p.kind.as_deref(),
+                    since: p.since.as_deref(),
+                    until: p.until.as_deref(),
+                    ..Default::default()
+                };
+                let limit = p.limit.unwrap_or(50);
+                let found = appview.automatic_actions(&filter, limit, p.cursor.as_deref());
+                Ok(shown_actions(&found.await?))
             }
             .await,
         )
@@ -355,7 +465,7 @@ impl Server {
     }
 
     #[tool(
-        description = "As an admin, give out a label on an account or a record as grain's labeler, or negate it. The csae label, and any label on an account with a child-safety report or label, are refused: a person gives those with the grain command line. A takedown is the takedown tool's."
+        description = "As an admin, give out a label on an account or a record as grain's labeler, or negate it: negating one grain gave automatically (see list_automatic_actions), on a story in a private account's space by its at:space/ URI too, undoes it for good. The csae label, and any label on an account with a child-safety report or label, are refused: a person gives those with the grain command line. A takedown is the takedown tool's."
     )]
     async fn label(&self, Parameters(p): Parameters<Label>) -> Result<CallToolResult, McpError> {
         answer(
@@ -414,7 +524,7 @@ impl Server {
 
 #[tool_handler(
     name = "grain",
-    instructions = "Moderation of grain, a photo sharing app on atproto. Report an account or record with report. An admin of grain's appview (an account its GRAIN_ADMIN_DIDS names) reads reports with list_reports and an account's moderation with account, closes reports with resolve_report, takes accounts and records down or puts them back with takedown (see moderation_status), and gives out or negates labels with label (see list_label_definitions and query_labels). Anything about the safety of a child (a child-safety report, or the csae label) is never shown here: such a report or account is answered by its ids and dates alone, and acting on it is refused, for a person to handle with the grain command line (`grain admin reports --label csae`, `grain admin account <did>`). Do not try to work around this: tell the user it needs them."
+    instructions = "Moderation of grain, a photo sharing app on atproto. Report an account or record with report. An admin of grain's appview (an account its GRAIN_ADMIN_DIDS names) reads reports with list_reports and an account's moderation with account, closes reports with resolve_report, takes accounts and records down or puts them back with takedown (see moderation_status), and gives out or negates labels with label (see list_label_definitions and query_labels). grain also acts of its own, at once and reversibly: its classifiers label porn, sexual and nudity; a gallery, story, photo or comment reported by enough established accounts within a day is hidden (!hide) pending review; an account whose records it labelled porn or sexual often in a week is labelled sexual. list_automatic_actions reads every such action, and the holds of known-CSAM matches, newest first, by kind and time, each standing, negated or confirmed; label with negate true undoes one for good, and resolve_report with its report confirms it. What waits on a person is the open reports (list_reports, appeals among them with kind appeal) and the standing actions. Anything about the safety of a child (a child-safety report, a known-CSAM hold, or the csae label) is never shown here: such a report, action or account is answered by its ids and dates alone, and acting on it is refused, for a person to handle with the grain command line (`grain admin reports --label csae`, `grain admin account <did>`). Do not try to work around this: tell the user it needs them."
 )]
 impl ServerHandler for Server {}
 
@@ -496,5 +606,22 @@ mod tests {
         let said = failed(&anyhow::Error::new(refused));
         assert!(said.ends_with(LOG_IN_AGAIN), "{said}");
         assert_eq!(failed(&anyhow::anyhow!("no")), "no");
+    }
+
+    #[test]
+    fn an_answer_listing_nothing_keeps_the_rest() {
+        let found = json!({"cursor": "c"});
+        let (actions, reports) = (
+            shown_actions(&found),
+            shown_reports(&found, &HashSet::new()),
+        );
+        assert_eq!(
+            (&actions["cursor"], &actions["actions"]),
+            (&found["cursor"], &Value::Null)
+        );
+        assert_eq!(
+            (&reports["cursor"], &reports["reports"]),
+            (&found["cursor"], &Value::Null)
+        );
     }
 }

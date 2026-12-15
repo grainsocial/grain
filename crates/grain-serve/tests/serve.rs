@@ -18,6 +18,7 @@ mod site;
 
 mod admission;
 mod apps;
+mod automatic;
 mod backfill;
 mod binary;
 mod classify;

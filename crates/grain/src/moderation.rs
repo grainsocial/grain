@@ -32,6 +32,7 @@ pub const GET_SUBJECT: &str = "social.grain.admin.getReviewSubject";
 pub const DESCRIBE_LABELS: &str = "social.grain.moderation.describeLabels";
 pub const ADD_REPOS: &str = "social.grain.admin.addRepos";
 pub const RESYNC_REPOS: &str = "social.grain.admin.resyncRepos";
+pub const LIST_ACTIONS: &str = "social.grain.admin.listAutomaticActions";
 
 /// The methods the command line and MCP call with a service token, which
 /// an OAuth login asks to be let call ([`crate::oauth::loopback_scope`]).
@@ -40,6 +41,7 @@ pub const CALLED: &[&str] = &[
     UPDATE_STATUS,
     GET_STATUS,
     LIST_REPORTS,
+    LIST_ACTIONS,
     RESOLVE_REPORT,
     GET_REPORT,
     APPLY_LABEL,
@@ -169,6 +171,23 @@ pub fn subject_key(subject: &Value) -> &str {
         .unwrap_or_default()
 }
 
+/// Which reports, or automatic actions, a list holds: each as named, or
+/// any for none.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ReportFilter<'a> {
+    /// open, resolved or dismissed: a report's alone.
+    pub status: Option<&'a str>,
+    /// The label a report asks for: a report's alone.
+    pub label: Option<&'a str>,
+    /// A report's kind (report, appeal, hold), or an action's (classifier,
+    /// reportThreshold, repeatOffender, bridged, csamHold).
+    pub kind: Option<&'a str>,
+    /// Made at or after this time.
+    pub since: Option<&'a str>,
+    /// Made at or before this time.
+    pub until: Option<&'a str>,
+}
+
 /// grain's appview, called as the account this machine acts as.
 pub struct Appview {
     ctx: Ctx,
@@ -222,20 +241,46 @@ impl Appview {
         self.procedure(CREATE_REPORT, body).await
     }
 
-    /// Reports, newest first: open ones unless `status` names another,
-    /// asking for `label` if given, past `cursor`.
+    /// Reports, newest first: open ones unless `filter` names another
+    /// status, of what else it names, past `cursor`.
     pub async fn reports(
         &self,
-        status: Option<&str>,
-        label: Option<&str>,
+        filter: &ReportFilter<'_>,
         limit: usize,
         cursor: Option<&str>,
     ) -> Result<Value> {
         let limit = limit.to_string();
         let mut params = vec![("limit", limit.as_str())];
-        let named = [("status", status), ("label", label), ("cursor", cursor)];
+        let named = [
+            ("status", filter.status),
+            ("label", filter.label),
+            ("kind", filter.kind),
+            ("since", filter.since),
+            ("until", filter.until),
+            ("cursor", cursor),
+        ];
         params.extend(named.into_iter().filter_map(|(k, v)| Some((k, v?))));
         self.query(LIST_REPORTS, &params).await
+    }
+
+    /// What grain did of its own, newest first: of `filter`'s kind, taken
+    /// from its `since` to its `until`, as each is given, past `cursor`.
+    pub async fn automatic_actions(
+        &self,
+        filter: &ReportFilter<'_>,
+        limit: usize,
+        cursor: Option<&str>,
+    ) -> Result<Value> {
+        let limit = limit.to_string();
+        let mut params = vec![("limit", limit.as_str())];
+        let named = [
+            ("kind", filter.kind),
+            ("since", filter.since),
+            ("until", filter.until),
+            ("cursor", cursor),
+        ];
+        params.extend(named.into_iter().filter_map(|(k, v)| Some((k, v?))));
+        self.query(LIST_ACTIONS, &params).await
     }
 
     /// The report `id`, in any state.

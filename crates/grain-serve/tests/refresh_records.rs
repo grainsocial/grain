@@ -59,6 +59,7 @@ async fn caller(extra: &[(&str, &str)]) -> Caller {
         admission: Default::default(),
         videos: None,
         clips: Default::default(),
+        automatic: Default::default(),
         clip_wait: grain_serve::clip::WAIT,
     })
     .await;

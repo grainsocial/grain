@@ -238,6 +238,7 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/actor/searchActorsTypeahead.json"),
     include_str!("../../../../lexicons/social/grain/admin/getReport.json"),
     include_str!("../../../../lexicons/social/grain/admin/getReviewSubject.json"),
+    include_str!("../../../../lexicons/social/grain/admin/listAutomaticActions.json"),
     include_str!("../../../../lexicons/social/grain/admin/listReports.json"),
     include_str!("../../../../lexicons/social/grain/getLog.json"),
     include_str!("../../../../lexicons/social/grain/chat/getConvoAvailability.json"),

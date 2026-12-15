@@ -478,6 +478,7 @@ async fn a_server_with_no_public_url_or_index_has_no_years() {
         admission: Default::default(),
         videos: None,
         clips: Default::default(),
+        automatic: Default::default(),
         clip_wait: grain_serve::clip::WAIT,
     })
     .await;

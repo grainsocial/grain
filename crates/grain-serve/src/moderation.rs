@@ -28,6 +28,9 @@
 //! - list reports and close them (`social.grain.admin.listReports`,
 //!   `resolveReport`), resolving one giving out the label it asked for,
 //!   or, for a message, taking it down;
+//! - list what grain did of its own (`social.grain.admin.listAutomaticActions`,
+//!   [`crate::automatic`]), each undone by negating its label and
+//!   confirmed by resolving its report;
 //! - take an account or a record down and put it back
 //!   (`com.atproto.admin.updateSubjectStatus`, `getSubjectStatus`): an
 //!   account by `takedown`, which every read leaves out, and a `!takedown`
@@ -49,8 +52,9 @@
 
 use crate::App;
 use crate::chat;
+use crate::index::automatic::{ActionFilter, After, Source, kind};
 use crate::index::chat::{Held, MESSAGE, message_uri};
-use crate::index::moderation::{APPEALS, Filter, NewReport, Report, TAKEDOWN};
+use crate::index::moderation::{APPEALS, Filter, KINDS, NewReport, Report, TAKEDOWN};
 use crate::index::{Index, Label, record_uri};
 use crate::private::moderation as private;
 use crate::read::Params;
@@ -69,8 +73,8 @@ use unicode_segmentation::UnicodeSegmentation;
 
 pub use grain::moderation::{
     ADD_REPOS, APPLY_LABEL, CREATE_REPORT, DESCRIBE_LABELS, GET_REPORT, GET_STATUS, GET_SUBJECT,
-    LIST_DEFINITIONS, LIST_REPORTS, NEGATE_LABEL, QUERY_LABELS, RESOLVE_REPORT, RESYNC_REPOS,
-    UPDATE_STATUS,
+    LIST_ACTIONS, LIST_DEFINITIONS, LIST_REPORTS, NEGATE_LABEL, QUERY_LABELS, RESOLVE_REPORT,
+    RESYNC_REPOS, UPDATE_STATUS,
 };
 
 /// The most repos `addRepos` and `resyncRepos` take at once.
@@ -102,6 +106,7 @@ pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
         .route(&at(UPDATE_STATUS), post(update_subject_status))
         .route(&at(GET_STATUS), get(get_subject_status))
         .route(&at(LIST_REPORTS), get(list_reports))
+        .route(&at(LIST_ACTIONS), get(list_automatic_actions))
         .route(&at(GET_REPORT), get(get_report))
         .route(&at(RESOLVE_REPORT), post(resolve_report))
         .route(&at(APPLY_LABEL), post(apply_label))
@@ -310,6 +315,36 @@ pub fn report_view(report: &Report) -> Value {
     if let Some(Ok(records)) = records {
         view["records"] = records;
     }
+    if report.hold {
+        view["hold"] = true.into();
+    }
+    view
+}
+
+/// `action` as `social.grain.admin.defs#automaticAction`.
+pub fn action_view(action: &crate::index::automatic::Action) -> Value {
+    let mut view = json!({
+        "id": action.id(),
+        "kind": action.kind,
+        "subject": action.subject,
+        "subjectDid": action.subject_did,
+        "val": action.val,
+        "state": action.state,
+        "childSafety": action.child_safety,
+        "createdAt": action.created_at,
+    });
+    if action.source == Source::Private {
+        view["private"] = true.into();
+    }
+    if let Some(reason) = &action.reason {
+        view["reason"] = reason.as_str().into();
+    }
+    if let Some(at) = &action.decided_at {
+        view["decidedAt"] = at.as_str().into();
+    }
+    if let Some(report) = action.report {
+        view["report"] = report.into();
+    }
     view
 }
 
@@ -343,7 +378,9 @@ struct ReportInput {
 /// `com.atproto.moderation.createReport`: a report from the caller, open.
 /// One made with an appeal's `reasonType` ([`APPEALS`]) is an appeal, by
 /// its owner, of what grain's moderators did to the subject
-/// ([`Index::appealable`]), filed under the label that stands on it.
+/// ([`Index::appealable`]), filed under the label that stands on it. A
+/// record whose reports reach the threshold is hidden pending review
+/// ([`Index::hide_reported`]).
 pub async fn create_report(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -398,7 +435,13 @@ pub async fn create_report(
     let filed = match &kept {
         Some(Kept::Messages(messages)) => index.file_message_report(&new, messages)?,
         Some(Kept::Records(records)) => index.file_private_report(&new, records)?,
-        None => index.file_report(&new)?,
+        None => {
+            let filed = index.file_report(&new)?;
+            if let Some(src) = &app.did {
+                index.hide_reported(src, &subject_key, &app.automatic, &created_at)?;
+            }
+            filed
+        }
     };
     let mut out = json!({
         "id": filed.id,
@@ -549,7 +592,8 @@ pub async fn get_subject_status(
 }
 
 /// `social.grain.admin.listReports`: reports, newest first, open ones
-/// unless `status` names another.
+/// unless `status` names another, of the kind ([`KINDS`]) and made in the
+/// time named, if any.
 pub async fn list_reports(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -558,9 +602,17 @@ pub async fn list_reports(
     let index = index(&app)?;
     admin(&app, &headers, LIST_REPORTS).await?;
     let params = params(LIST_REPORTS, &uri)?;
+    let kind = params.get("kind");
+    if let Some(kind) = kind.filter(|k| !KINDS.contains(k)) {
+        let why = format!("{kind}: a kind is {}", KINDS.join(", "));
+        return Err(Failure::invalid(why));
+    }
     let filter = Filter {
         status: Some(params.get("status").unwrap_or("open")),
         label: params.get("label"),
+        kind,
+        since: params.get("since"),
+        until: params.get("until"),
     };
     let limit = params.limit();
     let (mut reports, total) = index.reports(filter, cursor(&params)?, limit + 1)?;
@@ -572,6 +624,42 @@ pub async fn list_reports(
     });
     if more {
         out["cursor"] = reports.last().map(|r| r.id.to_string()).into();
+    }
+    Ok(Json(out))
+}
+
+/// `social.grain.admin.listAutomaticActions`: what grain did of its own,
+/// newest first ([`Index::automatic_actions`]), of the kind and taken in
+/// the time named, if any.
+pub async fn list_automatic_actions(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Result<Json<Value>, Failure> {
+    let index = index(&app)?;
+    let (_, src) = admin(&app, &headers, LIST_ACTIONS).await?;
+    let params = params(LIST_ACTIONS, &uri)?;
+    let kind = params.get("kind");
+    if let Some(kind) = kind.filter(|k| !kind::ALL.contains(k)) {
+        let why = format!("{kind}: a kind is {}", kind::ALL.join(", "));
+        return Err(Failure::invalid(why));
+    }
+    let after = params.get("cursor").map(After::parse);
+    let after = after
+        .map(|a| a.ok_or_else(|| Failure::invalid("malformed cursor")))
+        .transpose()?;
+    let filter = ActionFilter {
+        kind,
+        since: params.get("since"),
+        until: params.get("until"),
+    };
+    let limit = params.limit();
+    let mut found = index.automatic_actions(src, filter, after, limit)?;
+    let more = found.len() > limit;
+    found.truncate(limit);
+    let mut out = json!({ "actions": found.iter().map(action_view).collect::<Vec<_>>() });
+    if more {
+        out["cursor"] = found.last().map(|a| After::of(a).cursor()).into();
     }
     Ok(Json(out))
 }
@@ -610,7 +698,9 @@ struct Resolution {
 /// alone; dismissing it not. Its reporter is
 /// told which ([`crate::index::moderation`]). An appeal resolved is
 /// granted, what it appealed undone; dismissed, denied
-/// ([`Index::decide_appeal`]).
+/// ([`Index::decide_appeal`]). What grain hid or labelled of its own for
+/// its reports is confirmed, or, the last report on it dismissed, undone
+/// ([`Index::decided`]).
 pub async fn resolve_report(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -651,7 +741,11 @@ pub async fn resolve_report(
     });
     let label = label.filter(|_| status == "resolved");
     match index.close_report(input.id, status, &by, &now, label.as_ref(), src)? {
-        Some(_) => {
+        Some(closed) => {
+            if !spaced {
+                let resolved = status == "resolved";
+                index.decided(src, &closed.subject, &closed.label, resolved, &by, &now)?;
+            }
             if let Some((space, uri)) = message.filter(|_| status == "resolved") {
                 index.take_down_in_convo(&space, &uri, &by, true)?;
             }
@@ -694,10 +788,11 @@ pub async fn negate_label(
 }
 
 /// A label given out on an account (its bare DID) or a record (its
-/// AT-URI) as this server, or negated; or on a story in a private
-/// account's space (its `at:space/` URI), Grain's own, of the labels its
-/// content filters read alone, as what else is done about one there is a
-/// takedown ([`private`]).
+/// AT-URI) as this server, or negated, which withdraws the reports grain
+/// filed of its own asking for it ([`Index::withdraw`]); or on a story in
+/// a private account's space (its `at:space/` URI), Grain's own, of the
+/// labels its content filters read alone, as what else is done about one
+/// there is a takedown ([`private`]).
 async fn labeled(
     app: &App,
     headers: &HeaderMap,
@@ -728,17 +823,18 @@ async fn labeled(
         );
         return Err(Failure::invalid(why));
     }
-    index.apply_label(
-        &Label {
-            src: src.into(),
-            uri: input.uri,
-            val: input.val,
-            neg,
-            cts: grain::keys::now_iso(),
-            exp: None,
-        },
-        &by,
-    )?;
+    let label = Label {
+        src: src.into(),
+        uri: input.uri,
+        val: input.val,
+        neg,
+        cts: grain::keys::now_iso(),
+        exp: None,
+    };
+    index.apply_label(&label, &by)?;
+    if neg {
+        index.withdraw(src, &label.uri, &label.val, &by, &label.cts)?;
+    }
     Ok(Json(json!({})))
 }
 
