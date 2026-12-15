@@ -238,17 +238,10 @@ pub fn apply_with(
                 }
                 None => accounts::deleted(index, &did)?,
             },
-            // Its host says it is not there for now: its records stay,
-            // unread, for when it is back. Taken down or suspended, the
-            // CDN forgets its images, which its host no longer serves
-            // (`getBlob` refuses them), so that its copies are not shown
-            // meanwhile; they are drawn afresh once it is back.
+            // Its host says it is not there for now: hidden until it is
+            // back ([`accounts::inactive`]).
             (false, Some(status @ ("deactivated" | "suspended" | "takendown"))) => {
-                let was = index.host_status(&did)?;
-                index.set_host_status(&did, Some(status))?;
-                if status != "deactivated" && was.as_deref() != Some(status) {
-                    index.uncache(&did)?;
-                }
+                accounts::inactive(index, &did, status)?;
             }
             // `desynchronized`, `throttled` and the like say nothing of
             // the account itself.

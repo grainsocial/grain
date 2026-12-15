@@ -15,6 +15,13 @@
 //! ([`Index::purge`]); what an admin holds of it stays, as do others'
 //! records about it.
 //!
+//! **Gone without a word.** An account whose picture grain could not read
+//! (`crate::classify`) is asked after the same way ([`recheck`]), as the
+//! stream may never have said it went: the index keeps showing what its
+//! host no longer serves. Gone, it is forgotten as above; deactivated,
+//! suspended or taken down, it is hidden as the stream's word would hide
+//! it ([`inactive`]), until its host says it is back.
+//!
 //! **Deleting its grain data.** `social.grain.server.deleteAccount`, as
 //! knotless's `dev.knotless.deleteAccountData` does, asked with a service
 //! token once the asker has deleted its records at its own PDS: it
@@ -111,20 +118,27 @@ pub enum Asked {
     Unknown(String),
 }
 
+/// What the host `did`'s identity names now says of it, as
+/// `getRepoStatus` has it, [`Status::Gone`] where the identity itself is
+/// gone; why not, where it cannot be had.
+async fn standing(ctx: &Ctx, did: &str) -> Result<Status, String> {
+    let why = |e: anyhow::Error| format!("{e:#}");
+    let doc = match ctx.resolver.document_now(did).await {
+        Ok(doc) => doc,
+        Err(identity::Error::NoSuchDid(_)) => return Ok(Status::Gone),
+        Err(e) => return Err(why(e.into())),
+    };
+    let pds = identity::pds(did, &doc, ctx.env.guard()).map_err(|e| why(e.into()))?;
+    let xrpc = grain::telemetry::xrpc(ctx.guarded.clone(), &pds);
+    sync::repo_status(&xrpc, did)
+        .await
+        .map_err(|e| why(e.into()))
+}
+
 /// Asks after `did`, which Jetstream says was deleted, where its identity
 /// says it lives now ([`Asked`]).
 pub async fn gone(ctx: &Ctx, did: &str) -> Asked {
-    let doc = match ctx.resolver.document_now(did).await {
-        Ok(doc) => doc,
-        Err(identity::Error::NoSuchDid(_)) => return Asked::Gone,
-        Err(e) => return Asked::Unknown(format!("{:#}", anyhow::Error::from(e))),
-    };
-    let pds = match identity::pds(did, &doc, ctx.env.guard()) {
-        Ok(pds) => pds,
-        Err(e) => return Asked::Unknown(format!("{:#}", anyhow::Error::from(e))),
-    };
-    let xrpc = grain::telemetry::xrpc(ctx.guarded.clone(), &pds);
-    match sync::repo_status(&xrpc, did).await {
+    match standing(ctx, did).await {
         Ok(Status::Gone) => Asked::Gone,
         Ok(Status::Active { .. }) => Asked::Active,
         // Deactivated, suspended or taken down, which can be undone: the
@@ -133,8 +147,63 @@ pub async fn gone(ctx: &Ctx, did: &str) -> Asked {
             tracing::info!(%did, ?status, "inactive at its host, not deleted");
             Asked::Active
         }
-        Err(e) => Asked::Unknown(format!("{:#}", anyhow::Error::from(e))),
+        Err(why) => Asked::Unknown(why),
     }
+}
+
+/// Takes in that `did`'s host holds it `status`, deactivated, suspended
+/// or taken down: it is hidden until its host says it is back, its
+/// records kept, unread, for then. Taken down or suspended, the CDN
+/// forgets its images, which its host no longer serves (`getBlob` refuses
+/// them), so that its copies are not shown meanwhile; they are drawn
+/// afresh once it is back.
+pub fn inactive(index: &Index, did: &str, status: &str) -> rusqlite::Result<()> {
+    let was = index.host_status(did)?;
+    index.set_host_status(did, Some(status))?;
+    if status != "deactivated" && was.as_deref() != Some(status) {
+        index.uncache(did)?;
+    }
+    Ok(())
+}
+
+/// What came of asking after an account again ([`recheck`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Rechecked {
+    /// Gone: it was forgotten ([`deleted`]).
+    Purged,
+    /// Deactivated, suspended or taken down, as named: it is hidden
+    /// ([`inactive`]).
+    Hidden(String),
+    /// Its host has it, active.
+    Active,
+    /// Nothing that says: the identity or the host could not be read, or
+    /// the host named a status that says nothing of the account itself.
+    /// Why, for the log.
+    Unknown(String),
+}
+
+/// Asks after `did` where its identity says it lives now, and takes in
+/// what its host says as Jetstream's word would be: gone, it is forgotten;
+/// deactivated, suspended or taken down, it is hidden. One Jetstream said
+/// was deleted is [`settle`]d instead, asked again till an answer says.
+pub async fn recheck(index: &Index, ctx: &Ctx, did: &str) -> rusqlite::Result<Rechecked> {
+    Ok(match standing(ctx, did).await {
+        Ok(Status::Gone) => {
+            deleted(index, did)?;
+            Rechecked::Purged
+        }
+        Ok(Status::Active { .. }) => Rechecked::Active,
+        Ok(Status::Inactive {
+            status: Some(status),
+        }) if matches!(status.as_str(), "deactivated" | "suspended" | "takendown") => {
+            inactive(index, did, &status)?;
+            Rechecked::Hidden(status)
+        }
+        Ok(Status::Inactive { status }) => {
+            Rechecked::Unknown(format!("inactive at its host as {status:?}"))
+        }
+        Err(why) => Rechecked::Unknown(why),
+    })
 }
 
 /// How long to keep asking after an account no answer has settled.

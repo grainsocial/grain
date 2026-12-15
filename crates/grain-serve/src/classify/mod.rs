@@ -85,11 +85,22 @@
 //! photo, or a clip's cover, its text and stickers drawn in) and, for a
 //! clip, [`CLIP_FRAMES`] frames spread across it
 //! ([`crate::clip::frames`]).
+//!
+//! A subject dropped as a picture of it could not be drawn asks after
+//! the account whose picture it was, where its identity says it lives now
+//! ([`crate::accounts::recheck`]): an image's host refuses it once the
+//! account is gone, deactivated or taken down, which the stream may never
+//! have said. Gone, the account is forgotten, and deactivated, suspended
+//! or taken down, hidden, so nothing of it is scored, nor shown, until it
+//! is back; active, its repo is read whole again ([`Index::resync`]), as
+//! the record may have gone since without the stream saying so. The next
+//! start's sweep passes over what was hidden or forgotten so.
 
 pub mod classifiers;
 pub mod clef;
 
 use crate::App;
+use crate::accounts::Rechecked;
 use crate::cdn::THUMBNAIL_OG;
 use crate::index::moderation::NewReport;
 use crate::index::stories::{STORY, space_story};
@@ -234,7 +245,10 @@ impl Classify {
                 });
                 match done.await {
                     Ok(()) => scored += 1,
-                    Err(e) => tracing::warn!(%uri, error = %e, "classify: dropped"),
+                    Err(e) => {
+                        tracing::warn!(%uri, error = %e, "classify: dropped");
+                        self.unreadable(&e).await;
+                    }
                 }
             }
             let of = found.len();
@@ -397,8 +411,25 @@ impl Classify {
             });
             if let Err(e) = scored.await {
                 tracing::warn!(classifier = c.name, %subject, error = %e, "classify: dropped");
+                self.unreadable(&e).await;
             }
         });
+    }
+
+    /// Asks after the account whose picture failed a subject, if that is
+    /// what failed it ([`Unreadable`]), and reads its repo whole again if
+    /// its host has it ([`crate::accounts::recheck`]).
+    async fn unreadable(&self, e: &anyhow::Error) {
+        let Some(Unreadable { did, .. }) = e.downcast_ref::<Unreadable>() else {
+            return;
+        };
+        let index = self.index();
+        let rechecked = crate::accounts::recheck(index, &self.app.ctx, did).await;
+        let rechecked = rechecked.and_then(|r| match r {
+            Rechecked::Active => index.resync(did).map(|()| r),
+            r => Ok(r),
+        });
+        tracing::info!(%did, ?rechecked, "classify: asked after a picture's account");
     }
 
     /// Labels the post at `uri` `spam` if `did` was bridged in, apart from
@@ -489,8 +520,10 @@ impl Classify {
             let bytes = match &space {
                 Some(account) => self.space_blob(account, &did, &cid).await?,
                 None => {
-                    self.fetch(&self.app.cdn.at(&did, &cid, THUMBNAIL_OG))
-                        .await?
+                    let url = self.app.cdn.at(&did, &cid, THUMBNAIL_OG);
+                    self.fetch(&url)
+                        .await
+                        .map_err(|why| Unreadable { did, why })?
                 }
             };
             images.push(data_url(
@@ -625,6 +658,26 @@ impl Classify {
 
 /// The reason a bridged account's post is labeled `spam` for.
 pub const BRIDGED: &str = "bridged";
+
+/// A picture of `did`'s the CDN could not draw, and why: what fails a
+/// subject whose account is then asked after ([`Classify::unreadable`]).
+#[derive(Debug)]
+struct Unreadable {
+    did: String,
+    why: anyhow::Error,
+}
+
+impl std::fmt::Display for Unreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "a picture of {}'s could not be drawn: {:#}",
+            self.did, self.why
+        )
+    }
+}
+
+impl std::error::Error for Unreadable {}
 
 /// `k` of `n` frames, in order, spread across them: each the middle of
 /// its part of `k` equal parts; all of them where there are no more.

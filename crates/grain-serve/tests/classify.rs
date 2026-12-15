@@ -4,7 +4,7 @@
 //! serves every image as a large red PNG ([`crate::common::clef`]).
 
 use crate::common::clef::{Drawn, Fake, MISSING, TOKEN, serve};
-use axum::extract::Path;
+use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use grain::env::{Ctx, Env};
 use grain_serve::App;
@@ -43,6 +43,8 @@ struct World {
     ctx: Ctx,
     /// The DIDs it was asked for.
     resolved: Asked,
+    /// The DIDs their host was asked the status of.
+    statuses: Asked,
     _cache: tempfile::TempDir,
 }
 
@@ -54,14 +56,21 @@ const UNKNOWN: &str = "did:plc:unknown";
 const FLAKY: &str = "did:plc:flaky";
 /// A DID whose document is never answered.
 const HANGING: &str = "did:plc:hanging";
+/// Accounts their host has no more of, holds deactivated, and took down;
+/// holds as it names that says nothing of it; and cannot answer for.
+const GONE: &str = "did:plc:gone";
+const PAUSED: &str = "did:plc:paused";
+const TAKEN: &str = "did:plc:taken";
+const THROTTLED: &str = "did:plc:throttled";
+const DOWN: &str = "did:plc:down";
 
 /// The DIDs a PLC directory was asked for.
 type Asked = Arc<Mutex<Vec<String>>>;
 
-/// A PLC directory: every DID is on bsky.social, but for [`HOSTED`] and
+/// A PLC directory: every DID is on [`host`], but for [`HOSTED`] and
 /// [`FLAKY`], on Bridgy Fed's PDS, [`UNKNOWN`], which it has no document
 /// for, and [`HANGING`], which it never answers for.
-async fn plc(asked: Asked) -> String {
+async fn plc(asked: Asked, host: String) -> String {
     let app = axum::Router::new().route(
         "/{did}",
         axum::routing::get(move |Path(did): Path<String>| async move {
@@ -74,8 +83,8 @@ async fn plc(asked: Asked) -> String {
                 UNKNOWN => return Err(StatusCode::NOT_FOUND),
                 FLAKY if times == 1 => return Err(StatusCode::BAD_GATEWAY),
                 HANGING => std::future::pending().await,
-                HOSTED | FLAKY => "https://atproto.brid.gy",
-                _ => "https://bsky.social",
+                HOSTED | FLAKY => "https://atproto.brid.gy".to_string(),
+                _ => host,
             };
             let service = json!({"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": pds});
             Ok(axum::Json(json!({"id": did, "service": [service]})))
@@ -84,16 +93,56 @@ async fn plc(asked: Asked) -> String {
     serve(app).await
 }
 
+/// The host of every account not on Bridgy Fed, answering only what it
+/// holds each at, as `getRepoStatus` says: [`GONE`] it has no repo for,
+/// [`PAUSED`] is deactivated, [`TAKEN`] taken down and [`THROTTLED`]
+/// throttled, it fails for [`DOWN`], and the rest are active. Each DID
+/// asked after is kept in `asked`.
+async fn host(asked: Asked) -> String {
+    let app = axum::Router::new().route(
+        "/xrpc/com.atproto.sync.getRepoStatus",
+        axum::routing::get(
+            move |Query(q): Query<std::collections::HashMap<String, String>>| async move {
+                let did = q["did"].clone();
+                asked.lock().unwrap().push(did.clone());
+                let inactive =
+                    |status: &str| json!({"did": did, "active": false, "status": status});
+                match did.as_str() {
+                    GONE => {
+                        let body = json!({"error": "RepoNotFound", "message": "no repo"});
+                        (StatusCode::BAD_REQUEST, axum::Json(body))
+                    }
+                    PAUSED => (StatusCode::OK, axum::Json(inactive("deactivated"))),
+                    TAKEN => (StatusCode::OK, axum::Json(inactive("takendown"))),
+                    THROTTLED => (StatusCode::OK, axum::Json(inactive("throttled"))),
+                    DOWN => {
+                        let body = json!({"error": "InternalServerError", "message": "down"});
+                        (StatusCode::BAD_GATEWAY, axum::Json(body))
+                    }
+                    _ => (
+                        StatusCode::OK,
+                        axum::Json(json!({"did": did, "active": true})),
+                    ),
+                }
+            },
+        ),
+    );
+    serve(app).await
+}
+
 async fn world() -> World {
     let (fake, clef) = crate::common::clef::clef().await;
     let (cdn, drawn) = crate::common::clef::cdn().await;
     let resolved: Asked = Arc::default();
-    let plc_url = plc(resolved.clone()).await;
+    let statuses: Asked = Arc::default();
+    let plc_url = plc(resolved.clone(), host(statuses.clone()).await).await;
     let cache = tempfile::tempdir().unwrap();
     let cache_dir = cache.path().to_str().unwrap().to_string();
     let ctx = Ctx::new(Env::from_vars(|name| match name {
         "GRAIN_PLC_URL" => Some(plc_url.clone()),
         "GRAIN_CACHE_DIR" => Some(cache_dir.clone()),
+        // The host is on loopback.
+        "GRAIN_ALLOW_PRIVATE" => Some("1".into()),
         _ => None,
     }));
     let index = Arc::new(Index::memory().unwrap());
@@ -107,6 +156,7 @@ async fn world() -> World {
         cdn,
         ctx,
         resolved,
+        statuses,
         _cache: cache,
     }
 }
@@ -860,6 +910,90 @@ async fn a_score_that_fails_is_tried_again() {
         2
     );
     assert!(w.index.classification("nsfw", &missing).unwrap().is_none());
+}
+
+/// The host status the index keeps for `did`, and where it stands in
+/// backfill's queue.
+fn standing(w: &World, did: &str) -> (Option<String>, String) {
+    let queued = w.index.queued(did).unwrap().unwrap();
+    (w.index.host_status(did).unwrap(), queued.state)
+}
+
+/// Tracks `did`, as read whole once, and so not waiting to be.
+fn read_whole(w: &World, did: &str) {
+    w.index.track(did).unwrap();
+    let present = Default::default();
+    w.index.backfilled(did, "3aaaaaaaaaaaa", &present).unwrap();
+}
+
+#[tokio::test]
+async fn a_picture_that_cannot_be_drawn_asks_after_its_account() {
+    let w = world().await;
+    let accounts = [ALICE, GONE, PAUSED, TAKEN, THROTTLED, DOWN];
+    let photos: Vec<_> = accounts
+        .iter()
+        .map(|did| {
+            read_whole(&w, did);
+            let record = json!({"photo": blob(MISSING), "aspectRatio": {"width": 4, "height": 3}});
+            w.put(did, "social.grain.photo", "p1", record)
+        })
+        .collect();
+    let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
+    assert!(classify.start());
+    for photo in &photos {
+        w.index.arrived(photo);
+    }
+    // Gone, it is forgotten, its photo with it.
+    w.until(|w| standing(w, GONE).0.is_some()).await;
+    assert_eq!(standing(&w, GONE).0.as_deref(), Some("deleted"));
+    assert!(!w.index.holds("photo", &photos[1]).unwrap());
+    // Deactivated or taken down, it is hidden, its photo kept for when it
+    // is back.
+    w.until(|w| standing(w, PAUSED).0.is_some() && standing(w, TAKEN).0.is_some())
+        .await;
+    assert_eq!(standing(&w, PAUSED).0.as_deref(), Some("deactivated"));
+    assert_eq!(standing(&w, TAKEN).0.as_deref(), Some("takendown"));
+    assert!(w.index.holds("photo", &photos[2]).unwrap());
+    assert!(!w.index.may_classify(TAKEN).unwrap());
+    // Active, it is read whole again, as the photo may have gone since.
+    w.until(|w| standing(w, ALICE) == (None, "pending".into()))
+        .await;
+    assert!(w.index.holds("photo", &photos[0]).unwrap());
+    // Where its host says nothing of it, or cannot be asked, it stands.
+    w.until(|w| w.statuses.lock().unwrap().len() == accounts.len())
+        .await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    for did in [THROTTLED, DOWN] {
+        assert_eq!(standing(&w, did), (None, "active".into()), "{did}");
+    }
+    // Each was asked after once, as its photo was dropped, after every
+    // attempt to draw it.
+    let mut statuses = w.statuses.lock().unwrap().clone();
+    statuses.sort();
+    let mut expected = accounts.map(String::from);
+    expected.sort();
+    assert_eq!(statuses, expected);
+    let drawn = w.drawn.lock().unwrap().len();
+    assert_eq!(drawn, accounts.len() * quick().attempts as usize);
+}
+
+#[tokio::test]
+async fn a_score_dropped_as_clef_fails_asks_after_no_one() {
+    let w = world().await;
+    read_whole(&w, ALICE);
+    // Busy past every attempt.
+    for _ in 0..100 {
+        w.fake.reply(503, None, json!({}));
+    }
+    let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
+    assert!(classify.start());
+    let photo = w.photo("p1", PHOTO);
+    w.index.arrived(&photo);
+    w.until(|w| !w.fake.asked().is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(w.index.classification("nsfw", &photo).unwrap().is_none());
+    assert!(w.statuses.lock().unwrap().is_empty());
+    assert_eq!(standing(&w, ALICE), (None, "active".into()));
 }
 
 /// The genres a gallery scored `score` on every question is in by its
