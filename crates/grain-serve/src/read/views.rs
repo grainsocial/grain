@@ -180,19 +180,29 @@ const VIEWED_SQL: &str = "SELECT subject FROM story_view WHERE did = ?1 AND subj
 /// ([`crate::clip`]), where grain-serve takes it ([`crate::video::takes`])
 /// and its record says how long it is. None otherwise, where neither the
 /// record nor Bunny says how long it is, or where the clip is not among
-/// `cleared`, those every check passed ([`crate::clip::CHECKS`]).
+/// `cleared`, those every check passed ([`crate::clip::CHECKS`]); but a
+/// clip still being checked, to its author (`processing`), is
+/// `processing`, with neither `file` nor `playlist`.
 fn video_view(
     cdn: &Cdn,
     video: Option<&Json>,
     playing: Option<&Playing>,
     cleared: &HashSet<String>,
+    processing: bool,
     overlay: impl FnOnce(&Value) -> Option<String>,
     own: impl FnOnce(&BlobRef) -> Option<String>,
 ) -> Option<Value> {
     let Json(video) = video?;
     let clip = BlobRef::from_json(&video["file"])?;
     if !cleared.contains(&clip.cid.to_string()) {
-        return None;
+        if !processing {
+            return None;
+        }
+        crate::video::takes(video)?;
+        let mut view = json!({"duration": video["duration"].as_i64()?, "processing": true});
+        put(&mut view, "overlay", overlay(&video["overlay"]));
+        put(&mut view, "muted", video["muted"].as_bool());
+        return Some(view);
     }
     let bunny = playing
         .filter(|(file, ..)| clip.cid.to_string() == *file)
@@ -582,27 +592,46 @@ impl Reader<'_> {
 
     /// The clips of `rows`, stories, that every check passed, by CID; each
     /// of the rest asked to be checked at once, where the reader asks
-    /// ([`Reader::asks`]), for a read after to name it.
-    fn cleared(&self, rows: &[Row<Story>]) -> rusqlite::Result<HashSet<String>> {
+    /// ([`Reader::asks`]), for a read after to name it. And the viewer's
+    /// own stories among `rows` whose clips are still to be checked, by
+    /// URI: none that a check refused or held, which never plays
+    /// ([`crate::index::csam::settled_clips`]).
+    fn clips(&self, rows: &[Row<Story>]) -> rusqlite::Result<(HashSet<String>, HashSet<String>)> {
         let clips = rows.iter().filter_map(|s| {
             let Json(video) = s.record.video.as_ref()?;
             let cid = BlobRef::from_json(&video["file"])?.cid.to_string();
-            Some((cid, s.uri.as_str()))
+            Some((cid, s))
         });
-        let clips: Vec<(String, &str)> = clips.collect();
+        let clips: Vec<(String, &Row<Story>)> = clips.collect();
         if clips.is_empty() {
-            return Ok(HashSet::new());
+            return Ok(Default::default());
         }
         let cids: Vec<&str> = clips.iter().map(|(cid, _)| cid.as_str()).collect();
         let checks = crate::clip::CHECKS;
         let at = params![list(&cids), list(checks), checks.len() as i64];
         let found: Vec<(String,)> = self.all(CLEARED_SQL, at)?;
         let cleared: HashSet<String> = found.into_iter().map(|(cid,)| cid).collect();
-        if let Some(asks) = self.asks {
-            let unchecked = clips.iter().filter(|(cid, _)| !cleared.contains(cid));
-            unchecked.for_each(|(cid, uri)| asks.ask(cid, uri));
-        }
-        Ok(cleared)
+        let unchecked: Vec<&(String, &Row<Story>)> = clips
+            .iter()
+            .filter(|(cid, _)| !cleared.contains(cid))
+            .collect();
+        let ask = |asks: &&crate::index::csam::Asks| {
+            unchecked.iter().for_each(|(cid, s)| asks.ask(cid, &s.uri));
+        };
+        // Processing only where clips are checked, to clear.
+        let checking = self.asks.inspect(ask).is_some_and(|asks| asks.checking());
+        let own: Vec<_> = unchecked
+            .into_iter()
+            .filter(|(_, s)| checking && self.viewer == Some(s.did.as_str()))
+            .collect();
+        let own_cids: Vec<&str> = own.iter().map(|(cid, _)| cid.as_str()).collect();
+        let settled = crate::index::csam::settled_clips(self.db, &own_cids)?;
+        let processing = own
+            .into_iter()
+            .filter(|(cid, _)| !settled.contains(cid))
+            .map(|(_, s)| s.uri.clone())
+            .collect();
+        Ok((cleared, processing))
     }
 
     /// Each of `rows` as a `storyView`: its clip with it, from Bunny Stream
@@ -636,7 +665,7 @@ impl Reader<'_> {
         let expired_before = ago(STORY_MICROS);
         let links = self.link_views(&rows)?;
         let playing = self.playing(&uris)?;
-        let cleared = self.cleared(&rows)?;
+        let (cleared, processing) = self.clips(&rows)?;
         Ok(rows
             .iter()
             .map(|s| {
@@ -664,7 +693,9 @@ impl Reader<'_> {
                     self.cdn.clip_url("public", &s.did, rkey(&s.uri), &cid)
                 };
                 let playing = playing.get(&s.uri);
-                let clip = video_view(self.cdn, r.video.as_ref(), playing, &cleared, overlay, own);
+                let processed = processing.contains(&s.uri);
+                let video = r.video.as_ref();
+                let clip = video_view(self.cdn, video, playing, &cleared, processed, overlay, own);
                 put(&mut view, "video", clip);
                 put(&mut view, "links", links.get(&s.uri).cloned());
                 put(&mut view, "labels", labels.get(&s.uri).cloned());
@@ -743,7 +774,7 @@ impl Reader<'_> {
         let expired_before = ago(STORY_MICROS);
         let links = self.link_views(&rows)?;
         let playing = self.playing(&uris)?;
-        let cleared = self.cleared(&rows)?;
+        let (cleared, processing) = self.clips(&rows)?;
         Ok(rows
             .iter()
             .map(|s| {
@@ -776,7 +807,9 @@ impl Reader<'_> {
                     self.cdn.clip_url("private", &s.did, rkey(&s.uri), &cid)
                 };
                 let playing = playing.get(&s.uri);
-                let clip = video_view(self.cdn, r.video.as_ref(), playing, &cleared, drawn, own);
+                let processed = processing.contains(&s.uri);
+                let video = r.video.as_ref();
+                let clip = video_view(self.cdn, video, playing, &cleared, processed, drawn, own);
                 put(&mut view, "video", clip);
                 put(&mut view, "links", links.get(&s.uri).cloned());
                 let comment = latest.get(&s.uri).map(|c| {

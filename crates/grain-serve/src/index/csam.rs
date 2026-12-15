@@ -31,7 +31,7 @@ use super::records::Json;
 use atproto::blob::BlobRef;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{Sender, error::TrySendError};
@@ -148,6 +148,12 @@ pub struct Asks {
 }
 
 impl Asks {
+    /// Whether clips are checked here, the scans started
+    /// ([`Index::ask_to`]): where none are, none ever clears.
+    pub fn checking(&self) -> bool {
+        self.to.get().is_some()
+    }
+
     /// Asks for the clip `cid` of the story at `uri`, public or by its
     /// `at:space/` URI, to be checked at once, unless it was asked for
     /// lately; never waiting. Where the checks are behind by
@@ -688,6 +694,8 @@ impl Index {
              ON CONFLICT (cid, name) DO UPDATE SET passed_at = NULL, refused_at = excluded.refused_at",
             [cid, name, now],
         )?;
+        drop(db);
+        self.clip_checked();
         Ok(())
     }
 
@@ -703,6 +711,9 @@ impl Index {
                WHERE passed_at IS NULL AND refused_at IS NULL",
             [cid, name, now],
         )? > 0;
+        if passed {
+            self.clip_checked();
+        }
         if !passed || !cleared(&db, cid)? {
             return Ok(false);
         }
@@ -728,6 +739,8 @@ impl Index {
              ON CONFLICT (cid, name) DO UPDATE SET passed_at = NULL",
             [cid, name],
         )?;
+        drop(db);
+        self.clip_checked();
         Ok(())
     }
 
@@ -735,6 +748,30 @@ impl Index {
     /// `cid`, for it to be served.
     pub fn clip_cleared(&self, cid: &str) -> rusqlite::Result<bool> {
         cleared(&self.db.lock().unwrap(), cid)
+    }
+
+    /// Which of the clips `cids` wait on no check any longer
+    /// ([`settled_clips`]).
+    pub fn clips_settled(&self, cids: &[&str]) -> rusqlite::Result<HashSet<String>> {
+        settled_clips(&self.db.lock().unwrap(), cids)
+    }
+
+    /// Whether the clips of stories are checked here: only once the scans
+    /// are started ([`Index::scan_to`]), else none ever clears.
+    pub fn checks_clips(&self) -> bool {
+        self.scanning.get().is_some()
+    }
+
+    /// What tells of each check of a clip that passed, refused or held it
+    /// from now on: wait on its `changed`, then ask [`Index::clips_settled`]
+    /// again. Subscribed before asking, none is missed in between.
+    pub fn clip_checks_told(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.clip_checks.subscribe()
+    }
+
+    /// Tells those waiting on [`Index::clip_checks_told`].
+    fn clip_checked(&self) {
+        self.clip_checks.send_modify(|n| *n = n.wrapping_add(1));
     }
 
     /// Passes or holds the clip `cid` as the service's answers for its
@@ -807,6 +844,34 @@ fn cleared(db: &Connection, cid: &str) -> rusqlite::Result<bool> {
     let names = serde_json::to_string(checks).expect("names");
     let passed: i64 = db.query_row(sql, params![cid, names], |r| r.get(0))?;
     Ok(passed as usize == checks.len())
+}
+
+/// Which clips of `?1` wait on no check of `?2` (`?3` of them,
+/// [`crate::clip::CHECKS`]) any longer: those every check passed, one
+/// refused, or one of whose frames matched, held.
+const SETTLED_SQL: &str = "SELECT cid FROM clip_check
+  WHERE cid IN (SELECT value FROM json_each(?1)) AND passed_at IS NOT NULL
+    AND name IN (SELECT value FROM json_each(?2))
+  GROUP BY cid HAVING count(*) = ?3
+  UNION SELECT cid FROM clip_check
+  WHERE cid IN (SELECT value FROM json_each(?1)) AND refused_at IS NOT NULL
+  UNION SELECT cid FROM csam_scan
+  WHERE cid IN (SELECT value FROM json_each(?1)) AND matched_by IS NOT NULL";
+
+/// Which of the clips `cids` wait on no check any longer: every check of
+/// [`crate::clip::CHECKS`] passed it, or one refused or held it, so that
+/// it plays now or never will. The rest are still being checked, or are
+/// to be.
+pub fn settled_clips(db: &Connection, cids: &[&str]) -> rusqlite::Result<HashSet<String>> {
+    if cids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let checks = crate::clip::CHECKS;
+    let list = |v: &[&str]| serde_json::to_string(v).expect("names");
+    let at = params![list(cids), list(checks), checks.len() as i64];
+    let mut stmt = db.prepare_cached(SETTLED_SQL)?;
+    let rows = stmt.query_map(at, |r| r.get(0))?;
+    rows.collect()
 }
 
 #[cfg(test)]

@@ -306,11 +306,15 @@ impl Scanner {
     /// Hashes the blobs the record at `uri` carries now
     /// ([`Index::scan_blobs`]), its hashes `due` then, each unless its
     /// hashes are kept already: an image fetched and hashed, a story's
-    /// clip as its frames ([`Scanner::scan_clip`]). Whether it hashed one;
-    /// the first that failed, after trying the rest.
+    /// clip as its frames ([`Scanner::scan_clip`]), first, as it is not
+    /// served until checked and its author waits on it
+    /// ([`crate::clip::settled`]). Whether it hashed one; the first that
+    /// failed, after trying the rest.
     async fn scan_record(&self, uri: &str, due: &str) -> anyhow::Result<bool> {
         let (mut hashed, mut failed) = (false, None);
-        for blob in self.index().scan_blobs(uri)? {
+        let mut blobs = self.index().scan_blobs(uri)?;
+        blobs.sort_by_key(|b| !b.clip);
+        for blob in blobs {
             if self.linked(uri, &blob.did, &blob.cid)? {
                 continue;
             }

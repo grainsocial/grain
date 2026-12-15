@@ -48,6 +48,21 @@ and `src/index/video.rs` for what the index keeps:
   newest first, reads them before any image (`docs/csam.md`, "The
   sweep"). `clip_check` keeps what each check said of each clip
   (`src/clip.rs`, `CHECKS`).
+- **Posted once it plays.** `refreshRecords`, which HUD calls after
+  writing a story and waits on before its app says the story is posted,
+  answers for a story with a clip within the policy, public or in the
+  caller's private account's space, once every check has passed or
+  refused its clip, or 8 seconds after it was called
+  (`--clip-wait-ms`), whichever is first, never failing for a slow check
+  (`src/sync.rs`, `clip::settled`). It waits on the index telling of each
+  check's outcome, holding nothing meanwhile; the scans check a story's
+  clip before its cover and overlay. A server that checks no clips (no
+  Arachnid Shield) waits for none and shows none processing. Until its
+  clip is cleared, the author's own reads of the story give `video` as
+  `{duration, processing: true}` (its overlay and `muted` too), with no `file` nor
+  `playlist`, for the app to draw its cover as processing and read it
+  again; anyone else is given no `video`. A clip a check refused or held
+  is never processing.
 - A story a live path puts new or changed (Jetstream, `refreshRecords`,
   or a read of a private account's space), with a clip within the policy
   (20 seconds and 30 MB at most, as its record says) and still in its day,

@@ -59,13 +59,13 @@
         "video": {
           "type": "ref",
           "ref": "#videoView",
-          "description": "The story's clip, from the moment it is posted: absent for a story that is a photo, which is then its picture alone, and for a clip past what the server plays (longer than 20 seconds or larger than 30 MB, as its record says)."
+          "description": "The story's clip, once the server's checks of it have passed, which takes a few seconds after it is posted: until then absent, the story its picture alone, but to its author, to whom it is processing. Absent for a story that is a photo, which is then its picture alone, and for a clip past what the server plays (longer than 20 seconds or larger than 30 MB, as its record says)."
         }
       }
     },
     "videoView": {
       "type": "object",
-      "description": "A story's clip, as a client plays it: at first the clip itself (file alone), and once it is transcoded, its HLS playlist (playlist), with an MP4 of it as file once one is made. A client plays playlist where there is one, else file. Its URLs are signed for an hour or two: read the story again for new ones.",
+      "description": "A story's clip, as a client plays it: at first the clip itself (file alone), and once it is transcoded, its HLS playlist (playlist), with an MP4 of it as file once one is made. A client plays playlist where there is one, else file; one with neither is processing. Its URLs are signed for an hour or two: read the story again for new ones.",
       "required": ["duration"],
       "properties": {
         "playlist": {
@@ -84,7 +84,11 @@
           "description": "Its text and stickers on a transparent image of its frame, to draw over it."
         },
         "duration": { "type": "integer", "description": "Its length, in milliseconds." },
-        "muted": { "type": "boolean", "description": "Whether it has no sound." }
+        "muted": { "type": "boolean", "description": "Whether it has no sound." },
+        "processing": {
+          "type": "boolean",
+          "description": "True while the server is still checking the clip before it plays, shown only to the story's author: file and playlist are absent then. Read the story again in a few seconds for them."
+        }
       }
     },
     "linkView": {

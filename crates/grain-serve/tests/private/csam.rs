@@ -147,16 +147,24 @@ async fn a_private_clip_posted_before_the_checks_is_checked_once_read_and_named_
 }
 
 #[tokio::test]
-async fn a_private_clip_is_checked_as_it_arrives() {
+async fn a_private_clip_is_indexed_and_checked_before_refresh_records_answers() {
     let bunny = crate::bunny::stand().await;
     let w = with_videos(bunny.library()).await;
     let (stand, _) = scanning(&w, no_sweep()).await;
     let alice = w.person().await;
     profile(&w, &alice, "followers").await;
     let space = start(&w, &alice).await;
-    // Checked as grain-serve reads it from her space, no read asking.
+    // Told of by its `at:space/` URI, as HUD tells of it: read from her
+    // space, kept, and checked, no read asking, before it answers.
+    let started = std::time::Instant::now();
     let (uri, clip) = clip_story(&w, &alice, &space, 32).await;
-    eventually("checked", async || w.index.clip_cleared(&clip).unwrap()).await;
+    eprintln!(
+        "a private story's clip posted and checked in {:?}",
+        started.elapsed()
+    );
+    let rkey = uri.rsplit('/').next().unwrap().to_string();
+    assert!(shown(&w, &alice.did).contains(&rkey));
+    assert!(w.index.clip_cleared(&clip).unwrap());
     let frames = frame_hashes().await;
     assert!(
         stand

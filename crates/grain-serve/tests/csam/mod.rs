@@ -915,13 +915,16 @@ async fn a_clip_with_no_match_is_served_and_given_to_bunny_once_checked() {
     let path = clip_path(&w, &uri).await.unwrap();
     let (status, _, body) = w.served.fetch(&path, &[]).await;
     assert_eq!((status, body), (200, Some(h264())));
-    // Its frames' hashes went, in order, in one request of their own, and
-    // the overlay's too.
+    // Its frames' hashes went, in order, in one request of their own; the
+    // overlay's after, as the clip is checked first.
     let frames = frame_hashes().await;
     assert_eq!(frames.len(), 4);
     let asked = stand.asked.lock().unwrap().clone();
     assert!(asked.iter().any(|(_, h)| *h == frames), "{asked:?}");
-    assert!(stand.hashes().contains(&hash_of(&overlay)));
+    eventually("overlay", async || {
+        stand.hashes().contains(&hash_of(&overlay))
+    })
+    .await;
     assert_eq!(scanned(&w, &clip).len(), 4);
     // Given to Bunny, byte for byte.
     bunny.until("made", |b| b.made().len() == 1).await;
@@ -1019,6 +1022,9 @@ async fn a_clip_ffmpeg_cannot_read_is_refused_at_once_and_never_served() {
     assert!(scanned(&w, &clip).is_empty());
     let (_, out) = w.served.get(&format!("{STORY}{uri}")).await;
     assert!(out["story"].get("video").is_none(), "{out}");
+    // To its author too: refused, it is never processing.
+    let own = w.ok(&alice, &format!("{STORY}{uri}")).await;
+    assert!(own["story"].get("video").is_none(), "{own}");
     assert_eq!(w.served.fetch(&signed(&w, &uri, &clip), &[]).await.0, 404);
     // Told again, as the stream delivers it again: not read again.
     w.index.kept(&uri, Applied::Updated);
@@ -1115,4 +1121,117 @@ async fn a_clip_posted_before_the_checks_is_checked_once_read_and_named_by_the_n
     let asked = stand.asked.lock().unwrap().clone();
     let sent = asked.iter().filter(|(_, h)| *h == frames).count();
     assert_eq!(sent, 1, "{asked:?}");
+}
+
+/// A clip of ffmpeg's test pattern at 1080 by 1920, as a phone records a
+/// story, fifteen seconds long, the longest the composer records.
+fn fifteen_seconds() -> std::path::PathBuf {
+    fixture().with_file_name("clip-15s.mp4")
+}
+
+/// `who` writes a story of a cover by `shift` and the clip `bytes`,
+/// `duration` milliseconds long, at their PDS, grain-serve told nothing
+/// yet: its URI and the clip's CID.
+async fn write_clip_story(
+    w: &World,
+    who: &Person,
+    bytes: Vec<u8>,
+    duration: u32,
+    shift: u32,
+) -> (String, String) {
+    let cover = w.upload(who, gradient(64, 48, shift), "image/png").await;
+    let file = w.upload(who, bytes, "video/mp4").await;
+    let record = json!({"$type": "social.grain.story", "media": cover,
+        "aspectRatio": {"width": 9, "height": 16}, "createdAt": now(),
+        "video": {"file": file, "duration": duration}});
+    let input = json!({"repo": who.did, "collection": "social.grain.story", "record": record});
+    let made = w.at_pds(who, "com.atproto.repo.createRecord", input).await;
+    (made["uri"].as_str().unwrap().to_string(), cid(&file))
+}
+
+/// grain-serve told of `uri` by `who`, as HUD tells it after a write: how
+/// long it took to answer.
+async fn told(w: &World, who: &Person, uri: &str) -> Duration {
+    let started = std::time::Instant::now();
+    let (status, out) = w.post(who, REFRESH, json!({"uris": [uri]})).await;
+    assert_eq!(status, 200, "{out}");
+    started.elapsed()
+}
+
+#[tokio::test]
+async fn a_story_is_answered_for_once_its_clip_is_checked_so_the_next_read_plays_it() {
+    let w = world().await;
+    let (stand, _) = scanning(&w, quick()).await;
+    let alice = w.person().await;
+    let clip = std::fs::read(fifteen_seconds()).unwrap();
+    let (uri, cid) = write_clip_story(&w, &alice, clip.clone(), 15_000, 110).await;
+    let took = told(&w, &alice, &uri).await;
+    eprintln!("a 15 s 1080x1920 clip: refreshRecords answered, checked, in {took:?}");
+    assert!(took < grain_serve::clip::WAIT, "{took:?}");
+    // Checked before it answered: the very next read plays it.
+    assert!(w.index.clip_cleared(&cid).unwrap());
+    let path = clip_path(&w, &uri).await.expect("named at once");
+    let (status, _, body) = w.served.fetch(&path, &[]).await;
+    assert_eq!((status, body), (200, Some(clip)));
+    let own = w.ok(&alice, &format!("{STORY}{uri}")).await;
+    let video = &own["story"]["video"];
+    assert!(
+        video["file"].is_string() && video.get("processing").is_none(),
+        "{own}"
+    );
+    // Each of its frames sent, in one request.
+    let frames = grain_serve::clip::frames::frames(&fifteen_seconds())
+        .await
+        .unwrap();
+    assert_eq!(scanned(&w, &cid).len(), frames.len());
+    let asked = stand.asked.lock().unwrap().clone();
+    assert!(
+        asked.iter().any(|(_, h)| h.len() == frames.len()),
+        "{asked:?}"
+    );
+    // Told of again, its clip checked already: answered at once.
+    let again = told(&w, &alice, &uri).await;
+    assert!(again < Duration::from_secs(2), "{again:?}");
+}
+
+#[tokio::test]
+async fn a_story_whose_check_is_slow_is_answered_for_at_the_bound_and_processing_to_its_author() {
+    let w = world().await;
+    let (stand, _) = scanning(&w, quick()).await;
+    stand.down(true);
+    let alice = w.person().await;
+    let bob = w.person().await;
+    let (uri, cid) = write_clip_story(&w, &alice, h264(), 4000, 112).await;
+    let took = told(&w, &alice, &uri).await;
+    eprintln!("with Shield down, refreshRecords answered in {took:?}");
+    let wait = grain_serve::clip::WAIT;
+    assert!(
+        took >= wait && took < wait + Duration::from_secs(3),
+        "{took:?}"
+    );
+    assert!(!w.index.clip_cleared(&cid).unwrap());
+    // To its author, processing: nothing to play yet.
+    let path = format!("{STORY}{uri}");
+    let own = w.ok(&alice, &path).await;
+    let video = &own["story"]["video"];
+    assert_eq!(video["processing"], true, "{own}");
+    assert_eq!(video["duration"], 4000, "{own}");
+    assert!(
+        video.get("file").is_none() && video.get("playlist").is_none(),
+        "{own}"
+    );
+    // To anyone else, no clip.
+    let theirs = w.ok(&bob, &path).await;
+    assert!(theirs["story"].get("video").is_none(), "{theirs}");
+    let (_, anyone) = w.served.get(&path).await;
+    assert!(anyone["story"].get("video").is_none(), "{anyone}");
+    // Shield answering again: the next read plays it, to its author too.
+    stand.down(false);
+    eventually("served", async || clip_path(&w, &uri).await.is_some()).await;
+    let own = w.ok(&alice, &path).await;
+    let video = &own["story"]["video"];
+    assert!(
+        video["file"].is_string() && video.get("processing").is_none(),
+        "{own}"
+    );
 }

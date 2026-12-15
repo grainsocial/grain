@@ -78,6 +78,10 @@ pub struct Index {
     /// plays a clip, for the copies of clips to be looked over
     /// ([`Index::clips_told`]).
     clips: tokio::sync::Notify,
+    /// Counted up as a check of a story's clip passes, refuses or holds
+    /// it, for `refreshRecords` to wait on a clip just posted without
+    /// holding the index ([`Index::clip_checks_told`]).
+    clip_checks: tokio::sync::watch::Sender<u64>,
     /// Woken as a live path keeps a group's declaration, new or changed,
     /// for the group to be read at once ([`Index::declared`]).
     declared: tokio::sync::Notify,
@@ -326,6 +330,7 @@ impl Index {
             video: std::sync::OnceLock::new(),
             video_deleting: tokio::sync::Notify::new(),
             clips: tokio::sync::Notify::new(),
+            clip_checks: tokio::sync::watch::Sender::new(0),
             declared: tokio::sync::Notify::new(),
             path: None,
             feeds: crate::status::Feeds::default(),

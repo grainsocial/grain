@@ -54,6 +54,7 @@ async fn world() -> World {
         admission: Default::default(),
         videos: None,
         clips: Default::default(),
+        clip_wait: grain_serve::clip::WAIT,
     })
     .await;
     let account = net::account().await;

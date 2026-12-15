@@ -66,6 +66,7 @@ async fn world_of(cdn: Cdn, bsky_appview: Option<String>) -> World {
         admission: Default::default(),
         videos: None,
         clips: Default::default(),
+        clip_wait: grain_serve::clip::WAIT,
     })
     .await;
     let account = net::account().await;
@@ -1291,6 +1292,7 @@ async fn the_viewer_is_who_their_token_says() {
         admission: Default::default(),
         videos: None,
         clips: Default::default(),
+        clip_wait: grain_serve::clip::WAIT,
     })
     .await;
     let (status, body) = undid.get_with(&path, "Bearer x").await;
@@ -1435,6 +1437,7 @@ async fn the_feeds_are_named_by_uri() {
         admission: Default::default(),
         videos: None,
         clips: Default::default(),
+        clip_wait: grain_serve::clip::WAIT,
     })
     .await;
     for path in [

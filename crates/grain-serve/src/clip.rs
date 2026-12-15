@@ -206,8 +206,15 @@ pub async fn clip(
 /// The clip `clip` names, where its story shows and its record names that
 /// clip, within the policy; none otherwise.
 fn named(app: &App, clip: &Clip) -> Option<BlobRef> {
+    let file = story_clip(app, &clip.story())?;
+    (file.cid.to_string() == clip.cid).then_some(file)
+}
+
+/// The clip of the story at `uri`, public or by its `at:space/` URI in a
+/// private account's space, where the story shows and grain-serve takes
+/// the clip ([`takes`]); none otherwise.
+pub fn story_clip(app: &App, uri: &str) -> Option<BlobRef> {
     let index = app.index.as_ref()?;
-    let uri = clip.story();
     let found = index.read(|db| {
         let reader = Reader {
             db,
@@ -220,12 +227,51 @@ fn named(app: &App, clip: &Clip) -> Option<BlobRef> {
             public: None,
             asks: None,
         };
-        crate::read::story::clip_story(&reader, &uri)
+        crate::read::story::clip_story(&reader, uri)
     });
     let found = found.inspect_err(|e| tracing::warn!(%uri, error = %e, "reading a story's clip"));
     let story = found.ok()??;
-    let file = takes(&story.record.video.as_ref()?.0)?;
-    (file.cid.to_string() == clip.cid).then_some(file)
+    takes(&story.record.video.as_ref()?.0)
+}
+
+/// How long `refreshRecords` waits, from when it is called, for the clips
+/// of the stories it is told of to be checked ([`settled`]), so that the
+/// author's app says a story is posted once it plays: production cleared
+/// a 15 s clip about 3.4 s after its write (copied in about a second, its
+/// frames read and answered for in under two). Under HUD's 10 s for a
+/// call to an app's server (hud-core's `pds_call`), the read from the PDS
+/// and the rest of the call included.
+pub const WAIT: Duration = Duration::from_secs(8);
+
+/// Waits until no check of [`CHECKS`] is left to say anything of any of
+/// the clips `cids` ([`crate::index::Index::clips_settled`]), or until
+/// `until`: whether none is. It holds nothing of the index meanwhile,
+/// woken as each check passes, refuses or holds a clip
+/// ([`crate::index::Index::clip_checks_told`]). An index that fails to
+/// say ends it, logged, as none is.
+pub async fn settled(
+    index: &crate::index::Index,
+    cids: &[&str],
+    until: tokio::time::Instant,
+) -> bool {
+    let mut told = index.clip_checks_told();
+    loop {
+        let settled = match index.clips_settled(cids) {
+            Ok(settled) => settled,
+            Err(e) => {
+                tracing::warn!(error = %e, "reading whether stories' clips were checked");
+                return false;
+            }
+        };
+        if cids.iter().all(|cid| settled.contains(*cid)) {
+            return true;
+        }
+        // The index, which tells, outlives the wait: only time ends it.
+        let changed = tokio::time::timeout_at(until, told.changed()).await;
+        if changed.is_err() {
+            return false;
+        }
+    }
 }
 
 /// Whether every check of [`CHECKS`] passed the clip `cid`
@@ -372,5 +418,74 @@ mod tests {
             &App::bare(ctx),
             "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m"
         ));
+    }
+
+    #[test]
+    fn an_index_that_fails_names_no_clip_and_clears_none() {
+        let ctx = grain::env::Ctx::new(grain::env::Env::from_vars(|_| None));
+        let index = Arc::new(crate::index::Index::memory().unwrap());
+        let app = App {
+            index: Some(index.clone()),
+            ..App::bare(ctx)
+        };
+        let uri = "at://did:plc:a/social.grain.story/3l3qo2vuowo2a";
+        let cid = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";
+        assert!(story_clip(&app, uri).is_none(), "no such story");
+        index
+            .read(|db| db.execute_batch("DROP TABLE story; DROP TABLE clip_check"))
+            .unwrap();
+        assert!(story_clip(&app, uri).is_none());
+        assert!(!cleared(&app, cid));
+    }
+
+    #[tokio::test]
+    async fn a_wait_on_clips_ends_once_every_check_said_something_or_at_its_bound() {
+        use crate::index::Index;
+        use tokio::time::Instant;
+        const NOW: &str = "2026-12-15T05:39:00.000Z";
+        let index = Arc::new(Index::memory().unwrap());
+        let check = crate::csam::CHECK;
+        let (passing, refused, matching) = ("bafypassing", "bafyrefused", "bafymatching");
+        // None checked: it waits to its bound, and says so.
+        let soon = Instant::now() + Duration::from_millis(50);
+        assert!(!settled(&index, &[passing], soon).await);
+        assert!(Instant::now() >= soon);
+        // Nothing to wait on.
+        assert!(settled(&index, &[], soon).await);
+        // Passed and refused while it waits: woken by each, it ends at once.
+        index.clip_waits(passing, check).unwrap();
+        let checking = index.clone();
+        let checks = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            checking.clip_refused(refused, check, NOW).unwrap();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            checking.clip_passed(passing, check, NOW).unwrap();
+        });
+        let started = Instant::now();
+        let bound = started + Duration::from_secs(30);
+        assert!(settled(&index, &[passing, refused], bound).await);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        checks.await.unwrap();
+        // One of whose frames matched, held: it never plays, so is settled.
+        index.clip_waits(matching, check).unwrap();
+        let frames = ["a".to_string(), "b".to_string()];
+        index
+            .hashed(matching, &frames, NOW, crate::index::csam::FIRST)
+            .unwrap();
+        assert!(index.clips_settled(&[matching]).unwrap().is_empty());
+        let due = index.due_scans(NOW, 10).unwrap();
+        index.scanned(&due[0], Some("S"), NOW, NOW).unwrap();
+        let all = index.clips_settled(&[passing, refused, matching]).unwrap();
+        assert_eq!(all.len(), 3);
+        // Clips are checked only once the scans are started.
+        assert!(!index.checks_clips());
+        let (to, _from) = tokio::sync::mpsc::channel(1);
+        assert!(index.scan_to(to));
+        assert!(index.checks_clips());
+        // An index that fails to say: it ends, as none is.
+        index
+            .read(|db| db.execute_batch("DROP TABLE clip_check"))
+            .unwrap();
+        assert!(!settled(&index, &[passing], bound).await);
     }
 }

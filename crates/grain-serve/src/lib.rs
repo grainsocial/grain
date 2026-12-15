@@ -102,10 +102,11 @@ pub const FLAGS: &[&str] = &[
     "--bunny-stream-api",
     "--arachnid-url",
     "--labelers",
+    "--clip-wait-ms",
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>] [--bunny-stream-api <https://api>] [--arachnid-url <https://host>] [--labelers <did>[=<value>+...][,...]]
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>] [--bunny-stream-api <https://api>] [--arachnid-url <https://host>] [--labelers <did>[=<value>+...][,...]] [--clip-wait-ms <n>]
 environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, BUNNY_STREAM_LIBRARY, BUNNY_STREAM_KEY, BUNNY_STREAM_CDN, BUNNY_STREAM_TOKEN_KEY, BUNNY_STREAM_WEBHOOK_SECRET, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, ARACHNID_SHIELD_USERNAME, ARACHNID_SHIELD_PASSWORD, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
@@ -201,6 +202,10 @@ pub struct Settings {
     /// `--founder-age-days`: how old, in days, an account must be before
     /// grain vouches for it. None is [`admission::OLD_DAYS`].
     pub founder_age_days: Option<u64>,
+    /// `--clip-wait-ms`: how long `refreshRecords` waits, from when it is
+    /// called, for the clips of the stories it is told of to be checked,
+    /// in milliseconds ([`sync`]). None is [`clip::WAIT`]; 0 waits not.
+    pub clip_wait: Option<std::time::Duration>,
     /// `--hud-url` and `--hud-did`: the HUD that keeps Grain's feature
     /// flags, which grain-serve reads ([`flags`]). None gates nothing.
     pub hud: Option<flags::Hud>,
@@ -294,6 +299,12 @@ impl Settings {
             group_host_did: get("--group-host-did"),
             founder_age_days: match get("--founder-age-days") {
                 Some(n) => Some(n.parse().map_err(|_| "--founder-age-days takes a number")?),
+                None => None,
+            },
+            clip_wait: match get("--clip-wait-ms") {
+                Some(n) => Some(std::time::Duration::from_millis(
+                    n.parse().map_err(|_| "--clip-wait-ms takes a number")?,
+                )),
                 None => None,
             },
             hud: match (url("--hud-url"), get("--hud-did")) {
@@ -565,6 +576,7 @@ impl Settings {
             },
             videos: self.videos.clone().map(Arc::new),
             clips: Arc::new(clips),
+            clip_wait: self.clip_wait.unwrap_or(clip::WAIT),
         })
     }
 }
@@ -605,6 +617,9 @@ pub struct App {
     pub videos: Option<Arc<video::Library>>,
     /// The copies of stories' clips it serves them from ([`clip::copies`]).
     pub clips: Arc<clip::Copies>,
+    /// How long `refreshRecords` waits for the clips of the stories it is
+    /// told of to be checked, from when it is called ([`sync`]).
+    pub clip_wait: std::time::Duration,
 }
 
 impl App {
@@ -627,6 +642,7 @@ impl App {
             admission: admission::Admission::default(),
             videos: None,
             clips: Default::default(),
+            clip_wait: clip::WAIT,
         }
     }
 }
@@ -911,6 +927,18 @@ mod tests {
         assert_eq!(app.admission.old_days, 0);
         let days = Settings::parse(&args(&["--founder-age-days", "a week"]), |_| None);
         assert_eq!(days.unwrap_err(), "--founder-age-days takes a number");
+    }
+
+    #[test]
+    fn how_long_a_refresh_waits_for_clips_is_read_from_its_flag() {
+        let ctx = || Ctx::new(Env::from_vars(|_| None));
+        let unset = Settings::parse(&args(&[]), |_| None).unwrap();
+        assert_eq!(unset.app(ctx()).unwrap().clip_wait, clip::WAIT);
+        let set = Settings::parse(&args(&["--clip-wait-ms", "1500"]), |_| None).unwrap();
+        let wait = set.app(ctx()).unwrap().clip_wait;
+        assert_eq!(wait, std::time::Duration::from_millis(1500));
+        let wrong = Settings::parse(&args(&["--clip-wait-ms", "soon"]), |_| None);
+        assert_eq!(wrong.unwrap_err(), "--clip-wait-ms takes a number");
     }
 
     #[test]

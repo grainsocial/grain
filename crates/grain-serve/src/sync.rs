@@ -39,6 +39,12 @@
 //! `members` names it after changing its members) is read whole, and one
 //! of the caller's records in another's has the caller's records there
 //! read ([`crate::private::sync::refreshed`]).
+//!
+//! A story with a clip the caller names, public or by its `at:space/` URI
+//! in their own private account's space, is answered for only once the
+//! clip's checks have passed or refused it, or [`App::clip_wait`] after
+//! the call, whichever is first ([`refresh_records`]): HUD says a story is
+//! posted once this answers, so then it plays.
 
 use crate::App;
 use crate::index::{Index, PutError, record_uri, records};
@@ -332,12 +338,18 @@ pub struct Output {
 /// `social.grain.sync.refreshRecords`: the caller, by service token,
 /// then [`read_back`] from the repo their DID document
 /// names. It answers once every record is kept, so a read after it sees
-/// the write.
+/// the write; and, for a story with a clip it was told of, public or in
+/// the caller's private account's space, once the clip's checks have
+/// passed or refused it ([`crate::clip::settled`]), so a read after it
+/// plays the clip, or [`App::clip_wait`] after it was called, whichever
+/// is first: a slow check never fails the call, its story drawn as its
+/// cover, processing, to its author until it clears.
 pub async fn refresh_records(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<Output>, Failure> {
+    let called = tokio::time::Instant::now();
     let Some(index) = &app.index else {
         let why = "this server keeps no index";
         return Err(Failure::new(
@@ -363,8 +375,43 @@ pub async fn refresh_records(
         false => refresh(&app, index, &did, &uris, Method::Refresh).await?,
     };
     let gone = records.iter().filter(|r| r.cid.is_none()).count();
-    tracing::info!(%did, records = records.len(), pools = pooled.len(), gone, "refreshRecords");
+    let stories = stories_written(&did, &records, &pooled);
+    let clips: Vec<String> = match index.checks_clips() {
+        true => stories
+            .iter()
+            .filter_map(|uri| crate::clip::story_clip(&app, uri))
+            .map(|clip| clip.cid.to_string())
+            .collect(),
+        false => Vec::new(),
+    };
+    let waiting = tokio::time::Instant::now();
+    let cids: Vec<&str> = clips.iter().map(String::as_str).collect();
+    let cleared = crate::clip::settled(index, &cids, called + app.clip_wait).await;
+    let waited_ms = waiting.elapsed().as_millis() as u64;
+    tracing::info!(%did, records = records.len(), pools = pooled.len(), gone, stories = stories.len(), clips = clips.len(), cleared, waited_ms, "refreshRecords");
     Ok(Json(Output { records }))
+}
+
+/// The stories `did` wrote that `refreshRecords` was told of: those
+/// `read` back, not gone, and those `pooled` names in `did`'s own private
+/// account's space.
+fn stories_written<'a>(did: &str, read: &'a [Refreshed], pooled: &'a [String]) -> Vec<&'a str> {
+    use records::{Record, Story};
+    let story = Story::NSID;
+    let public = read.iter().filter(|r| {
+        let collection = record_uri(&r.uri).map(|(_, c, _)| c);
+        r.cid.is_some() && collection == Some(story)
+    });
+    let private = pooled.iter().filter(|uri| {
+        atproto::space::SpaceRecordUri::parse(uri).is_ok_and(|at| {
+            let own = at.author == did && at.space.authority == did;
+            let space =
+                at.space.kind == crate::private::KIND && at.space.skey == crate::private::KEY;
+            own && space && at.collection == story
+        })
+    });
+    let public = public.map(|r| r.uri.as_str());
+    public.chain(private.map(String::as_str)).collect()
 }
 
 /// The groups whose members-only pools `uris`, space record URIs, name

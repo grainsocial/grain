@@ -64,6 +64,7 @@ async fn caller_with(extra: &[(&str, &str)]) -> Caller {
         admission: Default::default(),
         videos: None,
         clips: Default::default(),
+        clip_wait: grain_serve::clip::WAIT,
     })
     .await;
     let account = net::account().await;
