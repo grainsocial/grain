@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.50.1/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.51.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.story.getStories",
 	"app": "Grain",
@@ -99,7 +99,8 @@
 					"src": { "$": "video.file" },
 					"overlay": { "$": "video.overlay" },
 					"duration": { "$": "video.duration" },
-					"muted": { "$": "video.muted" }
+					"muted": { "$": "video.muted" },
+					"processing": { "$": "video.processing" }
 				},
 				"href": {
 					"$": "uri"
