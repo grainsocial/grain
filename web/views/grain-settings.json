@@ -3362,6 +3362,14 @@
 									},
 									{
 										"label": {
+											"$w": "settings.list.items.feedback.label"
+										},
+										"open": {
+											"url": "https://userinput.app/s/did:plc:e7rftrdyz5e2rw4y6ocszew2"
+										}
+									},
+									{
+										"label": {
 											"$w": "settings.list.items.protocol.label"
 										},
 										"open": {

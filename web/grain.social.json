@@ -842,6 +842,10 @@
 				"href": "/support/community-guidelines"
 			},
 			{ "label": { "$w": "shell.footer.childSafety.label" }, "href": "/support/child-safety" },
+			{
+				"label": { "$w": "shell.footer.feedback.label" },
+				"href": "https://userinput.app/s/did:plc:e7rftrdyz5e2rw4y6ocszew2"
+			},
 			{ "label": { "$w": "shell.footer.atproto.label" }, "href": "https://atproto.com" }
 		],
 		"sizes": { "content": 600, "wide": 935 }

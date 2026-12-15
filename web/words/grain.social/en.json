@@ -2584,6 +2584,10 @@
 	"settings.list.items.communityGuidelines.label": "Community guidelines",
 	"settings.list.items.copyrightPolicy.label": "Copyright policy",
 	"settings.list.items.dID.label": "DID",
+	"settings.list.items.feedback.label": {
+		"text": "Send feedback",
+		"note": "A row in Settings, among the policies, opening Grain's feedback board on userinput.app, where people suggest and vote on changes."
+	},
 	"settings.list.items.feeds.label": "Feeds",
 	"settings.list.items.followRequests.label": {
 		"text": "Follow requests",
@@ -2853,6 +2857,10 @@
 	"shell.footer.copyright.label": {
 		"text": "Copyright",
 		"note": "A link in the frame's footer to Grain's copyright policy. Short: the footer lists several links on a line."
+	},
+	"shell.footer.feedback.label": {
+		"text": "Feedback",
+		"note": "A link in the frame's footer to Grain's feedback board on userinput.app, where people suggest and vote on changes. Short: the footer lists several links on a line."
 	},
 	"shell.footer.guidelines.label": {
 		"text": "Guidelines",
