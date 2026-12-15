@@ -80,6 +80,12 @@ env:
   # clef-flash's price about $1.30 in all); one already scored is not
   # asked again, so a later start scores only what is left.
   GRAIN_CLASSIFY_GALLERIES: 50000
+  # The labelers whose takedowns and content labels Grain follows
+  # (docs/takedowns.md): Bluesky's moderation service, for !takedown,
+  # !suspend, !hide, porn, sexual and nudity, so what its moderators already
+  # decided of an account or a post that is on Grain too counts here, with
+  # no one watching Grain's own queue.
+  GRAIN_LABELERS: did:plc:ar7c4by46qjdydhdevvrndac
 steps:
   - name: tools
     run: |
