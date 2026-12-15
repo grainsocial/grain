@@ -3,6 +3,7 @@
 use crate::identity::Disk;
 use atproto_client::guard::{Guard, Guarded, Refused};
 use atproto_client::identity::{self, Resolver};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -28,6 +29,11 @@ pub struct Env {
     pub handle_resolvers: Vec<HandleResolver>,
     /// Scheme for did:web documents; tests serve them over plain http.
     pub did_web_scheme: String,
+    /// `did:web` hosts whose documents are read at another origin
+    /// (`GRAIN_DID_WEB_HOSTS`, comma-separated `host=origin` pairs), for a
+    /// network of test servers keeping the DIDs production names:
+    /// `opensocial.fyi=http://localhost:2590`.
+    pub did_web_hosts: HashMap<String, String>,
     /// Certificates to trust beside the usual roots, PEM: a local network
     /// behind a proxy with a CA of its own.
     pub ca_certs: Option<PathBuf>,
@@ -102,6 +108,12 @@ impl Env {
             plc_url: get("GRAIN_PLC_URL").unwrap_or_else(|| "https://plc.directory".into()),
             handle_resolvers,
             did_web_scheme: get("GRAIN_DID_WEB_SCHEME").unwrap_or_else(|| "https".into()),
+            did_web_hosts: get("GRAIN_DID_WEB_HOSTS")
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|pair| pair.split_once('='))
+                .map(|(host, origin)| (host.trim().into(), origin.trim().into()))
+                .collect(),
             ca_certs: get("GRAIN_CA_CERTS")
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from),
@@ -171,7 +183,8 @@ impl Ctx {
         )
         .cache(Arc::new(Disk::new(env.cache_dir.clone(), env.identity_ttl)))
         .gone(crate::identity::gone().clone())
-        .sending(crate::telemetry::sender());
+        .sending(crate::telemetry::sender())
+        .reading_at(env.did_web_hosts.clone());
         // Tests and dev serve handles and did:web documents on http.
         let on_http = env.did_web_scheme == "http"
             || (env.handle_resolvers.iter())

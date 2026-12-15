@@ -318,4 +318,28 @@ mod tests {
         let kept: Kepts<Option<String>> = store::read(&dir.path().join("handles.json")).unwrap();
         assert!(!kept.contains_key(nowhere));
     }
+
+    /// A `did:web` of a name that is no address here, as a test network
+    /// keeps production's, is read at the origin `GRAIN_DID_WEB_HOSTS`
+    /// gives its host.
+    #[tokio::test]
+    async fn a_did_web_read_where_its_host_is_said_to_be() {
+        let docs = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", docs.local_addr().unwrap());
+        let did = "did:web:groups.test";
+        let doc = json!({
+            "id": did,
+            "service": [{"id": "#atgrp", "type": "AtgrpGroupHost", "serviceEndpoint": origin}],
+        });
+        answer(docs, doc.to_string());
+        let dir = tempfile::tempdir().unwrap();
+        let cache_dir = dir.path().to_str().unwrap().to_string();
+        let hosts = format!("elsewhere.test=http://127.0.0.1:1, groups.test={origin}");
+        let ctx = Ctx::new(Env::from_vars(|k| match k {
+            "GRAIN_CACHE_DIR" => Some(cache_dir.clone()),
+            "GRAIN_DID_WEB_HOSTS" => Some(hosts.clone()),
+            _ => None,
+        }));
+        assert_eq!(*ctx.resolver.document(did).await.unwrap(), doc);
+    }
 }

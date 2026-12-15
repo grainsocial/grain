@@ -61,11 +61,23 @@ export async function pictured(g) {
 	await setPicture(world, world.accounts[g.admin], g.did, g.spaces.meta, ['#fde7d2', '#c0392b']);
 }
 
-/// `who` leaves `g` at its host, as Leave group asks it to: Leave group
-/// itself names grain.social's host (`did:web:groups.grain.social`), which
-/// the world's is not.
-export async function leave(who, g) {
-	await host(world, world.accounts[who], 'org.atgrp.leaveGroup', { input: { group: g.did } });
+/// The subjects reported to `g`'s admins, as its admin reads them at its
+/// host: each `{subject, reportCount, …}`.
+export async function reported(g) {
+	const params = { group: g.did, sort: 'newest' };
+	const { subjects } = await host(world, world.accounts[g.admin], 'org.atgrp.mod.querySubjects', {
+		params
+	});
+	return subjects;
+}
+
+/// `who`'s request to join `g` waiting at its host, if any.
+export async function joinRequest(who, g) {
+	const params = { group: g.did };
+	const { request } = await host(world, world.accounts[who], 'org.atgrp.internal.getJoinRequest', {
+		params
+	});
+	return request;
 }
 
 /// A public gallery of `who`'s, posted before now, with a submission to

@@ -25,6 +25,21 @@ does. A host that names no such service leaves its groups without a
 `host`, and their members nothing to call there from Grain. What is found
 is kept an hour by host, and kept past that while the host can't be asked.
 
+The views bind each call's service to that `host` (`{"$":
+"response.gallery.inGroup.host"}` and the like: HUD's "a service read
+from the data"), so HUD asks sign-in for each such method at any service
+(`rpc:<method>?aud=*`). Join, Request to join and its cancelling, Accept,
+Leave group, Report to a group's admins and a group page's invite are
+sent so. Notifications' invites are left at
+`did:web:groups.grain.social#atgrp`, their list and its Accept:
+`getActorInvites` with no group lists the invites of one host's groups,
+and nothing says which other hosts a person is invited at, so an invite
+elsewhere shows on its group's page alone. The groups world
+(`harness/groups.mjs`) keeps its host at `did:web:opensocial.fyi`, not
+grain.social's, reading its document where the host serves it
+(`GRAIN_DID_WEB_HOSTS`), so its flows reach the host only as these
+bindings send them.
+
 ## Starting a group
 
 Grain decides who may start groups on its group host

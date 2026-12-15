@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.51.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.51.1/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.group.getMembers",
 	"app": "Grain",
@@ -490,7 +490,9 @@
 																				"leave": true,
 																				"call": {
 																					"method": "org.atgrp.leaveGroup",
-																					"service": "did:web:groups.grain.social#atgrp",
+																					"service": {
+																						"$root": "response.group.host"
+																					},
 																					"input": {
 																						"group": {
 																							"$root": "response.group.did"
@@ -531,7 +533,9 @@
 																				"tone": "danger",
 																				"call": {
 																					"method": "org.atgrp.leaveGroup",
-																					"service": "did:web:groups.grain.social#atgrp",
+																					"service": {
+																						"$root": "response.group.host"
+																					},
 																					"input": {
 																						"group": {
 																							"$root": "response.group.did"
@@ -769,7 +773,9 @@
 																		"leave": true,
 																		"call": {
 																			"method": "org.atgrp.leaveGroup",
-																			"service": "did:web:groups.grain.social#atgrp",
+																			"service": {
+																				"$root": "response.group.host"
+																			},
 																			"input": {
 																				"group": {
 																					"$root": "response.group.did"

@@ -427,6 +427,10 @@ try {
 					GRAIN_PLC_URL: net.plc,
 					GRAIN_HANDLE_RESOLVER: net.pds,
 					GRAIN_ALLOW_PRIVATE: '1',
+					// The host's did:web, a name production's, read where the host
+					// serves its document here: so grain-serve finds each group's
+					// host as it does production's, and the views call it there.
+					GRAIN_DID_WEB_HOSTS: `${hostDid.slice('did:web:'.length)}=${hostUrl}`,
 					GRAIN_CA_CERTS: ca,
 					GRAIN_CDN_KEY: randomBytes(32).toString('hex'),
 					GRAIN_CDN_SALT: randomBytes(16).toString('hex'),

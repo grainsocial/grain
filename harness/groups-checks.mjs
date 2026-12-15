@@ -122,14 +122,16 @@ await check('a', 'the PDS proxies org.atgrp calls to the group host, with servic
 ]);
 
 // (b)
-/// Every method the views call at the group host.
+/// Every method the views call at the group host: at the service a group's
+/// data names (a binding, `{"$": "…host"}`), or at the world's by name.
 const viewMethods = (() => {
 	const found = new Set();
 	const walk = (v) => {
 		if (Array.isArray(v)) return v.forEach(walk);
 		if (!v || typeof v !== 'object') return;
 		const method = v.method ?? v.query;
-		if (typeof method === 'string' && v.service === ATGRP) found.add(method);
+		const atHost = v.service === ATGRP || (typeof v.service === 'object' && v.service !== null);
+		if (typeof method === 'string' && atHost) found.add(method);
 		Object.values(v).forEach(walk);
 	};
 	for (const f of readdirSync(join(root, 'web/views')).filter((f) => f.endsWith('.json')))
@@ -200,7 +202,9 @@ await check('b', 'a HUD sign-in at the PDS is granted the scope the group calls 
 		"HUD asks for them (its client metadata's scope)",
 		async () => {
 			const missing = covered(hudScope);
-			const rpc = hudScope.split(' ').filter((s) => s.includes('opensocial.fyi'));
+			const rpc = hudScope
+				.split(' ')
+				.filter((s) => s.includes('opensocial.fyi') || s.endsWith('?aud=*'));
 			return [
 				missing.length === 0,
 				missing.length ? `not asked: ${missing.join(', ')}` : `yes, as ${rpc.join(' ')}`

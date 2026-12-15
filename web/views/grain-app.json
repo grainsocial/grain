@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.51.0/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.51.1/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"app": "Grain",
 	"description": "Grain's page for an account: their Grain profile and galleries, newest first; one's own adds where to go in Grain",
@@ -99,7 +99,9 @@
 			{
 				"as": "invites",
 				"query": "org.atgrp.internal.getActorInvites",
-				"service": "did:web:groups.grain.social#atgrp",
+				"service": {
+					"$": "joins.profile.group.host"
+				},
 				"params": {
 					"group": {
 						"$": "joins.profile.group.did"
@@ -943,7 +945,9 @@
 																"reload": true,
 																"call": {
 																	"method": "org.atgrp.leaveGroup",
-																	"service": "did:web:groups.grain.social#atgrp",
+																	"service": {
+																		"$": "joins.profile.group.host"
+																	},
 																	"input": {
 																		"group": {
 																			"$": "actor.did"
@@ -3099,7 +3103,9 @@
 									"reload": true,
 									"call": {
 										"method": "org.atgrp.cancelJoinRequest",
-										"service": "did:web:groups.grain.social#atgrp",
+										"service": {
+											"$": "joins.profile.group.host"
+										},
 										"input": {
 											"group": {
 												"$": "actor.did"
@@ -3168,7 +3174,9 @@
 											"reload": true,
 											"call": {
 												"method": "org.atgrp.requestJoin",
-												"service": "did:web:groups.grain.social#atgrp",
+												"service": {
+													"$": "joins.profile.group.host"
+												},
 												"input": {
 													"group": {
 														"$": "actor.did"
@@ -3247,7 +3255,9 @@
 															"reload": true,
 															"call": {
 																"method": "org.atgrp.requestJoin",
-																"service": "did:web:groups.grain.social#atgrp",
+																"service": {
+																	"$": "joins.profile.group.host"
+																},
 																"input": {
 																	"group": {
 																		"$": "actor.did"
@@ -3305,7 +3315,9 @@
 															],
 															"call": {
 																"method": "org.atgrp.requestJoin",
-																"service": "did:web:groups.grain.social#atgrp",
+																"service": {
+																	"$": "joins.profile.group.host"
+																},
 																"input": {
 																	"group": {
 																		"$": "actor.did"

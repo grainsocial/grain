@@ -14,7 +14,7 @@ import {
 	galleries,
 	gone,
 	group,
-	leave,
+	joinRequest,
 	more,
 	open,
 	pictured,
@@ -23,6 +23,7 @@ import {
 	postTo,
 	posted,
 	profile,
+	reported,
 	until,
 	world,
 	xrpc
@@ -320,8 +321,9 @@ test("a member's galleries in a pool are on their own profile for them alone, an
 	await expect(
 		dialog.getByText('Those only its members can see will be seen only by you.')
 	).toBeVisible();
-	await dave.keyboard.press('Escape');
-	await leave('dave', g);
+	// Answered, it goes to the group's own host, not grain.social's.
+	await dialog.getByRole('button', { name: 'Leave group', exact: true }).click();
+	await expect(dialog).toBeHidden({ timeout: 30_000 });
 	const carol = await as(browser, 'carol');
 	await gone(carol, profile(g), (p) => card(p, 'Owl at dusk'));
 	await until(dave, mine, (p) => card(p, 'Owl at dusk', `You left ${g.displayName}`));
@@ -425,4 +427,119 @@ test("Home asks an admin for each group's picture until they dismiss it or give 
 	await pictured(second);
 	await gone(dave, '/', asks(second));
 	await expect(asks(first)(dave)).toHaveCount(0);
+});
+
+/// `label` among the ⋯ items of `path`, opened again until it is there (as
+/// the servers catch up), then chosen.
+async function choose(page, path, label) {
+	const item = () => page.getByText(label, { exact: true }).filter({ visible: true }).first();
+	const end = Date.now() + 60_000;
+	await until(page, path, (p) => p.getByRole('button', { name: 'More', exact: true }));
+	for (;;) {
+		await more(page);
+		const shown = await item()
+			.waitFor({ timeout: 5_000 })
+			.then(() => true)
+			.catch(() => false);
+		if (shown) return item().click();
+		if (Date.now() > end) throw new Error(`no ${label} on ${path}`);
+		await page.waitForTimeout(3_000);
+		await open(page, path);
+	}
+}
+
+/// Whether `page`'s ⋯ on the group's page offers Leave group, as to a member.
+async function member(page, g) {
+	await open(page, profile(g));
+	await more(page);
+	await expect(page.getByText('Leave group').filter({ visible: true }).first()).toBeVisible();
+	await page.keyboard.press('Escape');
+}
+
+// The world's group host is did:web:opensocial.fyi, not grain.social's
+// (did:web:groups.grain.social): each call below reaches it only as the
+// views send it to the host grain-serve names beside the group.
+
+test("a group's own host takes a join from its page, and a report to its admins from a gallery's", async ({
+	browser
+}) => {
+	const g = await group({
+		name: 'ridge',
+		displayName: 'Ridge Runners',
+		joinPolicy: 'open',
+		admin: 'bob',
+		members: { alice: ['member'] }
+	});
+	const shot = await posted('alice', 'Ridge at dawn', g.did);
+	await expect
+		.poll(async () => (await read(shot.uri)).inGroup?.host, { timeout: 60_000 })
+		.toBe(`${world.hostDid}#atgrp`);
+
+	// Dave joins from the group's page.
+	const dave = await as(browser, 'dave');
+	const join = (p) => p.getByRole('button', { name: 'Join', exact: true });
+	await until(dave, profile(g), join);
+	await join(dave).filter({ visible: true }).first().click();
+	await gone(dave, profile(g), join);
+	await member(dave, g);
+
+	// And reports Alice's gallery to its admins, who read it at the host.
+	await choose(dave, shot.path, `Report to ${g.displayName}`);
+	const dialog = dave.getByRole('dialog');
+	await expect(dialog.getByText(`Report to ${g.displayName} admins`)).toBeVisible();
+	await dialog.getByText('Spam', { exact: true }).click();
+	await dialog.getByRole('button', { name: 'Report', exact: true }).click();
+	await expect(dialog).toBeHidden({ timeout: 30_000 });
+	await expect
+		.poll(async () => (await reported(g)).map((s) => s.subject), { timeout: 30_000 })
+		.toContain(shot.uri);
+});
+
+test("a group's own host lists an invite on its page, and takes its Accept", async ({
+	browser
+}) => {
+	const g = await group({
+		name: 'canyon',
+		displayName: 'Canyon Callers',
+		joinPolicy: 'invite',
+		admin: 'carol',
+		invites: { dave: 'Come call with us.' }
+	});
+	const dave = await as(browser, 'dave');
+	const accept = (p) => p.getByRole('button', { name: 'Accept', exact: true });
+	await until(dave, profile(g), accept);
+	await expect(
+		dave.getByText("You're invited to join").filter({ visible: true }).first()
+	).toBeVisible();
+	await accept(dave).filter({ visible: true }).first().click();
+	await gone(dave, profile(g), accept);
+	await member(dave, g);
+});
+
+test("a group's own host takes a request to join from its page, and its cancelling", async ({
+	browser
+}) => {
+	const g = await group({
+		name: 'mesa',
+		displayName: 'Mesa Walkers',
+		joinPolicy: 'approval',
+		admin: 'alice'
+	});
+	const dave = await as(browser, 'dave');
+	const ask = (p) => p.getByRole('button', { name: 'Request to join', exact: true });
+	await until(dave, profile(g), ask);
+	await ask(dave).filter({ visible: true }).first().click();
+	const form = dave.getByRole('dialog');
+	await form.getByRole('button', { name: 'Send request', exact: true }).click();
+	await expect(form).toBeHidden({ timeout: 30_000 });
+	await expect.poll(() => joinRequest('dave', g), { timeout: 30_000 }).toBeTruthy();
+
+	const requested = (p) => p.getByRole('button', { name: 'Requested', exact: true });
+	await until(dave, profile(g), requested);
+	await requested(dave).filter({ visible: true }).first().click();
+	const asked = dave.getByRole('dialog');
+	await expect(asked.getByText('Cancel your request to join?')).toBeVisible();
+	await asked.getByRole('button', { name: 'Requested', exact: true }).click();
+	await expect.poll(() => joinRequest('dave', g), { timeout: 30_000 }).toBeFalsy();
+	await until(dave, profile(g), ask);
 });
