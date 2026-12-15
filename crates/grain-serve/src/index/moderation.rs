@@ -107,7 +107,7 @@ fn standing(l: &str, now: &str) -> String {
 /// SQL that holds where the subject `uri` is the account `did` (bound as
 /// `{did}`) or one of its records: the records' AT-URIs sort after
 /// `at://<did>/` and before `at://<did>0`.
-fn of_account(uri: &str, did: &str) -> String {
+pub(super) fn of_account(uri: &str, did: &str) -> String {
     format!(
         "({uri} = {did} OR ({uri} > 'at://' || {did} || '/' AND {uri} < 'at://' || {did} || '0'))"
     )

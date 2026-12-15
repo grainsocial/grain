@@ -739,3 +739,84 @@ async fn what_the_stream_brings_warms_the_cdn_and_what_goes_is_purged() {
     s.until(|s| s.purged() == purged).await;
     following.abort();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_its_host_takes_down_is_hidden_and_purged_until_it_is_back() {
+    const ONE: &str = "bafkreidwslb22nkaxoadyaqlhlxgntmiq4jdenhkbrxhcq6avxlt75br5u";
+    const TWO: &str = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";
+    let blob = |cid: &str| json!({"$type": "blob", "ref": {"$link": cid}, "mimeType": "image/jpeg", "size": 1});
+    let ratio = json!({"width": 3, "height": 2});
+    let back = Arc::new(AtomicBool::new(false));
+    let told = back.clone();
+    let avatar = move |cid: &str| Some(json!({"displayName": "Someone", "avatar": blob(cid)}));
+    let (url, _asks) = stand_in(move |n, _| match n {
+        0 => Plan::Send(vec![
+            commit(
+                1,
+                ALICE,
+                "create",
+                "social.grain.actor.profile",
+                CID,
+                avatar(ONE),
+            ),
+            commit(
+                2,
+                ALICE,
+                "create",
+                "social.grain.photo",
+                CID,
+                Some(
+                    json!({"photo": blob(TWO), "alt": "", "aspectRatio": ratio, "createdAt": NOW}),
+                ),
+            ),
+            commit(
+                3,
+                CAROL,
+                "create",
+                "social.grain.actor.profile",
+                CID,
+                avatar(ONE),
+            ),
+            // Deactivated by its owner: hidden, its images kept.
+            account(4, CAROL, false, Some("deactivated")),
+            // Taken down, and said again: purged once.
+            account(5, ALICE, false, Some("takendown")),
+            account(6, ALICE, false, Some("takendown")),
+        ]),
+        _ if told.load(Ordering::SeqCst) => Plan::Send(vec![account(7, ALICE, true, None)]),
+        _ => Plan::Send(vec![]),
+    })
+    .await;
+    let s = cdn::stand().await;
+    let index = Arc::new(Index::memory().unwrap());
+    s.keep(&index, 0);
+    let following = tokio::spawn(jetstream::follow(
+        index.clone(),
+        url,
+        fast(Duration::from_secs(5)),
+        Duration::ZERO,
+        None,
+    ));
+    let mut purged = s.urls(ALICE, ONE);
+    purged.extend(s.urls(ALICE, TWO));
+    purged.sort();
+    s.until(|s| s.purged() == purged).await;
+    let profile = uri(ALICE, "social.grain.actor.profile");
+    assert_eq!(
+        index.host_status(ALICE).unwrap().as_deref(),
+        Some("takendown")
+    );
+    assert!(index.shown_images(&profile).unwrap().is_empty());
+    assert_eq!(
+        index.host_status(CAROL).unwrap().as_deref(),
+        Some("deactivated")
+    );
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(s.purged(), purged, "purged once, and only hers");
+
+    // Back: shown again, its images drawn afresh as they are asked for.
+    back.store(true, Ordering::SeqCst);
+    wait_until(|| index.host_status(ALICE).unwrap().is_none()).await;
+    assert!(!index.shown_images(&profile).unwrap().is_empty());
+    following.abort();
+}

@@ -32,6 +32,7 @@ mod group_hosts;
 mod health;
 mod index_records;
 mod jetstream;
+mod labeler;
 mod moderation;
 mod notifications;
 mod og;

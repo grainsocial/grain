@@ -34,6 +34,8 @@
 # GRAIN_JETSTREAM, the Jetstream it follows (set empty for none);
 # GRAIN_BACKFILL, the collection directories it backfills from (set empty
 # for none); GRAIN_CDN, grain's imgproxy; GRAIN_BSKY_APPVIEW;
+# GRAIN_LABELERS, the labelers whose takedowns it honours (none unless
+# set; docs/takedowns.md);
 # GRAIN_GROUPS_URL,
 # GRAIN_CONNECT_URL and GRAIN_GROUP_PICTURES, each the public URL unless
 # set, and GRAIN_SITE_URL, the pages groups are drawn on (docs/groups.md);
@@ -164,7 +166,7 @@ $SSH "
     GRAIN_GROUP_PICTURES GRAIN_SITE_URL GRAIN_GROUP_HOST_URL GRAIN_GROUP_HOST_DID \
     GRAIN_FOUNDER_AGE_DAYS GRAIN_APNS_KEY_ID GRAIN_APNS_TEAM_ID GRAIN_APNS_TOPIC \
     GRAIN_FCM_PROJECT_ID GRAIN_ADMIN_DIDS GRAIN_MODERATION_DID GRAIN_LOG \
-    GRAIN_HUD_URL GRAIN_HUD_DID GRAIN_CLASSIFY_GALLERIES; do
+    GRAIN_HUD_URL GRAIN_HUD_DID GRAIN_CLASSIFY_GALLERIES GRAIN_LABELERS; do
     [ -z "${!name:-}" ] || echo "$name=${!name}"
   done
 } | $SSH 'cat > /etc/grain-serve/.env'

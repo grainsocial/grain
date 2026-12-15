@@ -16,7 +16,9 @@
 //! that fails is logged and dropped, and the image is drawn when it is
 //! first asked for, as before.
 //!
-//! **Purging.** An account or a record an admin takes down
+//! **Purging.** An account or a record an admin takes down, an account its
+//! host suspends or takes down ([`crate::jetstream`]), and an account or a
+//! record a labeler grain follows comes to hide ([`crate::labeler`])
 //! ([`Index::uncache`]), the image of a record or an account that leaves
 //! the index, live or found gone by backfill, and the image a record
 //! changed no longer has, as an avatar replaced, is purged from Bunny, the

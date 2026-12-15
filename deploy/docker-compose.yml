@@ -86,6 +86,12 @@ services:
       - ${GRAIN_HUD_URL:-}
       - --hud-did
       - ${GRAIN_HUD_DID:-}
+      # The labelers whose takedowns grain honours, hiding what they take
+      # down of grain's and purging it from the CDN (docs/takedowns.md):
+      # DIDs separated by commas, each with =<value>+<value> to name the
+      # values taken. Empty, none.
+      - --labelers
+      - ${GRAIN_LABELERS:-}
       # /metrics and PUT /log, inside the container alone: read them with
       # docker exec (docs/observability.md).
       - --metrics

@@ -15,8 +15,9 @@
 //! not answer is not found.
 //! Off the path of any request, its classifiers score what
 //! arrives for moderators to review ([`classify`]), its CDN is warmed
-//! with what arrives and purged of what goes ([`edge`]), and stories'
-//! clips are given to Bunny Stream to play ([`video`]).
+//! with what arrives and purged of what goes ([`edge`]), stories'
+//! clips are given to Bunny Stream to play ([`video`]), and what the
+//! labelers it follows take down is hidden ([`labeler`]).
 
 pub mod accounts;
 pub mod admission;
@@ -35,6 +36,7 @@ pub mod graph;
 pub mod groups;
 pub mod index;
 pub mod jetstream;
+pub mod labeler;
 pub mod moderation;
 pub mod notification;
 pub mod og;
@@ -99,10 +101,11 @@ pub const FLAGS: &[&str] = &[
     "--hud-did",
     "--bunny-stream-api",
     "--arachnid-url",
+    "--labelers",
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>] [--bunny-stream-api <https://api>] [--arachnid-url <https://host>]
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>] [--bunny-stream-api <https://api>] [--arachnid-url <https://host>] [--labelers <did>[=<value>+...][,...]]
 environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, BUNNY_STREAM_LIBRARY, BUNNY_STREAM_KEY, BUNNY_STREAM_CDN, BUNNY_STREAM_TOKEN_KEY, BUNNY_STREAM_WEBHOOK_SECRET, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, ARACHNID_SHIELD_USERNAME, ARACHNID_SHIELD_PASSWORD, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
@@ -201,6 +204,10 @@ pub struct Settings {
     /// `--hud-url` and `--hud-did`: the HUD that keeps Grain's feature
     /// flags, which grain-serve reads ([`flags`]). None gates nothing.
     pub hud: Option<flags::Hud>,
+    /// `--labelers`: the labelers whose takedowns grain honours, separated
+    /// by commas, each a DID with, after `=`, the values grain takes of
+    /// it joined by `+` ([`labeler::Labeler::parse`]). None honours none.
+    pub labelers: Vec<labeler::Labeler>,
     /// `ARACHNID_SHIELD_USERNAME` and `ARACHNID_SHIELD_PASSWORD` from the
     /// environment, both or neither, and `--arachnid-url`
     /// ([`csam::arachnid::Config::given`]): Arachnid Shield, which images'
@@ -294,6 +301,12 @@ impl Settings {
                 (None, None) => None,
                 _ => return Err("--hud-url and --hud-did go together".into()),
             },
+            labelers: get("--labelers")
+                .unwrap_or_default()
+                .split(',')
+                .filter(|named| !named.is_empty())
+                .map(labeler::Labeler::parse)
+                .collect::<Result<_, _>>()?,
             arachnid: csam::arachnid::Config::given(given)?,
             videos: video::Library::given(get)?,
         })
@@ -363,6 +376,24 @@ impl Settings {
         let (index, ctx, url) = (index.clone(), app.ctx.clone(), url.clone());
         let follow = jetstream::follow(index, url, timing, jetstream::SAVE, Some(ctx));
         tokio::spawn(follow);
+        Ok(true)
+    }
+
+    /// Starts following each labeler these settings name into `app`'s
+    /// index ([`labeler`]), on the runtime this is called on; whether
+    /// there is any.
+    pub fn honour(&self, app: &App) -> anyhow::Result<bool> {
+        if self.labelers.is_empty() {
+            return Ok(false);
+        }
+        let Some(index) = &app.index else {
+            bail!("--labelers needs --index");
+        };
+        let timing = atproto_client::stream::Timing::default();
+        for labeler in &self.labelers {
+            let (index, ctx, labeler) = (index.clone(), app.ctx.clone(), labeler.clone());
+            tokio::spawn(labeler::follow(index, ctx, labeler, timing, labeler::SAVE));
+        }
         Ok(true)
     }
 
@@ -898,6 +929,62 @@ mod tests {
         let half = Settings::parse(&args(&["--hud-url", "http://hud:8787"]), |_| None);
         assert_eq!(half.unwrap_err(), "--hud-url and --hud-did go together");
         assert_eq!(Settings::parse(&args(&[]), |_| None).unwrap().hud, None);
+    }
+
+    #[tokio::test]
+    async fn the_labelers_honoured_are_dids_and_need_an_index() {
+        let a = "did:plc:labelera";
+        let named = format!("{a},did:plc:labelerb=!takedown+!hide");
+        let named = Settings::parse(&args(&["--labelers", &named]), |_| None).unwrap();
+        let values = |vals: &[&str]| vals.iter().map(|v| v.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            named.labelers,
+            [
+                labeler::Labeler {
+                    did: a.into(),
+                    values: values(&["!takedown", "!suspend", "!hide", "porn", "sexual", "nudity"]),
+                },
+                labeler::Labeler {
+                    did: "did:plc:labelerb".into(),
+                    values: values(&["!takedown", "!hide"]),
+                },
+            ]
+        );
+        // None unless named: following none.
+        let off = Settings::parse(&args(&["--labelers", ""]), |_| None).unwrap();
+        assert!(off.labelers.is_empty());
+        assert!(
+            Settings::parse(&args(&[]), |_| None)
+                .unwrap()
+                .labelers
+                .is_empty()
+        );
+        let url = Settings::parse(&args(&["--labelers", "https://mod.bsky.app"]), |_| None);
+        assert_eq!(
+            url.unwrap_err(),
+            "--labelers takes DIDs, not https://mod.bsky.app"
+        );
+        let bare = Settings::parse(&args(&["--labelers", "did:plc:labelera="]), |_| None);
+        assert_eq!(
+            bare.unwrap_err(),
+            "--labelers names no values for did:plc:labelera"
+        );
+        let ctx = || Ctx::new(Env::from_vars(|_| None));
+        assert!(!off.honour(&off.app(ctx()).unwrap()).unwrap());
+        let refused = named.honour(&named.app(ctx()).unwrap()).unwrap_err();
+        assert_eq!(refused.to_string(), "--labelers needs --index");
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.db");
+        // One that answers nowhere: its document is asked for until then.
+        let both = [
+            "--labelers",
+            "did:web:localhost%3A1",
+            "--index",
+            db.to_str().unwrap(),
+        ];
+        let both = Settings::parse(&args(&both), |_| None).unwrap();
+        let app = both.app(ctx()).unwrap();
+        assert!(both.honour(&app).unwrap());
     }
 
     #[tokio::test]

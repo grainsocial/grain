@@ -177,9 +177,10 @@ impl Index {
     }
 
     /// Has the CDN forget the images of `subject`, an account's DID or a
-    /// record's URI, which an admin took down: all of an account's, and a
-    /// gallery's photos'; and Bunny Stream delete the clips of an account's
-    /// stories, or of a story ([`crate::video`]).
+    /// record's URI, which an admin, its host or a labeler grain honours
+    /// took down: all of an account's, and a gallery's photos'; and Bunny
+    /// Stream delete the clips of an account's stories, or of a story
+    /// ([`crate::video`]).
     pub fn uncache(&self, subject: &str) -> rusqlite::Result<()> {
         let images = self.read(|db| subject_images(db, subject))?;
         self.to_purge(images);

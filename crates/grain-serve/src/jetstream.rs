@@ -17,7 +17,10 @@
 //! image has it warmed on the CDN ([`Index::kept`]). An account
 //! its host says was deleted goes, records and all, once the host its
 //! identity names now says it has no such account
-//! ([`crate::accounts::deletions`]): one that moved stays.
+//! ([`crate::accounts::deletions`]): one that moved stays. One its host
+//! deactivated, suspended or took down is hidden until its host says it
+//! is active again, and the CDN forgets the images of one suspended or
+//! taken down ([`Index::uncache`]).
 //!
 //! Where it was read to, the cursor to resume from after the last event
 //! heard (one past its `seq`, as Jetstream replays its cursor), is kept in
@@ -236,9 +239,16 @@ pub fn apply_with(
                 None => accounts::deleted(index, &did)?,
             },
             // Its host says it is not there for now: its records stay,
-            // unread, for when it is back.
+            // unread, for when it is back. Taken down or suspended, the
+            // CDN forgets its images, which its host no longer serves
+            // (`getBlob` refuses them), so that its copies are not shown
+            // meanwhile; they are drawn afresh once it is back.
             (false, Some(status @ ("deactivated" | "suspended" | "takendown"))) => {
+                let was = index.host_status(&did)?;
                 index.set_host_status(&did, Some(status))?;
+                if status != "deactivated" && was.as_deref() != Some(status) {
+                    index.uncache(&did)?;
+                }
             }
             // `desynchronized`, `throttled` and the like say nothing of
             // the account itself.

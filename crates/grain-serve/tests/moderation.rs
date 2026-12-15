@@ -1313,3 +1313,61 @@ async fn anyone_reads_what_each_label_means() {
     let described = out["policies"]["labelValueDefinitions"].as_array();
     assert_eq!(described.unwrap(), defined);
 }
+
+/// What the labeler grain honours takes down shows to an admin by its
+/// source, and never undoes what an admin decided.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_labeler_followed_shows_to_an_admin_and_never_overrules_one() {
+    let w = world().await;
+    let src = "did:plc:labeler";
+    let values = grain_serve::index::labeler::DEFAULT_VALUES.map(String::from);
+    let said = |uri: &str, val: &str, neg: bool, cts: &str| atproto::label::Label {
+        neg: neg.then_some(true),
+        ..atproto::label::Label::new(src, uri, val, cts)
+    };
+    let gallery = w.gallery(BOB, "3l3qo2vuowo2a", "Fog");
+    let then = "2026-11-01T00:00:00.000Z";
+    let down = said(&gallery, "!takedown", false, then);
+    w.index.hear_label(&down, &values).unwrap();
+    let suspended = said(CAROL, "!suspend", false, then);
+    w.index.hear_label(&suspended, &values).unwrap();
+    let (code, out) = w.get(&w.admin, &format!("{SUBJECT}?did={BOB}")).await;
+    assert_eq!(code, 200, "{out}");
+    let fog = out["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["uri"] == gallery);
+    let label = &fog.unwrap()["labels"][0];
+    assert_eq!(
+        (&label["src"], &label["val"]),
+        (&json!(src), &json!("!takedown"))
+    );
+    assert_eq!(out["labels"], json!([label]));
+    let (_, carol) = w.get(&w.admin, &format!("{SUBJECT}?did={CAROL}")).await;
+    assert_eq!(carol["labels"][0]["val"], "!suspend");
+
+    // An admin puts the gallery back: shown, the labeler's word stands
+    // no more.
+    let back = json!({"subject": strong_ref(&gallery), "takedown": {"applied": false}});
+    assert_eq!(w.post(&w.admin, UPDATE, back).await.0, 200);
+    let (_, out) = w.get(&w.admin, &format!("{SUBJECT}?did={BOB}")).await;
+    assert_eq!(out["labels"], json!([]));
+
+    // An admin takes Carol down: the labeler lifting its suspension leaves
+    // her down.
+    let down = json!({"subject": repo_ref(CAROL), "takedown": {"applied": true}});
+    assert_eq!(w.post(&w.admin, UPDATE, down).await.0, 200);
+    let lifted = said(CAROL, "!suspend", true, "2026-11-02T00:00:00.000Z");
+    w.index.hear_label(&lifted, &values).unwrap();
+    assert!(w.index.taken_down(CAROL).unwrap());
+    let (_, carol) = w.get(&w.admin, &format!("{SUBJECT}?did={CAROL}")).await;
+    assert_eq!(carol["status"], "takendown");
+    let vals: Vec<_> = carol["labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| (l["src"].clone(), l["val"].clone()))
+        .collect();
+    assert_eq!(vals, [(json!(AUD), json!("!takedown"))]);
+}

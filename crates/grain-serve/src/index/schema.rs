@@ -144,6 +144,18 @@
 //! know what to read again ([`super::log`]): a client older than that
 //! reads everything.
 //!
+//! # What the labelers grain follows say
+//!
+//! `network_label` is the latest word of each labeler grain follows
+//! (`--labelers`, none unless named) on each subject and value it takes
+//! ([`super::labeler`]): a label or its negation, keyed by its source
+//! (`src`), so that one labeler's negation undoes only its own label,
+//! with the version it names (`cid`), when it was made (`cts`) and lapses
+//! (`exp`), each time as [`grain::keys::iso`] writes one. Its subjects
+//! are grain's records and the accounts the index tracks. What one hides,
+//! an admin's putting it back, a `!takedown` negated in `label` after it
+//! was made, shows again ([`honoured`]).
+//!
 //! # Indexes
 //!
 //! Each serves a query grain runs: the feeds (recent, following, actor,
@@ -156,6 +168,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
+    V41,
 ];
 
 const V1: &str = "
@@ -516,11 +529,15 @@ pub const HIDDEN_LABELS: [&str; 9] = [
 ];
 
 /// SQL that holds where the account `did` (a column or parameter) is
-/// shown: no admin took it down, and its host does not say it is gone.
+/// shown: no admin took it down, its host does not say it is gone, and
+/// no labeler grain follows has taken it down, suspended or hidden it
+/// ([`honoured`]).
 pub fn shown(did: &str) -> String {
     format!(
         "NOT EXISTS (SELECT 1 FROM takedown WHERE did = {did})
-         AND NOT EXISTS (SELECT 1 FROM repo WHERE did = {did} AND host_status IS NOT NULL)"
+         AND NOT EXISTS (SELECT 1 FROM repo WHERE did = {did} AND host_status IS NOT NULL)
+         AND NOT {}",
+        honoured(did, &super::labeler::ACCOUNT_DOWN)
     )
 }
 
@@ -539,19 +556,50 @@ pub fn not_taken_down(uri: &str) -> String {
 }
 
 /// SQL that holds where no label of `vals` stands on the subject `uri`,
-/// and no report holds it ([`unheld`]).
+/// grain's own or a labeler's it follows ([`honoured`]), and no report
+/// holds it ([`unheld`]).
 fn none_standing(uri: &str, vals: &[&str]) -> String {
-    let vals = vals
-        .iter()
-        .map(|v| format!("'{v}'"))
-        .collect::<Vec<_>>()
-        .join(",");
     format!(
-        "NOT EXISTS (SELECT 1 FROM label l WHERE l.uri = {uri} AND l.val IN ({vals})
+        "NOT EXISTS (SELECT 1 FROM label l WHERE l.uri = {uri} AND l.val IN ({})
            AND l.neg = 0 AND NOT EXISTS (SELECT 1 FROM label n WHERE n.uri = l.uri
              AND n.val = l.val AND n.neg = 1 AND n.cts > l.cts))
+         AND NOT {}
          AND {}",
+        quoted(vals),
+        honoured(uri, vals),
         unheld(uri)
+    )
+}
+
+/// `vals`, each quoted, as SQL's `IN` lists them.
+fn quoted(vals: &[&str]) -> String {
+    let vals: Vec<String> = vals.iter().map(|v| format!("'{v}'")).collect();
+    vals.join(",")
+}
+
+/// SQL that holds where a label of `vals` from any labeler grain follows
+/// stands on `subject` (`network_label`, [`super::labeler`],
+/// [`honoured_stands`]).
+pub fn honoured(subject: &str, vals: &[&str]) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM network_label honoured WHERE honoured.uri = {subject}
+           AND honoured.val IN ({}) AND {})",
+        quoted(vals),
+        honoured_stands("honoured")
+    )
+}
+
+/// SQL that holds where the row `h` of `network_label` stands: the
+/// labeler's latest word is not a negation, it has not lapsed, and no
+/// admin of grain's put its subject back since, by negating `!takedown`
+/// or that label in `label`. What a labeler says never undoes what
+/// grain's admins decided.
+pub fn honoured_stands(h: &str) -> String {
+    format!(
+        "{h}.neg = 0 AND ({h}.exp IS NULL OR {h}.exp > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+         AND NOT EXISTS (SELECT 1 FROM label put_back WHERE put_back.uri = {h}.uri
+           AND put_back.val IN ('{}', {h}.val) AND put_back.neg = 1 AND put_back.cts > {h}.cts)",
+        super::moderation::TAKEDOWN
     )
 }
 
@@ -1239,4 +1287,13 @@ CREATE TABLE csam_sweep (
   source TEXT PRIMARY KEY, after TEXT NOT NULL, done_at TEXT) WITHOUT ROWID;
 ALTER TABLE report ADD COLUMN hold INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX report_held ON report (subject_uri) WHERE hold = 1 AND status = 'open';
+";
+
+/// The latest word of each labeler grain follows on each subject and
+/// value it takes ([`super::labeler`]).
+const V41: &str = "
+CREATE TABLE network_label (
+  uri TEXT NOT NULL, val TEXT NOT NULL, src TEXT NOT NULL, cid TEXT,
+  neg INTEGER NOT NULL DEFAULT 0, cts TEXT NOT NULL, exp TEXT,
+  PRIMARY KEY (uri, val, src)) WITHOUT ROWID;
 ";

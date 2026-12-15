@@ -765,7 +765,8 @@ pub async fn list_definitions(
 }
 
 /// `social.grain.admin.getReviewSubject`: what an account's moderation
-/// stands at.
+/// stands at. Its labels are grain's own and, after them, those of the
+/// labelers grain follows ([`crate::labeler`]), each by its `src`.
 pub async fn get_review_subject(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -778,7 +779,8 @@ pub async fn get_review_subject(
     if !atproto::syntax::is_did(did) {
         return Err(Failure::invalid("did must be a valid did"));
     }
-    let labels = index.labels_on(did)?;
+    let mut labels = index.labels_on(did)?;
+    labels.extend(index.network_labels_on(did)?);
     let (sampled, counts) = index.records_of(did, SAMPLED)?;
     let records: Vec<Value> = sampled
         .iter()

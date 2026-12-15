@@ -8,23 +8,33 @@
 use super::moderation::{shown, unblocked, unhidden, unmuted};
 use super::views::{put, put_avatar};
 use super::{Params, Reader, list, page};
+use crate::index::labeler::ACCOUNT_DOWN;
 use crate::index::private::counts;
 use crate::index::records::Json;
+use crate::index::schema::honoured;
 use crate::xrpc::Failure;
 use axum::http::StatusCode;
 use rusqlite::params;
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
 
-/// Why an account's profile is not shown, as Bluesky's appview says it:
-/// taken down, here or by its host, deactivated, or deleted.
-pub(super) fn withheld(r: &Reader, did: &str) -> Result<(), Failure> {
-    let (taken, host): (bool, Option<String>) = r.db.query_row(
-        "SELECT EXISTS (SELECT 1 FROM takedown WHERE did = ?1),
+/// Whether an admin, or the labeler grain honours, took an account (`?1`)
+/// down, and what its host says of it.
+static WITHHELD_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT EXISTS (SELECT 1 FROM takedown WHERE did = ?1) OR {},
                 (SELECT host_status FROM repo WHERE did = ?1)",
-        [did],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
+        honoured("?1", &ACCOUNT_DOWN)
+    )
+});
+
+/// Why an account's profile is not shown, as Bluesky's appview says it:
+/// taken down, here, by the labeler grain honours or by its host,
+/// deactivated, or deleted.
+pub(super) fn withheld(r: &Reader, did: &str) -> Result<(), Failure> {
+    let (taken, host): (bool, Option<String>) =
+        r.db.prepare_cached(&WITHHELD_SQL)?
+            .query_row([did], |row| Ok((row.get(0)?, row.get(1)?)))?;
     let refused = |error, why: &str| Err(Failure::new(StatusCode::BAD_REQUEST, error, why));
     match host.as_deref() {
         _ if taken => refused("AccountTakedown", "Account has been suspended"),

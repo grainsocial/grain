@@ -22,6 +22,7 @@ pub mod flags;
 pub mod graph;
 pub mod groups;
 pub mod keys;
+pub mod labeler;
 pub mod log;
 pub mod moderation;
 #[cfg(test)]

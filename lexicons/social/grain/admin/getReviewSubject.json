@@ -31,7 +31,7 @@
             "labels": {
               "type": "array",
               "items": { "type": "ref", "ref": "com.atproto.label.defs#label" },
-              "description": "The labels standing on the account and on each of its records."
+              "description": "The labels standing on the account and on each of its records: Grain's own, then the takedowns Grain honours from the labelers it follows, each named by its src."
             },
             "reports": {
               "type": "array",

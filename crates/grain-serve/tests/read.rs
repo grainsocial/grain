@@ -1532,6 +1532,12 @@ async fn adult_content_is_left_out_of_feeds_as_the_viewers_filters_say() {
     w.label(&porn, "porn", false, NOW);
     let graphic = w.posted(CAROL, "g5", &before(5), labels("graphic-media"));
     let mine = w.posted(&me, "g6", &before(6), labels("sexual"));
+    // A labeler grain follows labels as grain's own labeler does.
+    let followed = w.posted(CAROL, "g7", &before(7), json!({}));
+    w.sql(
+        "INSERT INTO network_label (uri, val, src, cts) VALUES (?1, 'sexual', 'did:plc:followed', ?2)",
+        &[followed.as_str(), NOW],
+    );
     let filters = |value: Value| {
         w.sql("DELETE FROM preference WHERE did = ?1", &[me.as_str()]);
         let value = value.to_string();
@@ -1549,7 +1555,7 @@ async fn adult_content_is_left_out_of_feeds_as_the_viewers_filters_say() {
     filters(json!({"adultContent": true}));
     has(
         &w.feed_as("recent", "").await,
-        &[&mine, &graphic, &sexual, &nudity, &plain],
+        &[&followed, &mine, &graphic, &sexual, &nudity, &plain],
     );
     filters(json!({"adultContent": true, "porn": "warn", "nudity": "hide", "sexual": "hide"}));
     has(

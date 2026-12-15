@@ -1,6 +1,7 @@
 //! `grain-serve`: listens where `--listen` says, 127.0.0.1:2600 unless
 //! given, keeping the index at `--index`, backfilled when `--backfill`
 //! names directories and fed from `--jetstream` when that names one,
+//! honouring the takedowns of the labelers `--labelers` names,
 //! pushing by APNs and FCM when their key files are named, checking
 //! images against known CSAM when Arachnid Shield's user is named, and taking service
 //! tokens for the DID of `--public-url` when given
@@ -53,6 +54,7 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
     settings.edge(&app);
     settings.csam(&app)?;
     settings.follow(&app)?;
+    settings.honour(&app)?;
     if let Some(index) = &app.index {
         grain_serve::read::photographer::start(index.clone());
         grain_serve::index::log::start(index.clone());
