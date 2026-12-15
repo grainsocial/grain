@@ -1,19 +1,36 @@
 //! What the classifiers ([`crate::classify`]) read and keep in the index.
 //!
 //! The paths that put what accounts write as they write it (the stream
-//! and `refreshRecords`) say which records were new to
-//! the index ([`Index::arrived`]), for the classifiers to score. Backfill
-//! does not: what it puts is not new.
+//! and `refreshRecords`, and private accounts' spaces' reads for their
+//! stories) say which records were new to the index ([`Index::arrived`]),
+//! for the classifiers to score. Backfill does not: what it puts is not
+//! new.
 //!
 //! `classification` keeps each subject's last scores, by classifier, and
 //! the fingerprint of what was asked, so that what has not changed is not
 //! asked again. It is made from the records, by asking again.
+//!
+//! `story_hold` is each story new to the index, public or in a private
+//! account's space, held from everyone but its author until it is
+//! scored, and no longer than `until` ([`Index::hold_stories`]); one
+//! still there once that lapsed is scored again later, for as long as
+//! it stands ([`Index::unscored_stories`]).
+//!
+//! What the classifiers label is labeled by grain's labeler, as a
+//! moderator's labels are, `label.reason` saying why
+//! ([`Index::auto_label`]); a story in a private account's space, which
+//! grain's labeler never labels, as a label anyone may query would say it
+//! exists, in `private_content_label`, Grain's own, which only those who
+//! see the story are shown and its content filters read.
 
 use super::Index;
+use super::moderation::notice;
+use super::stories::{STORY, space_story};
 use crate::classify::clef::Signal;
 use crate::index::schema::shown;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
+use std::time::Duration;
 use tokio::sync::mpsc::{Sender, error::TrySendError};
 
 /// A subject's scores, as `classification` keeps them.
@@ -29,6 +46,53 @@ pub struct Classification {
     pub model: String,
     pub scanned_at: String,
 }
+
+/// Holds the story `uri`, of `did`, new to the index, for `holding` from
+/// now, where the classifiers hold stories.
+pub(super) fn hold(
+    db: &Connection,
+    holding: Option<&Duration>,
+    uri: &str,
+    did: &str,
+) -> rusqlite::Result<()> {
+    let Some(holding) = holding else {
+        return Ok(());
+    };
+    let until = grain::keys::now_micros() + holding.as_micros() as u64;
+    let sql = "INSERT OR REPLACE INTO story_hold (uri, did, until) VALUES (?1, ?2, ?3)";
+    db.prepare_cached(sql)?
+        .execute(params![uri, did, grain::keys::iso(until)])?;
+    Ok(())
+}
+
+/// Lets go of the hold on the story `uri`, if it has one.
+pub(super) fn unhold(db: &Connection, uri: &str) -> rusqlite::Result<()> {
+    db.prepare_cached("DELETE FROM story_hold WHERE uri = ?1")?
+        .execute([uri])?;
+    Ok(())
+}
+
+/// Lets go of what the classifiers kept of the story `uri` in a private
+/// account's space, gone from it: its hold and its labels, which say
+/// nothing once it is gone.
+pub(super) fn forget_private_story(db: &Connection, uri: &str) -> rusqlite::Result<()> {
+    unhold(db, uri)?;
+    db.prepare_cached("DELETE FROM private_content_label WHERE uri = ?1")?
+        .execute([uri])?;
+    Ok(())
+}
+
+/// Gives `?1`'s `?3` on `?2` at `?4`, for the reason `?5`, unless any
+/// label of `?3` was ever given it, or negated.
+const AUTO_LABEL_SQL: &str = "INSERT INTO label (src, uri, val, neg, cts, reason)
+     SELECT ?1, ?2, ?3, 0, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM label
+       WHERE uri = ?2 AND val = ?3)";
+
+/// [`AUTO_LABEL_SQL`], of a story in the private account `?1`'s space.
+const PRIVATE_LABEL_SQL: &str =
+    "INSERT INTO private_content_label (account, uri, val, neg, cts, reason)
+     SELECT ?1, ?2, ?3, 0, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM private_content_label
+       WHERE uri = ?2 AND val = ?3)";
 
 impl Index {
     /// Has the records [`Index::arrived`] names sent to `to` as well, from
@@ -49,6 +113,68 @@ impl Index {
             Err(TrySendError::Full(_)) => tracing::warn!(%uri, "classify: behind, not scored"),
             Err(TrySendError::Closed(_)) => tracing::warn!(%uri, "classify: stopped, not scored"),
         }
+    }
+
+    /// Holds each story new to the index from everyone but its author for
+    /// `holding` at most, from now on, while the classifiers score it
+    /// ([`hold`]).
+    pub fn hold_stories(&self, holding: Duration) {
+        let _ = self.holding.set(holding);
+    }
+
+    /// Lets go of the hold on the story `uri`, scored or passed over.
+    pub fn unhold(&self, uri: &str) -> rusqlite::Result<()> {
+        unhold(&self.db.lock().unwrap(), uri)
+    }
+
+    /// Up to `limit` stories, each with its author, whose hold lapsed
+    /// before they were scored, the longest lapsed first; and those held
+    /// a day, past standing, let go of unscored.
+    pub fn unscored_stories(&self, limit: usize) -> rusqlite::Result<Vec<(String, String)>> {
+        let now = grain::keys::now_micros();
+        let day = crate::read::views::STORY_MICROS;
+        let db = self.db.lock().unwrap();
+        db.prepare_cached("DELETE FROM story_hold WHERE until < ?1")?
+            .execute([grain::keys::iso(now.saturating_sub(day))])?;
+        let sql = "SELECT uri, did FROM story_hold WHERE until <= ?1 ORDER BY until LIMIT ?2";
+        let mut stmt = db.prepare_cached(sql)?;
+        let rows = stmt.query_map(params![grain::keys::iso(now), limit as i64], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        rows.collect()
+    }
+
+    /// Gives out `src`'s `val` on `uri` at `now`, for `reason`, as grain
+    /// gives what it decides of its own, unless any label of `val` was
+    /// ever given it, or negated: a moderator who took one off is not
+    /// overruled. A story in a private account's space is labeled in
+    /// `private_content_label`, Grain's own. Its owner is told, as of a
+    /// moderator's label. Whether it gave one.
+    pub fn auto_label(
+        &self,
+        src: &str,
+        uri: &str,
+        val: &str,
+        reason: &str,
+        now: &str,
+    ) -> rusqlite::Result<bool> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let given = match space_story(uri) {
+            Some((account, _)) => {
+                tx.execute(PRIVATE_LABEL_SQL, params![account, uri, val, now, reason])?
+            }
+            None => tx.execute(AUTO_LABEL_SQL, params![src, uri, val, now, reason])?,
+        } > 0;
+        let mut told = Vec::new();
+        if given {
+            let val = Some(val);
+            super::moderation::tell_owner(&tx, src, uri, notice::LABELED, val, now, &mut told)?;
+        }
+        tx.commit()?;
+        drop(db);
+        told.iter().for_each(|uri| self.to_push(uri));
+        Ok(given)
     }
 
     /// The fingerprint `classifier` last scored `subject` at, if it did.
@@ -157,17 +283,20 @@ impl Index {
         .optional()
     }
 
-    /// Gives out `src`'s `val` on `uri` at `now`, unless any label of
-    /// `val` was ever given it, or negated: a moderator who took one off
-    /// is not overruled. Whether it gave one.
-    pub fn label_once(&self, src: &str, uri: &str, val: &str, now: &str) -> rusqlite::Result<bool> {
+    /// Gives out `src`'s `val` on `uri` at `now`, for `reason`, unless any
+    /// label of `val` was ever given it, or negated: a moderator who took
+    /// one off is not overruled. Its owner is not told. Whether it gave
+    /// one.
+    pub fn label_once(
+        &self,
+        src: &str,
+        uri: &str,
+        val: &str,
+        reason: &str,
+        now: &str,
+    ) -> rusqlite::Result<bool> {
         let db = self.db.lock().unwrap();
-        let given = db.execute(
-            "INSERT INTO label (src, uri, val, neg, cts)
-             SELECT ?1, ?2, ?3, 0, ?4 WHERE NOT EXISTS (SELECT 1 FROM label
-               WHERE uri = ?2 AND val = ?3)",
-            params![src, uri, val, now],
-        )?;
+        let given = db.execute(AUTO_LABEL_SQL, params![src, uri, val, now, reason])?;
         Ok(given > 0)
     }
 
@@ -203,5 +332,19 @@ impl Index {
         let db = self.db.lock().unwrap();
         let sql = format!("SELECT 1 FROM {table} WHERE uri = ?1");
         db.prepare(&sql)?.exists([uri])
+    }
+
+    /// Whether the index holds the story `uri` names in a private
+    /// account's space.
+    pub fn holds_private_story(&self, uri: &str) -> rusqlite::Result<bool> {
+        let Some((account, rkey)) = space_story(uri) else {
+            return Ok(false);
+        };
+        let db = self.db.lock().unwrap();
+        let sql = format!(
+            "SELECT 1 FROM private_record WHERE account = ?1 AND did = ?1
+               AND collection = '{STORY}' AND rkey = ?2"
+        );
+        db.prepare_cached(&sql)?.exists([account, rkey])
     }
 }

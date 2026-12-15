@@ -7,7 +7,8 @@
 //! their time and URI across both.
 
 use super::moderation::{
-    not_taken_down, shown, unblocked, unfiltered, unhidden, unhidden_by_author, unmuted,
+    not_taken_down, shown, unblocked, unfiltered, unfiltered_private, unhidden, unhidden_by_author,
+    unmuted, unpending,
 };
 use super::views::{STORY_MICROS, ago, put};
 use super::{Params, Reader, page};
@@ -109,10 +110,22 @@ fn views(r: &Reader, rows: Vec<(bool, Row<Story>)>) -> rusqlite::Result<Vec<Valu
 /// oldest first.
 pub fn stories_sql() -> String {
     format!(
-        "SELECT * FROM story s WHERE s.did = ?1 AND s.created_at > ?2 AND {} AND {}
+        "SELECT * FROM story s WHERE s.did = ?1 AND s.created_at > ?2 AND {} AND {} AND {}
          ORDER BY s.created_at, s.uri",
         listed(),
-        unfiltered("s.uri", "s.did", "?3")
+        unfiltered("s.uri", "s.did", "?3"),
+        unpending("s.uri", "s.did", "?3")
+    )
+}
+
+/// What leaves a story `r` in a private account's space out of a list
+/// the viewer `viewer` sees: a label their content filters hide, or the
+/// hold it is in while it is scored.
+fn private_listed(viewer: &str) -> String {
+    format!(
+        "{} AND {}",
+        unfiltered_private("r", viewer),
+        unpending(&record_uri("r"), "r.did", viewer)
     )
 }
 
@@ -120,10 +133,11 @@ pub fn stories_sql() -> String {
 /// sees, the oldest first.
 pub fn private_stories_sql() -> String {
     format!(
-        "SELECT {} FROM private_record r WHERE {} AND r.created_at > ?3
+        "SELECT {} FROM private_record r WHERE {} AND {} AND r.created_at > ?3
          ORDER BY r.created_at, r.did, r.rkey",
         private_columns(),
-        private_story("?2")
+        private_story("?2"),
+        private_listed("?2")
     )
 }
 
@@ -206,12 +220,13 @@ pub fn get_story(r: &Reader, p: &Params) -> Result<Value, Failure> {
 /// `?2`, the latest first, after the cursor's `?3` and `?4`.
 pub fn archive_sql() -> String {
     format!(
-        "SELECT * FROM story s WHERE s.did = ?1 AND {} AND {} AND {}
+        "SELECT * FROM story s WHERE s.did = ?1 AND {} AND {} AND {} AND {}
            AND (s.created_at, s.uri) < (?3, ?4)
          ORDER BY s.created_at DESC, s.uri DESC LIMIT ?5",
         listed(),
         unblocked("s.did", "?2"),
-        unfiltered("s.uri", "s.did", "?2")
+        unfiltered("s.uri", "s.did", "?2"),
+        unpending("s.uri", "s.did", "?2")
     )
 }
 
@@ -219,11 +234,12 @@ pub fn archive_sql() -> String {
 /// `?2` sees, the latest first, after the cursor's `?3` and `?4`.
 pub fn private_archive_sql() -> String {
     format!(
-        "SELECT {} FROM private_record r WHERE {} AND r.created_at <= ?3
+        "SELECT {} FROM private_record r WHERE {} AND {} AND r.created_at <= ?3
            AND (r.created_at, {}) < (?3, ?4)
          ORDER BY r.created_at DESC, r.did DESC, r.rkey DESC LIMIT ?5",
         private_columns(),
         private_story("?2"),
+        private_listed("?2"),
         record_uri("r")
     )
 }
@@ -260,12 +276,13 @@ pub fn authors_sql() -> String {
                 max(CASE WHEN v.subject IS NOT NULL THEN s.created_at END),
                 sum(CASE WHEN v.subject IS NULL THEN 1 ELSE 0 END)
          FROM story s LEFT JOIN story_view v ON v.did = ?2 AND v.subject = s.uri
-         WHERE s.created_at > ?1 AND {} AND {} AND {} AND {}
+         WHERE s.created_at > ?1 AND {} AND {} AND {} AND {} AND {}
          GROUP BY s.did ORDER BY latest DESC, s.did",
         listed(),
         unblocked("s.did", "?2"),
         unmuted("s.did", "?2"),
-        unfiltered("s.uri", "s.did", "?2")
+        unfiltered("s.uri", "s.did", "?2"),
+        unpending("s.uri", "s.did", "?2")
     )
 }
 
@@ -279,11 +296,12 @@ pub fn private_authors_sql() -> String {
          JOIN private_record r ON r.account = m.account AND r.did = m.account
            AND r.collection = '{STORY}' AND r.created_at > ?1
          LEFT JOIN story_view v ON v.did = ?2 AND v.subject = {}
-         WHERE m.did = ?2 AND {} AND {} AND {}",
+         WHERE m.did = ?2 AND {} AND {} AND {} AND {}",
         record_uri("r"),
         sees("m.account", "?2"),
         crate::index::private::shown("r"),
-        unmuted("m.account", "?2")
+        unmuted("m.account", "?2"),
+        private_listed("?2")
     )
 }
 

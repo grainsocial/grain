@@ -694,7 +694,10 @@ pub async fn negate_label(
 }
 
 /// A label given out on an account (its bare DID) or a record (its
-/// AT-URI) as this server, or negated.
+/// AT-URI) as this server, or negated; or on a story in a private
+/// account's space (its `at:space/` URI), Grain's own, of the labels its
+/// content filters read alone, as what else is done about one there is a
+/// takedown ([`private`]).
 async fn labeled(
     app: &App,
     headers: &HeaderMap,
@@ -705,8 +708,9 @@ async fn labeled(
     let index = index(app)?;
     let (by, src) = admin(app, headers, lxm).await?;
     let input: Labeling = parse(body)?;
-    if !(atproto::syntax::is_did(&input.uri) || record_uri(&input.uri).is_some()) {
-        let why = "uri is an account's bare did or a record's at-uri";
+    let private = crate::index::stories::space_story(&input.uri).is_some();
+    if !(atproto::syntax::is_did(&input.uri) || record_uri(&input.uri).is_some() || private) {
+        let why = "uri is an account's bare did, a record's at-uri, or a story's in a private account's space";
         return Err(Failure::invalid(why));
     }
     if input.val.is_empty() || input.val.len() > LABEL_LENGTH {
@@ -716,6 +720,12 @@ async fn labeled(
     if input.val == TAKEDOWN {
         let why =
             format!("{TAKEDOWN} is given by {UPDATE_STATUS}, which takes an account down whole");
+        return Err(Failure::invalid(why));
+    }
+    if private && !crate::read::moderation::filtered(&input.val) {
+        let why = format!(
+            "a story in a private account's space takes only the labels content filters read; {UPDATE_STATUS} takes it down"
+        );
         return Err(Failure::invalid(why));
     }
     index.apply_label(

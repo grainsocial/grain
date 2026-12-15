@@ -1400,4 +1400,40 @@ mod tests {
         drop(from);
         index.to_scan(&uri);
     }
+
+    #[test]
+    fn a_read_asks_for_a_clip_once_lately_and_never_past_its_limits() {
+        let asks = Asks::default();
+        // No checks run: nothing to ask.
+        asks.ask("c0", "u0");
+        let (to, mut from) = tokio::sync::mpsc::channel(2);
+        assert!(asks.to.set(to).is_ok());
+        let sent = |from: &mut tokio::sync::mpsc::Receiver<String>| {
+            std::iter::from_fn(|| from.try_recv().ok()).collect::<Vec<_>>()
+        };
+        // Asked once however often it is read lately.
+        asks.ask("c1", "u1");
+        asks.ask("c1", "u1");
+        assert_eq!(sent(&mut from), ["u1"]);
+        // The checks behind: not asked, nor kept as asked, so a later
+        // read asks again.
+        for i in 2..5 {
+            asks.ask(&format!("c{i}"), &format!("u{i}"));
+        }
+        assert!(!asks.asked.lock().unwrap().contains_key("c4"));
+        assert_eq!(sent(&mut from), ["u2", "u3"]);
+        // As many asked for lately as it keeps: no more is asked for.
+        let now = Instant::now();
+        let fill = |at: Instant| {
+            let mut asked = asks.asked.lock().unwrap();
+            (0..ASKED_MOST).for_each(|i| _ = asked.insert(format!("m{i}"), at));
+        };
+        fill(now);
+        asks.ask("c5", "u5");
+        assert!(sent(&mut from).is_empty());
+        // Those asked for long ago are forgotten, and it asks again.
+        fill(now.checked_sub(ASK_AGAIN * 2).unwrap());
+        asks.ask("c5", "u5");
+        assert_eq!(sent(&mut from), ["u5"]);
+    }
 }

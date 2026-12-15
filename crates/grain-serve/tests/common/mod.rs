@@ -2,8 +2,11 @@
 //! it, each answer kept under `GRAIN_ANSWERS` when it is set, for
 //! `harness/answers.mjs` to hold to its lexicon. Every test of what the
 //! server answers asks through [`Served::get`] or [`Served::post`], so
-//! nothing it answers goes unchecked.
+//! nothing it answers goes unchecked. The classifiers' Clef, and the CDN
+//! they draw images from, are [`clef`]'s.
 #![allow(dead_code)]
+
+pub mod clef;
 
 use serde_json::{Value, json};
 

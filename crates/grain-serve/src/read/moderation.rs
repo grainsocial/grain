@@ -80,6 +80,11 @@ const FILTERED: [(&str, &str, &str, bool); 5] = [
     ("nudity", "nudity", "warn", false),
 ];
 
+/// Whether `val` is a label the viewer's content filters decide.
+pub fn filtered(val: &str) -> bool {
+    FILTERED.iter().any(|(v, ..)| *v == val)
+}
+
 /// SQL that holds where the viewer `viewer` (NULL for no one) sees the
 /// record `uri` of `author` in a list: theirs, or carrying no label of
 /// [`FILTERED`] standing, from grain's labeler, a labeler grain follows
@@ -87,7 +92,49 @@ const FILTERED: [(&str, &str, &str, bool); 5] = [
 /// viewer's content filters ([`CONTENT_FILTERS`]) hide. Anyone signed out
 /// has adult content off.
 pub fn unfiltered(uri: &str, author: &str, viewer: &str) -> String {
-    let vals = FILTERED.map(|(v, ..)| format!("'{v}'")).join(",");
+    let vals = filtered_list();
+    // Its own aliases are its own: `{uri}` names a column of the outer
+    // query, as `s.uri` of a story, which an inner `s` would shadow.
+    let labels = format!(
+        "SELECT cf_s.val FROM self_label cf_s WHERE cf_s.uri = {uri} AND cf_s.val IN ({vals})
+         UNION ALL
+         SELECT cf_l.val FROM label cf_l WHERE cf_l.uri = {uri} AND cf_l.val IN ({vals})
+           AND cf_l.neg = 0 AND NOT EXISTS (SELECT 1 FROM label cf_n
+             WHERE cf_n.uri = cf_l.uri AND cf_n.val = cf_l.val AND cf_n.neg = 1
+               AND cf_n.cts > cf_l.cts)
+         UNION ALL
+         SELECT cf_h.val FROM network_label cf_h WHERE cf_h.uri = {uri} AND cf_h.val IN ({vals})
+           AND {}",
+        honoured_stands("cf_h")
+    );
+    unfiltered_by(&labels, author, viewer)
+}
+
+/// [`unfiltered`], of `r`, a story in a private account's space (a row of
+/// `private_record`): by the self-labels its record carries, and Grain's
+/// own labels on it (`private_content_label`, [`crate::index::classify`]).
+pub fn unfiltered_private(r: &str, viewer: &str) -> String {
+    let vals = filtered_list();
+    let uri = crate::index::private::record_uri(r);
+    let labels = format!(
+        "SELECT json_extract(cf_s.value, '$.val') AS val
+           FROM json_each({r}.value, '$.labels.values') cf_s
+           WHERE json_extract(cf_s.value, '$.val') IN ({vals})
+         UNION ALL
+         SELECT cf_l.val FROM private_content_label cf_l WHERE cf_l.uri = {uri}
+           AND cf_l.val IN ({vals}) AND {}",
+        crate::index::moderation::private_standing("cf_l")
+    );
+    unfiltered_by(&labels, &format!("{r}.did"), viewer)
+}
+
+fn filtered_list() -> String {
+    FILTERED.map(|(v, ..)| format!("'{v}'")).join(",")
+}
+
+/// SQL that holds where `author` is `viewer`, or none of the values
+/// `labels` selects (`val`) is one the viewer's content filters hide.
+fn unfiltered_by(labels: &str, author: &str, viewer: &str) -> String {
     let filters = format!(
         "(SELECT value FROM preference WHERE did = {viewer} AND key = '{CONTENT_FILTERS}')"
     );
@@ -104,21 +151,19 @@ pub fn unfiltered(uri: &str, author: &str, viewer: &str) -> String {
             format!(" WHEN '{val}' THEN {hides}")
         })
         .collect();
-    // Its own aliases are its own: `{uri}` names a column of the outer
-    // query, as `s.uri` of a story, which an inner `s` would shadow.
     format!(
-        "({author} = {viewer} OR NOT EXISTS (SELECT 1 FROM
-           (SELECT cf_s.val FROM self_label cf_s WHERE cf_s.uri = {uri} AND cf_s.val IN ({vals})
-            UNION ALL
-            SELECT cf_l.val FROM label cf_l WHERE cf_l.uri = {uri} AND cf_l.val IN ({vals})
-              AND cf_l.neg = 0 AND NOT EXISTS (SELECT 1 FROM label cf_n
-                WHERE cf_n.uri = cf_l.uri AND cf_n.val = cf_l.val AND cf_n.neg = 1
-                  AND cf_n.cts > cf_l.cts)
-            UNION ALL
-            SELECT cf_h.val FROM network_label cf_h WHERE cf_h.uri = {uri} AND cf_h.val IN ({vals})
-              AND {}) filtered_label
-         WHERE CASE filtered_label.val{cases} END))",
-        honoured_stands("cf_h")
+        "({author} = {viewer} OR NOT EXISTS (SELECT 1 FROM ({labels}) filtered_label
+         WHERE CASE filtered_label.val{cases} END))"
+    )
+}
+
+/// SQL that holds where the story `uri` of `author` shows to `viewer`
+/// (NULL for no one) while the classifiers score it: theirs, or not held,
+/// or its hold lapsed ([`crate::index::Index::hold_stories`]).
+pub fn unpending(uri: &str, author: &str, viewer: &str) -> String {
+    format!(
+        "({author} = {viewer} OR NOT EXISTS (SELECT 1 FROM story_hold sh WHERE sh.uri = {uri}
+           AND sh.until > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))"
     )
 }
 

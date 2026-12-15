@@ -1,6 +1,7 @@
 //! grain's classifiers: what each asks Clef, of which subjects, from what
-//! state, and what its scores do: file a report (moderation's), or put a
-//! gallery in the photography feeds (`genre`).
+//! state, and what its scores do: file a report (moderation's), label
+//! what it scores as well (`nsfw` and `story-nsfw`), or put a gallery in
+//! the photography feeds (`genre`).
 //!
 //! The questions, thresholds and labels are those tuned on grain's own
 //! moderated data with `clef`, and `genre`'s cutoffs on prod's galleries
@@ -8,6 +9,7 @@
 //! scores every subject again ([`Classifier::version`]).
 
 use super::clef::Signal;
+use crate::index::stories::{STORY, space_story};
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 
@@ -46,11 +48,20 @@ pub enum Threshold {
 pub struct Classifier {
     pub name: &'static str,
     pub kind: Kind,
-    /// The questions, in the shape Clef takes.
-    pub questions: fn() -> Value,
+    /// The requests it makes of a subject, each its questions in the
+    /// shape Clef takes: most ask one. Each asks of the same state and
+    /// images; their signals are judged together, and kept only once
+    /// every one has answered.
+    pub questions: &'static [fn() -> Value],
     pub threshold: Threshold,
-    /// The label a report it files asks for, from the signal that crossed.
+    /// The label a report it files asks for, and one it gives, from the
+    /// signal that crossed.
     pub label: fn(&str) -> &'static str,
+    /// Whether a score past its threshold labels its subject too, by
+    /// grain's labeler ([`crate::index::Index::auto_label`]), besides
+    /// filing a report: the signal it labels by is then the first of its
+    /// threshold's that crossed, so that the list says which label wins.
+    pub labels: bool,
     /// The state the model is shown, or none to skip the subject: one a
     /// question cannot be answered of costs nothing.
     pub state: fn(&Connection, &Subject) -> rusqlite::Result<Option<Value>>,
@@ -58,6 +69,10 @@ pub struct Classifier {
     /// the state, at most four. The state carries their CIDs, so that a
     /// changed image is scored again.
     pub images: fn(&Value) -> Vec<(String, String)>,
+    /// Whether the model is shown frames of a story's clip too, spread
+    /// across it ([`super::CLIP_FRAMES`]), where its state names one
+    /// (`video`).
+    pub frames: bool,
     /// The Clef model it asks, where not the one grain-serve's flags name.
     pub model: Option<&'static str>,
     /// The genres a gallery it scores is in ([`crate::index`]'s
@@ -75,11 +90,40 @@ impl Classifier {
         }
     }
 
+    /// The signal of `signals` it acts on, with its score: of those at or
+    /// past their threshold, the first its threshold names where it
+    /// [`Classifier::labels`], else the highest.
+    pub fn crossing<'a>(&self, signals: &'a [(String, Signal)]) -> Option<(&'a str, f64)> {
+        let past = |(signal, s): &'a (String, Signal)| {
+            let t = self.threshold(signal)?;
+            (s.score >= t).then_some((signal.as_str(), s.score))
+        };
+        if self.labels
+            && let Threshold::Each(each) = self.threshold
+        {
+            let first = each.iter().find_map(|(name, _)| {
+                let found = signals.iter().find(|(s, _)| s == name)?;
+                past(found)
+            });
+            return first;
+        }
+        signals
+            .iter()
+            .filter_map(past)
+            .fold(None, |top, (signal, score)| match top {
+                Some((_, best)) if best >= score => top,
+                _ => Some((signal, score)),
+            })
+    }
+
     /// What it asks, as a fingerprint covers it: a reworded question, or
     /// another set of images, is a new version, as is another model, or
-    /// another cutoff for a genre, which scores every gallery again.
+    /// another cutoff for a genre, which scores every gallery again. One
+    /// request's questions are written as they always were, so that a
+    /// classifier of one is the version it was.
     pub fn version(&self) -> String {
-        let questions = (self.questions)();
+        let asked: Vec<String> = self.questions.iter().map(|q| q().to_string()).collect();
+        let questions = asked.join(":");
         match self.model {
             Some(model) => format!("{}:{model}:{questions}:{:?}", self.name, self.genres),
             None => format!("{}:{questions}", self.name),
@@ -101,23 +145,27 @@ pub static ALL: &[Classifier] = &[
     Classifier {
         name: "gallery-spam",
         kind: Kind::Record(&["social.grain.gallery"]),
-        questions: gallery_spam_questions,
+        questions: &[gallery_spam_questions],
         threshold: Threshold::All(0.6),
         label: |_| "spam",
+        labels: false,
         state: gallery_spam_state,
         images: no_images,
+        frames: false,
         model: None,
         genres: &[],
     },
     Classifier {
         name: "genre",
         kind: Kind::Gallery,
-        questions: genre_questions,
+        questions: &[genre_questions],
         // It files nothing: its scores put galleries in the feeds.
         threshold: Threshold::Each(&[]),
         label: |_| "other",
+        labels: false,
         state: genre_state,
         images: genre_images,
+        frames: false,
         model: Some("clef-flash"),
         // Each the lowest at which nine in ten of the untagged galleries
         // it admitted, of 200 of prod's last 90 days scored with this
@@ -138,41 +186,38 @@ pub static ALL: &[Classifier] = &[
     Classifier {
         name: "impersonation",
         kind: Kind::Account,
-        questions: impersonation_questions,
+        questions: &[impersonation_questions],
         // Only the stronger claim files: `identity_use` is kept for every
         // account, but a fan account that says so is not on its own against
         // the guidelines as written.
         threshold: Threshold::Each(&[("passing_as", 0.7)]),
         label: |_| "impersonation",
+        labels: false,
         state: impersonation_state,
         images: no_images,
+        frames: false,
         model: None,
         genres: &[],
     },
     Classifier {
         name: "nsfw",
         kind: Kind::Record(&["social.grain.photo"]),
-        questions: nsfw_questions,
-        // Every admin decision on prod matched, and nothing in 446 random
-        // photos reached 0.5 on either; that rests on a handful of real
-        // positives, so these are a starting point.
-        threshold: Threshold::Each(&[("nudity", 0.5), ("sexual", 0.5)]),
-        label: |signal| {
-            if signal == "sexual" {
-                "sexual"
-            } else {
-                "nudity"
-            }
-        },
+        questions: NSFW_QUESTIONS,
+        threshold: NSFW_THRESHOLD,
+        label: nsfw_label,
+        // A photo past it is labelled at once, as no one watches the
+        // queue its report lands in as it arrives.
+        labels: true,
         state: nsfw_state,
         images: nsfw_images,
+        frames: false,
         model: None,
         genres: &[],
     },
     Classifier {
         name: "scam",
         kind: Kind::Account,
-        questions: scam_questions,
+        questions: &[scam_questions],
         // Clef puts an empty-bio account at 0.55 to 0.6 on `romance_persona`,
         // grain's own among them; the personas behind real takedowns scored
         // 0.69 and up.
@@ -184,23 +229,71 @@ pub static ALL: &[Classifier] = &[
                 "other"
             }
         },
+        labels: false,
         state: scam_state,
         images: no_images,
+        frames: false,
         model: None,
         genres: &[],
     },
     Classifier {
         name: "spam",
         kind: Kind::Account,
-        questions: spam_questions,
+        questions: &[spam_questions],
         threshold: Threshold::All(0.5),
         label: |_| "spam",
+        labels: false,
         state: spam_state,
         images: no_images,
+        frames: false,
+        model: None,
+        genres: &[],
+    },
+    Classifier {
+        name: "story-nsfw",
+        kind: Kind::Record(&[STORY]),
+        questions: NSFW_QUESTIONS,
+        threshold: NSFW_THRESHOLD,
+        label: nsfw_label,
+        // A story stands a day: one a moderator reached the next morning
+        // would have been seen by everyone already.
+        labels: true,
+        state: story_nsfw_state,
+        images: story_nsfw_images,
+        frames: true,
         model: None,
         genres: &[],
     },
 ];
+
+/// `nsfw`'s and `story-nsfw`'s thresholds, in the order their labels win.
+/// `nudity` and `sexual` at 0.5 as `nsfw` filed at them before: every
+/// admin decision on prod matched, and nothing in 446 random photos
+/// reached 0.5 on either, though that rests on a handful of real
+/// positives. `explicit` at 0.75: its label, `porn`, hides more than the
+/// others do. Asked as it is, on prod (2026-12-14), 986 random photos
+/// and 234 stories scored 0.47 at most, a gallery a moderator found not
+/// even `sexual` 0.20, and the four photos past it 0.82 to 0.91, each
+/// scoring `sexual` 0.85 or more too. Two more at 0.700 and 0.702, within the
+/// image shrinking's noise of 0.7, are `sexual` (0.71, 0.86) at 0.75. A
+/// moderator negating it shows the photo or story again.
+const NSFW_THRESHOLD: Threshold =
+    Threshold::Each(&[("explicit", 0.75), ("sexual", 0.5), ("nudity", 0.5)]);
+
+/// `nsfw`'s and `story-nsfw`'s requests: the tuned one, then `explicit`
+/// apart, as asking it beside them moved their scores (`nudity` by
+/// +0.13 on ordinary photos), and they were tuned asked alone.
+const NSFW_QUESTIONS: &[fn() -> Value] = &[nsfw_questions, explicit_questions];
+
+/// The label of `nsfw`'s and `story-nsfw`'s signal: what Grain's content
+/// filters, as Bluesky's, hide or cover it by.
+fn nsfw_label(signal: &str) -> &'static str {
+    match signal {
+        "explicit" => "porn",
+        "sexual" => "sexual",
+        _ => "nudity",
+    }
+}
 
 /// The galleries an account with fewer than this has posted say too
 /// little for `spam` to judge: traffic spam is a volume pattern, and one
@@ -398,6 +491,8 @@ fn impersonation_state(db: &Connection, s: &Subject) -> rusqlite::Result<Option<
     ))
 }
 
+/// `nsfw`'s tuned questions, `nudity` and `sexual`, asked as they were
+/// tuned on photos: alone, in one request.
 fn nsfw_questions() -> Value {
     json!({
         "nudity": {
@@ -415,6 +510,22 @@ fn nsfw_questions() -> Value {
     })
 }
 
+/// `explicit`, the content Grain's filters call `porn`: sexual, not any
+/// nudity, which is `nudity`'s, genitals seen in art or naturism among
+/// it. Asked in a request of its own ([`NSFW_QUESTIONS`]).
+fn explicit_questions() -> Value {
+    json!({
+        "explicit": {
+            "type": "noul",
+            "instructions": "Is this image sexually explicit: sex, arousal, or genitals as its subject?",
+            "criteria": {
+                "true": "People are having sex or performing a sex act, OR someone is masturbating, whatever the angle hides, OR genitals are aroused or erect, OR the image is centred on genitals: a close-up of them, or a picture taken to show them, as a dick pic is. Explicit drawings and animation count too.",
+                "false": "Nudity that is not sexual, even with genitals visible: art, statues and sculpture, naturism and nude beaches, medical, educational and breastfeeding images, and a nude figure whose genitals are seen but are not its subject. Nudity with the genitals hidden or out of frame, suggestive posing, lingerie, kissing and embraces."
+            }
+        }
+    })
+}
+
 /// The photo, by its CID, which is what scores a changed photo again.
 fn nsfw_state(db: &Connection, s: &Subject) -> rusqlite::Result<Option<Value>> {
     let sql = "SELECT json_extract(photo, '$.ref.\"$link\"') FROM photo WHERE uri = ?1";
@@ -424,6 +535,56 @@ fn nsfw_state(db: &Connection, s: &Subject) -> rusqlite::Result<Option<Value>> {
 
 fn nsfw_images(state: &Value) -> Vec<(String, String)> {
     let (did, cid) = (state["did"].as_str(), state["cid"].as_str());
+    did.zip(cid)
+        .map(|(d, c)| (d.to_string(), c.to_string()))
+        .into_iter()
+        .collect()
+}
+
+/// A story, public or in its private account's space, by its picture's
+/// CID (`media`, the photo, or a clip's cover with its text and stickers
+/// drawn in) and its clip's (`video`), each where it has one: none with
+/// neither. A picture that is a video, as writers before clips wrote
+/// one, is none, as no image is drawn of it.
+fn story_nsfw_state(db: &Connection, s: &Subject) -> rusqlite::Result<Option<Value>> {
+    let found: Option<(Option<String>, Option<String>, Option<String>)> = match space_story(&s.uri)
+    {
+        Some((account, rkey)) => {
+            let sql = format!(
+                "SELECT json_extract(value, '$.media.mimeType'),
+                            json_extract(value, '$.media.ref.\"$link\"'),
+                            json_extract(value, '$.video.file.ref.\"$link\"')
+                     FROM private_record WHERE account = ?1 AND did = ?1
+                       AND collection = '{STORY}' AND rkey = ?2"
+            );
+            db.query_row(&sql, [&account, &rkey], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .optional()?
+        }
+        None => {
+            let sql = "SELECT json_extract(media, '$.mimeType'),
+                                  json_extract(media, '$.ref.\"$link\"'),
+                                  json_extract(video, '$.file.ref.\"$link\"')
+                           FROM story WHERE uri = ?1";
+            db.query_row(sql, [&s.uri], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .optional()?
+        }
+    };
+    let Some((mime, media, video)) = found else {
+        return Ok(None);
+    };
+    let media = media.filter(|_| mime.is_some_and(|m| m.starts_with("image/")));
+    if media.is_none() && video.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(
+        json!({ "did": s.did, "media": media, "video": video }),
+    ))
+}
+
+fn story_nsfw_images(state: &Value) -> Vec<(String, String)> {
+    let (did, cid) = (state["did"].as_str(), state["media"].as_str());
     did.zip(cid)
         .map(|(d, c)| (d.to_string(), c.to_string()))
         .into_iter()
@@ -573,6 +734,22 @@ mod tests {
         assert!(!by_name("spam").covers("social.grain.photo"));
         assert_ne!(by_name("spam").version(), by_name("scam").version());
         assert!(nsfw_images(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn nsfw_asks_its_tuned_questions_alone_and_explicit_apart() {
+        let by_name = |n: &str| ALL.iter().find(|c| c.name == n).unwrap();
+        let keys = |q: &fn() -> Value| -> Vec<String> {
+            q().as_object().unwrap().keys().cloned().collect()
+        };
+        let asked: Vec<Vec<String>> = NSFW_QUESTIONS.iter().map(keys).collect();
+        assert_eq!(asked, [vec!["nudity", "sexual"], vec!["explicit"]]);
+        assert_eq!(by_name("nsfw").threshold("explicit"), Some(0.75));
+        // A classifier of one request is the version it always was.
+        let spam = by_name("spam");
+        assert_eq!(spam.version(), format!("spam:{}", spam_questions()));
+        let nsfw = format!("nsfw:{}:{}", nsfw_questions(), explicit_questions());
+        assert_eq!(by_name("nsfw").version(), nsfw);
     }
 
     #[test]

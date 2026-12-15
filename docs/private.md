@@ -588,6 +588,17 @@ may query would say the record exists.
   server's `takedown` and `moderation_status`, take a private account's
   record or space by its `at:space/` address, as they take a
   conversation's.
+- **Stories classified.** A story new in the space is held from the
+  account's followers while `story-nsfw` scores it, 10 s at most, as a
+  public story is (`crate::classify`), its picture read from the space as
+  Grain. Past the threshold it is labeled `porn`, `sexual` or `nudity` by
+  Grain alone, in `private_content_label`, never by its labeler, and
+  reported. Its followers' content filters read that label, and its
+  self-labels, as they read a public story's; its view carries them; the
+  account is told, as of a moderator's label.
+  `social.grain.admin.applyLabel` and `negateLabel` take the story's
+  `at:space/` URI, for the labels the content filters read only. The
+  labels go with the story, or the space.
 
 ## The views
 

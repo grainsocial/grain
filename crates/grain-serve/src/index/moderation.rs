@@ -104,6 +104,16 @@ fn standing(l: &str, now: &str) -> String {
     )
 }
 
+/// SQL that holds where `l`, a row of `private_content_label`, stands: no
+/// later word on its story and value, given or negated.
+pub fn private_standing(l: &str) -> String {
+    format!(
+        "{l}.neg = 0 AND NOT EXISTS (SELECT 1 FROM private_content_label n
+           WHERE n.uri = {l}.uri AND n.val = {l}.val
+           AND (n.cts > {l}.cts OR (n.cts = {l}.cts AND n.id > {l}.id)))"
+    )
+}
+
 /// SQL that holds where the subject `uri` is the account `did` (bound as
 /// `{did}`) or one of its records: the records' AT-URIs sort after
 /// `at://<did>/` and before `at://<did>0`.
@@ -152,6 +162,26 @@ pub(super) fn give(db: &Connection, label: &Label) -> rusqlite::Result<i64> {
         ],
     )?;
     Ok(db.last_insert_rowid())
+}
+
+/// Gives out `label`, or its negation, on a story in `account`'s space,
+/// as Grain's own ([`super::classify`]).
+fn give_private(db: &Connection, account: &str, label: &Label) -> rusqlite::Result<()> {
+    db.execute(
+        "INSERT INTO private_content_label (account, uri, val, neg, cts) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![account, label.uri, label.val, label.neg, label.cts],
+    )?;
+    Ok(())
+}
+
+/// Whether Grain's `val` stands on the story `uri` in a private account's
+/// space.
+fn stands_private(db: &Connection, uri: &str, val: &str) -> rusqlite::Result<bool> {
+    let sql = format!(
+        "SELECT 1 FROM private_content_label l WHERE l.uri = ?1 AND l.val = ?2 AND {}",
+        private_standing("l")
+    );
+    db.prepare_cached(&sql)?.exists(params![uri, val])
 }
 
 /// Why an account is told of a moderator's decision: its notification's
@@ -264,9 +294,10 @@ fn tell_reporters(
 }
 
 /// Tells the account `subject` is, or is the record of, of a decision on
-/// it, `reason`, naming `label`: not one with anything about the safety
-/// of children ([`child_safety_on`]), nor of a message.
-fn tell_owner(
+/// it, `reason`, naming `label`: of a story in a private account's space,
+/// its account; not one with anything about the safety of children
+/// ([`child_safety_on`]), nor of a message.
+pub(super) fn tell_owner(
     db: &Connection,
     src: &str,
     subject: &str,
@@ -276,16 +307,19 @@ fn tell_owner(
     told: &mut Vec<String>,
 ) -> rusqlite::Result<()> {
     let owned = match atproto::syntax::is_did(subject) {
-        true => Some((subject, None)),
-        false => super::record_uri(subject).map(|(did, _, _)| (did, Some(subject))),
+        true => Some((subject.to_string(), None)),
+        false => super::record_uri(subject)
+            .map(|(did, _, _)| did.to_string())
+            .or_else(|| super::stories::space_story(subject).map(|(account, _)| account))
+            .map(|did| (did, Some(subject))),
     };
     let Some((did, on)) = owned else {
         return Ok(());
     };
-    if child_safety_on(db, did)? {
+    if child_safety_on(db, &did)? {
         return Ok(());
     }
-    told.extend(notify(db, src, did, reason, on, label, at)?);
+    told.extend(notify(db, src, &did, reason, on, label, at)?);
     Ok(())
 }
 
@@ -597,13 +631,25 @@ impl Index {
     /// Gives out `label`, an admin's (`by`), or its negation, as one step:
     /// given, it resolves the reports open on its subject asking for it;
     /// and the reporters, and the subject's owner where that changed
-    /// whether it stands, are told, as its source.
+    /// whether it stands, are told, as its source. One on a story in a
+    /// private account's space is Grain's own, in `private_content_label`
+    /// ([`super::classify`]).
     pub fn apply_label(&self, label: &Label, by: &str) -> rusqlite::Result<()> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
         let (src, uri, val, at) = (&label.src, &label.uri, &label.val, &label.cts);
-        let stood = stands(&tx, src, uri, val)?;
-        give(&tx, label)?;
+        let stood = match super::stories::space_story(uri) {
+            Some((account, _)) => {
+                let stood = stands_private(&tx, uri, val)?;
+                give_private(&tx, &account, label)?;
+                stood
+            }
+            None => {
+                let stood = stands(&tx, src, uri, val)?;
+                give(&tx, label)?;
+                stood
+            }
+        };
         let mut told = Vec::new();
         let named = Some(val.as_str());
         if !label.neg {

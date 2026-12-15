@@ -59,6 +59,10 @@ pub struct Index {
     /// Where the same records are told for the classifiers
     /// ([`Index::classify_to`]).
     classifying: std::sync::OnceLock<tokio::sync::mpsc::Sender<String>>,
+    /// How long a story new to the index is held from all but its author
+    /// while it is scored, once the classifiers hold them
+    /// ([`Index::hold_stories`]).
+    holding: std::sync::OnceLock<std::time::Duration>,
     /// Where the CDN's keeper is told what to warm and forget
     /// ([`Index::edge_to`]).
     edge: std::sync::OnceLock<tokio::sync::mpsc::Sender<edge::Change>>,
@@ -324,6 +328,7 @@ impl Index {
             tracked: Mutex::new(tracked),
             arrivals: std::sync::OnceLock::new(),
             classifying: std::sync::OnceLock::new(),
+            holding: std::sync::OnceLock::new(),
             edge: std::sync::OnceLock::new(),
             scanning: std::sync::OnceLock::new(),
             asks: csam::Asks::default(),
@@ -500,6 +505,9 @@ impl Index {
         if was.is_none() && crate::push::send::NOTIFYING.contains(&table) {
             log::notified(&tx, uri)?;
         }
+        if was.is_none() && table == "story" {
+            classify::hold(&tx, self.holding.get(), uri, did)?;
+        }
         tx.commit()?;
         self.to_purge(had.into_iter().filter(|i| !has.contains(i)).collect());
         Ok(match was {
@@ -546,6 +554,9 @@ impl Index {
             _ => None,
         };
         let spaces = between(&tx, table, uri, &[])?;
+        if table == "story" {
+            classify::unhold(&tx, uri)?;
+        }
         let deleted = tx.execute(&format!("DELETE FROM {table} WHERE uri = ?1"), [uri])?;
         if let Some(group) = named {
             groups::rerank(&tx, &group)?;

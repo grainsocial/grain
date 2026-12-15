@@ -74,7 +74,11 @@
 //!   rebuilding the records never reinstates one;
 //! - `label`: the labels grain gives out, as `com.atproto.label.defs#label`
 //!   has them; one on an account names it by its bare DID, not
-//!   `at://<did>`, as Bluesky's do;
+//!   `at://<did>`, as Bluesky's do; one grain gave of its own, why
+//!   (`reason`, [`super::classify`]);
+//! - `private_content_label`: the labels grain gives a story in a private
+//!   account's space, by its `at:space/` URI, as `label` keeps them but
+//!   its own and never served, gone with the story ([`super::classify`]);
 //! - `report`, what someone reported: its subject (an account's bare DID,
 //!   a record's AT-URI, or a message's `at:space/` URI) and that subject's
 //!   account (`subject_did`), the label it asks for, the `reason_type` it
@@ -120,7 +124,9 @@
 //!
 //! `classification` is neither: the classifiers' last scores of each
 //! subject ([`crate::index::classify`]), which scoring again would make,
-//! at the cost of asking Clef again.
+//! at the cost of asking Clef again. Nor is `story_hold`, the stories new
+//! to the index held from all but their authors while they are scored:
+//! lose it and they show unscored.
 //!
 //! `csam_scan`, `csam_subject` and `csam_sweep` are neither: each image's
 //! PDQ hash, as grain-serve computed it, when a list of known CSAM was last
@@ -171,7 +177,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43,
+    V41, V42, V43, V44, V45,
 ];
 
 const V1: &str = "
@@ -1321,4 +1327,31 @@ CREATE INDEX story_clip ON story (created_at) WHERE video IS NOT NULL;
 CREATE INDEX private_record_story ON private_record (created_at)
   WHERE collection = 'social.grain.story';
 DELETE FROM csam_sweep WHERE source = 'clip';
+";
+
+/// What the classifiers decide of their own ([`super::classify`]): why
+/// grain gave a label automatically (`label.reason`: `<classifier>:
+/// <signal> <score>`, or `bridged`; null for a person's), and the labels
+/// grain gives a story in a private account's space
+/// (`private_content_label`, by its `at:space/` URI, in `account`'s
+/// space), kept as `label` keeps grain's own, a negation a later row, but
+/// never served to anyone: a label anyone may query would say the record
+/// exists. They go with the story, or the space.
+const V44: &str = "
+ALTER TABLE label ADD COLUMN reason TEXT;
+CREATE TABLE private_content_label (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL, uri TEXT NOT NULL,
+  val TEXT NOT NULL, neg INTEGER NOT NULL DEFAULT 0, cts TEXT NOT NULL, reason TEXT);
+CREATE INDEX private_content_label_uri ON private_content_label (uri, val, cts);
+CREATE INDEX private_content_label_account ON private_content_label (account);
+";
+
+/// The stories new to the index held from all but their authors while
+/// the classifiers score them ([`super::classify`]): each by its URI,
+/// public or `at:space/`, with its author and until when, the stories
+/// still held after that by when, to be scored again.
+const V45: &str = "
+CREATE TABLE story_hold (
+  uri TEXT PRIMARY KEY, did TEXT NOT NULL, until TEXT NOT NULL) WITHOUT ROWID;
+CREATE INDEX story_hold_until ON story_hold (until);
 ";

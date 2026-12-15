@@ -431,16 +431,13 @@ impl Settings {
     /// Starts the classifiers on `app`'s index, on the runtime this is
     /// called on, asking the Clef these settings name; whether there is an
     /// index for them to score.
-    pub fn classify(&self, app: &App) -> bool {
-        let Some(index) = &app.index else {
+    pub fn classify(&self, app: &Arc<App>) -> bool {
+        if app.index.is_none() {
             return false;
-        };
+        }
         let classify = classify::Classify {
-            index: index.clone(),
-            ctx: app.ctx.clone(),
-            cdn: app.cdn.clone(),
+            app: app.clone(),
             clef: self.clef.clone(),
-            labeler: app.did.clone(),
             timing: classify::Timing::default(),
             sweep: self.classify_galleries.unwrap_or(0),
         };

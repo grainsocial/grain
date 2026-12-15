@@ -185,13 +185,15 @@ pub fn shown(r: &str) -> String {
 }
 
 /// What goes of an account when the index forgets it ([`Index::purge`]):
-/// its records in every space, and its own space with all kept of it and
-/// the follow requests it denied. What an admin took down there stays.
+/// its records in every space, and its own space with all kept of it,
+/// Grain's labels of its stories there among it, and the follow requests
+/// it denied. What an admin took down there stays.
 pub const PURGED: &[&str] = &[
     "DELETE FROM private_record WHERE did = ?1",
     "DELETE FROM private_member WHERE account = ?1",
     "DELETE FROM private_record WHERE account = ?1",
     "DELETE FROM private_label WHERE account = ?1",
+    "DELETE FROM private_content_label WHERE account = ?1",
     "DELETE FROM private_repo WHERE account = ?1",
     "DELETE FROM private_space WHERE did = ?1",
     "DELETE FROM follow_denied WHERE did = ?1",
@@ -642,6 +644,7 @@ impl Index {
             "private_member",
             "private_record",
             "private_label",
+            "private_content_label",
             "private_repo",
         ] {
             let sql = format!("DELETE FROM {table} WHERE account = ?1");
@@ -729,13 +732,21 @@ impl Index {
             (collection == STORY).then(|| uri_of(account, repo, collection, rkey))
         };
         // Of a record put, whether it changed what is kept; one new to the
-        // index noted in `new`, and one with an image new or changed, in
-        // `scan`.
+        // index noted in `new`, one with an image new or changed, in
+        // `scan`, and a story of the account's own new and of the last
+        // day, in `fresh`, to be held while it is scored.
         let mut new: Vec<(String, String)> = Vec::new();
         let mut scan: Vec<String> = Vec::new();
+        let mut fresh: Vec<String> = Vec::new();
+        let since = grain::keys::iso(
+            grain::keys::now_micros().saturating_sub(crate::read::views::STORY_MICROS),
+        );
         let mut kept = |r: &Record, held: Option<&str>| {
             if held.is_none() {
                 new.push((r.collection.clone(), r.rkey.clone()));
+                if r.collection == STORY && repo == account && r.created_at > since {
+                    fresh.push(uri_of(account, repo, &r.collection, &r.rkey));
+                }
             }
             let changed = held != Some(r.cid.as_str());
             if changed && super::edge::image_column(&r.collection).is_some() {
@@ -775,6 +786,7 @@ impl Index {
                     gone = true;
                     if let Some(uri) = story(collection, rkey) {
                         videos += super::video::forget_story(&tx, &uri)?;
+                        super::classify::forget_private_story(&tx, &uri)?;
                     }
                 }
                 changed |= gone;
@@ -796,6 +808,7 @@ impl Index {
                             tx.execute(DROP_SQL, [account, repo, collection, rkey])?;
                             if let Some(uri) = story(collection, rkey) {
                                 videos += super::video::forget_story(&tx, &uri)?;
+                                super::classify::forget_private_story(&tx, &uri)?;
                             }
                             changed |= held.is_some();
                         }
@@ -814,6 +827,9 @@ impl Index {
                 [account, repo],
             )?,
         };
+        for uri in &fresh {
+            super::classify::hold(&tx, self.holding.get(), uri, account)?;
+        }
         let mut arrived = Vec::new();
         for (collection, rkey) in new.iter().filter(|(c, _)| REACTIONS.contains(&c.as_str())) {
             let uri = uri_of(account, repo, collection, rkey);
@@ -827,6 +843,7 @@ impl Index {
         drop(db);
         arrived.iter().for_each(|uri| self.to_push(uri));
         scan.iter().for_each(|uri| self.to_scan(uri));
+        fresh.iter().for_each(|uri| self.to_classify(uri));
         for uri in stories {
             self.to_video(super::video::Change::Upload(uri));
         }

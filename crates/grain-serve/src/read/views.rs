@@ -145,6 +145,18 @@ const LABELS_SQL: &str = "SELECT l.src, l.uri, l.val, l.cts, l.exp FROM label l
 /// The self-labels on each of `?1`.
 const SELF_LABELS_SQL: &str = "SELECT uri, val FROM self_label WHERE uri IN (SELECT value FROM json_each(?1)) ORDER BY uri, val";
 
+/// Grain's labels standing on each of `?1`, stories in private accounts'
+/// spaces ([`crate::index::classify`]): each its story, value and when it
+/// was given.
+fn private_labels_sql() -> String {
+    format!(
+        "SELECT l.uri, l.val, l.cts FROM private_content_label l
+         WHERE l.uri IN (SELECT value FROM json_each(?1)) AND {}
+         ORDER BY l.id",
+        crate::index::moderation::private_standing("l")
+    )
+}
+
 /// The viewer `?1`'s favorite of each of `?2`.
 const VIEWER_FAVORITES_SQL: &str = "SELECT subject, uri FROM favorite
                    WHERE did = ?1 AND subject IN (SELECT value FROM json_each(?2)) ORDER BY uri";
@@ -775,6 +787,7 @@ impl Reader<'_> {
         let links = self.link_views(&rows)?;
         let playing = self.playing(&uris)?;
         let (cleared, processing) = self.clips(&rows)?;
+        let labels = self.private_story_labels(&rows)?;
         Ok(rows
             .iter()
             .map(|s| {
@@ -812,6 +825,7 @@ impl Reader<'_> {
                 let clip = video_view(self.cdn, video, playing, &cleared, processed, drawn, own);
                 put(&mut view, "video", clip);
                 put(&mut view, "links", links.get(&s.uri).cloned());
+                put(&mut view, "labels", labels.get(&s.uri).cloned());
                 let comment = latest.get(&s.uri).map(|c| {
                     let mut said = comment_view(c, &creators[&c.did]);
                     said["space"] = crate::private::sync::space_of(&s.did).to_string().into();
@@ -829,6 +843,44 @@ impl Reader<'_> {
                 view
             })
             .collect())
+    }
+
+    /// The labels standing on each of `rows`, stories in private accounts'
+    /// spaces: Grain's own (`private_content_label`), under the server's
+    /// DID, then the self-labels their authors gave them, as
+    /// [`Reader::record_labels`] has a public story's.
+    fn private_story_labels(
+        &self,
+        rows: &[Row<Story>],
+    ) -> rusqlite::Result<HashMap<String, Vec<Value>>> {
+        let uris: Vec<&str> = rows.iter().map(|s| s.uri.as_str()).collect();
+        let mut labels: HashMap<String, Vec<Value>> = HashMap::new();
+        if let Some(src) = self.service {
+            let found: Vec<(String, String, String)> =
+                self.all(&private_labels_sql(), [list(&uris)])?;
+            for (uri, val, cts) in found {
+                let label = Label {
+                    neg: Some(false),
+                    ..Label::new(src, &uri, &val, &cts)
+                };
+                labels
+                    .entry(uri)
+                    .or_default()
+                    .push(label.to_value().to_json());
+            }
+        }
+        for s in rows {
+            let own = s.record.labels.as_ref().map(|l| &l.0["values"]);
+            let own = own.and_then(Value::as_array).into_iter().flatten();
+            for val in own.filter_map(|v| v["val"].as_str()) {
+                let label = Label::new(&s.did, &s.uri, val, &s.indexed_at);
+                labels
+                    .entry(s.uri.clone())
+                    .or_default()
+                    .push(label.to_value().to_json());
+            }
+        }
+        Ok(labels)
     }
 }
 
@@ -1158,6 +1210,7 @@ pub fn queries() -> Vec<String> {
         private_latest_comments_sql(),
         linked_accounts_sql(),
         linked_galleries_sql(),
+        private_labels_sql(),
     ]);
     queries
 }

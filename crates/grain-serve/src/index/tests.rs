@@ -764,3 +764,21 @@ fn a_purge_takes_what_grain_keeps_for_the_account_and_leaves_what_admins_hold() 
     assert!(!index.tracks(DID) && index.repo(DID).unwrap().is_none());
     assert!(!index.untrack(DID).unwrap());
 }
+
+#[test]
+fn what_arrives_past_the_classifiers_queue_or_after_they_stop_is_not_scored() {
+    let index = Index::memory().unwrap();
+    // None told: nothing to send.
+    index.to_classify("at://did:plc:a/social.grain.story/0");
+    let (to, mut from) = tokio::sync::mpsc::channel(1);
+    assert!(index.classify_to(to));
+    index.to_classify("at://did:plc:a/social.grain.story/1");
+    index.to_classify("at://did:plc:a/social.grain.story/2");
+    assert_eq!(
+        from.try_recv().ok().as_deref(),
+        Some("at://did:plc:a/social.grain.story/1")
+    );
+    assert!(from.try_recv().is_err(), "the second, past the queue");
+    drop(from);
+    index.to_classify("at://did:plc:a/social.grain.story/3");
+}

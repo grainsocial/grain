@@ -1,11 +1,13 @@
 //! The classifiers, scoring against a Clef of the test's own, which keeps
 //! every request it is sent and answers each with the next reply it was
 //! given, or else with the scores it was set to give, and a CDN that
-//! serves every image as a large red PNG.
+//! serves every image as a large red PNG ([`crate::common::clef`]).
 
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use crate::common::clef::{Drawn, Fake, MISSING, TOKEN, serve};
+use axum::extract::Path;
+use axum::http::StatusCode;
 use grain::env::{Ctx, Env};
+use grain_serve::App;
 use grain_serve::cdn::Cdn;
 use grain_serve::classify::classifiers::{ALL, Classifier, Subject};
 use grain_serve::classify::clef::{self, Config, Tries};
@@ -13,100 +15,26 @@ use grain_serve::classify::{Classify, Scored, Timing};
 use grain_serve::index::moderation::NewReport;
 use grain_serve::index::{Index, Label};
 use serde_json::{Value, json};
-use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const NOW: &str = "2026-10-31T12:00:00.000Z";
 const ALICE: &str = "did:plc:alice";
 const LABELER: &str = "did:web:grain.test";
-const TOKEN: &str = "workers-ai-token";
 
 // Blobs' CIDs, each the raw CID of its name: real ones, as the index
 // takes a blob only with a CID in its $link.
 const PHOTO: &str = "bafkreicvyzgq7tlptvpxzauasocx4p673juepc5u5g6sjveb544ry6ae5a";
-const MISSING: &str = "bafkreih7uy2yhx5gobvypuuexbvq22j2cypeqqfk2lc46225e7b3syq7pu";
 const OTHER: &str = "bafkreigzfgfbbunqonmdpxcl3bo2yza3b46o6j5epzovhjkpf47vwl6p7i";
 const TWO: &str = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";
 const THREE: &str = "bafkreielloo3bqj5wjbfnsbjvi3evkimnuxlummlsizkjk4tco4vju2vl4";
 const STORY: &str = "bafkreigepa3b42djv4szobuculctsz5nxsfen2kct364ms4wguop2uxbh4";
 
-/// What the fake Clef was sent, and what it answers.
-#[derive(Default)]
-struct Fake {
-    /// Each request: its `authorization` header and its body.
-    asked: Mutex<Vec<(String, Value)>>,
-    /// Replies to give first, in order: a status, a `retry-after`, a body.
-    replies: Mutex<VecDeque<(u16, Option<&'static str>, Value)>>,
-    /// The score every question is answered with once `replies` is empty.
-    score: Mutex<f64>,
-}
-
-impl Fake {
-    fn asked(&self) -> Vec<(String, Value)> {
-        self.asked.lock().unwrap().clone()
-    }
-
-    fn reply(&self, status: u16, after: Option<&'static str>, body: Value) {
-        self.replies
-            .lock()
-            .unwrap()
-            .push_back((status, after, body));
-    }
-
-    fn scores(&self, score: f64) {
-        *self.score.lock().unwrap() = score;
-    }
-}
-
-async fn answer(
-    State(fake): State<Arc<Fake>>,
-    headers: HeaderMap,
-    body: String,
-) -> axum::response::Response {
-    use axum::response::IntoResponse;
-    let body: Value = serde_json::from_str(&body).unwrap();
-    let auth = headers[header::AUTHORIZATION].to_str().unwrap().to_string();
-    fake.asked.lock().unwrap().push((auth, body.clone()));
-    if let Some((status, after, reply)) = fake.replies.lock().unwrap().pop_front() {
-        let mut res = (StatusCode::from_u16(status).unwrap(), axum::Json(reply)).into_response();
-        if let Some(after) = after {
-            res.headers_mut()
-                .insert("retry-after", after.parse().unwrap());
-        }
-        return res;
-    }
-    let score = *fake.score.lock().unwrap();
-    let answers: serde_json::Map<String, Value> = body["questions"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(|k| (k.clone(), json!({"type": "noul", "noul": score})))
-        .collect();
-    let result = json!({"answers": answers, "model": "clef-test", "usage": {"input_tokens": 12}});
-    axum::Json(json!({"result": result, "success": true, "errors": []})).into_response()
-}
-
-/// A PNG `w` by `h`, all red.
-fn png(w: u32, h: u32) -> Vec<u8> {
-    let mut out = std::io::Cursor::new(Vec::new());
-    let image = image::RgbImage::from_pixel(w, h, image::Rgb([255, 0, 0]));
-    image.write_to(&mut out, image::ImageFormat::Png).unwrap();
-    out.into_inner()
-}
-
-async fn serve(app: axum::Router) -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, app).await });
-    url
-}
-
 struct World {
     index: Arc<Index>,
     fake: Arc<Fake>,
     /// The images the CDN was asked for, by preset and CID.
-    drawn: Arc<Mutex<Vec<(String, String)>>>,
+    drawn: Drawn,
     clef: Config,
     cdn: Cdn,
     /// Resolves DIDs at a PLC directory of the test's own, caching what it
@@ -157,28 +85,8 @@ async fn plc(asked: Asked) -> String {
 }
 
 async fn world() -> World {
-    let fake = Arc::new(Fake::default());
-    let clef_url = serve(
-        axum::Router::new()
-            .route("/clef", axum::routing::post(answer))
-            .with_state(fake.clone()),
-    )
-    .await;
-    let drawn: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
-    let seen = drawn.clone();
-    let cdn = axum::Router::new().route(
-        "/{sig}/{preset}/plain/{did}/{cid}",
-        axum::routing::get(
-            move |Path((_, preset, _, cid)): Path<(String, String, String, String)>| async move {
-                seen.lock().unwrap().push((preset, cid.clone()));
-                match cid.as_str() {
-                    MISSING => Err(StatusCode::NOT_FOUND),
-                    _ => Ok(([(header::CONTENT_TYPE, "image/png")], png(1000, 750))),
-                }
-            },
-        ),
-    );
-    let cdn_url = serve(cdn).await;
+    let (fake, clef) = crate::common::clef::clef().await;
+    let (cdn, drawn) = crate::common::clef::cdn().await;
     let resolved: Asked = Arc::default();
     let plc_url = plc(resolved.clone()).await;
     let cache = tempfile::tempdir().unwrap();
@@ -195,20 +103,17 @@ async fn world() -> World {
         index,
         fake,
         drawn,
-        clef: Config {
-            url: format!("{clef_url}/clef"),
-            model: "clef".into(),
-            token: TOKEN.into(),
-        },
-        cdn: Cdn::new(Some(&cdn_url), Some("00"), Some("00")).unwrap(),
+        clef,
+        cdn,
         ctx,
         resolved,
         _cache: cache,
     }
 }
 
-/// Timing for tests: an account settles at once, and nothing waits long.
-fn quick() -> Timing {
+/// Timing for tests: an account settles at once, a story is held a
+/// moment, and nothing waits long.
+pub fn quick() -> Timing {
     Timing {
         settle: Duration::from_millis(20),
         retry: Duration::from_millis(1),
@@ -217,11 +122,18 @@ fn quick() -> Timing {
             attempts: 2,
             backoff: Duration::from_millis(1),
         },
+        hold: Duration::from_millis(500),
+        pending: Duration::from_millis(50),
     }
 }
 
-fn classifier(name: &str) -> &'static Classifier {
+pub fn classifier(name: &str) -> &'static Classifier {
     ALL.iter().find(|c| c.name == name).unwrap()
+}
+
+/// Whether `body`, a request to Clef, is one of `c`'s.
+pub fn asks(c: &Classifier, body: &Value) -> bool {
+    c.questions.iter().any(|q| body["questions"] == q())
 }
 
 fn blob(cid: &str) -> Value {
@@ -230,12 +142,15 @@ fn blob(cid: &str) -> Value {
 
 impl World {
     fn classify(&self, clef: Option<Config>, labeler: Option<&str>) -> Classify {
-        Classify {
-            index: self.index.clone(),
-            ctx: self.ctx.clone(),
+        let app = App {
+            index: Some(self.index.clone()),
+            did: labeler.map(Into::into),
             cdn: self.cdn.clone(),
+            ..App::bare(self.ctx.clone())
+        };
+        Classify {
+            app: Arc::new(app),
             clef,
-            labeler: labeler.map(Into::into),
             timing: quick(),
             sweep: 0,
         }
@@ -276,6 +191,17 @@ impl World {
     fn gallery(&self, rkey: &str, title: &str) -> String {
         let record = json!({"title": title, "description": "Fog over the bay at dawn"});
         self.put(ALICE, "social.grain.gallery", rkey, record)
+    }
+
+    /// Alice's story `rkey`, its picture the blob `media`, and its clip
+    /// `video`'s if it has one.
+    fn story(&self, rkey: &str, media: &str, video: Option<&str>) -> String {
+        let mut record = json!({"media": blob(media), "aspectRatio": {"width": 9, "height": 16}});
+        if let Some(video) = video {
+            let file = json!({"$type": "blob", "ref": {"$link": video}, "mimeType": "video/mp4", "size": 9000});
+            record["video"] = json!({ "file": file });
+        }
+        self.put(ALICE, "social.grain.story", rkey, record)
     }
 
     fn profile(&self, did: &str, bio: &str) {
@@ -320,6 +246,30 @@ impl World {
         labels.into_iter().map(|l| (l.src, l.val)).collect()
     }
 
+    /// The labels given or negated on `uri`, in order, each its value,
+    /// whether it is a negation, and why it was given, if grain gave it of
+    /// its own.
+    fn given(&self, uri: &str) -> Vec<(String, bool, Option<String>)> {
+        self.index.read(|db| {
+            let sql = "SELECT val, neg, reason FROM label WHERE uri = ?1 ORDER BY id";
+            let mut stmt = db.prepare(sql).unwrap();
+            let rows = stmt.query_map([uri], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)));
+            rows.unwrap().map(Result::unwrap).collect()
+        })
+    }
+
+    /// The labels `did` was told were put on what is theirs, in order.
+    fn notices(&self, did: &str) -> Vec<String> {
+        self.index.read(|db| {
+            let sql = "SELECT label FROM moderation_notice WHERE recipient = ?1
+                         AND reason = 'moderation-labeled' ORDER BY created_at, uri
+                         -- sorts: moderation_notice, a test's own";
+            let mut stmt = db.prepare(sql).unwrap();
+            let rows = stmt.query_map([did], |r| r.get(0));
+            rows.unwrap().map(Result::unwrap).collect()
+        })
+    }
+
     /// Waits, a while at most, for `done` to hold.
     async fn until(&self, done: impl Fn(&World) -> bool) {
         for _ in 0..500 {
@@ -332,6 +282,11 @@ impl World {
     }
 }
 
+/// Asked, and whether a report was filed and a label given.
+fn asked(filed: bool, labeled: bool) -> Scored {
+    Scored::Asked { filed, labeled }
+}
+
 #[tokio::test]
 async fn with_no_labeler_to_report_as_nothing_is_reported() {
     let w = world().await;
@@ -339,64 +294,208 @@ async fn with_no_labeler_to_report_as_nothing_is_reported() {
     w.fake.scores(0.9);
     let classify = w.classify(Some(w.clef.clone()), None);
     let scored = classify.score(classifier("nsfw"), &photo, ALICE).await;
-    assert_eq!(scored.unwrap(), Scored::Asked { filed: false });
+    assert_eq!(scored.unwrap(), asked(false, false));
     assert!(w.reports().is_empty());
+    assert!(w.labels(&photo).is_empty());
     assert!(w.index.classification("nsfw", &photo).unwrap().is_some());
 }
 
 #[tokio::test]
-async fn a_photo_past_its_threshold_is_reported_once() {
+async fn a_photo_past_its_threshold_is_labeled_and_reported_once() {
     let w = world().await;
     let photo = w.photo("p1", PHOTO);
     w.fake.scores(0.9);
     let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
     let nsfw = classifier("nsfw");
     let scored = classify.score(nsfw, &photo, ALICE).await.unwrap();
-    assert_eq!(scored, Scored::Asked { filed: true });
+    assert_eq!(scored, asked(true, true));
 
-    let asked = w.fake.asked();
-    assert_eq!(asked.len(), 1);
-    let (auth, body) = &asked[0];
-    assert_eq!(auth, &format!("Bearer {TOKEN}"));
-    assert_eq!(body["model"], "clef");
-    assert_eq!(body["state"], json!({"did": ALICE, "cid": PHOTO}));
-    assert_eq!(body["questions"], (nsfw.questions)());
-    let image = body["images"][0].as_str().unwrap();
-    let jpeg = image.strip_prefix("data:image/jpeg;base64,").unwrap();
-    let jpeg = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, jpeg).unwrap();
-    let jpeg = image::load_from_memory(&jpeg).unwrap();
-    assert_eq!((jpeg.width(), jpeg.height()), (512, 384));
+    // Two requests, at once, of the same state and the one image drawn:
+    // the tuned questions alone, and `explicit` apart.
+    let asked_of = w.fake.asked();
+    assert_eq!(asked_of.len(), 2);
+    for q in nsfw.questions {
+        assert!(asked_of.iter().any(|(_, b)| b["questions"] == q()));
+    }
+    for (auth, body) in &asked_of {
+        assert_eq!(auth, &format!("Bearer {TOKEN}"));
+        assert_eq!(body["model"], "clef");
+        assert_eq!(body["state"], json!({"did": ALICE, "cid": PHOTO}));
+        let image = body["images"][0].as_str().unwrap();
+        let jpeg = image.strip_prefix("data:image/jpeg;base64,").unwrap();
+        let jpeg = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, jpeg);
+        let jpeg = image::load_from_memory(&jpeg.unwrap()).unwrap();
+        assert_eq!((jpeg.width(), jpeg.height()), (512, 384));
+    }
     assert_eq!(
         *w.drawn.lock().unwrap(),
         [("feed_thumbnail_og".to_string(), PHOTO.to_string())]
     );
 
+    // Every signal crossed: explicit content wins, and is `porn`.
     let reports = w.reports();
     assert_eq!(reports.len(), 1);
     let (subject, label, reason, by) = &reports[0];
     assert_eq!((subject.as_str(), by.as_str()), (photo.as_str(), LABELER));
-    assert!(label == "nudity" || label == "sexual");
-    assert!(
-        reason.starts_with("nsfw: ") && reason.ends_with(" 0.90"),
-        "{reason}"
+    assert_eq!(label, "porn");
+    assert_eq!(reason, "nsfw: explicit 0.90");
+    assert_eq!(
+        w.given(&photo),
+        [given("porn", false, Some(reason.as_str()))]
     );
     let (signals, top, score) = w.index.classification("nsfw", &photo).unwrap().unwrap();
     assert_eq!(signals["nudity"], json!({"score": 0.9, "type": "noul"}));
+    assert_eq!(signals["explicit"], json!({"score": 0.9, "type": "noul"}));
     assert!(top.is_some());
     assert_eq!(score, 0.9);
 
-    // The same photo is not asked about again; a changed one is, and the
-    // report already open is not filed twice.
+    // The same photo is not asked about again; a changed one is, and
+    // neither the report already open nor the label is given twice.
     assert_eq!(
         classify.score(nsfw, &photo, ALICE).await.unwrap(),
         Scored::Skipped
     );
-    assert_eq!(w.fake.asked().len(), 1);
+    assert_eq!(w.fake.asked().len(), 2);
     w.photo("p1", OTHER);
     let scored = classify.score(nsfw, &photo, ALICE).await.unwrap();
-    assert_eq!(scored, Scored::Asked { filed: false });
-    assert_eq!(w.fake.asked().len(), 2);
+    assert_eq!(scored, asked(false, false));
+    assert_eq!(w.fake.asked().len(), 4);
     assert_eq!(w.reports().len(), 1);
+    assert_eq!(w.given(&photo).len(), 1);
+}
+
+#[tokio::test]
+async fn a_photo_is_judged_on_every_request_or_not_at_all() {
+    let w = world().await;
+    let photo = w.photo("p1", PHOTO);
+    w.fake.scores(0.9);
+    w.fake.refuse(Some("explicit"));
+    let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
+    let nsfw = classifier("nsfw");
+    // The tuned questions answered and `explicit` refused: nothing is
+    // kept, labeled or filed, as though `explicit` had said no.
+    let refused = classify.score(nsfw, &photo, ALICE).await.unwrap_err();
+    assert!(format!("{refused:#}").contains("Clef 400"), "{refused:#}");
+    let explicit = |(_, b): &(String, Value)| b["questions"].get("explicit").is_some();
+    assert!(w.fake.asked().iter().any(explicit));
+    assert!(w.index.classification("nsfw", &photo).unwrap().is_none());
+    assert!(w.reports().is_empty());
+    assert!(w.given(&photo).is_empty());
+    // Tried again with both answered, it is judged on both: `porn`.
+    w.fake.refuse(None);
+    let scored = classify.score(nsfw, &photo, ALICE).await.unwrap();
+    assert_eq!(scored, asked(true, true));
+    let reason = "nsfw: explicit 0.90";
+    assert_eq!(w.given(&photo), [given("porn", false, Some(reason))]);
+}
+
+/// A label as [`World::given`] has it.
+fn given(val: &str, neg: bool, reason: Option<&str>) -> (String, bool, Option<String>) {
+    (val.into(), neg, reason.map(Into::into))
+}
+
+#[tokio::test]
+async fn a_story_is_labeled_by_the_signal_that_wins_and_its_author_told() {
+    let w = world().await;
+    let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
+    let c = classifier("story-nsfw");
+    // Each signal past its threshold, the next below it: explicit content
+    // wins over nudity scored higher, sexual over nudity, then nudity.
+    let cases = [
+        (
+            &[("explicit", 0.75), ("nudity", 0.95)][..],
+            "porn",
+            "story-nsfw: explicit 0.75",
+        ),
+        (
+            &[("sexual", 0.7), ("nudity", 0.9)],
+            "sexual",
+            "story-nsfw: sexual 0.70",
+        ),
+        (&[("nudity", 0.5)], "nudity", "story-nsfw: nudity 0.50"),
+    ];
+    for (i, (scores, label, reason)) in cases.into_iter().enumerate() {
+        w.fake.scores(0.49);
+        for (question, score) in scores {
+            w.fake.score(question, *score);
+        }
+        let story = w.story(&format!("s{i}"), [PHOTO, OTHER, TWO][i], None);
+        assert_eq!(
+            classify.score(c, &story, ALICE).await.unwrap(),
+            asked(true, true)
+        );
+        assert_eq!(w.given(&story), [given(label, false, Some(reason))]);
+        let filed = w.reports().into_iter().find(|r| r.0 == story).unwrap();
+        assert_eq!((filed.1.as_str(), filed.2.as_str()), (label, reason));
+        assert_eq!(w.labels(&story), [(LABELER.to_string(), label.to_string())]);
+    }
+    // Under every threshold, `explicit` just under its own, nothing.
+    w.fake.scores(0.49);
+    w.fake.score("explicit", 0.74);
+    let under = w.story("s9", THREE, None);
+    assert_eq!(
+        classify.score(c, &under, ALICE).await.unwrap(),
+        asked(false, false)
+    );
+    assert!(w.given(&under).is_empty());
+
+    // A photo story is shown to the model as its photo alone, which the
+    // state names, and no clip, in each of its requests.
+    let asked_of = w.fake.asked();
+    let of_under: Vec<&Value> = asked_of
+        .iter()
+        .map(|(_, b)| b)
+        .filter(|b| b["state"]["media"] == THREE)
+        .collect();
+    assert_eq!(of_under.len(), c.questions.len());
+    for body in of_under {
+        assert_eq!(
+            body["state"],
+            json!({"did": ALICE, "media": THREE, "video": null})
+        );
+        assert_eq!(body["images"].as_array().unwrap().len(), 1);
+        assert!(asks(c, body));
+    }
+    // Its author is told of each label, as of a moderator's.
+    assert_eq!(w.notices(ALICE), ["porn", "sexual", "nudity"]);
+}
+
+#[tokio::test]
+async fn a_label_a_moderator_negated_is_not_given_again() {
+    let w = world().await;
+    w.fake.scores(0.9);
+    let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
+    let c = classifier("story-nsfw");
+    let story = w.story("s1", PHOTO, None);
+    assert_eq!(
+        classify.score(c, &story, ALICE).await.unwrap(),
+        asked(true, true)
+    );
+    let negated = Label {
+        src: LABELER.into(),
+        uri: story.clone(),
+        val: "porn".into(),
+        neg: true,
+        cts: grain::keys::now_iso(),
+        exp: None,
+    };
+    w.index.apply_label(&negated, "did:plc:moderator").unwrap();
+    // Its picture changed, it is scored again, past the threshold as
+    // before, and labeled no more.
+    w.story("s1", OTHER, None);
+    assert_eq!(
+        classify.score(c, &story, ALICE).await.unwrap(),
+        asked(false, false)
+    );
+    assert_eq!(w.fake.asked().len(), 4);
+    let reason = "story-nsfw: explicit 0.90";
+    assert_eq!(
+        w.given(&story),
+        [
+            given("porn", false, Some(reason)),
+            given("porn", true, None)
+        ]
+    );
 }
 
 #[tokio::test]
@@ -408,7 +507,7 @@ async fn scores_under_their_threshold_file_nothing() {
     let scored = classify
         .score(classifier("gallery-spam"), &gallery, ALICE)
         .await;
-    assert_eq!(scored.unwrap(), Scored::Asked { filed: false });
+    assert_eq!(scored.unwrap(), asked(false, false));
     assert!(w.reports().is_empty());
     let kept = w.index.classification("gallery-spam", &gallery).unwrap();
     assert_eq!(kept.unwrap().2, 0.59);
@@ -460,19 +559,30 @@ async fn nothing_about_the_safety_of_children_reaches_a_model() {
     let classify_all = |w: &World| {
         let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
         let photo = format!("at://{ALICE}/social.grain.photo/p1");
+        let story = format!("at://{ALICE}/social.grain.story/s1");
         async move {
             let photo = classify
                 .score(classifier("nsfw"), &photo, ALICE)
+                .await
+                .unwrap();
+            let story = classify
+                .score(classifier("story-nsfw"), &story, ALICE)
                 .await
                 .unwrap();
             let account = classify
                 .score(classifier("impersonation"), ALICE, ALICE)
                 .await
                 .unwrap();
-            (photo, account)
+            (photo, story, account)
         }
     };
-    let skipped = (Scored::Skipped, Scored::Skipped);
+    let skipped = (Scored::Skipped, Scored::Skipped, Scored::Skipped);
+    // Each would be labeled, were it scored.
+    let made = |w: &World| {
+        w.fake.scores(0.9);
+        w.photo("p1", PHOTO);
+        w.story("s1", STORY, None);
+    };
     // A label on the account, a label on another of its records, negated
     // since, a report on the account, a report on a record, a report
     // filed under another label for a child-safety reason, and a label its
@@ -508,27 +618,36 @@ async fn nothing_about_the_safety_of_children_reaches_a_model() {
     ];
     for case in cases {
         let w = world().await;
-        w.photo("p1", PHOTO);
+        made(&w);
         w.profile(ALICE, "Photos of the coast");
         case(&w);
         assert_eq!(classify_all(&w).await, skipped);
         assert!(w.fake.asked().is_empty());
         assert!(w.drawn.lock().unwrap().is_empty());
+        let story = format!("at://{ALICE}/social.grain.story/s1");
+        assert!(w.given(&story).is_empty());
+        let filed: i64 = w.index.read(|db| {
+            let sql =
+                "SELECT count(*) FROM report WHERE reported_by = ?1 -- scans: report, a test's own";
+            db.query_row(sql, [LABELER], |r| r.get(0)).unwrap()
+        });
+        assert_eq!(filed, 0);
     }
 
     // Another account's, or another label's, stops nothing.
     let w = world().await;
-    w.photo("p1", PHOTO);
+    made(&w);
     w.label("did:plc:bob", "csae", false);
     w.label(ALICE, "spam", false);
     w.report(ALICE, "spam");
-    let (photo, account) = classify_all(&w).await;
-    assert!(matches!(photo, Scored::Asked { .. }) && matches!(account, Scored::Asked { .. }));
+    let (photo, story, account) = classify_all(&w).await;
+    assert_eq!((photo, story), (asked(true, true), asked(true, true)));
+    assert!(matches!(account, Scored::Asked { .. }));
 
     // Nor is an account taken down, or one gone from its host.
     for gone in [0, 1] {
         let w = world().await;
-        w.photo("p1", PHOTO);
+        made(&w);
         match gone {
             0 => w.index.take_down(ALICE).unwrap(),
             _ => w.index.set_host_status(ALICE, Some("deleted")).unwrap(),
@@ -670,11 +789,10 @@ async fn what_arrives_is_scored_and_its_author_once_they_settle() {
     .await;
     // The account was asked about once, not once a record.
     let asked = w.fake.asked();
-    let about_alice = asked
-        .iter()
-        .filter(|(_, b)| b["questions"] == (classifier("spam").questions)());
+    let about_alice = asked.iter().filter(|(_, b)| asks(classifier("spam"), b));
     assert_eq!(about_alice.count(), 1);
-    assert_eq!(asked.len(), 5 + 1 + 3);
+    // Five galleries, a photo in its two requests, and three accounts.
+    assert_eq!(asked.len(), 5 + 2 + 3);
     let filed = w.reports();
     assert!(filed.iter().all(|(_, _, _, by)| by == LABELER), "{filed:?}");
     for name in ["gallery-spam", "nsfw", "impersonation", "scam"] {
@@ -781,15 +899,15 @@ async fn a_gallery_is_in_the_genres_its_photos_score_past_and_files_nothing() {
     }
     w.fake.scores(0.85);
     let scored = classify.score(genre, &gallery, ALICE).await.unwrap();
-    assert_eq!(scored, Scored::Asked { filed: false });
-    let asked = w.fake.asked();
-    let (_, body) = &asked[0];
+    assert_eq!(scored, asked(false, false));
+    let asked_of = w.fake.asked();
+    let (_, body) = &asked_of[0];
     // Asked of clef-flash, at the one URL the test's Clef has, with the
     // gallery's first four photos.
     assert_eq!(body["model"], "clef-flash");
     assert_eq!(body["state"]["photos"], json!([PHOTO, OTHER, TWO, THREE]));
     assert_eq!(body["images"].as_array().unwrap().len(), 4);
-    assert_eq!(body["questions"], (genre.questions)());
+    assert_eq!(body["questions"], genre.questions[0]());
     assert!(!past(0.85).is_empty());
     assert_eq!(w.genres(&gallery), past(0.85));
     assert!(w.reports().is_empty());
@@ -804,7 +922,7 @@ async fn a_gallery_is_in_the_genres_its_photos_score_past_and_files_nothing() {
     w.put(ALICE, "social.grain.gallery", "g1", record);
     w.fake.scores(0.1);
     let scored = classify.score(genre, &gallery, ALICE).await.unwrap();
-    assert_eq!(scored, Scored::Asked { filed: false });
+    assert_eq!(scored, asked(false, false));
     assert_eq!(w.genres(&gallery), [("wildlife".to_string(), true, false)]);
     // The hashtag gone, so is the genre.
     w.put(
