@@ -153,6 +153,11 @@ and `src/index/video.rs` for what the index keeps:
 - A story whose `media` is itself a video, which the lexicon has always
   allowed and Grain's clients never write, shows Grain's icon as its
   picture (`VIDEO_STILL`), as imgproxy draws no video.
+- **Classified.** The `story-nsfw` classifier (`src/classify/`) sends
+  Clef a clip story's cover, its text and stickers drawn in, and three
+  of the clip's frames spread across it (`CLIP_FRAMES`, read as the CSAM
+  check reads them, `clip::frames::of_story`), and labels the story from
+  what it says, as it does a photo story.
 
 `story_video` is the index's table of what Bunny holds, and
 `video_delete` of what is to be deleted there: neither rebuilt by
@@ -205,8 +210,6 @@ Elsewhere:
 - No sweeper deletes a story's video once its day is over: the archive
   plays it while its record stands. Each costs Bunny storage until the
   story is deleted.
-- Frames are not classified: moderation sees the cover, as for a photo
-  story. They are checked against known CSAM alone (above).
 - A request for a clip with no copy yet waits for the clip whole before
   its first byte (the keeper has usually copied it as it was posted). A
   run's copies are its own: a rollout's new run makes again those it is

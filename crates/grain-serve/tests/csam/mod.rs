@@ -1189,9 +1189,14 @@ async fn a_story_is_answered_for_once_its_clip_is_checked_so_the_next_read_plays
         asked.iter().any(|(_, h)| h.len() == frames.len()),
         "{asked:?}"
     );
-    // Told of again, its clip checked already: answered at once.
+    // Told of again, its clip checked already: answered without waiting
+    // on a check. What matters is that it does not wait out the server's
+    // own bound for one (`--clip-wait-ms`, `clip::WAIT`, 8 s): a busy
+    // runner takes over 2 s for the PDS round trips alone, so a tighter
+    // number only measures the runner. And the next read still names it.
     let again = told(&w, &alice, &uri).await;
-    assert!(again < Duration::from_secs(2), "{again:?}");
+    assert!(again < grain_serve::clip::WAIT, "{again:?}");
+    assert!(clip_path(&w, &uri).await.is_some(), "named after again");
 }
 
 #[tokio::test]
