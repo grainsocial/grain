@@ -1,4 +1,4 @@
-_Last Updated: December 12, 2026_
+_Last Updated: December 15, 2026_
 
 ## Our commitment
 
@@ -30,7 +30,7 @@ Every gallery, story, comment, group, and account on Grain carries a report cont
 
 For a gallery in a group, choose Report to Grain. A report to a group's admins goes to them, not to us. For a gallery that is members-only, write to us with its link.
 
-Messages don't have a report control yet. To report a message, write to [support@grain.social](mailto:support@grain.social) with the account's handle and when it was sent, and block the account. Grain can read the conversations started on Grain, so we can review the messages you report.
+To report a message, open its menu in the conversation and choose Report, and block the account. Our moderators see the message with the messages around it, so you don't need to keep it.
 
 You can also write to [support@grain.social](mailto:support@grain.social) at any time. We accept reports from anyone, whether or not they hold a Grain account.
 
@@ -40,13 +40,17 @@ Please do not download, save, or forward suspected child sexual abuse material i
 
 Chad Miller (Grain Social) accesses Shield by Project Arachnid (https://projectarachnid.ca), a program of the Canadian Centre for Child Protection Inc., to facilitate the detection and removal of child sexual abuse material and harmful-abusive material of children and survivors of child sexual abuse on its services.
 
-Each new photo, story picture and avatar, and those posted before these checks began, is checked against a list of known material by a fingerprint that Grain's servers compute from it. The picture itself is never sent. A picture that matches is hidden at once and reported to our moderation queue, where a person reviews it. Fingerprints are checked again as the list grows.
+Each new photo, story picture, story text and stickers, and avatar, and those posted before these checks began, is checked against a list of known material by a fingerprint that Grain's servers compute from it. The picture itself is never sent. A story's clip is checked frame by frame: Grain's servers read its first frame and about one a second after, and send a fingerprint of each. A clip isn't played to anyone until every frame is checked. A picture or clip that matches is hidden at once and reported to our moderation queue, where a person reviews it. Fingerprints are checked again as the list grows.
+
+Grain also follows Bluesky's moderation service, whose own checks can take down material they find. Its takedowns of accounts and Grain posts hide them on Grain too.
+
+Beyond the check for known material, nothing about a child's safety is acted on automatically: no model scores an account that a report or label says concerns a child's safety, and those reports never count toward hiding a post by the number of reports. A person handles each one.
 
 ## How we respond
 
 On obtaining actual knowledge of child sexual abuse material, Grain removes it, preserves the records required by law, and terminates the account responsible. We treat child safety reports ahead of every other kind of report in our queue.
 
-Because Grain is built on the AT Protocol, content lives in a user's own repository. Where material sits outside our control, we take it down from Grain: it leaves Grain's views and feeds, and we purge it from our image CDN. We notify the hosting provider so they can act on their copy.
+Because Grain is built on the AT Protocol, content lives in a user's own repository. Where material sits outside our control, we take it down from Grain: it leaves Grain's views and feeds, we purge it from our image CDN, and we delete a story's clip from Bunny Stream, which converts and serves clips for us. We notify the hosting provider so they can act on their copy.
 
 ## Compliance with child safety laws
 

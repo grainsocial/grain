@@ -1,4 +1,4 @@
-_Last Updated: December 4, 2026_
+_Last Updated: December 15, 2026_
 
 ## About Grain Social
 
@@ -54,4 +54,6 @@ A group's admins can set rules of their own and act on reports made to them. The
 
 ## How we moderate
 
-We label content, and take it down from Grain, when it breaks these guidelines. Some content is scored automatically to help us find spam, scams, impersonation and nudity: a high score sends it to a person to review, and never takes anything down by itself. Posts from accounts bridged from the fediverse are labelled as spam automatically. See our [Privacy policy](/support/privacy) for what is scored and by whom.
+We label content, and take it down from Grain, when it breaks these guidelines. Some content is scored automatically to help us find spam, scams, impersonation and nudity. A high score sends it to a person to review. A photo or story that scores high for nudity or sex is also labelled at once as adult content, sexual content or nudity, and your content filters hide or cover it. A post that 3 established accounts report within a day is hidden until a person decides, and an account whose posts are labelled adult or sexual content again and again is labelled itself. Posts from accounts bridged from the fediverse are labelled as spam automatically. We also follow Bluesky's moderation service: what it takes down is hidden on Grain too, and its adult content labels count as ours do.
+
+Every automatic action can be undone, and the labels and hides are sent to a person to review. When we label or hide your post or account, you're told. To contest it, open the notification and appeal, or write to [support@grain.social](mailto:support@grain.social). A person reads every appeal. See our [Privacy policy](/support/privacy) for what is scored, by whom, and each automatic action.

@@ -1,4 +1,4 @@
-_Last Updated: December 4, 2026_
+_Last Updated: December 15, 2026_
 
 ## Overview
 
@@ -40,7 +40,7 @@ Do not upload illegal content, harass users, impersonate others, or attempt to d
 
 ## Moderation
 
-We label content and take it down from Grain when it breaks these Terms. Some content is scored automatically to help us find spam and nudity, but a person makes each decision, except that posts from accounts bridged from the fediverse are labelled as spam automatically. Because your data lives on your PDS, taking content down removes it from Grain, not from the network.
+We label content and take it down from Grain when it breaks these Terms. Some of this is automatic: photos and stories that score high for nudity or sex are labelled as adult content, sexual content or nudity, a post that enough established accounts report is hidden until a person decides, an account labelled that way again and again is labelled itself, and posts from accounts bridged from the fediverse are labelled as spam. We also follow the takedowns and adult content labels of Bluesky's moderation service. Any automatic action can be undone, and the labels and hides are sent to a person to review. You're told when we label or hide your post or account, and you can appeal it from the notification, or write to [support@grain.social](mailto:support@grain.social); a person decides your appeal. Our [Privacy policy](/support/privacy) explains what is scored, by whom, and each automatic action. Because your data lives on your PDS, taking content down removes it from Grain, not from the network.
 
 ## Disclaimers
 

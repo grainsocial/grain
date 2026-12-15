@@ -1,4 +1,4 @@
-_Last Updated: December 12, 2026_
+_Last Updated: December 15, 2026_
 
 ## Who this covers
 
@@ -57,7 +57,8 @@ Grain doesn't yet let you delete a conversation, and deleting your account doesn
 - **Messages:** a copy of each conversation Grain can read, and when you last read each (see Messages).
 - **Push:** the device token and platform for each device you turn notifications on for (see Notifications below).
 - **Reports:** what you reported, the reason you chose, what you wrote, and your account; for a message, it and the messages around it (see Messages).
-- **Moderation:** the labels and takedowns we give out, the scores described under Moderation below, and a fingerprint of each picture checked, also described there.
+- **Moderation:** the labels, hides and takedowns we give out, by a person or automatically, the scores described under Moderation below, and a fingerprint of each picture and clip frame checked, also described there.
+- **Story clips:** a copy of each clip Grain serves, on Grain's servers, for up to 24 hours (see Video stories below).
 
 Grain also keeps the Bluesky posts and Bluesky follows of accounts that use Grain. These are public records. We use them to find a gallery's cross-post on Bluesky and to suggest people to follow.
 
@@ -87,17 +88,40 @@ We do not collect or track your device location, and the apps don't ask for it. 
 
 ## Moderation
 
-To help moderators find spam, scams, impersonation and nudity, Grain sends some new content to [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) to be scored:
+To help moderators find spam, scams, impersonation and nudity, Grain sends some new content to Clef, [Cloudflare's model on Workers AI](https://developers.cloudflare.com/workers-ai/), to be scored:
 
 - new photos, as a small copy;
+- new stories: the picture, with its text and stickers drawn in, and for a clip, three frames from it, as small copies;
 - the titles and descriptions of galleries;
 - the handles, display names, bios and gallery titles of accounts.
 
-Grain keeps each score with what was scored. A score never removes or hides anything by itself. A high score files a report, and a person reviews it. Accounts bridged from the fediverse by Bridgy Fed have their posts labelled as spam automatically.
+Stories in a private account are scored too: Grain reads them from your account's space to send them.
 
-Grain also checks each new photo, story picture and avatar, and those posted before these checks began, against a list of known child sexual abuse material, as described under Who else handles data. Grain's servers compute a fingerprint of the picture (a PDQ hash), and only that fingerprint is sent for the check, never the picture. A picture that matches is hidden at once and reported, and a person reviews it. Grain keeps each picture's fingerprint while a post in its index shows the picture, so that it can check it again as the list grows. What the check found about a picture is kept with its report, for the person who reviews it.
+Grain keeps each score with what was scored. A high score files a report, and a person reviews it.
 
-We keep reports, labels and takedowns, including after either account is deleted, so that we can enforce our rules.
+**Automatic actions.** Some actions happen at once, without a person:
+
+- A photo or story that scores high for nudity or sex is labelled Adult content (`porn`), Sexual content (`sexual`) or Nudity (`nudity`) by Grain's labeler. Each viewer's content filters then hide or cover it: adult and sexual content is hidden from anyone who hasn't turned adult content on, and nudity is covered. A story in a private account gets the same label, but Grain keeps it to itself and never publishes it.
+- A new story is held from everyone but you while it is scored, for up to 10 seconds. If scoring takes longer, the story shows, and is scored once it can be.
+- A gallery, photo, story or comment reported by 3 established accounts within 24 hours is hidden from everyone until a person decides. Reports about a child's safety are never counted this way.
+- An account whose posts are labelled adult or sexual content automatically 3 times within 7 days is labelled Sexual content itself, which hides what it posts from anyone with adult content off.
+- Accounts bridged from the fediverse by Bridgy Fed have their posts labelled as spam.
+
+When Grain labels or hides your post or account, you're told in your notifications. Every automatic action can be undone. Each of the first four also goes to a person, who confirms it or undoes it. Nothing of an account reported or labelled for a child's safety is ever scored by a model: a person judges it.
+
+**Contesting a decision.** Open the notification and choose See the moderation of your account. There you can appeal what Grain did to your post or account, for 30 days after, and say why. A person at Grain reviews your appeal, and you're told what they decided. For anything that page doesn't let you appeal, including a story in a private account, write to [support@grain.social](mailto:support@grain.social).
+
+**Labels from Bluesky.** Grain also follows Bluesky's moderation service, reading the labels it publishes. When it takes down, suspends or hides an account or a Grain post, Grain hides it too. When it labels a Grain post or account as adult content, sexual content or nudity, your content filters treat it as they treat Grain's own labels. To contest one of Bluesky's labels, ask Bluesky, or write to us: a decision by Grain's moderators wins over it on Grain.
+
+Grain also checks each new photo, story picture, story text and stickers, story clip and avatar, and those posted before these checks began, against a list of known child sexual abuse material, as described under Who else handles data. Grain's servers compute a fingerprint of the picture (a PDQ hash), and only that fingerprint is sent for the check, never the picture. For a clip, Grain's servers read its first frame and about one a second after, and send a fingerprint of each. A clip isn't played to anyone, or given to Bunny Stream, until every frame has been checked. A picture or clip that matches is hidden at once and reported, and a person reviews it. Grain keeps each picture's fingerprint while a post in its index shows the picture, so that it can check it again as the list grows. What the check found about a picture is kept with its report, for the person who reviews it.
+
+We keep reports, labels, hides and takedowns, including after either account is deleted, so that we can enforce our rules.
+
+## Video stories
+
+A story can be a clip. The clip lives on your PDS, as your photos do. Once it has passed the checks above, Grain gives a copy to Bunny Stream, run by Bunny.net, which converts it for playback and serves it. This includes the clips of private accounts. Until Bunny Stream can play a clip, Grain's servers serve it from a copy they keep on disk. That copy is deleted once Bunny Stream plays the clip, or once the story is deleted or taken down, and after 24 hours at most.
+
+When you delete a story or your account, or a story or account is taken down, Grain deletes its clip at Bunny Stream. A clip isn't deleted there when its story leaves the stories row after 24 hours: it stays, to play in your archive, until you delete the story.
 
 ## Notifications
 
@@ -118,8 +142,9 @@ We do not serve ads, use third-party tracking, or sell user data.
 ## Who else handles data
 
 - **Hetzner** runs our servers.
-- **Cloudflare** carries all traffic to `grain.social`, so it handles your IP address. It also runs our DNS, stores the pictures of accounts on our PDS, and scores content for moderation, as described above.
-- **Bunny.net** serves pictures through its CDN and stores our backups.
+- **Cloudflare** carries all traffic to `grain.social`, so it handles your IP address. It also runs our DNS, stores the pictures of accounts on our PDS, and scores content for moderation with Workers AI, as described above.
+- **Bunny.net** serves pictures through its CDN, stores our backups, and converts and serves story clips through Bunny Stream, as described under Video stories.
+- **Bluesky's moderation service** publishes the takedowns and labels that Grain follows, as described under Moderation.
 - **Apple** and **Google** deliver push notifications.
 - **OpenStreetMap's Nominatim** names the place where a photo was taken.
 - **Resend** sends email for accounts on our PDS.
@@ -132,11 +157,13 @@ We do not serve ads, use third-party tracking, or sell user data.
 
 - Records in Grain's index: until they're deleted from your PDS, or your account is deleted.
 - Pictures in our CDN: up to a year. We purge them sooner when they're deleted or taken down.
+- Story clips at Bunny Stream: until the story is deleted or taken down, or your account is deleted or taken down.
+- Copies of story clips on Grain's servers: up to 24 hours.
 - Story views: a week.
 - Logs: up to 30 days.
 - Backups: taken nightly and kept for 14 days.
 - Picture fingerprints: while a post in Grain's index shows the picture.
-- Reports, labels, takedowns and moderation scores: kept, as described under Moderation.
+- Reports, labels, hides, takedowns and moderation scores: kept, as described under Moderation.
 
 ## Deleting your account
 
