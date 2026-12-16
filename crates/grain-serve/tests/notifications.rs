@@ -587,6 +587,50 @@ async fn preferences_turn_a_kind_off_or_keep_it_to_follows() {
 }
 
 #[tokio::test]
+async fn the_list_keeps_to_the_reasons_and_the_follows_asked_for() {
+    let w = world().await;
+    w.fixture();
+    let me = w.did.clone();
+    let of = |reason: &str| -> Vec<(String, String)> {
+        pairs(&ALL)
+            .into_iter()
+            .filter(|(r, _)| r == reason)
+            .collect()
+    };
+    assert_eq!(w.listed("?reasons=follow").await, of("follow"));
+    let comments = w
+        .listed("?reasons=reply&reasons=story-comment&reasons=gallery-comment&limit=50")
+        .await;
+    let want: Vec<_> = pairs(&ALL)
+        .into_iter()
+        .filter(|(r, _)| ["reply", "story-comment", "gallery-comment"].contains(&r.as_str()))
+        .collect();
+    assert_eq!(comments, want);
+    assert_eq!(w.listed("?reasons=nothing-such").await, []);
+
+    // Of those the viewer follows alone: none, then Bob's.
+    assert_eq!(w.listed("?priority=true&limit=50").await, []);
+    w.follow(&me, BOB, "bob", &day(1));
+    let bobs: Vec<_> = pairs(&ALL).into_iter().filter(|(_, d)| d == BOB).collect();
+    assert_eq!(w.listed("?priority=true&limit=50").await, bobs);
+    assert_eq!(w.listed("?priority=false&limit=50").await, pairs(&ALL));
+    assert_eq!(
+        w.listed("?priority=true&reasons=follow").await,
+        [("follow".to_string(), BOB.to_string())]
+    );
+
+    // A page of a filtered list runs on from its cursor, filtered still.
+    let (status, first) = w.get_as(&format!("{LIST}?reasons=follow&limit=1")).await;
+    assert_eq!(status, 200, "{first}");
+    assert_eq!(reasons(&first), of("follow")[..1]);
+    let cursor = first["cursor"].as_str().unwrap().replace(':', "%3A");
+    let next = w
+        .listed(&format!("?reasons=follow&limit=1&cursor={cursor}"))
+        .await;
+    assert_eq!(next, of("follow")[1..]);
+}
+
+#[tokio::test]
 async fn preferences_put_are_the_ones_notifications_follow() {
     let w = world().await;
     w.fixture();

@@ -5798,6 +5798,98 @@
   },
   {
     "answer": {
+      "notifications": [
+        {
+          "author": {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+            "did": "did:plc:alice",
+            "displayName": "Alice",
+            "handle": "alice.test"
+          },
+          "createdAt": "{recent}",
+          "indexedAt": "{recent}",
+          "isRead": false,
+          "reason": "follow",
+          "uri": "at://did:plc:alice/social.grain.graph.follow/w2"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.notification.listNotifications?priority=true",
+    "from": "next: the notifications view's People I follow tab (views/grain-notifications.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "notifications": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.notification.listNotifications?reasons=gallery-comment&reasons=story-comment&reasons=reply",
+    "from": "next: the notifications view's Comments tab (views/grain-notifications.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "notifications": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.notification.listNotifications?reasons=gallery-mention&reasons=gallery-comment-mention&reasons=story-mention",
+    "from": "next: the notifications view's Mentions tab (views/grain-notifications.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "notifications": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.notification.listNotifications?reasons=gallery-favorite&reasons=story-favorite&reasons=comment-favorite",
+    "from": "next: the notifications view's Favorites tab (views/grain-notifications.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "notifications": [
+        {
+          "author": {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:bob/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:bob/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
+            "did": "did:plc:bob",
+            "displayName": "Bob",
+            "handle": "bob.test"
+          },
+          "createdAt": "{recent}",
+          "indexedAt": "{recent}",
+          "isRead": false,
+          "reason": "follow",
+          "uri": "at://did:plc:bob/social.grain.graph.follow/w3"
+        },
+        {
+          "author": {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+            "did": "did:plc:alice",
+            "displayName": "Alice",
+            "handle": "alice.test"
+          },
+          "createdAt": "{recent}",
+          "indexedAt": "{recent}",
+          "isRead": false,
+          "reason": "follow",
+          "uri": "at://did:plc:alice/social.grain.graph.follow/w2"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.notification.listNotifications?reasons=follow&reasons=follow-request",
+    "from": "next: the notifications view's Follows tab (views/grain-notifications.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "items": [
         {
           "cid": "{cid}",

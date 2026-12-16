@@ -2124,6 +2124,10 @@
 		"text": "See follow requests",
 		"note": "A link or menu item."
 	},
+	"notifications.settings.label": {
+		"text": "Notification settings",
+		"note": "A gear button's name, read aloud, opening the notifications' settings."
+	},
 	"notifications.signIn": {
 		"text": "Sign in to see your notifications",
 		"note": "Shown to someone signed out, with a sign-in button."
@@ -2135,6 +2139,30 @@
 	"notifications.summary.noun.other": {
 		"text": "notifications",
 		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"notifications.tabs.items.all.label": {
+		"text": "All",
+		"note": "A tab's name: every notification."
+	},
+	"notifications.tabs.items.comments.label": {
+		"text": "Comments",
+		"note": "A tab's name: comments on your galleries and stories, and replies to your comments."
+	},
+	"notifications.tabs.items.favorites.label": {
+		"text": "Favorites",
+		"note": "A tab's name: favorites of your galleries, stories and comments."
+	},
+	"notifications.tabs.items.following.label": {
+		"text": "People I follow",
+		"note": "A tab's name: notifications from accounts you follow alone."
+	},
+	"notifications.tabs.items.follows.label": {
+		"text": "Follows",
+		"note": "A tab's name: new followers and follow requests."
+	},
+	"notifications.tabs.items.mentions.label": {
+		"text": "Mentions",
+		"note": "A tab's name: galleries, comments and stories mentioning you."
 	},
 	"notifications.text.prefix": {
 		"text": "accepted your appeal and removed the ",

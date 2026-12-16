@@ -56,6 +56,10 @@
 //! ([`crate::notification`]) is at or past it, and the unread count is
 //! of those past it.
 //!
+//! The list keeps, as Bluesky's does, to the `reasons` asked for, and
+//! with `priority` to those by accounts the viewer follows: the filters
+//! the notifications screen's tabs ask for.
+//!
 //! # Push
 //!
 //! The same arms answer the other way round, for a record rather than an
@@ -496,11 +500,18 @@ fn of_recipient(way: Way) -> String {
 }
 
 /// A page of `?1`'s notifications, the latest first, from past
-/// `(?2, ?3)`, `?4` of them.
+/// `(?2, ?3)`, `?4` of them: of the reasons the JSON array `?5` names,
+/// or all where it is null, and by accounts `?1` follows alone where
+/// `?6` is 1.
 pub fn list_sql() -> String {
     format!(
-        "SELECT uri, did, created_at, sort_at, reason, on_uri, text, reply_text
-         FROM ({}) WHERE (sort_at, uri) < (?2, ?3) ORDER BY sort_at DESC, uri DESC LIMIT ?4",
+        "SELECT listed.uri, listed.did, listed.created_at, listed.sort_at, listed.reason,
+           listed.on_uri, listed.text, listed.reply_text
+         FROM ({}) listed WHERE (listed.sort_at, listed.uri) < (?2, ?3)
+           AND (?5 IS NULL OR listed.reason IN (SELECT value FROM json_each(?5)))
+           AND (?6 = 0 OR EXISTS
+             (SELECT 1 FROM follow o WHERE o.did = ?1 AND o.subject = listed.did))
+         ORDER BY listed.sort_at DESC, listed.uri DESC LIMIT ?4",
         of_recipient(Way::InApp)
     )
 }
@@ -633,14 +644,20 @@ fn private_story(r: &Reader, viewer: &str, uri: &str) -> rusqlite::Result<Option
 }
 
 /// `social.grain.notification.listNotifications`: a page of the viewer's
-/// notifications, the latest first, each said read or not.
+/// notifications, the latest first, each said read or not; of the
+/// `reasons` given alone, and with `priority` of the accounts the viewer
+/// follows alone, as Bluesky's filters them.
 pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let viewer = r.signed_in()?;
     let limit = p.limit();
     let (at, after) = p.after(false)?;
+    let reasons = p.all("reasons");
+    let reasons = (!reasons.is_empty()).then(|| list(&reasons));
+    let priority = p.flag("priority").unwrap_or(false);
     let seen = seen(r.db, viewer)?;
     let mut stmt = r.db.prepare_cached(&list_sql())?;
-    let rows = stmt.query_map(params![viewer, at, after, (limit + 1) as i64], |row| {
+    let args = params![viewer, at, after, (limit + 1) as i64, reasons, priority];
+    let rows = stmt.query_map(args, |row| {
         Ok(Found {
             uri: row.get(0)?,
             did: row.get(1)?,

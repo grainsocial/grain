@@ -4,7 +4,7 @@
 	"method": "social.grain.notification.listNotifications",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Your Grain notifications, the latest first, favorites and follows grouped, and Grain's word on your reports and your account; signed in only (params: { limit?: 1 to 100 })",
+	"description": "Your Grain notifications, the latest first, favorites and follows grouped; signed in only (params: { limit?: 1 to 100, reasons?: [reason], priority?: true, by those you follow })",
 	"launch": [
 		{
 			"title": {
@@ -65,131 +65,229 @@
 			},
 			"children": [
 				{
+					"component": "Bar",
+					"children": [
+						{
+							"component": "Link",
+							"props": {
+								"label": {
+									"$w": "notifications.settings.label"
+								},
+								"icon": "settings",
+								"open": {
+									"query": "social.grain.actor.getPreferences",
+									"at": "notifications"
+								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Tabs",
+					"props": {
+						"style": "pills",
+						"items": [
+							{
+								"label": {
+									"$w": "notifications.tabs.items.all.label"
+								},
+								"open": {
+									"query": "social.grain.notification.listNotifications"
+								}
+							},
+							{
+								"label": {
+									"$w": "notifications.tabs.items.following.label"
+								},
+								"open": {
+									"query": "social.grain.notification.listNotifications",
+									"params": {
+										"priority": true
+									}
+								}
+							},
+							{
+								"label": {
+									"$w": "notifications.tabs.items.comments.label"
+								},
+								"open": {
+									"query": "social.grain.notification.listNotifications",
+									"params": {
+										"reasons": ["gallery-comment", "story-comment", "reply"]
+									}
+								}
+							},
+							{
+								"label": {
+									"$w": "notifications.tabs.items.mentions.label"
+								},
+								"open": {
+									"query": "social.grain.notification.listNotifications",
+									"params": {
+										"reasons": ["gallery-mention", "gallery-comment-mention", "story-mention"]
+									}
+								}
+							},
+							{
+								"label": {
+									"$w": "notifications.tabs.items.favorites.label"
+								},
+								"open": {
+									"query": "social.grain.notification.listNotifications",
+									"params": {
+										"reasons": ["gallery-favorite", "story-favorite", "comment-favorite"]
+									}
+								}
+							},
+							{
+								"label": {
+									"$w": "notifications.tabs.items.follows.label"
+								},
+								"open": {
+									"query": "social.grain.notification.listNotifications",
+									"params": {
+										"reasons": ["follow", "follow-request"]
+									}
+								}
+							}
+						]
+					}
+				},
+				{
 					"component": "Stack",
 					"props": {
-						"when": "joins.invites.invites",
-						"gap": "sm"
+						"unless": "params.priority"
 					},
 					"children": [
 						{
-							"component": "List",
+							"component": "Stack",
 							"props": {
-								"title": {
-									"$w": "notifications.invites.title"
-								},
-								"style": "rows",
-								"items": {
-									"$": "joins.invites.invites"
-								},
-								"where": {
-									"group.did": {
-										"$not": {
-											"$in": ["joins.prefs.preferences.@dismissedInvitesPref.items", "group"]
-										}
-									}
-								},
-								"open": {
-									"$": "group.did"
-								}
+								"when": "joins.invites.invites",
+								"unless": "params.reasons",
+								"gap": "sm"
 							},
 							"children": [
 								{
-									"component": "Row",
+									"component": "List",
 									"props": {
-										"gap": "sm",
-										"align": "center"
+										"title": {
+											"$w": "notifications.invites.title"
+										},
+										"style": "rows",
+										"items": {
+											"$": "joins.invites.invites"
+										},
+										"where": {
+											"group.did": {
+												"$not": {
+													"$in": ["joins.prefs.preferences.@dismissedInvitesPref.items", "group"]
+												}
+											}
+										},
+										"open": {
+											"$": "group.did"
+										}
 									},
 									"children": [
 										{
-											"component": "Image",
+											"component": "Row",
 											"props": {
-												"src": {
-													"$": "group.avatar"
-												},
-												"alt": {
-													"$": "group.handle"
-												},
-												"size": "face"
-											}
-										},
-										{
-											"component": "Stack",
-											"props": {
-												"gap": "xs"
+												"gap": "sm",
+												"align": "center"
 											},
 											"children": [
 												{
-													"component": "Text",
+													"component": "Image",
 													"props": {
-														"value": {
-															"$w": "notifications.invitedJoin.value",
-															"displayName": {
-																"$": ["group.displayName", "group.handle"]
-															}
+														"src": {
+															"$": "group.avatar"
 														},
-														"style": "strong"
+														"alt": {
+															"$": "group.handle"
+														},
+														"size": "face"
 													}
 												},
 												{
-													"component": "Text",
+													"component": "Stack",
 													"props": {
-														"value": {
-															"$": "message"
-														},
-														"style": "quote"
-													}
-												},
-												{
-													"component": "Row",
-													"props": {
-														"gap": "sm"
+														"gap": "xs"
 													},
 													"children": [
 														{
-															"component": "Action",
+															"component": "Text",
 															"props": {
-																"label": {
-																	"$w": "notifications.accept.label"
+																"value": {
+																	"$w": "notifications.invitedJoin.value",
+																	"displayName": {
+																		"$": ["group.displayName", "group.handle"]
+																	}
 																},
-																"style": "button",
-																"reload": true,
-																"call": {
-																	"method": "org.atgrp.requestJoin",
-																	"service": "did:web:groups.grain.social#atgrp",
-																	"input": {
-																		"group": {
-																			"$": "group.did"
+																"style": "strong"
+															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "message"
+																},
+																"style": "quote"
+															}
+														},
+														{
+															"component": "Row",
+															"props": {
+																"gap": "sm"
+															},
+															"children": [
+																{
+																	"component": "Action",
+																	"props": {
+																		"label": {
+																			"$w": "notifications.accept.label"
+																		},
+																		"style": "button",
+																		"reload": true,
+																		"call": {
+																			"method": "org.atgrp.requestJoin",
+																			"service": "did:web:groups.grain.social#atgrp",
+																			"input": {
+																				"group": {
+																					"$": "group.did"
+																				}
+																			},
+																			"then": {
+																				"method": "social.grain.group.refreshStanding",
+																				"service": "did:web:grain.social#grain_appview",
+																				"input": {
+																					"group": {
+																						"$input": "group"
+																					}
+																				}
+																			}
 																		}
-																	},
-																	"then": {
-																		"method": "social.grain.group.refreshStanding",
-																		"service": "did:web:grain.social#grain_appview",
-																		"input": {
-																			"group": {
-																				"$input": "group"
+																	}
+																},
+																{
+																	"component": "Action",
+																	"props": {
+																		"label": {
+																			"$w": "notifications.dismiss.label"
+																		},
+																		"reload": true,
+																		"call": {
+																			"method": "social.grain.group.dismissInvite",
+																			"service": "did:web:grain.social#grain_appview",
+																			"input": {
+																				"group": {
+																					"$": "group.did"
+																				}
 																			}
 																		}
 																	}
 																}
-															}
-														},
-														{
-															"component": "Action",
-															"props": {
-																"label": {
-																	"$w": "notifications.dismiss.label"
-																},
-																"reload": true,
-																"call": {
-																	"method": "social.grain.group.dismissInvite",
-																	"service": "did:web:grain.social#grain_appview",
-																	"input": {
-																		"group": {
-																			"$": "group.did"
-																		}
-																	}
-																}
-															}
+															]
 														}
 													]
 												}
@@ -239,7 +337,7 @@
 							"component": "Row",
 							"props": {
 								"gap": "sm",
-								"align": "center"
+								"align": "start"
 							},
 							"children": [
 								{
@@ -663,20 +761,55 @@
 																	"component": "Text",
 																	"props": {
 																		"value": {
-																			"$": "commentText"
-																		},
-																		"style": "muted",
-																		"clamp": 3
-																	}
-																},
-																{
-																	"component": "Text",
-																	"props": {
-																		"value": {
 																			"$": "replyToText"
 																		},
 																		"style": "quote"
 																	}
+																},
+																{
+																	"component": "Stack",
+																	"props": {
+																		"where": {
+																			"reason": {
+																				"$is": "comment-favorite"
+																			}
+																		}
+																	},
+																	"children": [
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": "commentText"
+																				},
+																				"style": "muted",
+																				"clamp": 3
+																			}
+																		}
+																	]
+																},
+																{
+																	"component": "Stack",
+																	"props": {
+																		"where": {
+																			"reason": {
+																				"$not": {
+																					"$is": "comment-favorite"
+																				}
+																			}
+																		}
+																	},
+																	"children": [
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": "commentText"
+																				},
+																				"clamp": 8
+																			}
+																		}
+																	]
 																}
 															]
 														},
@@ -749,6 +882,14 @@
 																	}
 																},
 																"style": "muted"
+															}
+														},
+														{
+															"component": "Time",
+															"props": {
+																"value": {
+																	"$": "createdAt"
+																}
 															}
 														},
 														{
@@ -853,7 +994,7 @@
 	},
 	"parts": {
 		"byline": {
-			"description": "Who did it, and others with them, what they did and when, on one line: grain's notices' words filled in at notice",
+			"description": "Who did it, and others with them, and what they did, on one line, as Bluesky's notifications say it: grain's notices' words filled in at notice",
 			"layout": {
 				"component": "Row",
 				"props": {
@@ -952,14 +1093,6 @@
 						"component": "Slot",
 						"props": {
 							"name": "notice"
-						}
-					},
-					{
-						"component": "Time",
-						"props": {
-							"value": {
-								"$": "createdAt"
-							}
 						}
 					}
 				]
