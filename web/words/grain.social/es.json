@@ -327,6 +327,7 @@
 	"feed.favorited.others": "otras personas que sigues",
 	"feed.follow.done": "Siguiendo",
 	"feed.follow.label": "Seguir",
+	"feed.galleries.title": "Galerías",
 	"feed.gallery.like": "Favorito",
 	"feed.givePicture.value": "Pon una foto del perfil a {displayName}",
 	"feed.groupPictureHelpsPeople.value": "Una foto del perfil ayuda a reconocer el grupo en Explorar y junto a sus galerías. Se añade en el servidor del grupo.",

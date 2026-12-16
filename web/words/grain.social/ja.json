@@ -305,6 +305,7 @@
 	"feed.favorited.others": "ほかフォロー中の人",
 	"feed.follow.done": "フォロー中",
 	"feed.follow.label": "フォローする",
+	"feed.galleries.title": "ギャラリー",
 	"feed.gallery.like": "お気に入り",
 	"feed.givePicture.value": "{displayName}にプロフィール写真を設定しましょう",
 	"feed.groupPictureHelpsPeople.value": "プロフィール写真があると、発見タブやギャラリーの横でグループを見つけやすくなります。グループホストで追加できます。",

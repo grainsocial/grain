@@ -327,6 +327,7 @@
 	"feed.favorited.others": "d’autres personnes que vous suivez",
 	"feed.follow.done": "Suivi",
 	"feed.follow.label": "Suivre",
+	"feed.galleries.title": "Galeries",
 	"feed.gallery.like": "Ajouter aux favoris",
 	"feed.givePicture.value": "Ajouter une photo de profil à {displayName}",
 	"feed.groupPictureHelpsPeople.value": "Une photo de profil aide à repérer le groupe dans Explorer et à côté de ses galeries. Vous l’ajoutez sur l’hébergeur du groupe.",

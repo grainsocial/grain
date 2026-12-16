@@ -1044,6 +1044,10 @@
 		"text": "Follow",
 		"note": "A button that acts at once."
 	},
+	"feed.galleries.title": {
+		"text": "Galleries",
+		"note": "The title over an account's or a group's galleries, as a feed, opened from its profile."
+	},
 	"feed.gallery.like": {
 		"text": "Favorite",
 		"note": "The label of a favorite button."

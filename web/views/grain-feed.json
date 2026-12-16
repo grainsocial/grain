@@ -960,7 +960,19 @@
 														}
 													],
 													"props": {
-														"when": "me"
+														"when": "me",
+														"unless": "params.actor"
+													}
+												},
+												{
+													"component": "Bar",
+													"props": {
+														"title": [
+															{
+																"$w": "feed.galleries.title"
+															}
+														],
+														"when": "params.actor"
 													}
 												}
 											]
