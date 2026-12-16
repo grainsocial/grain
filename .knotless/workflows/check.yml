@@ -2,7 +2,9 @@
 # lint` runs them; test.yml runs the tests, and web.yml checks the web.
 #
 # The build, the registry and the toolchain's components are kept between
-# runs, so a push builds only what it changed.
+# runs, and each file the kept build saw unchanged is given back its time
+# then (harness/mtimes.mjs, on Node, kept in /opt/node), so clippy lints
+# only the crates a change touches: none, for a change to no Rust.
 image: rust:1.98
 runners: [runner.knotless.dev]
 # A pre-flight: the merge queue takes a pull into a batch only once this
@@ -14,7 +16,7 @@ queue: first
 on:
   push: { refs: [refs/heads/main, refs/heads/feature/*] }
   pull: { base: [refs/heads/main, refs/heads/feature/*] }
-cache: [target, /usr/local/cargo/registry, /usr/local/rustup]
+cache: [target, /usr/local/cargo/registry, /usr/local/rustup, /opt/node]
 steps:
   # grain's previous server is named nowhere: the rest describes grain on
   # its own terms. The pattern is bracketed so that this file does not
@@ -30,5 +32,11 @@ steps:
         0) echo "named, above"; exit 1 ;;
         *) echo "git grep could not search the checkout"; exit 2 ;;
       esac
+  # As test.yml has it: without it a fresh checkout makes every file new,
+  # and clippy lints every workspace crate again, 10 to 16 s a run.
+  - uses: chadtmiller.com/steps/node@1
+    with: { version: 24.22.1 }
+  - name: mtimes
+    run: /opt/node/bin/node harness/mtimes.mjs target/mtimes.json
   # cargo fmt --check, then clippy over the workspace, warnings denied.
   - uses: chadtmiller.com/steps/rust-lint@1
