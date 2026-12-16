@@ -154,6 +154,13 @@ group: an admin approving it at the console, its reads of the meta (`about`,
 pool spaces, its sync, labels and narrowing, and dave reading his `inbox`
 space (`at:space/<dave>/org.atgrp.inbox/self`), made by his app if missing.
 
+`node harness/close-friends-check.mjs` needs no world: it starts two PDSes
+of its own and asks them what close friends as a memberspace leans on, as
+`docs/close-friends.md` has it (whether a member learns the list, who the
+writer set names, a member removed, a video's blob, a member on the other
+PDS, Grain's own delegation token, and the shape Grain builds, Grain its
+only reader and friends members who only write).
+
 ### Walking every group screen
 
 `node harness/groups-walk.mjs [--out <dir>]` (with a freshly seeded world up,

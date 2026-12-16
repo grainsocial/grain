@@ -45,7 +45,8 @@ fn hud_says_each_gated_flags_state() {
                     all: false,
                     dids: vec![BOB.into()]
                 }
-            )
+            ),
+            (CLOSE_FRIENDS, State::default())
         ]
     );
     // One HUD does not declare is off: another app's is not Grain's.
@@ -53,6 +54,7 @@ fn hud_says_each_gated_flags_state() {
     let off = [
         (MODERATION_INBOX, State::default()),
         (PRIVATE_ACCOUNTS, State::default()),
+        (CLOSE_FRIENDS, State::default()),
     ];
     assert_eq!(undeclared, off);
     let all = read(&answer(&[("grain.social", MODERATION_INBOX, true, &[])])).unwrap();

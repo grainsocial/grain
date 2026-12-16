@@ -17,6 +17,7 @@ use crate::spaces::chat::{Person, World, q, with_videos, world};
 use grain::env::{Ctx, Env};
 use grain_serve::cdn::Cdn;
 use grain_serve::index::Index;
+use grain_serve::private::Kind;
 use grain_serve::video::{Keeper, MOST_BYTES};
 use grain_serve::{App, Settings};
 use serde_json::{Value, json};
@@ -706,20 +707,26 @@ async fn what_goes_or_is_taken_down_is_deleted_at_bunny() {
     // A private account's records taken down in its space, then one's
     // story there, and a space forgotten.
     m.index
-        .take_down_private(carol, carol, "did:plc:admin", true)
+        .take_down_private(Kind::Private, carol, carol, "did:plc:admin", true)
         .unwrap();
     gone(&[4], &mut want);
     m.bunny
         .until("taken down there", |b| b.deleted() == want)
         .await;
     m.index
-        .take_down_private(dave, &space(dave, dave, "s1"), "did:plc:admin", true)
+        .take_down_private(
+            Kind::Private,
+            dave,
+            &space(dave, dave, "s1"),
+            "did:plc:admin",
+            true,
+        )
         .unwrap();
     gone(&[5], &mut want);
     m.bunny
         .until("its story taken down", |b| b.deleted() == want)
         .await;
-    m.index.forget_private(dave).unwrap();
+    m.index.forget_private(Kind::Private, dave).unwrap();
     gone(&[6], &mut want);
     m.bunny.until("forgotten", |b| b.deleted() == want).await;
     // An account taken down: what is left of it.
@@ -766,13 +773,25 @@ async fn what_goes_or_is_taken_down_is_deleted_at_bunny() {
         created_at: value["createdAt"].as_str().unwrap().into(),
     };
     m.index
-        .keep_private_repo(frank, frank, None, Records::Whole(vec![record]))
+        .keep_private_repo(
+            Kind::Private,
+            frank,
+            frank,
+            None,
+            Records::Whole(vec![record]),
+        )
         .unwrap();
     // Told of it, the keeper finds Bunny holds its clip already.
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(m.bunny.deleted(), want);
     m.index
-        .keep_private_repo(frank, frank, None, Records::Whole(Vec::new()))
+        .keep_private_repo(
+            Kind::Private,
+            frank,
+            frank,
+            None,
+            Records::Whole(Vec::new()),
+        )
         .unwrap();
     gone(&[9], &mut want);
     m.bunny

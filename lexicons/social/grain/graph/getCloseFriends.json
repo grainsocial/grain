@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.graph.getCloseFriends",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "The viewer's close friends: the members writing and not reading of the viewer's close friends space (social.grain.closeFriends), other than Grain's moderation account, as Grain last read its published member list, shown, by DID. None where the viewer has no such space Grain holds. The viewer adds a friend with HUD's members (putMembers, the friend writing and not reading; making the space first, with Grain's appview reading and Grain's moderation account writing, where there is none) and takes one off with removeMembers, then calls social.grain.sync.refreshRecords with the space's at:space/ URI. Requires auth.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
+          "cursor": { "type": "string" }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["friends"],
+          "properties": {
+            "friends": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.actor.defs#profileView" }
+            },
+            "cursor": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -32,12 +32,13 @@ pub fn thread_sql() -> (String, String) {
     )
 }
 
-/// `social.grain.comment.getThread`; of a gallery in a private account's
-/// space, its comments there ([`super::private::thread`]).
+/// `social.grain.comment.getThread`; of a gallery or story in a private
+/// account's space, or a story in a close friends', its comments there
+/// ([`super::private::thread`]).
 pub fn get_thread(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let subject = r.record_uri(p, "subject")?;
-    if let Some((account, _)) = super::private::gallery_of(&subject) {
-        return super::private::thread(r, p, &account, &subject);
+    if let Some((kind, account)) = super::private::threaded(&subject) {
+        return super::private::thread(r, p, kind, &account, &subject);
     }
     let limit = p.limit();
     let (at, after) = p.after(true)?;

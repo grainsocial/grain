@@ -331,8 +331,9 @@ pub fn revision(update: &SpaceUpdate) -> Option<&str> {
 
 /// The notify endpoint of `app`, if it reads spaces (it reads groups):
 /// notices taken for spaces whose token is [`Syncer::token`], each read
-/// apart, a conversation's by [`crate::chat::sync::apply`], a private
-/// account's by [`crate::private::sync::apply`], any other's by
+/// apart, a private account's or a close friends' by
+/// [`crate::private::sync::apply`], a conversation's by
+/// [`crate::chat::sync::apply`], any other's by
 /// [`crate::groups::notify::apply`].
 pub fn notifications(app: &Arc<App>) -> Option<Notifications> {
     let syncer = app.groups.as_ref()?.spaces.clone();
@@ -343,14 +344,14 @@ pub fn notifications(app: &Arc<App>) -> Option<Notifications> {
         async move {
             tokio::spawn(async move {
                 let space = told.space.to_string();
-                let applied = match told.space.kind.as_str() {
-                    crate::chat::KIND => {
+                let applied = match crate::private::Kind::of(&told.space) {
+                    Some(kind) => {
+                        crate::private::sync::apply(&app, kind, &told.space, &told.update).await
+                    }
+                    None if told.space.kind == crate::chat::KIND => {
                         crate::chat::sync::apply(&app, &told.space, &told.update).await
                     }
-                    crate::private::KIND => {
-                        crate::private::sync::apply(&app, &told.space, &told.update).await
-                    }
-                    _ => crate::groups::notify::apply(&app, &told.space, &told.update).await,
+                    None => crate::groups::notify::apply(&app, &told.space, &told.update).await,
                 };
                 if let Err(e) = applied {
                     tracing::info!(%space, error = %format!("{e:#}"), "a space's notice failed to apply");

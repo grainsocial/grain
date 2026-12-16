@@ -5,19 +5,22 @@
 //! space; its followers approved into its member list, writing their
 //! favorites and comments there; and grain-serve reading it as a member
 //! under its own DID, as it reads a conversation, in the world
-//! [`super::chat`] makes. Every answer goes through `common`, so
-//! `harness/answers.mjs` holds it to its lexicon.
+//! [`super::chat`] makes; and an account's close friends, a second space
+//! of its own read by the same code ([`friends`]). Every answer goes
+//! through `common`, so `harness/answers.mjs` holds it to its lexicon.
 
 mod classified;
 mod csam;
 mod feeds;
 mod followers;
+mod friends;
 mod notices;
 mod reads;
 mod stories;
 
 use super::chat::{Person, World, eventually, moderated, q, world};
 use grain_serve::flags::{GATED, PRIVATE_ACCOUNTS, State};
+use grain_serve::private::Kind;
 use serde_json::{Value, json};
 
 const KIND: &str = "social.grain.actor.private";
@@ -93,7 +96,11 @@ fn comment(subject: &str, text: &str) -> Value {
 /// What counts in `who`'s space as grain-serve keeps it: each record's
 /// author and collection, by author, collection and key.
 fn counted(w: &World, who: &Person) -> Vec<(String, String)> {
-    let held = w.index.private_records(&who.did).unwrap().into_iter();
+    let held = w
+        .index
+        .private_records(Kind::Private, &who.did)
+        .unwrap()
+        .into_iter();
     held.map(|(did, r)| (did, r.collection)).collect()
 }
 
@@ -130,7 +137,7 @@ async fn a_private_account_is_read_as_grain_and_counts_what_its_followers_may_wr
     // it.
     let held = w
         .index
-        .private_space(&alice.did)
+        .private_space(Kind::Private, &alice.did)
         .unwrap()
         .expect("learnt of");
     assert!(held.published && held.refused_at.is_none(), "{held:?}");
@@ -146,7 +153,11 @@ async fn a_private_account_is_read_as_grain_and_counts_what_its_followers_may_wr
     );
     approve(&w, &alice, &space, &bob).await;
     assert_eq!(requests(&w, &alice).await, [carol.did.as_str()]);
-    let held = w.index.private_space(&alice.did).unwrap().unwrap();
+    let held = w
+        .index
+        .private_space(Kind::Private, &alice.did)
+        .unwrap()
+        .unwrap();
     assert!(held.members.iter().any(|m| m.did == bob.did && m.write));
 
     // alice's gallery, and bob's favorite and comment of it, count; bob's
@@ -193,7 +204,7 @@ async fn a_private_account_is_read_as_grain_and_counts_what_its_followers_may_wr
     let mut want = counts.to_vec();
     want.sort();
     assert_eq!(found, want);
-    let subjects = w.index.private_records(&alice.did).unwrap();
+    let subjects = w.index.private_records(Kind::Private, &alice.did).unwrap();
     let subjects = subjects.iter().filter_map(|(_, r)| r.subject.clone());
     assert!(subjects.into_iter().all(|s| s == rides));
 
@@ -217,7 +228,8 @@ async fn a_private_account_is_read_as_grain_and_counts_what_its_followers_may_wr
     grain_serve::private::sync::all(&w.app).await;
     w.index.private_authority_moved(&alice.did).unwrap();
     grain_serve::private::sync::anew(&w.app).await;
-    assert!(w.index.private_spaces_anew().unwrap().is_empty());
+    let anew = w.index.private_spaces_anew(Kind::Private).unwrap();
+    assert!(anew.is_empty());
     assert_eq!(counted(&w, &alice).len(), 4);
 
     // alice takes bob out (Remove follower): his records no longer count,
@@ -240,13 +252,20 @@ async fn a_private_account_is_read_as_grain_and_counts_what_its_followers_may_wr
 
 /// The accounts `who`'s member list names, as the index keeps it.
 fn named(w: &World, who: &Person) -> Vec<String> {
-    let held = w.index.private_space(&who.did).unwrap().unwrap();
+    let held = w
+        .index
+        .private_space(Kind::Private, &who.did)
+        .unwrap()
+        .unwrap();
     held.members.into_iter().map(|m| m.did).collect()
 }
 
 /// Where grain-serve's read of `who`'s space came to.
 fn synced(w: &World, who: &Person) -> grain_serve::index::private::Synced {
-    w.index.private_synced(&who.did).unwrap().unwrap()
+    w.index
+        .private_synced(Kind::Private, &who.did)
+        .unwrap()
+        .unwrap()
 }
 
 #[tokio::test]
@@ -282,7 +301,10 @@ async fn a_member_list_is_read_by_what_changed_and_whole_when_it_must_be() {
     );
     let approved = synced(&w, &alice).members.unwrap();
     assert_ne!(approved.rev, at.rev);
-    assert!(w.index.sees_private(&alice.did, Some(&bob.did)).unwrap());
+    let sees = w
+        .index
+        .sees_private(Kind::Private, &alice.did, Some(&bob.did));
+    assert!(sees.unwrap());
 
     // Removed, bob alone is taken off, and denied: no request again.
     let off = json!({"space": space, "dids": [bob.did]});
@@ -351,7 +373,10 @@ async fn a_member_list_is_read_by_what_changed_and_whole_when_it_must_be() {
     w.index.private_authority_moved(&alice.did).unwrap();
     grain_serve::private::sync::anew(&w.app).await;
     assert!(!named(&w, &alice).iter().any(|d| d == stray), "read whole");
-    assert!(w.index.sees_private(&alice.did, Some(&carol.did)).unwrap());
+    let sees = w
+        .index
+        .sees_private(Kind::Private, &alice.did, Some(&carol.did));
+    assert!(sees.unwrap());
 }
 
 #[tokio::test]
@@ -454,7 +479,8 @@ async fn follow_requests_are_denied_until_followed_anew_and_gated_by_the_flag() 
     assert!(requests(&w, &alice).await.is_empty());
     let (status, _) = w.post(&alice, DENY, json!({"subject": carol.did})).await;
     assert_eq!(status, 400);
-    assert!(w.index.private_space(&alice.did).unwrap().is_some());
+    let held = w.index.private_space(Kind::Private, &alice.did).unwrap();
+    assert!(held.is_some());
     let on = State {
         all: false,
         dids: vec![alice.did.clone()],
@@ -486,7 +512,11 @@ async fn a_space_deleted_is_forgotten_and_one_refused_hidden() {
     w.at_pds(&carol, "com.atproto.server.deactivateAccount", json!({}))
         .await;
     grain_serve::private::sync::all(&w.app).await;
-    let kept = w.index.private_space(&bob.did).unwrap().unwrap();
+    let kept = w
+        .index
+        .private_space(Kind::Private, &bob.did)
+        .unwrap()
+        .unwrap();
     assert!(kept.refused_at.is_none(), "{kept:?}");
     let liked = write(&w, &alice, &his, "social.grain.favorite", favorite(&rides)).await;
     refresh(&w, &alice, &liked).await;
@@ -500,7 +530,10 @@ async fn a_space_deleted_is_forgotten_and_one_refused_hidden() {
     )
     .await;
     eventually("alice's space forgotten", async || {
-        w.index.private_space(&alice.did).unwrap().is_none()
+        w.index
+            .private_space(Kind::Private, &alice.did)
+            .unwrap()
+            .is_none()
     })
     .await;
     assert!(!w.index.is_private(&alice.did).unwrap());
@@ -513,7 +546,11 @@ async fn a_space_deleted_is_forgotten_and_one_refused_hidden() {
         .await;
     refresh(&w, &alice, &liked).await;
     grain_serve::private::sync::all(&w.app).await;
-    let kept = w.index.private_space(&bob.did).unwrap().expect("kept");
+    let kept = w
+        .index
+        .private_space(Kind::Private, &bob.did)
+        .unwrap()
+        .expect("kept");
     assert!(kept.refused_at.is_some());
     assert!(!w.index.is_private(&bob.did).unwrap());
     w.index.read(|db| {
@@ -521,12 +558,14 @@ async fn a_space_deleted_is_forgotten_and_one_refused_hidden() {
         db.execute(sql, [&bob.did]).unwrap()
     });
     grain_serve::private::sync::all(&w.app).await;
-    assert_eq!(w.index.private_space(&bob.did).unwrap(), None, "forgotten");
+    let held = w.index.private_space(Kind::Private, &bob.did).unwrap();
+    assert_eq!(held, None, "forgotten");
 
     // A notice of a space grain-serve holds not reads nothing.
     let lapsed = json!({"$type": "com.atproto.space.notifySpaceUpdate#registrationExpired", "spaceRev": grain::keys::tid()});
     assert_eq!(w.notice(&his, lapsed).await, 200);
-    assert_eq!(w.index.private_space(&bob.did).unwrap(), None);
+    let held = w.index.private_space(Kind::Private, &bob.did).unwrap();
+    assert_eq!(held, None);
 }
 
 #[tokio::test]
@@ -542,15 +581,29 @@ async fn spaces_out_of_reach_are_left_or_hidden() {
     let nobody = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
     let unreachable = "did:web:localhost%3A1";
     for did in [nobody, unreachable] {
-        let kept = w
-            .index
-            .keep_private(did, "https://pds.test", true, &[member(did)], None, false);
+        let kept = w.index.keep_private(
+            Kind::Private,
+            did,
+            "https://pds.test",
+            true,
+            &[member(did)],
+            None,
+            false,
+        );
         kept.unwrap();
     }
     grain_serve::private::sync::all(&w.app).await;
-    let lost = w.index.private_space(nobody).unwrap().unwrap();
+    let lost = w
+        .index
+        .private_space(Kind::Private, nobody)
+        .unwrap()
+        .unwrap();
     assert!(lost.refused_at.is_some(), "{lost:?}");
-    let away = w.index.private_space(unreachable).unwrap().unwrap();
+    let away = w
+        .index
+        .private_space(Kind::Private, unreachable)
+        .unwrap()
+        .unwrap();
     assert!(away.refused_at.is_none(), "{away:?}");
 }
 
@@ -767,7 +820,8 @@ async fn a_private_gallery_and_an_accounts_records_in_spaces_are_planned_for_del
         counted(&w, &alice),
         [(bob.did.clone(), "social.grain.comment".to_string())]
     );
-    assert!(w.index.private_space(&alice.did).unwrap().is_some());
+    let held = w.index.private_space(Kind::Private, &alice.did).unwrap();
+    assert!(held.is_some());
     assert_eq!(
         counted(&w, &carol),
         [(carol.did.clone(), GALLERY.to_string())]
@@ -904,7 +958,9 @@ async fn takedowns_and_labels_hide_private_records_and_reports_keep_them() {
 
     // bob reports her gallery: kept with its photo, which her deleting it
     // erases nothing of.
-    let held = w.index.private_held(&alice.did, &alice.did, GALLERY, &g);
+    let held = w
+        .index
+        .private_held(Kind::Private, &alice.did, &alice.did, GALLERY, &g);
     let reported = json!({"$type": RECORD_REF, "uri": rides, "cid": held.unwrap().unwrap().cid});
     let (status, filed) = w.report(&bob, &reported).await;
     assert_eq!(status, 200, "{filed}");
@@ -913,7 +969,9 @@ async fn takedowns_and_labels_hide_private_records_and_reports_keep_them() {
     w.at_pds(&alice, "com.atproto.space.deleteRecord", gone)
         .await;
     refresh(&w, &alice, &rides).await;
-    let held = w.index.private_held(&alice.did, &alice.did, GALLERY, &g);
+    let held = w
+        .index
+        .private_held(Kind::Private, &alice.did, &alice.did, GALLERY, &g);
     assert!(held.unwrap().is_none(), "deleted");
     let path = format!("{GET_REPORT}?id={}", filed["id"]);
     let report = w.ok(admin, &path).await["report"].clone();
@@ -958,7 +1016,8 @@ async fn takedowns_and_labels_hide_private_records_and_reports_keep_them() {
     let resolve = json!({"id": filed["id"], "action": "resolve"});
     let (status, out) = w.post(admin, RESOLVE_REPORT, resolve).await;
     assert_eq!(status, 200, "{out}");
-    assert!(w.index.private_taken_down(&alice.did, &said).unwrap());
+    let taken = w.index.private_taken_down(Kind::Private, &alice.did, &said);
+    assert!(taken.unwrap());
     let labels = w
         .served
         .get("/xrpc/com.atproto.label.queryLabels?uriPatterns=*")

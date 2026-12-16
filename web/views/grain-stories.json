@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.51.4/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.52.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.story.getStories",
 	"app": "Grain",
@@ -50,6 +50,12 @@
 					},
 					"limit": 6
 				},
+				"mine": "params.actor"
+			},
+			{
+				"as": "support",
+				"query": "social.grain.server.getSpaceSupport",
+				"params": {},
 				"mine": "params.actor"
 			}
 		],
@@ -147,6 +153,10 @@
 				},
 				"commentName": {
 					"$": ["latestComment.author.displayName", "latestComment.author.handle"]
+				},
+				"badge": {
+					"when": "closeFriendsSpace",
+					"label": { "$w": "stories.closeFriends.badge" }
 				},
 				"commentOpen": {
 					"query": "social.grain.comment.getThread",
@@ -317,6 +327,14 @@
 														}
 													}
 												],
+												"sends": [
+													{
+														"label": { "$w": "stories.addStory.closeFriendsSend" },
+														"icon": "star",
+														"tone": "friends",
+														"given": { "closeFriends": { "$root": "joins.support.closeFriends" } }
+													}
+												],
 												"given": {
 													"private": {
 														"$first": [
@@ -342,6 +360,7 @@
 												"writes": [
 													{
 														"each": "photos",
+														"unless": ["closeFriends"],
 														"collection": "social.grain.story",
 														"space": {
 															"type": "social.grain.actor.private",
@@ -377,6 +396,26 @@
 															"createdAt": {
 																"$now": true
 															}
+														}
+													},
+													{
+														"each": "photos",
+														"when": ["closeFriends"],
+														"collection": "social.grain.story",
+														"space": {
+															"type": "social.grain.closeFriends",
+															"at": { "$value": "closeFriends" }
+														},
+														"record": {
+															"media": { "$item": "blob" },
+															"alt": { "$item": "alt" },
+															"aspectRatio": { "$item": "aspectRatio" },
+															"labels": { "$item": "labels" },
+															"location": { "$item": "location" },
+															"address": { "$item": "address" },
+															"links": { "$item": "links" },
+															"video": { "$item": "video" },
+															"createdAt": { "$now": true }
 														}
 													}
 												]
@@ -526,6 +565,14 @@
 														}
 													}
 												],
+												"sends": [
+													{
+														"label": { "$w": "stories.addStory.closeFriendsSend" },
+														"icon": "star",
+														"tone": "friends",
+														"given": { "closeFriends": { "$root": "joins.support.closeFriends" } }
+													}
+												],
 												"given": {
 													"private": {
 														"$first": [
@@ -551,6 +598,7 @@
 												"writes": [
 													{
 														"each": "photos",
+														"unless": ["closeFriends"],
 														"collection": "social.grain.story",
 														"space": {
 															"type": "social.grain.actor.private",
@@ -583,6 +631,25 @@
 															"createdAt": {
 																"$now": true
 															}
+														}
+													},
+													{
+														"each": "photos",
+														"when": ["closeFriends"],
+														"collection": "social.grain.story",
+														"space": {
+															"type": "social.grain.closeFriends",
+															"at": { "$value": "closeFriends" }
+														},
+														"record": {
+															"media": { "$item": "blob" },
+															"alt": { "$item": "alt" },
+															"aspectRatio": { "$item": "aspectRatio" },
+															"labels": { "$item": "labels" },
+															"location": { "$item": "location" },
+															"address": { "$item": "address" },
+															"links": { "$item": "links" },
+															"createdAt": { "$now": true }
 														}
 													}
 												]
@@ -788,36 +855,68 @@
 							}
 						},
 						{
-							"component": "Action",
-							"props": {
-								"label": {
-									"$w": "stories.favorite.label"
-								},
-								"icon": "heart",
-								"done": {
-									"$w": "stories.favorite.done"
-								},
-								"create": {
-									"collection": "social.grain.favorite",
-									"space": {
-										"type": "social.grain.actor.private",
-										"at": {
-											"$": "space"
-										}
-									},
-									"record": {
-										"subject": {
-											"$": "uri"
+							"component": "Stack",
+							"props": { "unless": "closeFriendsSpace" },
+							"children": [
+								{
+									"component": "Action",
+									"props": {
+										"label": {
+											"$w": "stories.favorite.label"
 										},
-										"createdAt": {
-											"$now": true
+										"icon": "heart",
+										"done": {
+											"$w": "stories.favorite.done"
+										},
+										"create": {
+											"collection": "social.grain.favorite",
+											"space": {
+												"type": "social.grain.actor.private",
+												"at": {
+													"$": "space"
+												}
+											},
+											"record": {
+												"subject": {
+													"$": "uri"
+												},
+												"createdAt": {
+													"$now": true
+												}
+											}
+										},
+										"existing": {
+											"$": "viewer.fav"
 										}
 									}
-								},
-								"existing": {
-									"$": "viewer.fav"
 								}
-							}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": { "when": "closeFriendsSpace" },
+							"children": [
+								{
+									"component": "Action",
+									"props": {
+										"label": { "$w": "stories.favorite.label" },
+										"icon": "heart",
+										"done": { "$w": "stories.favorite.done" },
+										"create": {
+											"collection": "social.grain.favorite",
+											"space": {
+												"type": "social.grain.closeFriends",
+												"at": { "$": "closeFriendsSpace" }
+											},
+											"record": {
+												"subject": { "$": "uri" },
+												"createdAt": { "$now": true }
+											}
+										},
+										"existing": { "$": "viewer.fav" }
+									}
+								}
+							]
 						}
 					]
 				},
@@ -826,7 +925,8 @@
 					"props": {
 						"when": {
 							"$kit": ">=0.22.0"
-						}
+						},
+						"unless": "closeFriendsSpace"
 					},
 					"children": [
 						{
@@ -1020,6 +1120,14 @@
 												}
 											}
 										],
+										"sends": [
+											{
+												"label": { "$w": "stories.addStory.closeFriendsSend" },
+												"icon": "star",
+												"tone": "friends",
+												"given": { "closeFriends": { "$": "joins.support.closeFriends" } }
+											}
+										],
 										"given": {
 											"private": {
 												"$first": [
@@ -1045,6 +1153,7 @@
 										"writes": [
 											{
 												"each": "photos",
+												"unless": ["closeFriends"],
 												"collection": "social.grain.story",
 												"space": {
 													"type": "social.grain.actor.private",
@@ -1080,6 +1189,26 @@
 													"createdAt": {
 														"$now": true
 													}
+												}
+											},
+											{
+												"each": "photos",
+												"when": ["closeFriends"],
+												"collection": "social.grain.story",
+												"space": {
+													"type": "social.grain.closeFriends",
+													"at": { "$value": "closeFriends" }
+												},
+												"record": {
+													"media": { "$item": "blob" },
+													"alt": { "$item": "alt" },
+													"aspectRatio": { "$item": "aspectRatio" },
+													"labels": { "$item": "labels" },
+													"location": { "$item": "location" },
+													"address": { "$item": "address" },
+													"links": { "$item": "links" },
+													"video": { "$item": "video" },
+													"createdAt": { "$now": true }
 												}
 											}
 										]
@@ -1230,6 +1359,14 @@
 												}
 											}
 										],
+										"sends": [
+											{
+												"label": { "$w": "stories.addStory.closeFriendsSend" },
+												"icon": "star",
+												"tone": "friends",
+												"given": { "closeFriends": { "$": "joins.support.closeFriends" } }
+											}
+										],
 										"given": {
 											"private": {
 												"$first": [
@@ -1255,6 +1392,7 @@
 										"writes": [
 											{
 												"each": "photos",
+												"unless": ["closeFriends"],
 												"collection": "social.grain.story",
 												"space": {
 													"type": "social.grain.actor.private",
@@ -1287,6 +1425,25 @@
 													"createdAt": {
 														"$now": true
 													}
+												}
+											},
+											{
+												"each": "photos",
+												"when": ["closeFriends"],
+												"collection": "social.grain.story",
+												"space": {
+													"type": "social.grain.closeFriends",
+													"at": { "$value": "closeFriends" }
+												},
+												"record": {
+													"media": { "$item": "blob" },
+													"alt": { "$item": "alt" },
+													"aspectRatio": { "$item": "aspectRatio" },
+													"labels": { "$item": "labels" },
+													"location": { "$item": "location" },
+													"address": { "$item": "address" },
+													"links": { "$item": "links" },
+													"createdAt": { "$now": true }
 												}
 											}
 										]

@@ -27,7 +27,9 @@
 
 use super::Index;
 use super::edge::{IMAGES, image_column, record_images};
+use super::private::Sql;
 use super::records::Json;
+use crate::private::Kind;
 use atproto::blob::BlobRef;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
@@ -44,9 +46,13 @@ pub const FIRST: &str = "1970-01-01T00:00:00.000Z";
 /// any due to be sent again.
 pub const SWEPT: &str = "1970-01-02T00:00:00.000Z";
 
-/// The records of private accounts' spaces, which the sweep reads after
-/// the tables of [`IMAGES`].
-const PRIVATE: &str = "private_record";
+/// The records of private accounts' spaces, and of close friends', which
+/// the sweep reads after the tables of [`IMAGES`]: each kind by the name
+/// its pass is kept under.
+const SPACES: [(&str, Kind); 2] = [
+    ("private_record", Kind::Private),
+    ("friends_record", Kind::CloseFriends),
+];
 
 /// A page of the sweep: the records it read that may carry an image, by
 /// their URIs, how many it read, and where each source it read stands
@@ -104,17 +110,18 @@ const CLIPS_SQL: &str = "SELECT uri, created_at FROM story
   WHERE video IS NOT NULL AND created_at <= ?1 AND (created_at < ?1 OR uri < ?2)
   ORDER BY created_at DESC, uri DESC LIMIT ?3";
 
-/// [`CLIPS_SQL`] of the stories private accounts posted in their spaces,
-/// by their `at:space/` URIs.
-fn private_clips_sql() -> String {
-    let uri = super::private::record_uri("r");
+/// [`CLIPS_SQL`] of the stories accounts posted in their spaces of `kind`,
+/// private accounts' or close friends', by their `at:space/` URIs.
+fn private_clips_sql(kind: Kind) -> String {
+    let uri = kind.record_uri("r");
     let story = super::stories::STORY;
     format!(
-        "SELECT {uri}, r.created_at FROM private_record r
+        "SELECT {uri}, r.created_at FROM {}_record r
          WHERE r.collection = '{story}' AND r.did = r.account
            AND json_extract(r.value, '$.video.file') IS NOT NULL
            AND r.created_at <= ?1 AND (r.created_at < ?1 OR {uri} < ?2)
-         ORDER BY r.created_at DESC, {uri} DESC LIMIT ?3"
+         ORDER BY r.created_at DESC, {uri} DESC LIMIT ?3",
+        kind.name()
     )
 }
 
@@ -196,20 +203,22 @@ pub struct Due {
     pub pdq: String,
 }
 
-/// The value of `did`'s record `collection` `rkey` in `account`'s space,
-/// and its CID.
-const PRIVATE_SQL: &str = "SELECT cid, value FROM private_record
-  WHERE account = ?1 AND did = ?2 AND collection = ?3 AND rkey = ?4";
+/// The value of `did`'s record `collection` `rkey` in `account`'s space of
+/// the kind, and its CID.
+static PRIVATE_SQL: Sql = Sql::new(
+    "SELECT cid, value FROM {t}_record
+  WHERE account = ?1 AND did = ?2 AND collection = ?3 AND rkey = ?4",
+);
 
-/// A record in a private account's space that `uri` names: its CID and
-/// value as the index holds it, and its author.
+/// A record in a private account's space, or a close friends', that `uri`
+/// names: its CID and value as the index holds it, and its author.
 fn private_record(db: &Connection, uri: &str) -> rusqlite::Result<Option<(String, Value, String)>> {
-    let Some(at) = crate::private::moderation::named(uri) else {
+    let Some((kind, at)) = crate::private::moderation::named(uri) else {
         return Ok(None);
     };
     let at_ = params![at.space.authority, at.author, at.collection, at.rkey];
     let found: Option<(String, String)> = db
-        .prepare_cached(PRIVATE_SQL)?
+        .prepare_cached(PRIVATE_SQL.of(kind))?
         .query_row(at_, |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
     Ok(found.map(|(cid, value)| {
@@ -220,12 +229,13 @@ fn private_record(db: &Connection, uri: &str) -> rusqlite::Result<Option<(String
 
 /// The blobs the record at `uri` carries that are checked ([`CHECKED`]),
 /// as the index holds it: a photo's, a story's picture, overlay and clip,
-/// or a profile's avatar, in public or in a private account's space. An
-/// image where an image is, a video where its clip is; none for a record
+/// or a profile's avatar, in public or in a private account's space or a
+/// close friends'. An image where an image is, a video where its clip is;
+/// none for a record
 /// it does not hold, or of another collection.
 fn blobs_of(db: &Connection, uri: &str) -> rusqlite::Result<Vec<Blob>> {
     let (collection, did, value) = match crate::private::moderation::named(uri) {
-        Some(at) => {
+        Some((_, at)) => {
             let collection = at.collection.clone();
             let Some((_, value, did)) = private_record(db, uri)? else {
                 return Ok(Vec::new());
@@ -294,59 +304,72 @@ fn column_of(path: &str) -> &str {
     path.split('.').next().unwrap_or(path)
 }
 
-/// What the images' pass of the sweep reads, in order, each by its name:
-/// each table of [`IMAGES`], with the column of its blob, then the
-/// records of private accounts' spaces ([`PRIVATE`]). Stories' clips are a
-/// pass of their own ([`CLIPS`]).
-fn sweep_sources() -> impl Iterator<Item = (&'static str, Option<(&'static str, &'static str)>)> {
-    let public = IMAGES
-        .iter()
-        .map(|(_, table, column)| (*table, Some((*table, *column))));
-    public.chain([(PRIVATE, None)])
+/// What a source of the images' pass of the sweep reads: a table, by the
+/// column of its blob, or the records of the spaces of a kind.
+#[derive(Clone, Copy)]
+enum Source {
+    Table(&'static str, &'static str),
+    Space(Kind),
 }
 
-/// The records of private accounts' spaces after the key `?1` to `?4`, in
+/// What the images' pass of the sweep reads, in order, each by its name:
+/// each table of [`IMAGES`], with the column of its blob, then the
+/// records of private accounts' spaces and of close friends'
+/// ([`SPACES`]). Stories' clips are a pass of their own ([`CLIPS`]).
+fn sweep_sources() -> impl Iterator<Item = (&'static str, Source)> {
+    let public = IMAGES
+        .iter()
+        .map(|(_, table, column)| (*table, Source::Table(table, column)));
+    public.chain(SPACES.map(|(name, kind)| (name, Source::Space(kind))))
+}
+
+/// The records of the spaces of the kind after the key `?1` to `?4`, in
 /// the order of their keys, `?5` at most: each its key.
-const PRIVATE_SWEEP_SQL: &str = "SELECT account, did, collection, rkey FROM private_record
+static PRIVATE_SWEEP_SQL: Sql = Sql::new(
+    "SELECT account, did, collection, rkey FROM {t}_record
   WHERE (account, did, collection, rkey) > (?1, ?2, ?3, ?4)
-  ORDER BY account, did, collection, rkey LIMIT ?5";
+  ORDER BY account, did, collection, rkey LIMIT ?5",
+);
 
 /// Up to `n` records of a source of the sweep, after the one the URI
 /// `after` names (from the first, for an empty one), in the order of their
-/// keys: a table's, with the column of its blob, or for none, the records
-/// of private accounts' spaces. The URIs of those that may carry an image,
-/// how many it read, and the URI of the last.
+/// keys: a table's, with the column of its blob, or the records of the
+/// spaces of a kind. The URIs of those that may carry an image, how many
+/// it read, and the URI of the last.
 fn sweep_source(
     db: &Connection,
-    column: Option<(&str, &str)>,
+    source: Source,
     after: &str,
     n: usize,
 ) -> rusqlite::Result<(Vec<String>, usize, Option<String>)> {
-    let Some((table, column)) = column else {
-        let at = crate::private::moderation::named(after);
-        let key = match &at {
-            Some(a) => [
-                a.space.authority.as_str(),
-                &a.author,
-                &a.collection,
-                &a.rkey,
-            ],
-            None => [""; 4],
-        };
-        let mut stmt = db.prepare_cached(PRIVATE_SWEEP_SQL)?;
-        let at_ = params![key[0], key[1], key[2], key[3], n as i64];
-        let rows = stmt.query_map(at_, |r| {
-            let (account, did): (String, String) = (r.get(0)?, r.get(1)?);
-            let (collection, rkey): (String, String) = (r.get(2)?, r.get(3)?);
-            let uri = super::private::uri_of(&account, &did, &collection, &rkey);
-            Ok((uri, image_column(&collection).is_some()))
-        })?;
-        let read: Vec<(String, bool)> = rows.collect::<rusqlite::Result<_>>()?;
-        let (count, last) = (read.len(), read.last().map(|(uri, _)| uri.clone()));
-        let uris = read
-            .into_iter()
-            .filter_map(|(uri, image)| image.then_some(uri));
-        return Ok((uris.collect(), count, last));
+    let (table, column) = match source {
+        Source::Table(table, column) => (table, column),
+        Source::Space(kind) => {
+            let at = crate::private::moderation::named(after);
+            let key = match &at {
+                Some((_, a)) => [
+                    a.space.authority.as_str(),
+                    &a.author,
+                    &a.collection,
+                    &a.rkey,
+                ],
+                None => [""; 4],
+            };
+            let mut stmt = db.prepare_cached(PRIVATE_SWEEP_SQL.of(kind))?;
+            let at_ = params![key[0], key[1], key[2], key[3], n as i64];
+            let rows = stmt.query_map(at_, |r| {
+                let (account, did): (String, String) = (r.get(0)?, r.get(1)?);
+                let (collection, rkey): (String, String) = (r.get(2)?, r.get(3)?);
+                let uri = super::private::uri_of(kind, &account, &did, &collection, &rkey);
+                Ok((uri, image_column(&collection).is_some()))
+            })?;
+            let read: Vec<(String, bool)> = rows.collect::<rusqlite::Result<_>>()?;
+            let (count, last) = (read.len(), read.last().map(|(uri, _)| uri.clone()));
+            let uris = read
+                .into_iter()
+                .filter_map(|(uri, image)| image.then_some(uri));
+            return Ok((uris.collect(), count, last));
+        }
     };
     let sql = format!(
         "SELECT uri FROM {table} WHERE uri > ?1 AND {column} IS NOT NULL ORDER BY uri LIMIT ?2"
@@ -523,7 +546,8 @@ impl Index {
 
     /// The sweep's next page, `n` records at most, from where it stood:
     /// the first of its sources not done (photos, stories, profiles, then
-    /// private accounts' spaces), then the next while there is room. Once
+    /// private accounts' spaces and close friends'), then the next while
+    /// there is room. Once
     /// every source is done, none until `since` is past the end of that
     /// pass; then the first page of a pass anew, from the first record of
     /// each source.
@@ -587,7 +611,8 @@ impl Index {
     }
 
     /// The next page of the clips' pass of the sweep, `n` stories at most:
-    /// those with a clip, public and in private accounts' spaces (their
+    /// those with a clip, public and in private accounts' spaces and close
+    /// friends' (their
     /// own), the newest first, after where it stood, so that the stories
     /// of the day, which play, go first and those archived after. Once it
     /// is through, none until `since` is past when it was; then the first
@@ -606,8 +631,8 @@ impl Index {
         };
         let (at, uri) = after.rsplit_once(' ').unwrap_or((TOP, ""));
         let mut read: Vec<(String, String)> = Vec::new();
-        let private = private_clips_sql();
-        for sql in [CLIPS_SQL, private.as_str()] {
+        let spaced = Kind::ALL.map(private_clips_sql);
+        for sql in std::iter::once(CLIPS_SQL).chain(spaced.iter().map(String::as_str)) {
             let mut stmt = db.prepare_cached(sql)?;
             let rows =
                 stmt.query_map(params![at, uri, n as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
@@ -968,11 +993,13 @@ mod tests {
             record("social.grain.story", "s", &story_value()),
         ];
         index
-            .keep_private_repo(ALICE, ALICE, None, Records::Whole(kept))
+            .keep_private_repo(Kind::Private, ALICE, ALICE, None, Records::Whole(kept))
             .unwrap();
-        let at = crate::index::private::uri_of(ALICE, ALICE, "social.grain.photo", "p");
+        let at =
+            crate::index::private::uri_of(Kind::Private, ALICE, ALICE, "social.grain.photo", "p");
         assert_eq!(index.scan_blobs(&at).unwrap(), [image(OTHER, "image/jpeg")]);
-        let at = crate::index::private::uri_of(ALICE, ALICE, "social.grain.story", "s");
+        let at =
+            crate::index::private::uri_of(Kind::Private, ALICE, ALICE, "social.grain.story", "s");
         let cids: Vec<String> = index
             .scan_blobs(&at)
             .unwrap()
@@ -980,9 +1007,11 @@ mod tests {
             .map(|b| b.cid)
             .collect();
         assert_eq!(cids, [OTHER, OVERLAY, CLIP]);
-        let gallery = crate::index::private::uri_of(ALICE, ALICE, "social.grain.gallery", "g");
+        let gallery =
+            crate::index::private::uri_of(Kind::Private, ALICE, ALICE, "social.grain.gallery", "g");
         assert_eq!(index.scan_blobs(&gallery).unwrap(), []);
-        let gone = crate::index::private::uri_of(ALICE, ALICE, "social.grain.photo", "q");
+        let gone =
+            crate::index::private::uri_of(Kind::Private, ALICE, ALICE, "social.grain.photo", "q");
         assert_eq!(index.scan_blobs(&gone).unwrap(), []);
     }
 
@@ -1134,9 +1163,10 @@ mod tests {
             record("social.grain.gallery", "g"),
         ];
         index
-            .keep_private_repo(ALICE, ALICE, None, Records::Whole(kept))
+            .keep_private_repo(Kind::Private, ALICE, ALICE, None, Records::Whole(kept))
             .unwrap();
-        let private = crate::index::private::uri_of(ALICE, ALICE, "social.grain.photo", "p");
+        let private =
+            crate::index::private::uri_of(Kind::Private, ALICE, ALICE, "social.grain.photo", "p");
 
         // Until it is kept, a page is read again from where it stood.
         const BEFORE: &str = "2026-12-11T12:00:00.000Z";
@@ -1206,14 +1236,21 @@ mod tests {
             record("f", 6, false),
         ];
         index
-            .keep_private_repo(ALICE, ALICE, None, Records::Whole(hers))
+            .keep_private_repo(Kind::Private, ALICE, ALICE, None, Records::Whole(hers))
             .unwrap();
         let theirs = vec![record("g", 7, true)];
         index
-            .keep_private_repo(ALICE, "did:plc:bob", None, Records::Whole(theirs))
+            .keep_private_repo(
+                Kind::Private,
+                ALICE,
+                "did:plc:bob",
+                None,
+                Records::Whole(theirs),
+            )
             .unwrap();
-        let private =
-            |rkey: &str| crate::index::private::uri_of(ALICE, ALICE, "social.grain.story", rkey);
+        let private = |rkey: &str| {
+            crate::index::private::uri_of(Kind::Private, ALICE, ALICE, "social.grain.story", rkey)
+        };
         // The images' pass begun before clips were checked, as one was:
         // its photos done, its stories halfway.
         index.read(|db| {
@@ -1352,9 +1389,10 @@ mod tests {
             created_at: NOW.into(),
         }];
         index
-            .keep_private_repo(ALICE, ALICE, None, Records::Whole(kept))
+            .keep_private_repo(Kind::Private, ALICE, ALICE, None, Records::Whole(kept))
             .unwrap();
-        let at = crate::index::private::uri_of(ALICE, ALICE, "social.grain.photo", "p");
+        let at =
+            crate::index::private::uri_of(Kind::Private, ALICE, ALICE, "social.grain.photo", "p");
         let shown = |index: &Index| {
             let sql = format!(
                 "SELECT count(*) FROM private_record r -- scans: private_record, a test's own

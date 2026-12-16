@@ -20,13 +20,16 @@
 //!   trying one again [`Retry::tries`] times in all; a device its service
 //!   says is gone is forgotten.
 //!
-//! A favorite or comment a read of a private account's space keeps new
-//! ([`crate::index::private`]) is said to arrive too, by its `at:space/`
-//! URI, and pushed the same way ([`private_pushes`]): recent, once, to
-//! whom it notifies ([`notification::private_arising`]).
+//! A favorite or comment a read of a private account's space, or of a
+//! close friends', keeps new ([`crate::index::private`]) is said to
+//! arrive too, by its `at:space/` URI, and pushed the same way
+//! ([`private_pushes`]): recent, once, to whom it notifies
+//! ([`notification::private_arising`]).
 
 use super::{Message, Outcome, Transports};
+use crate::index::private::Sql;
 use crate::index::{Index, record_uri, records};
+use crate::private::Kind;
 use crate::read::notification;
 use atproto::space::SpaceRecordUri;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -186,11 +189,13 @@ const NAME_SQL: &str = "SELECT display_name FROM profile WHERE did = ?1 AND disp
 const SUBJECT_SQL: &str = "SELECT subject FROM favorite WHERE uri = ?1
     UNION ALL SELECT subject FROM comment WHERE uri = ?1";
 const NOTICE_SQL: &str = "SELECT on_uri FROM moderation_notice WHERE uri = ?1 LIMIT 1";
-/// Whether the record `?4` of `?2`'s `?3` in `?1`'s private space says it
-/// was made within `?5`, and what it is of.
-const PRIVATE_RECENT_SQL: &str = "SELECT coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at)
+/// Whether the record `?4` of `?2`'s `?3` in `?1`'s space of the kind
+/// says it was made within `?5`, and what it is of.
+static PRIVATE_RECENT_SQL: Sql = Sql::new(
+    "SELECT coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', created_at)
     >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?5), 0), subject
-  FROM private_record WHERE account = ?1 AND did = ?2 AND collection = ?3 AND rkey = ?4";
+  FROM {t}_record WHERE account = ?1 AND did = ?2 AND collection = ?3 AND rkey = ?4",
+);
 
 /// Keeps that the record at `uri` was pushed, as of now, forgetting those
 /// pushed more than [`KEPT`] ago: whether it was not pushed before.
@@ -202,13 +207,13 @@ pub fn first_push(db: &Connection, uri: &str) -> rusqlite::Result<bool> {
 /// What the record at `uri` pushes, to whom: none if it is not recent,
 /// was pushed already, or notifies no one who wants it pushed. A message
 /// in a conversation, as [`crate::chat::read::pushes`] has it; a
-/// favorite or comment in a private account's space, as
-/// [`private_pushes`]; a moderator's decision, as [`notice_pushes`].
+/// favorite or comment in a private account's space or a close friends',
+/// as [`private_pushes`]; a moderator's decision, as [`notice_pushes`].
 pub fn pushes(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Message)>> {
     if let Ok(at) = SpaceRecordUri::parse(uri)
-        && at.space.kind == crate::private::KIND
+        && let Some(kind) = Kind::of(&at.space)
     {
-        return private_pushes(db, uri, &at);
+        return private_pushes(db, kind, uri, &at);
     }
     if uri.starts_with("at:space/") {
         return crate::chat::read::pushes(db, uri);
@@ -243,19 +248,20 @@ pub fn pushes(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Messa
     messages(db, uri, author, subject.as_deref(), arising)
 }
 
-/// What `at`, a favorite or comment kept in a private account's space at
-/// `uri`, pushes, to whom, as a record's ([`pushes`]): none if the index
-/// does not hold it, it is not recent, was pushed already, or notifies no
-/// one who wants it pushed. Its tap goes to its subject, by its
-/// `at:space/` URI.
+/// What `at`, a favorite or comment kept in a space of `kind` at `uri`,
+/// pushes, to whom, as a record's ([`pushes`]): none if the index does
+/// not hold it, it is not recent, was pushed already, or notifies no one
+/// who wants it pushed. Its tap goes to its subject, by its `at:space/`
+/// URI.
 fn private_pushes(
     db: &Connection,
+    kind: Kind,
     uri: &str,
     at: &SpaceRecordUri,
 ) -> rusqlite::Result<Vec<(String, Message)>> {
     let found: Option<(bool, Option<String>)> = db
         .query_row(
-            PRIVATE_RECENT_SQL,
+            PRIVATE_RECENT_SQL.of(kind),
             params![
                 at.space.authority,
                 at.author,
@@ -272,7 +278,7 @@ fn private_pushes(
     if !first_push(db, uri)? {
         return Ok(Vec::new());
     }
-    let arising = notification::private_arising(db, at)?;
+    let arising = notification::private_arising(db, kind, at)?;
     messages(db, uri, &at.author, subject.as_deref(), arising)
 }
 
@@ -395,16 +401,7 @@ pub fn queries() -> Vec<String> {
         .iter()
         .map(|table| RECENT_SQL.replace("{table}", table))
         .collect();
-    all.extend(
-        [
-            PUSHED_SQL,
-            FORGET_SQL,
-            NAME_SQL,
-            SUBJECT_SQL,
-            NOTICE_SQL,
-            PRIVATE_RECENT_SQL,
-        ]
-        .map(str::to_string),
-    );
+    all.extend([PUSHED_SQL, FORGET_SQL, NAME_SQL, SUBJECT_SQL, NOTICE_SQL].map(str::to_string));
+    all.extend(Kind::ALL.map(|kind| PRIVATE_RECENT_SQL.of(kind).to_string()));
     all
 }

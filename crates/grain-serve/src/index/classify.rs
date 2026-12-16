@@ -113,7 +113,7 @@ pub(super) fn give_automatically(
     told: &mut Vec<String>,
 ) -> rusqlite::Result<bool> {
     let given = match space_story(uri) {
-        Some((account, _)) => db
+        Some((_, account, _)) => db
             .prepare_cached(PRIVATE_LABEL_SQL)?
             .execute(params![account, uri, val, now, reason])?,
         None => db
@@ -355,15 +355,16 @@ impl Index {
     }
 
     /// Whether the index holds the story `uri` names in a private
-    /// account's space.
+    /// account's space or a close friends'.
     pub fn holds_private_story(&self, uri: &str) -> rusqlite::Result<bool> {
-        let Some((account, rkey)) = space_story(uri) else {
+        let Some((kind, account, rkey)) = space_story(uri) else {
             return Ok(false);
         };
         let db = self.db.lock().unwrap();
         let sql = format!(
-            "SELECT 1 FROM private_record WHERE account = ?1 AND did = ?1
-               AND collection = '{STORY}' AND rkey = ?2"
+            "SELECT 1 FROM {}_record WHERE account = ?1 AND did = ?1
+               AND collection = '{STORY}' AND rkey = ?2",
+            kind.name()
         );
         db.prepare_cached(&sql)?.exists([account, rkey])
     }

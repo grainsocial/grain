@@ -164,13 +164,12 @@ pub fn get_deletion_plan(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let not_found = || Failure::new(StatusCode::BAD_REQUEST, "NotFound", "Gallery not found");
     let (going, space) = match SpaceRecordUri::parse(&gallery) {
         Ok(at) => {
-            let ours = at.space.kind == crate::private::KIND
-                && at.space.skey == crate::private::KEY
+            let ours = crate::private::Kind::of(&at.space) == Some(crate::private::Kind::Private)
                 && at.space.authority == did
                 && at.author == did
                 && at.collection == "social.grain.gallery";
             let mine = match ours {
-                true => crate::index::private::mine(r.db, did, did)?,
+                true => crate::index::private::mine(r.db, crate::private::Kind::Private, did, did)?,
                 false => Vec::new(),
             };
             let held = mine
@@ -277,8 +276,9 @@ pub fn get_pool_deletion_plan(r: &Reader, p: &Params) -> Result<Value, Failure> 
     Ok(plan)
 }
 
-/// The order an account's records in private accounts' spaces go in when
-/// it deletes its data: [`POOL_ORDER`], then its stories.
+/// The order an account's records in private accounts' spaces, and in
+/// close friends', go in when it deletes its data: [`POOL_ORDER`], then
+/// its stories.
 const PRIVATE_ORDER: [&str; 7] = [
     "social.grain.favorite",
     "social.grain.comment",
@@ -289,19 +289,21 @@ const PRIVATE_ORDER: [&str; 7] = [
     "social.grain.story",
 ];
 
-/// The next deletes of `did`'s data in private accounts' spaces, as
-/// `social.grain.server.getAccountDeletionPlan` answers them before those
-/// of its repository: at most [`MOST_WRITES`] as one commit takes, in one
-/// space, which it names, as the deletes of one
-/// `com.atproto.space.applyWrites` there. Its own space first, every
-/// record of its there in [`PRIVATE_ORDER`], then its favorites and
-/// comments in each other's, as Grain holds them, shown or not; none once
-/// no space holds any.
+/// The next deletes of `did`'s data in private accounts' spaces and close
+/// friends', as `social.grain.server.getAccountDeletionPlan` answers them
+/// before those of its repository: at most [`MOST_WRITES`] as one commit
+/// takes, in one space, which it names, as the deletes of one
+/// `com.atproto.space.applyWrites` there. Its own private account's space
+/// first, every record of its there in [`PRIVATE_ORDER`], then its
+/// favorites and comments in each other's, then its own close friends'
+/// space and its favorites and comments in each other's
+/// ([`crate::index::private::holding`]), as Grain holds them, shown or
+/// not; none once no space holds any.
 pub fn private_deletion_plan(db: &Connection, did: &str) -> rusqlite::Result<Option<Value>> {
-    let Some(account) = crate::index::private::holding(db, did)? else {
+    let Some((kind, account)) = crate::index::private::holding(db, did)? else {
         return Ok(None);
     };
-    let mine = crate::index::private::mine(db, &account, did)?;
+    let mine = crate::index::private::mine(db, kind, &account, did)?;
     let ordered = PRIVATE_ORDER
         .iter()
         .flat_map(|collection| mine.iter().filter(move |(c, _, _)| c == collection));
@@ -309,6 +311,6 @@ pub fn private_deletion_plan(db: &Connection, did: &str) -> rusqlite::Result<Opt
         .take(MOST_WRITES)
         .map(|(c, k, _)| json!({ "collection": c, "rkey": k }))
         .collect();
-    let space = crate::private::sync::space_of(&account).to_string();
+    let space = kind.space(&account).to_string();
     Ok(Some(json!({ "writes": writes, "space": space })))
 }

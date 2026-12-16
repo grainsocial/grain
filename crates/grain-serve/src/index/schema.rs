@@ -77,8 +77,9 @@
 //!   `at://<did>`, as Bluesky's do; one grain gave of its own, why
 //!   (`reason`, [`super::classify`]);
 //! - `private_content_label`: the labels grain gives a story in a private
-//!   account's space, by its `at:space/` URI, as `label` keeps them but
-//!   its own and never served, gone with the story ([`super::classify`]);
+//!   account's space, or in a close friends', by its `at:space/` URI, as
+//!   `label` keeps them but its own and never served, gone with the story
+//!   ([`super::classify`]);
 //! - `report`, what someone reported: its subject (an account's bare DID,
 //!   a record's AT-URI, or a message's `at:space/` URI) and that subject's
 //!   account (`subject_did`), the label it asks for, the `reason_type` it
@@ -96,8 +97,9 @@
 //! - `chat_left` and `chat_muted`, the conversations each account left
 //!   (since when) or muted, for it alone;
 //! - `follow_denied`, the follow requests each private account denied, by
-//!   follower, and when, and `private_takedown`, what an admin took down
-//!   in a private account's space ([`super::private`]);
+//!   follower, and when, and `private_takedown` and `friends_takedown`,
+//!   what an admin took down in a private account's space and in a close
+//!   friends' ([`super::private`]);
 //! - `mute`, `preference`, `push_token`, `story_view`, `space_support`;
 //! - `story_video`, the clips grain-serve gave Bunny Stream to play
 //!   ([`crate::video`]), by the video Bunny keeps each as: lose it and
@@ -177,7 +179,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46,
+    V41, V42, V43, V44, V45, V46, V47,
 ];
 
 const V1: &str = "
@@ -1365,4 +1367,70 @@ const V46: &str = "
 CREATE INDEX label_automatic ON label (cts) WHERE reason IS NOT NULL;
 CREATE INDEX private_content_label_cts ON private_content_label (cts);
 CREATE INDEX report_hold ON report (created_at) WHERE hold = 1;
+";
+
+/// Close friends ([`crate::private::Kind::CloseFriends`]), each account's a
+/// space of type `social.grain.closeFriends` keyed `self`, kept as a
+/// private account's is, by the same code ([`super::private`]), in tables
+/// of its own, each as its `private_` namesake is after V31 to V43:
+///
+/// - `friends_space`, an account's close friends' space as grain-serve
+///   last read it, and where that read came to;
+/// - `friends_member`, the account and each friend its member list names,
+///   writing and not reading: the list itself, read again from the space;
+/// - `friends_record`, the records that count there: the account's
+///   stories, and its and its friends' favorites and comments of them;
+/// - `friends_label`, what a `!takedown` label standing there hides;
+/// - `friends_repo`, where each writer's repo there was last read to;
+/// - `friends_takedown`, what an admin took down there, which nothing
+///   reads again.
+///
+/// A second set of tables rather than a column on the first naming the
+/// kind of space, for what each costs. The `private_` tables are `WITHOUT
+/// ROWID`, keyed by their account, so a kind in their keys means making
+/// each again and copying prod's rows across (a migration may not drop
+/// them: only the index lists the spaces Grain holds, and
+/// `private_takedown` is read from nowhere), and every index and every
+/// statement over them, feeds among them, would begin with a kind, each
+/// plan to be checked anew. And a statement that left the kind out would
+/// show a close friends story to every follower a private account
+/// approved: apart, one that names the wrong table shows nothing. These
+/// cost nothing of what is kept already: no row moves, no plan of a
+/// private account's reads changes, and close friends' reads are planned
+/// as theirs are, over the same indexes under these names (less
+/// `private_record_by`, which only galleries' For You reads).
+///
+/// The labels grain gives a story there are in `private_content_label`
+/// with a private account's: each is named by its story's `at:space/`
+/// URI, which says the kind.
+///
+/// All but `friends_takedown` is read again from the spaces.
+const V47: &str = "
+CREATE TABLE friends_space (
+  did TEXT PRIMARY KEY, held_at TEXT NOT NULL, host TEXT, anew INTEGER NOT NULL DEFAULT 0,
+  published INTEGER NOT NULL DEFAULT 0, refused_at TEXT, members_rev TEXT, members_hash BLOB,
+  moderated INTEGER NOT NULL DEFAULT 0, space_rev TEXT, lapsing INTEGER NOT NULL DEFAULT 0)
+  WITHOUT ROWID;
+CREATE INDEX friends_space_anew ON friends_space (anew) WHERE anew = 1;
+CREATE TABLE friends_member (
+  account TEXT NOT NULL, did TEXT NOT NULL, read INTEGER NOT NULL, write INTEGER NOT NULL,
+  PRIMARY KEY (account, did)) WITHOUT ROWID;
+CREATE INDEX friends_member_did ON friends_member (did, account);
+CREATE TABLE friends_record (
+  account TEXT NOT NULL, did TEXT NOT NULL, collection TEXT NOT NULL, rkey TEXT NOT NULL,
+  cid TEXT NOT NULL, value TEXT NOT NULL, subject TEXT, created_at TEXT NOT NULL,
+  PRIMARY KEY (account, did, collection, rkey)) WITHOUT ROWID;
+CREATE INDEX friends_record_created ON friends_record (account, collection, created_at);
+CREATE INDEX friends_record_subject ON friends_record (account, subject, collection);
+CREATE INDEX friends_record_did ON friends_record (did, account);
+CREATE INDEX friends_record_story ON friends_record (created_at)
+  WHERE collection = 'social.grain.story';
+CREATE TABLE friends_label (
+  account TEXT NOT NULL, subject TEXT NOT NULL, PRIMARY KEY (account, subject)) WITHOUT ROWID;
+CREATE TABLE friends_repo (
+  account TEXT NOT NULL, repo TEXT NOT NULL, rev TEXT NOT NULL, hash BLOB,
+  PRIMARY KEY (account, repo)) WITHOUT ROWID;
+CREATE TABLE friends_takedown (
+  account TEXT NOT NULL, subject TEXT NOT NULL, taken_by TEXT NOT NULL, taken_at TEXT NOT NULL,
+  PRIMARY KEY (account, subject)) WITHOUT ROWID;
 ";

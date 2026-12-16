@@ -13,7 +13,8 @@
 //!   space as it ranks public ones by theirs ([`seeds`], [`colikers`],
 //!   [`paths`], [`likes`], [`reached`], [`cold`]);
 //! - a gallery page, who favorited it ([`favorites`]) and its comments
-//!   ([`thread`]);
+//!   ([`thread`]), which a story's are too, in its space or in a close
+//!   friends' ([`threaded`]);
 //! - on its profile, that it is private, and to a viewer following it but
 //!   not approved, that their follow is a request ([`Reader::put_private`]).
 
@@ -22,8 +23,7 @@ use super::moderation::{unblocked, unmuted};
 use super::views::put;
 use super::{Params, Reader, camera, graph, list, page as paged};
 use crate::index::private::{record_uri, sees, shown};
-use crate::private::sync::space_of;
-use crate::private::{KEY, KIND};
+use crate::private::{KEY, KIND, Kind};
 use crate::xrpc::Failure;
 use atproto::space::SpaceRecordUri;
 use rusqlite::params;
@@ -37,6 +37,7 @@ const PHOTO: &str = "social.grain.photo";
 const EXIF: &str = "social.grain.photo.exif";
 const FAVORITE: &str = "social.grain.favorite";
 const COMMENT: &str = "social.grain.comment";
+const STORY: &str = "social.grain.story";
 
 /// A page of `?1`'s galleries in its space where `filter` holds, if the
 /// viewer `?5` sees it, the latest first, past `(?2, ?3)` by when made and
@@ -166,14 +167,15 @@ pub fn own_sql() -> String {
     )
 }
 
-/// The records of `?3` in `?1`'s space of any of `?2`: favorites or
-/// comments of its records.
-pub fn reactions_sql() -> String {
+/// The records of `?3` in `?1`'s space of `kind` of any of `?2`:
+/// favorites or comments of its records.
+pub fn reactions_sql(kind: Kind) -> String {
     format!(
-        "SELECT r.did, r.rkey, r.cid, r.value, r.created_at FROM private_record r
+        "SELECT r.did, r.rkey, r.cid, r.value, r.created_at FROM {}_record r
          WHERE r.account = ?1 AND r.subject IN (SELECT value FROM json_each(?2))
            AND r.collection = ?3 AND {}",
-        shown("r")
+        kind.name(),
+        kind.shown("r")
     )
 }
 
@@ -208,27 +210,28 @@ pub fn favorites_sql() -> (String, String) {
     (rows, count)
 }
 
-/// The comments in `?1`'s space on `?2`, if the viewer `?3` sees it, by
-/// accounts neither blocking nor blocked by them, not answering one since
-/// deleted: a page, the oldest first, past `(?4, ?5)`, `?6` of them; and
-/// how many.
-pub fn thread_sql() -> (String, String) {
+/// The comments in `?1`'s space of `kind` on `?2`, if the viewer `?3` sees
+/// it, by accounts neither blocking nor blocked by them, not answering one
+/// since deleted: a page, the oldest first, past `(?4, ?5)`, `?6` of them;
+/// and how many.
+pub fn thread_sql(kind: Kind) -> (String, String) {
+    let t = kind.name();
     let filter = format!(
         "r.account = ?1 AND r.subject = ?2 AND r.collection = '{COMMENT}' AND {} AND {} AND {}
-         AND (json_extract(r.value, '$.replyTo') IS NULL OR EXISTS (SELECT 1 FROM private_record p
+         AND (json_extract(r.value, '$.replyTo') IS NULL OR EXISTS (SELECT 1 FROM {t}_record p
            WHERE p.account = ?1 AND p.subject = ?2 AND p.collection = '{COMMENT}'
              AND {} = json_extract(r.value, '$.replyTo')))",
-        shown("r"),
-        sees("?1", "?3"),
+        kind.shown("r"),
+        kind.sees("?1", "?3"),
         unblocked("r.did", "?3"),
-        record_uri("p"),
+        kind.record_uri("p"),
     );
-    let uri = record_uri("r");
+    let uri = kind.record_uri("r");
     let rows = format!(
-        "SELECT r.did, r.rkey, r.cid, r.value, r.created_at FROM private_record r WHERE {filter}
+        "SELECT r.did, r.rkey, r.cid, r.value, r.created_at FROM {t}_record r WHERE {filter}
            AND (r.created_at, {uri}) > (?4, ?5) ORDER BY r.created_at, {uri} LIMIT ?6"
     );
-    let count = format!("SELECT count(*) FROM private_record r WHERE {filter}");
+    let count = format!("SELECT count(*) FROM {t}_record r WHERE {filter}");
     (rows, count)
 }
 
@@ -239,6 +242,18 @@ pub fn gallery_of(uri: &str) -> Option<(String, String)> {
     let ours = at.space.kind == KIND && at.space.skey == KEY;
     let own = at.author == at.space.authority && at.collection == GALLERY;
     (ours && own).then_some((at.author, at.rkey))
+}
+
+/// The kind and account of the space whose record `uri`, by its
+/// `at:space/` URI, has its comments there: a gallery or a story of a
+/// private account's own in its space, or a story of an account's own in
+/// its close friends'. None for any other.
+pub fn threaded(uri: &str) -> Option<(Kind, String)> {
+    let at = SpaceRecordUri::parse(uri).ok()?;
+    let kind = Kind::of(&at.space)?;
+    let own = at.author == at.space.authority && kind.own().contains(&at.collection.as_str());
+    let subject = [GALLERY, STORY].contains(&at.collection.as_str());
+    (own && subject).then_some((kind, at.author))
 }
 
 /// A page of `account`'s galleries in its space that `select` takes, for
@@ -262,7 +277,7 @@ pub(super) fn page(
     bound.extend(select.own.iter().cloned());
     let sql = selected_sql(&select.filter);
     let rows = pooled_rows(r, &sql, rusqlite::params_from_iter(bound))?;
-    let space = space_of(account);
+    let space = Kind::Private.space(account);
     Ok(rows
         .into_iter()
         .map(|row| {
@@ -560,13 +575,22 @@ pub fn favorites(r: &Reader, p: &Params, account: &str, uri: &str) -> Result<Val
     Ok(answer)
 }
 
-/// `social.grain.comment.getThread` of a gallery in a private account's
-/// space, `account`'s: its comments, the oldest first, to those who see
-/// the space; none to anyone else.
-pub fn thread(r: &Reader, p: &Params, account: &str, subject: &str) -> Result<Value, Failure> {
+/// `social.grain.comment.getThread` of a gallery or story in a private
+/// account's space, or of a story in a close friends' ([`threaded`]),
+/// `account`'s of `kind`: its comments, the oldest first, to those who
+/// see the space; none to anyone else. Each names its space as its kind
+/// does ([`Kind::field`]), as the thread does, for a new one to be
+/// written there.
+pub fn thread(
+    r: &Reader,
+    p: &Params,
+    kind: Kind,
+    account: &str,
+    subject: &str,
+) -> Result<Value, Failure> {
     let limit = p.limit();
     let (at, after) = p.after(true)?;
-    let (rows_sql, count_sql) = thread_sql();
+    let (rows_sql, count_sql) = thread_sql(kind);
     let over = (limit + 1) as i64;
     let bound = params![account, subject, r.viewer, at, after, over];
     let rows = pooled_rows(r, &rows_sql, bound)?;
@@ -574,7 +598,7 @@ pub fn thread(r: &Reader, p: &Params, account: &str, subject: &str) -> Result<Va
         r.db.query_row(&count_sql, params![account, subject, r.viewer], |row| {
             row.get(0)
         })?;
-    let mut s = private_space(account);
+    let mut s = spaced(kind, account);
     let rows: Vec<(Pooled, String)> = rows
         .into_iter()
         .map(|c| {
@@ -586,7 +610,9 @@ pub fn thread(r: &Reader, p: &Params, account: &str, subject: &str) -> Result<Va
         (c.created_at.as_str(), uri.as_str())
     });
     let uris: Vec<&str> = rows.iter().map(|(_, uri)| uri.as_str()).collect();
-    if rows.iter().any(|(c, _)| c.value["focus"].is_string()) {
+    // A comment's photo is one of a private account's space: a close
+    // friends' holds none.
+    if kind == Kind::Private && rows.iter().any(|(c, _)| c.value["focus"].is_string()) {
         s.photos = pooled_rows(r, &own_sql(), params![account, PHOTO])?;
     }
     let mut dids: Vec<&str> = rows.iter().map(|(c, _)| c.did.as_str()).collect();
@@ -597,7 +623,8 @@ pub fn thread(r: &Reader, p: &Params, account: &str, subject: &str) -> Result<Va
         "SELECT subject FROM mute WHERE did = ?1 AND subject IN (SELECT value FROM json_each(?2))";
     let muted: Vec<(String,)> = r.all(muted, params![r.viewer, list(&dids)])?;
     let muted: HashSet<String> = muted.into_iter().map(|(m,)| m).collect();
-    let favorites = pooled_rows(r, &reactions_sql(), params![account, list(&uris), FAVORITE])?;
+    let reactions = reactions_sql(kind);
+    let favorites = pooled_rows(r, &reactions, params![account, list(&uris), FAVORITE])?;
     let comments: Vec<Value> = rows
         .iter()
         .map(|(c, uri)| {
@@ -608,8 +635,8 @@ pub fn thread(r: &Reader, p: &Params, account: &str, subject: &str) -> Result<Va
                 "author": authors[&c.did],
                 "text": v["text"],
                 "createdAt": v["createdAt"].as_str().unwrap_or(&c.created_at),
-                "space": s.space,
             });
+            view[kind.field()] = s.space.as_str().into();
             let favs = favorites
                 .iter()
                 .filter(|f| f.value["subject"] == uri.as_str());
@@ -628,15 +655,16 @@ pub fn thread(r: &Reader, p: &Params, account: &str, subject: &str) -> Result<Va
             view
         })
         .collect();
-    let mut answer = json!({"comments": comments, "totalCount": total, "space": s.space});
+    let mut answer = json!({"comments": comments, "totalCount": total});
+    answer[kind.field()] = s.space.as_str().into();
     put(&mut answer, "cursor", cursor);
     Ok(answer)
 }
 
-/// The space of `account`, a private account, as galleries in it are
-/// drawn ([`Reader::spaced_galleries`]), with none of its records yet.
-fn private_space(account: &str) -> Spaced {
-    let space = space_of(account);
+/// The space of `account` of `kind`, as galleries in it are drawn
+/// ([`Reader::spaced_galleries`]), with none of its records yet.
+fn spaced(kind: Kind, account: &str) -> Spaced {
+    let space = kind.space(account);
     Spaced {
         items: Vec::new(),
         photos: Vec::new(),
@@ -644,7 +672,7 @@ fn private_space(account: &str) -> Spaced {
         favorites: Vec::new(),
         comments: Vec::new(),
         authority: account.to_string(),
-        kind: "private",
+        kind: kind.name(),
         space: space.to_string(),
         named: Some(space),
     }
@@ -655,12 +683,12 @@ impl Reader<'_> {
     /// from ([`Reader::spaced_galleries`]): its items, photos and EXIF
     /// there, and the favorites and comments of those galleries.
     fn private_spaced(&self, account: &str, rkeys: &[&str]) -> rusqlite::Result<Spaced> {
-        let mut s = private_space(account);
+        let mut s = spaced(Kind::Private, account);
         let uris: Vec<String> = rkeys.iter().map(|k| s.uri(account, GALLERY, k)).collect();
         let own = |collection: &str| pooled_rows(self, &own_sql(), params![account, collection]);
         let of = |collection: &str| {
             let bound = params![account, list(&uris), collection];
-            pooled_rows(self, &reactions_sql(), bound)
+            pooled_rows(self, &reactions_sql(Kind::Private), bound)
         };
         s.items = own(ITEM)?;
         s.photos = own(PHOTO)?;
@@ -766,7 +794,8 @@ impl Reader<'_> {
 #[cfg(test)]
 pub fn queries() -> Vec<String> {
     let (favorites, favorites_count) = favorites_sql();
-    let (thread, thread_count) = thread_sql();
+    let (thread, thread_count) = thread_sql(Kind::Private);
+    let (friends_thread, friends_thread_count) = thread_sql(Kind::CloseFriends);
     vec![
         selected_sql("1"),
         selected_sql(GENRE_FILTER),
@@ -777,7 +806,10 @@ pub fn queries() -> Vec<String> {
         keyed_sql(),
         count_sql(),
         own_sql(),
-        reactions_sql(),
+        reactions_sql(Kind::Private),
+        reactions_sql(Kind::CloseFriends),
+        friends_thread,
+        friends_thread_count,
         seen_sql(false),
         seen_sql(true),
         seeds_sql(),

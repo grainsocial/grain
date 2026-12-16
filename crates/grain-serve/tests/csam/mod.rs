@@ -794,11 +794,11 @@ async fn the_sweep_goes_on_after_a_restart_from_where_it_stood() {
 }
 
 /// When the sweep's last passes ended, once every source is done: the
-/// clips' pass, and the images' photos, stories, profiles and private
-/// spaces.
+/// clips' pass, and the images' photos, stories, profiles, private
+/// accounts' spaces and close friends'.
 fn pass_ended(w: &World) -> Option<String> {
     w.index.read(|db| {
-        let sql = "SELECT CASE WHEN count(done_at) = 5 THEN max(done_at) END FROM csam_sweep";
+        let sql = "SELECT CASE WHEN count(done_at) = 6 THEN max(done_at) END FROM csam_sweep";
         db.query_row(sql, [], |r| r.get(0)).unwrap()
     })
 }

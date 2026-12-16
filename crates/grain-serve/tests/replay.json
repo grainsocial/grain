@@ -6921,6 +6921,24 @@
   },
   {
     "answer": {
+      "friends": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.graph.getCloseFriends",
+    "from": "next: /settings/close-friends (grain.social.json)",
+    "status": 200
+  },
+  {
+    "answer": {
+      "friends": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.graph.getCloseFriends?limit=100",
+    "from": "next: Settings' Close friends, its list paged (views/grain-close-friends.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "error": "NotRequested",
       "message": "the account does not ask to follow the viewer"
     },

@@ -549,13 +549,14 @@ fn nsfw_images(state: &Value) -> Vec<(String, String)> {
 fn story_nsfw_state(db: &Connection, s: &Subject) -> rusqlite::Result<Option<Value>> {
     let found: Option<(Option<String>, Option<String>, Option<String>)> = match space_story(&s.uri)
     {
-        Some((account, rkey)) => {
+        Some((kind, account, rkey)) => {
             let sql = format!(
                 "SELECT json_extract(value, '$.media.mimeType'),
                             json_extract(value, '$.media.ref.\"$link\"'),
                             json_extract(value, '$.video.file.ref.\"$link\"')
-                     FROM private_record WHERE account = ?1 AND did = ?1
-                       AND collection = '{STORY}' AND rkey = ?2"
+                     FROM {}_record WHERE account = ?1 AND did = ?1
+                       AND collection = '{STORY}' AND rkey = ?2",
+                kind.name()
             );
             db.query_row(&sql, [&account, &rkey], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))

@@ -525,9 +525,9 @@ pub async fn update_subject_status(
         }
         return Ok(Json(out));
     }
-    if let Some((account, named)) = private::subject(&input.subject)? {
+    if let Some((kind, account, named)) = private::subject(&input.subject)? {
         if let Some(takedown) = input.takedown {
-            index.take_down_private(&account, &named, &by, takedown.applied)?;
+            index.take_down_private(kind, &account, &named, &by, takedown.applied)?;
             out["takedown"] = json!({ "applied": takedown.applied });
         }
         return Ok(Json(out));
@@ -749,9 +749,9 @@ pub async fn resolve_report(
             if let Some((space, uri)) = message.filter(|_| status == "resolved") {
                 index.take_down_in_convo(&space, &uri, &by, true)?;
             }
-            if let Some(at) = private.filter(|_| status == "resolved") {
+            if let Some((kind, at)) = private.filter(|_| status == "resolved") {
                 let uri = private::uri_of(&at);
-                index.take_down_private(&at.space.authority, &uri, &by, true)?;
+                index.take_down_private(kind, &at.space.authority, &uri, &by, true)?;
             }
             Ok(Json(json!({})))
         }

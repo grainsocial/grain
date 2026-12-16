@@ -45,6 +45,10 @@
             "private": {
               "type": "string",
               "description": "The viewer's own social.grain.actor.private space, as an at:space/<did>/social.grain.actor.private/self URI, where Grain holds it read with its member list published and its PDS not refusing Grain, whatever the profile's visibility and the flag say. Absent otherwise: Settings writes the profile's visibility: followers only once it is present."
+            },
+            "closeFriends": {
+              "type": "string",
+              "description": "The viewer's own close friends space, as an at:space/<did>/social.grain.closeFriends/self URI, where Grain holds it read with its member list published, its PDS not refusing Grain, and someone on the list. Absent otherwise: adding the first close friend makes it (social.grain.graph.getCloseFriends), and removing the last leaves it unnamed."
             }
           }
         }

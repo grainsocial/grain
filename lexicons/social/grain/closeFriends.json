@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.closeFriends",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "title": "Grain close friends",
+      "description": "An account's close friends: the stories it shares with them alone, and their favorites and comments on them, held together as one space keyed self. A memberspace on the account's PDS, the account its authority, publishing its policy and its member list, whose only reader is Grain's appview, did:web:grain.social, so it alone reads the list and shows what is there, to those on it. The list is the member list: each friend a member writing and not reading, so their favorites and comments are tracked and they read nothing themselves; Grain's moderation account a member writing its labels. Each member's records stay in their own repo. Not end-to-end encrypted: the account's PDS, each writer's PDS and Grain's appview read it.",
+      "collections": ["social.grain.story", "social.grain.favorite", "social.grain.comment"]
+    }
+  }
+}

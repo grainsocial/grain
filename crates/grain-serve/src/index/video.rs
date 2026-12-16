@@ -3,7 +3,8 @@
 //! video, and what Bunny last said of it; the videos there still to
 //! delete (`video_delete`); and what the clips' keeper ([`crate::video`])
 //! is told. A live path's put of a story, public or in a private
-//! account's space, tells it to give the story's clip to Bunny; a story or
+//! account's space or a close friends', tells it to give the story's clip
+//! to Bunny; a story or
 //! account that leaves the index, or that an admin takes down, has its
 //! videos there deleted. Backfill gives Bunny nothing, as what it puts is
 //! not new.
@@ -19,7 +20,7 @@
 
 use super::records::Story;
 use super::{Index, record_uri};
-use crate::private::{KEY, KIND};
+use crate::private::{KEY, Kind};
 use atproto::space::SpaceRecordUri;
 use rusqlite::{Connection, OptionalExtension, params};
 use tokio::sync::mpsc::{Sender, error::TrySendError};
@@ -47,12 +48,13 @@ pub struct Held {
     pub guid: String,
 }
 
-/// A story, wherever it is: its author, the private account whose space
-/// holds it (none for a public one), and its record.
+/// A story, wherever it is: its author, the kind and account of the space
+/// that holds it, a private account's or a close friends' (none for a
+/// public one), and its record.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Found {
     pub did: String,
-    pub account: Option<String>,
+    pub account: Option<(Kind, String)>,
     pub story: Story,
 }
 
@@ -60,11 +62,12 @@ pub struct Found {
 const STORY: &str = "social.grain.story";
 
 /// The prefix of the `at:space/` URIs of what `did` writes in `account`'s
-/// space, or of all of it with none.
-pub(super) fn space_prefix(account: &str, did: Option<&str>) -> String {
+/// space of `kind`, or of all of it with none.
+pub(super) fn space_prefix(kind: Kind, account: &str, did: Option<&str>) -> String {
+    let nsid = kind.nsid();
     match did {
-        Some(did) => format!("at:space/{account}/{KIND}/{KEY}/{did}/"),
-        None => format!("at:space/{account}/{KIND}/{KEY}/"),
+        Some(did) => format!("at:space/{account}/{nsid}/{KEY}/{did}/"),
+        None => format!("at:space/{account}/{nsid}/{KEY}/"),
     }
 }
 
@@ -125,20 +128,22 @@ pub(super) fn forget_subject(db: &Connection, subject: &str) -> rusqlite::Result
     Ok(forgotten)
 }
 
-/// Takes the clips of `subject` in `account`'s space that an admin took
-/// down out of the index: a story by its `at:space/` URI, an account's
-/// there by its DID, or the space's every one by its URI.
+/// Takes the clips of `subject` in `account`'s space of `kind` that an
+/// admin took down out of the index: a story by its `at:space/` URI, an
+/// account's there by its DID, or the space's every one by its URI.
 pub(super) fn forget_private(
     db: &Connection,
+    kind: Kind,
     account: &str,
     subject: &str,
 ) -> rusqlite::Result<usize> {
     if atproto::syntax::is_did(subject) {
-        return forget_under(db, &space_prefix(account, Some(subject)));
+        return forget_under(db, &space_prefix(kind, account, Some(subject)));
     }
     let mut forgotten = forget_story(db, subject)?;
-    if subject.trim_end_matches('/') == space_prefix(account, None).trim_end_matches('/') {
-        forgotten += forget_under(db, &space_prefix(account, None))?;
+    let whole = space_prefix(kind, account, None);
+    if subject.trim_end_matches('/') == whole.trim_end_matches('/') {
+        forgotten += forget_under(db, &whole)?;
     }
     Ok(forgotten)
 }
@@ -243,7 +248,8 @@ impl Index {
     }
 
     /// The story at `uri`, public (`at://`) or in a private account's
-    /// space (`at:space/`), as the index holds it, shown or not.
+    /// space or a close friends' (`at:space/`), as the index holds it,
+    /// shown or not.
     pub fn found_story(&self, uri: &str) -> rusqlite::Result<Option<Found>> {
         if let Some((did, STORY, _)) = record_uri(uri) {
             let held = self.get::<Story>(uri)?;
@@ -256,15 +262,15 @@ impl Index {
         let Ok(at) = SpaceRecordUri::parse(uri) else {
             return Ok(None);
         };
-        if at.space.kind != KIND || at.space.skey != KEY || at.collection != STORY {
+        let Some(kind) = Kind::of(&at.space).filter(|_| at.collection == STORY) else {
             return Ok(None);
-        }
+        };
         let account = at.space.authority;
-        let held = self.private_held(&account, &at.author, STORY, &at.rkey)?;
+        let held = self.private_held(kind, &account, &at.author, STORY, &at.rkey)?;
         let story = held.and_then(|r| serde_json::from_str::<Story>(&r.value).ok());
         Ok(story.map(|story| Found {
             did: at.author,
-            account: Some(account),
+            account: Some((kind, account)),
             story,
         }))
     }

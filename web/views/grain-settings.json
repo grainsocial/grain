@@ -1,5 +1,5 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.51.4/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.52.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.actor.getPreferences",
 	"app": "Grain",
@@ -2834,6 +2834,63 @@
 												},
 												"style": "muted"
 											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": {
+									"$flag": "closeFriends"
+								}
+							},
+							"children": [
+								{
+									"component": "List",
+									"props": {
+										"style": "rows",
+										"chevrons": true,
+										"items": [
+											{
+												"label": {
+													"$w": "settings.list.items.closeFriends.label"
+												},
+												"about": {
+													"$w": "settings.list.items.closeFriends.about"
+												},
+												"open": {
+													"query": "social.grain.graph.getCloseFriends"
+												}
+											}
+										]
+									},
+									"children": [
+										{
+											"component": "Stack",
+											"props": {
+												"gap": "xs"
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "label"
+														}
+													}
+												},
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$": "about"
+														},
+														"style": "muted"
+													}
+												}
+											]
 										}
 									]
 								}

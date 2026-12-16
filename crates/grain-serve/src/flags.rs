@@ -34,8 +34,13 @@ pub const MODERATION_INBOX: &str = "moderationInbox";
 /// requests answered, only where it is on for it.
 pub const PRIVATE_ACCOUNTS: &str = "privateAccounts";
 
+/// The flag close friends are behind ([`crate::private::Kind::CloseFriends`]):
+/// an account's close friends space is shown to those on its list, and
+/// its list answered, only where it is on for it.
+pub const CLOSE_FRIENDS: &str = "closeFriends";
+
 /// The flags grain-serve gates on.
-pub const GATED: [&str; 2] = [MODERATION_INBOX, PRIVATE_ACCOUNTS];
+pub const GATED: [&str; 3] = [MODERATION_INBOX, PRIVATE_ACCOUNTS, CLOSE_FRIENDS];
 
 /// The app whose flags grain-serve reads: Grain's, as its app file is
 /// named (`web/grain.social.json`).

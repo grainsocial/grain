@@ -1,21 +1,22 @@
-//! Moderating private accounts' spaces, as conversations are moderated
-//! ([`crate::moderation`], docs/chat.md's "Moderation"): what is done
-//! about a record in one is Grain's own, never its labeler's, as a label
-//! anyone may query would say the record exists.
+//! Moderating private accounts' spaces, and close friends', as
+//! conversations are moderated ([`crate::moderation`], docs/chat.md's
+//! "Moderation"): what is done about a record in one is Grain's own,
+//! never its labeler's, as a label anyone may query would say the record
+//! exists.
 //!
 //! - A report names a record there (`social.grain.actor.defs#privateRecordRef`,
 //!   its `at:space/` URI), taken only from an account the space shows to
-//!   ([`crate::index::private::sees`]), of a record Grain holds, shown or
-//!   not; it is kept with the record, and for a gallery the photos it
-//!   places ([`KEPT_PHOTOS`] at most), as Grain holds them then, so that
-//!   its author deleting it erases nothing a moderator needs.
+//!   ([`Kind::sees`]), of a record Grain holds, shown or not; it is kept
+//!   with the record, and for a gallery the photos it places
+//!   ([`KEPT_PHOTOS`] at most), as Grain holds them then, so that its
+//!   author deleting it erases nothing a moderator needs.
 //! - An admin takes down a record (`#privateRecordRef`), an account's
 //!   records there or the space whole (`#privateSpaceRef`), by
-//!   `private_takedown` alone, which every read of the space leaves out
-//!   ([`crate::index::private::shown`]); resolving a report of a record
-//!   takes it down so.
+//!   `private_takedown` or `friends_takedown` alone, which every read of
+//!   the space leaves out ([`Kind::shown`]); resolving a report of a
+//!   record takes it down so.
 
-use super::{KEY, KIND};
+use super::Kind;
 use crate::index::Index;
 use crate::xrpc::Failure;
 use atproto::space::{SpaceRecordUri, SpaceRef};
@@ -33,16 +34,18 @@ pub const SPACE_REF: &str = "social.grain.actor.defs#privateSpaceRef";
 /// The most photos of a reported gallery its report keeps.
 pub const KEPT_PHOTOS: usize = 100;
 
-/// The record `uri` names, if it names one in a private account's space.
-pub fn named(uri: &str) -> Option<SpaceRecordUri> {
-    let at = SpaceRecordUri::parse(uri).ok();
-    at.filter(|a| a.space.kind == KIND && a.space.skey == KEY)
+/// The record `uri` names, if it names one in a private account's space
+/// or a close friends', and which.
+pub fn named(uri: &str) -> Option<(Kind, SpaceRecordUri)> {
+    let at = SpaceRecordUri::parse(uri).ok()?;
+    Some((Kind::of(&at.space)?, at))
 }
 
-/// The private account's space `uri` names, if it names one.
-pub fn space_named(uri: &str) -> Option<SpaceRef> {
-    let space = SpaceRef::parse(uri).ok();
-    space.filter(|s| s.kind == KIND && s.skey == KEY)
+/// The private account's space, or the close friends', `uri` names, if it
+/// names one, and which.
+pub fn space_named(uri: &str) -> Option<(Kind, SpaceRef)> {
+    let space = SpaceRef::parse(uri).ok()?;
+    Some((Kind::of(&space)?, space))
 }
 
 /// `at`'s URI, as the index builds it ([`crate::index::private::record_uri`]).
@@ -51,28 +54,27 @@ pub fn uri_of(at: &SpaceRecordUri) -> String {
 }
 
 /// What in a private account's space an admin's `subject` names, as
-/// `private_takedown` keeps it: a record (`#privateRecordRef`) by its URI,
-/// an account's records there (`#privateSpaceRef` naming an `author`) by
-/// its DID, or the space (`#privateSpaceRef`) by its URI; as
-/// `(its account, what)`. None for a subject of another kind.
-pub fn subject(subject: &Value) -> Result<Option<(String, String)>, Failure> {
+/// its takedowns keep it: a record (`#privateRecordRef`) by its URI, an
+/// account's records there (`#privateSpaceRef` naming an `author`) by its
+/// DID, or the space (`#privateSpaceRef`) by its URI; as `(the space's
+/// kind, its account, what)`. None for a subject of another kind.
+pub fn subject(subject: &Value) -> Result<Option<(Kind, String, String)>, Failure> {
     match subject["$type"].as_str() {
         Some(RECORD_REF) => {
             let at = named(subject["uri"].as_str().unwrap_or_default());
-            let why =
-                "a privateRecordRef names a record's at:space/ URI in a private account's space";
-            let at = at.ok_or_else(|| Failure::invalid(why))?;
-            Ok(Some((at.space.authority.clone(), uri_of(&at))))
+            let why = "a privateRecordRef names a record's at:space/ URI in a private account's space or a close friends'";
+            let (kind, at) = at.ok_or_else(|| Failure::invalid(why))?;
+            Ok(Some((kind, at.space.authority.clone(), uri_of(&at))))
         }
         Some(SPACE_REF) => {
             let space = space_named(subject["space"].as_str().unwrap_or_default());
-            let why = "a privateSpaceRef names a private account's space's at:space/ URI";
-            let space = space.ok_or_else(|| Failure::invalid(why))?;
+            let why = "a privateSpaceRef names the at:space/ URI of a private account's space or a close friends'";
+            let (kind, space) = space.ok_or_else(|| Failure::invalid(why))?;
             let account = space.authority.clone();
             match subject.get("author") {
-                None => Ok(Some((account, space.to_string()))),
+                None => Ok(Some((kind, account, space.to_string()))),
                 Some(author) => match author.as_str().filter(|d| atproto::syntax::is_did(d)) {
-                    Some(did) => Ok(Some((account, did.to_string()))),
+                    Some(did) => Ok(Some((kind, account, did.to_string()))),
                     None => Err(Failure::invalid("a privateSpaceRef's author is a did")),
                 },
             }
@@ -101,20 +103,20 @@ pub fn reported(
     let cid = subject.get("cid");
     let cid_ok = cid.is_none_or(|c| c.as_str().is_some_and(atproto::lexicon::is_cid_string));
     let at = named(subject["uri"].as_str().unwrap_or_default());
-    let why = "a privateRecordRef names a record's at:space/ URI in a private account's space, and a valid cid if any";
-    let at = at.filter(|_| cid_ok).ok_or_else(|| Failure::invalid(why))?;
+    let why = "a privateRecordRef names a record's at:space/ URI in a private account's space or a close friends', and a valid cid if any";
+    let (kind, at) = at.filter(|_| cid_ok).ok_or_else(|| Failure::invalid(why))?;
     let account = at.space.authority.as_str();
-    if !index.sees_private(account, Some(by))? {
+    if !index.sees_private(kind, account, Some(by))? {
         return Err(not_found());
     }
-    let held = index.private_held(account, &at.author, &at.collection, &at.rkey)?;
+    let held = index.private_held(kind, account, &at.author, &at.collection, &at.rkey)?;
     let held = held.ok_or_else(not_found)?;
     let uri = uri_of(&at);
     let view = |uri: &str, cid: &str, value: &Value, reported: bool| json!({"uri": uri, "cid": cid, "author": at.author, "value": value, "reported": reported});
     let value: Value = serde_json::from_str(&held.value).unwrap_or_default();
     let mut kept = vec![view(&uri, &held.cid, &value, true)];
     if at.collection == "social.grain.gallery" {
-        let mine = index.read(|db| crate::index::private::mine(db, account, &at.author))?;
+        let mine = index.read(|db| crate::index::private::mine(db, kind, account, &at.author))?;
         let photo = |rkey: &str| format!("{}/{}/social.grain.photo/{rkey}", at.space, at.author);
         let placed: Vec<&str> = mine
             .iter()
@@ -126,7 +128,7 @@ pub fn reported(
             .filter(|(c, k, _)| c == "social.grain.photo" && placed.contains(&photo(k).as_str()))
             .take(KEPT_PHOTOS);
         for (_, rkey, value) in photos {
-            let held = index.private_held(account, &at.author, "social.grain.photo", rkey)?;
+            let held = index.private_held(kind, account, &at.author, "social.grain.photo", rkey)?;
             let cid = held.map(|h| h.cid).unwrap_or_default();
             kept.push(view(&photo(rkey), &cid, value, false));
         }
@@ -135,28 +137,28 @@ pub fn reported(
 }
 
 /// Whether an admin took down what `uri` names in a private account's
-/// space, as `com.atproto.admin.getSubjectStatus` answers: a record Grain
-/// holds (`#privateRecordRef`), or the space (`#privateSpaceRef`); as
-/// `(the subject, applied)`.
+/// space or a close friends', as `com.atproto.admin.getSubjectStatus`
+/// answers: a record Grain holds (`#privateRecordRef`), or the space
+/// (`#privateSpaceRef`); as `(the subject, applied)`.
 pub fn status(index: &Index, uri: &str) -> Result<(Value, bool), Failure> {
-    if let Some(at) = named(uri) {
+    if let Some((kind, at)) = named(uri) {
         let account = at.space.authority.as_str();
-        let held = index.private_held(account, &at.author, &at.collection, &at.rkey)?;
+        let held = index.private_held(kind, account, &at.author, &at.collection, &at.rkey)?;
         let held = held.ok_or_else(|| {
             let why = format!("the index holds no record at {uri}");
             Failure::new(StatusCode::BAD_REQUEST, "RecordNotFound", why)
         })?;
         let uri = uri_of(&at);
-        let applied = index.private_taken_down(account, &uri)?;
+        let applied = index.private_taken_down(kind, account, &uri)?;
         return Ok((
             json!({"$type": RECORD_REF, "uri": uri, "cid": held.cid}),
             applied,
         ));
     }
-    let space =
-        space_named(uri).ok_or_else(|| Failure::invalid("uri names no private account's space"))?;
+    let why = "uri names no private account's space, nor a close friends'";
+    let (kind, space) = space_named(uri).ok_or_else(|| Failure::invalid(why))?;
     let named = space.to_string();
-    let applied = index.private_taken_down(&space.authority, &named)?;
+    let applied = index.private_taken_down(kind, &space.authority, &named)?;
     Ok((json!({"$type": SPACE_REF, "space": named}), applied))
 }
 
@@ -171,13 +173,19 @@ mod tests {
         let uri = format!("{SPACE}/did:plc:b/social.grain.comment/3l2fhtq5xwk2a");
         let record = json!({"$type": RECORD_REF, "uri": uri});
         let found = subject(&record).unwrap();
-        assert_eq!(found, Some(("did:plc:a".into(), uri.clone())));
+        let private = |what: &str| Some((Kind::Private, "did:plc:a".to_string(), what.to_string()));
+        assert_eq!(found, private(&uri));
         let theirs = json!({"$type": SPACE_REF, "space": SPACE, "author": "did:plc:b"});
         let found = subject(&theirs).unwrap();
-        assert_eq!(found, Some(("did:plc:a".into(), "did:plc:b".into())));
+        assert_eq!(found, private("did:plc:b"));
         let whole = json!({"$type": SPACE_REF, "space": SPACE});
         let found = subject(&whole).unwrap();
-        assert_eq!(found, Some(("did:plc:a".into(), SPACE.into())));
+        assert_eq!(found, private(SPACE));
+        let friends = "at:space/did:plc:a/social.grain.closeFriends/self";
+        let theirs = json!({"$type": SPACE_REF, "space": friends});
+        let found = subject(&theirs).unwrap();
+        let whole = (Kind::CloseFriends, "did:plc:a".into(), friends.into());
+        assert_eq!(found, Some(whole));
         let other = json!({"$type": "com.atproto.admin.defs#repoRef", "did": "did:plc:a"});
         assert_eq!(subject(&other).unwrap(), None);
         let convo = "at:space/did:plc:a/social.grain.chat.convo/3l2fhtq5xwk2a";

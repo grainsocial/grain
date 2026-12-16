@@ -11,6 +11,7 @@
 use super::super::chat::{Person, World, q, with_videos, with_videos_reading, world};
 use super::{approve, comment, favorite, follow, profile, refresh, start, write};
 use grain_serve::flags::{GATED, PRIVATE_ACCOUNTS, State};
+use grain_serve::private::Kind;
 use serde_json::{Value, json};
 
 const STORIES: &str = "/xrpc/social.grain.story.getStories";
@@ -20,7 +21,7 @@ const AUTHORS: &str = "/xrpc/social.grain.story.getAuthors";
 const MARK: &str = "/xrpc/social.grain.story.markViewed";
 
 /// A tiny PNG: one red pixel.
-fn png() -> Vec<u8> {
+pub(super) fn png() -> Vec<u8> {
     let b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
     use base64::Engine;
     base64::engine::general_purpose::STANDARD
@@ -33,7 +34,7 @@ fn ago(secs: u64) -> String {
     grain::keys::iso(grain::keys::now_micros() - secs * 1_000_000)
 }
 
-fn record(media: &Value, secs: u64) -> Value {
+pub(super) fn record(media: &Value, secs: u64) -> Value {
     json!({
         "$type": "social.grain.story",
         "media": media,
@@ -44,7 +45,13 @@ fn record(media: &Value, secs: u64) -> Value {
 
 /// A story `who` made `secs` ago in their space, of `media`: its URI,
 /// grain-serve told of it.
-async fn private_story(w: &World, who: &Person, space: &str, media: &Value, secs: u64) -> String {
+pub(super) async fn private_story(
+    w: &World,
+    who: &Person,
+    space: &str,
+    media: &Value,
+    secs: u64,
+) -> String {
     let made = write(w, who, space, "social.grain.story", record(media, secs)).await;
     refresh(w, who, &made).await;
     made
@@ -52,7 +59,7 @@ async fn private_story(w: &World, who: &Person, space: &str, media: &Value, secs
 
 /// A public story `who` made `secs` ago, put in the index as the stream
 /// would: its URI.
-fn public_story(w: &World, who: &Person, secs: u64) -> String {
+pub(super) fn public_story(w: &World, who: &Person, secs: u64) -> String {
     let uri = format!("at://{}/social.grain.story/{}", who.did, grain::keys::tid());
     let media = json!({"$type": "blob", "ref": {"$link": "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy"}, "mimeType": "image/jpeg", "size": 1000});
     let cid = atproto::Cid::of_cbor(uri.as_bytes()).to_string();
@@ -69,19 +76,24 @@ fn uris(out: &Value) -> Vec<String> {
 }
 
 /// `account`'s stories as `who` reads them, or signed out.
-async fn stories(w: &World, who: Option<&Person>, account: &Person) -> Vec<String> {
+pub(super) async fn stories(w: &World, who: Option<&Person>, account: &Person) -> Vec<String> {
     let path = format!("{STORIES}?actor={}", account.did);
     uris(&answer(w, who, &path).await)
 }
 
 /// The story `uri` as `who` reads it, or signed out: none where none.
-async fn story(w: &World, who: Option<&Person>, uri: &str) -> Option<String> {
+pub(super) async fn story(w: &World, who: Option<&Person>, uri: &str) -> Option<String> {
     let out = answer(w, who, &format!("{STORY}?story={}", q(uri))).await;
     out["story"]["uri"].as_str().map(String::from)
 }
 
 /// `account`'s archive as `who` reads it, a page of `limit` at a time.
-async fn archive(w: &World, who: &Person, account: &Person, limit: usize) -> Vec<String> {
+pub(super) async fn archive(
+    w: &World,
+    who: &Person,
+    account: &Person,
+    limit: usize,
+) -> Vec<String> {
     let mut all = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
@@ -101,7 +113,7 @@ async fn archive(w: &World, who: &Person, account: &Person, limit: usize) -> Vec
 }
 
 /// `account` among the authors `who` reads, or signed out.
-async fn author(w: &World, who: Option<&Person>, account: &Person) -> Option<Value> {
+pub(super) async fn author(w: &World, who: Option<&Person>, account: &Person) -> Option<Value> {
     let out = answer(w, who, AUTHORS).await;
     let mut authors = out["authors"].as_array().unwrap().iter();
     authors
@@ -438,7 +450,7 @@ async fn a_private_story_s_clip_is_given_to_bunny_from_its_space() {
     assert_eq!(w.served.fetch(clip, &[]).await.0, 200);
     let admin = "did:plc:admin";
     w.index
-        .take_down_private(&alice.did, &mine, admin, true)
+        .take_down_private(Kind::Private, &alice.did, &mine, admin, true)
         .unwrap();
     assert_eq!(w.served.fetch(clip, &[]).await.0, 404);
     bunny

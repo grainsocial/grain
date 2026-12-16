@@ -1,0 +1,304 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.52.0/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.graph.getCloseFriends",
+	"app": "Grain",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "Your close friends on Grain, the accounts that see the stories you share to Close friends, each removed in place, and under them your followers, each added in place (no params; signed in)",
+	"signIn": {
+		"$w": "closeFriends.signIn"
+	},
+	"origins": ["https://cdn.grain.social"],
+	"query": {
+		"fresh": true,
+		"items": "friends",
+		"cursor": "cursor",
+		"summary": {
+			"noun": [
+				{
+					"$w": "closeFriends.summary.noun.one"
+				},
+				{
+					"$w": "closeFriends.summary.noun.other"
+				}
+			],
+			"label": {
+				"$": ["displayName", "handle"]
+			}
+		},
+		"join": [
+			{
+				"as": "support",
+				"query": "social.grain.server.getSpaceSupport",
+				"params": {},
+				"when": "me",
+				"fresh": true
+			},
+			{
+				"as": "followers",
+				"query": "social.grain.graph.getFollowers",
+				"params": {
+					"actor": {
+						"$": "me.did"
+					}
+				},
+				"when": "me",
+				"fresh": true
+			}
+		],
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							{
+								"$w": "closeFriends.title"
+							}
+						]
+					}
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"gap": "md",
+						"when": {
+							"$flag": "closeFriends"
+						}
+					},
+					"children": [
+						{
+							"component": "Text",
+							"props": {
+								"value": {
+									"$w": "closeFriends.about.value"
+								},
+								"style": "muted"
+							}
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"unless": "joins.support.supported"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$w": "closeFriends.noSpaces.value"
+										},
+										"style": "muted"
+									}
+								}
+							]
+						},
+						{
+							"component": "List",
+							"props": {
+								"items": {
+									"$": "items"
+								},
+								"style": "rows",
+								"empty": {
+									"$w": "closeFriends.list.empty"
+								},
+								"open": {
+									"$": "did"
+								}
+							},
+							"children": [
+								{
+									"component": "Row",
+									"props": {
+										"gap": "sm",
+										"align": "start"
+									},
+									"children": [
+										{
+											"component": "Image",
+											"props": {
+												"src": {
+													"$": ["avatarThumb", "avatar"]
+												},
+												"alt": {
+													"$": "handle"
+												},
+												"size": "face"
+											}
+										},
+										{
+											"component": "Use",
+											"props": {
+												"part": "grain.social#actorAbout"
+											}
+										},
+										{
+											"component": "Action",
+											"props": {
+												"label": {
+													"$w": "closeFriends.remove.label"
+												},
+												"done": {
+													"$w": "closeFriends.remove.done"
+												},
+												"style": "outline",
+												"reload": true,
+												"members": {
+													"space": {
+														"type": "social.grain.closeFriends",
+														"at": {
+															"$root": "me.did"
+														}
+													},
+													"remove": [
+														{
+															"$": "did"
+														}
+													]
+												}
+											}
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"gap": "md",
+								"when": "joins.support.supported"
+							},
+							"children": [
+								{
+									"component": "Text",
+									"props": {
+										"value": {
+											"$w": "closeFriends.followers.value"
+										},
+										"style": "heading"
+									}
+								},
+								{
+									"component": "List",
+									"props": {
+										"items": {
+											"$": "joins.followers.items"
+										},
+										"style": "rows",
+										"empty": {
+											"$w": "closeFriends.followers.empty"
+										},
+										"open": {
+											"$": "did"
+										}
+									},
+									"children": [
+										{
+											"component": "Row",
+											"props": {
+												"gap": "sm",
+												"align": "start"
+											},
+											"children": [
+												{
+													"component": "Image",
+													"props": {
+														"src": {
+															"$": ["avatarThumb", "avatar"]
+														},
+														"alt": {
+															"$": "handle"
+														},
+														"size": "face"
+													}
+												},
+												{
+													"component": "Use",
+													"props": {
+														"part": "grain.social#actorAbout"
+													}
+												},
+												{
+													"component": "Row",
+													"props": {
+														"gap": "sm",
+														"align": "center"
+													},
+													"children": [
+														{
+															"component": "Stack",
+															"props": {
+																"unless": "viewer.closeFriend"
+															},
+															"children": [
+																{
+																	"component": "Action",
+																	"props": {
+																		"label": {
+																			"$w": "closeFriends.add.label"
+																		},
+																		"done": {
+																			"$w": "closeFriends.add.done"
+																		},
+																		"style": "button",
+																		"reload": true,
+																		"members": {
+																			"space": {
+																				"type": "social.grain.closeFriends",
+																				"at": {
+																					"$root": "me.did"
+																				}
+																			},
+																			"start": true,
+																			"put": [
+																				{
+																					"did": "did:web:grain.social",
+																					"read": true,
+																					"write": false
+																				},
+																				{
+																					"did": {
+																						"$root": "joins.support.moderation"
+																					},
+																					"read": false,
+																					"write": true,
+																					"optional": true
+																				},
+																				{
+																					"did": {
+																						"$": "did"
+																					},
+																					"read": false,
+																					"write": true
+																				}
+																			]
+																		}
+																	}
+																}
+															]
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": {
+				"$w": "closeFriends.head.title"
+			},
+			"noindex": true
+		}
+	}
+}

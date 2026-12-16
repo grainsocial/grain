@@ -34,7 +34,8 @@
 //! writers' changes alone. One of the caller's message in a conversation
 //! (`at:space/<authority>/social.grain.chat.convo/<key>/<caller>/…`) has
 //! the conversation read, learnt of if new, as grain-serve reads it
-//! ([`crate::chat::sync::refreshed`]). A private account's space
+//! ([`crate::chat::sync::refreshed`]). A private account's space, or an
+//! account's close friends'
 //! (`at:space/<caller>/social.grain.actor.private/self`, as HUD's
 //! `members` names it after changing its members) is read whole, and one
 //! of the caller's records in another's has the caller's records there
@@ -394,7 +395,7 @@ pub async fn refresh_records(
 
 /// The stories `did` wrote that `refreshRecords` was told of: those
 /// `read` back, not gone, and those `pooled` names in `did`'s own private
-/// account's space.
+/// account's space, or its close friends'.
 fn stories_written<'a>(did: &str, read: &'a [Refreshed], pooled: &'a [String]) -> Vec<&'a str> {
     use records::{Record, Story};
     let story = Story::NSID;
@@ -405,8 +406,7 @@ fn stories_written<'a>(did: &str, read: &'a [Refreshed], pooled: &'a [String]) -
     let private = pooled.iter().filter(|uri| {
         atproto::space::SpaceRecordUri::parse(uri).is_ok_and(|at| {
             let own = at.author == did && at.space.authority == did;
-            let space =
-                at.space.kind == crate::private::KIND && at.space.skey == crate::private::KEY;
+            let space = crate::private::Kind::of(&at.space).is_some();
             own && space && at.collection == story
         })
     });

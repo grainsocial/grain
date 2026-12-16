@@ -111,12 +111,13 @@ pub fn unfiltered(uri: &str, author: &str, viewer: &str) -> String {
     unfiltered_by(&labels, author, viewer)
 }
 
-/// [`unfiltered`], of `r`, a story in a private account's space (a row of
-/// `private_record`): by the self-labels its record carries, and Grain's
-/// own labels on it (`private_content_label`, [`crate::index::classify`]).
-pub fn unfiltered_private(r: &str, viewer: &str) -> String {
+/// [`unfiltered`], of `r`, a story in a private account's space or a
+/// close friends' (a row of the records of `kind`): by the self-labels its
+/// record carries, and Grain's own labels on it (`private_content_label`,
+/// [`crate::index::classify`]).
+pub fn unfiltered_private(kind: crate::private::Kind, r: &str, viewer: &str) -> String {
     let vals = filtered_list();
-    let uri = crate::index::private::record_uri(r);
+    let uri = kind.record_uri(r);
     let labels = format!(
         "SELECT json_extract(cf_s.value, '$.val') AS val
            FROM json_each({r}.value, '$.labels.values') cf_s

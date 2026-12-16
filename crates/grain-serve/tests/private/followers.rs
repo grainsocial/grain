@@ -10,6 +10,7 @@
 use super::{
     Person, World, approve, follow, moderated, profile, q, refresh, requests, start, world,
 };
+use grain_serve::private::Kind;
 use serde_json::{Value, json};
 
 const SUPPORT: &str = "/xrpc/social.grain.server.getSpaceSupport";
@@ -174,7 +175,10 @@ async fn a_block_a_takedown_and_a_host_tell_whom_a_space_showed_to() {
     let space = start(&w, &alice).await;
     follow(&w, &bob, &alice).await;
     approve(&w, &alice, &space, &bob).await;
-    assert!(w.index.sees_private(&alice.did, Some(&bob.did)).unwrap());
+    let sees = w
+        .index
+        .sees_private(Kind::Private, &alice.did, Some(&bob.did));
+    assert!(sees.unwrap());
     let (mut at_alice, mut at_bob) = (now(&w, &alice).await, now(&w, &bob).await);
     let mut at_carol = now(&w, &carol).await;
 

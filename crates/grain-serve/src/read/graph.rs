@@ -15,17 +15,35 @@
 //! it has not denied since they followed, of those shown and unblocked.
 //! A follow counts in its followers, and in whom its author follows, once
 //! approved ([`crate::index::private::counts`]): neither lists a request.
+//!
+//! An account's close friends ([`get_close_friends`]) are the members its
+//! close friends' space names writing and not reading
+//! ([`crate::index::private::friend`]), told to it alone; each account a
+//! list names says, to the viewer, whether it is one of theirs.
 
 use super::moderation::{shown, unblocked};
 use super::views::{put, put_avatar};
 use super::{Params, Reader, list, page};
+use crate::index::private::close_friends;
 use crate::xrpc::Failure;
 use rusqlite::params;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
+/// Of `?2`, a JSON array of DIDs, those on `?1`'s close friends list,
+/// where its close friends stand.
+fn friends_among_sql() -> String {
+    format!(
+        "SELECT m.did FROM friends_member m
+         WHERE m.account = ?1 AND m.did IN (SELECT value FROM json_each(?2))
+           AND m.did <> m.account AND m.write = 1 AND m.read = 0 AND {}",
+        close_friends("?1")
+    )
+}
+
 /// Each of `dids`, in order and once, as a list's item: who it is, and,
-/// where there is a viewer, whether they follow it.
+/// where there is a viewer, whether they follow it, and whether it is on
+/// their close friends list.
 pub fn accounts(r: &Reader, dids: &[&str]) -> rusqlite::Result<Vec<Value>> {
     let mut once: Vec<&str> = Vec::new();
     for did in dids {
@@ -42,6 +60,7 @@ pub fn accounts(r: &Reader, dids: &[&str]) -> rusqlite::Result<Vec<Value>> {
         )?
         .into_iter()
         .collect();
+    let friends: Vec<(String,)> = r.all(&friends_among_sql(), params![r.viewer, list(&once)])?;
     Ok(once
         .iter()
         .map(|did| {
@@ -55,6 +74,8 @@ pub fn accounts(r: &Reader, dids: &[&str]) -> rusqlite::Result<Vec<Value>> {
             if r.viewer.is_some() {
                 let mut viewer = json!({});
                 put(&mut viewer, "following", follows.get(*did).cloned());
+                let friend = friends.iter().any(|(f,)| f == *did);
+                put(&mut viewer, "closeFriend", friend.then_some(true));
                 item["viewer"] = viewer;
             }
             item
@@ -283,6 +304,39 @@ pub const BLOCKS_SQL: &str = "SELECT subject, created_at, uri FROM block
      WHERE did = ?1 AND (created_at, uri) < (?2, ?3)
      ORDER BY created_at DESC, uri DESC LIMIT ?4";
 
+/// The viewer `?1`'s close friends, where its close friends stand: the
+/// members its space names writing and not reading, shown, by DID after
+/// the cursor's `?2`, `?3` of them.
+pub fn close_friends_sql() -> String {
+    format!(
+        "SELECT m.did FROM friends_member m
+         WHERE m.account = ?1 AND m.did > ?2 AND m.did <> m.account
+           AND m.write = 1 AND m.read = 0 AND {} AND {}
+         ORDER BY m.did LIMIT ?3",
+        close_friends("?1"),
+        shown("m.did"),
+    )
+}
+
+/// `social.grain.graph.getCloseFriends`: the viewer's close friends, as
+/// Grain last read its close friends' space's member list, which only an
+/// account may ask, and of itself alone: none where it keeps none, or the
+/// `closeFriends` flag is off for it.
+pub fn get_close_friends(r: &Reader, p: &Params) -> Result<Value, Failure> {
+    let viewer = r.signed_in()?;
+    let limit = p.limit();
+    let (after, _) = p.after(true)?;
+    let more = (limit + 1) as i64;
+    let rows: Vec<(String,)> = r.all(&close_friends_sql(), params![viewer, after, more])?;
+    let (rows, cursor) = page(rows, limit, |(did,)| (did.as_str(), did.as_str()));
+    let dids: Vec<&str> = rows.iter().map(|(did,)| did.as_str()).collect();
+    let profiles = r.profiles(&dids)?;
+    let friends: Vec<Value> = dids.iter().map(|did| profiles[*did].clone()).collect();
+    let mut answer = json!({ "friends": friends });
+    put(&mut answer, "cursor", cursor);
+    Ok(answer)
+}
+
 /// The accounts `?1` muted, the latest first, after the cursor's `?2` and
 /// `?3`.
 pub const MUTES_SQL: &str = "SELECT subject, created_at FROM mute
@@ -356,5 +410,7 @@ pub fn queries() -> Vec<String> {
         keep_sql(),
         private_sql(),
         APPROVED_SQL.into(),
+        friends_among_sql(),
+        close_friends_sql(),
     ]
 }

@@ -7,8 +7,8 @@
 //! no one else.
 
 use super::{
-    GATED, PRIVATE_ACCOUNTS, Person, REFRESH, State, World, approve, comment, favorite, follow,
-    gallery, profile, q, refresh, start, world, write,
+    GATED, Kind, PRIVATE_ACCOUNTS, Person, REFRESH, State, World, approve, comment, favorite,
+    follow, gallery, profile, q, refresh, start, world, write,
 };
 use grain_serve::index::private::Records;
 use serde_json::{Value, json};
@@ -34,7 +34,7 @@ async fn notices(w: &World, who: &Person) -> Vec<Value> {
 }
 
 /// Of `who`'s notifications, each one's reason and URI, the latest first.
-async fn reasons(w: &World, who: &Person) -> Vec<(String, String)> {
+pub(super) async fn reasons(w: &World, who: &Person) -> Vec<(String, String)> {
     let found = notices(w, who).await.into_iter();
     found
         .map(|n| {
@@ -45,7 +45,7 @@ async fn reasons(w: &World, who: &Person) -> Vec<(String, String)> {
 }
 
 /// `who`'s notification of `uri`, if it has one.
-async fn notice(w: &World, who: &Person, uri: &str) -> Option<Value> {
+pub(super) async fn notice(w: &World, who: &Person, uri: &str) -> Option<Value> {
     notices(w, who).await.into_iter().find(|n| n["uri"] == uri)
 }
 
@@ -55,7 +55,7 @@ async fn unread(w: &World, who: &Person) -> i64 {
 }
 
 /// Where `who`'s log is now.
-async fn now(w: &World, who: &Person) -> String {
+pub(super) async fn now(w: &World, who: &Person) -> String {
     let out = w.ok(who, LOG).await;
     assert_eq!(out["logs"], json!([]), "{out}");
     out["cursor"].as_str().unwrap().to_string()
@@ -63,7 +63,7 @@ async fn now(w: &World, who: &Person) -> String {
 
 /// `who`'s log past `cursor`, each entry without its place, moving
 /// `cursor` past it.
-async fn told(w: &World, who: &Person, cursor: &mut String) -> Vec<Value> {
+pub(super) async fn told(w: &World, who: &Person, cursor: &mut String) -> Vec<Value> {
     let out = w.ok(who, &format!("{LOG}?cursor={}", q(cursor))).await;
     assert!(out.get("gap").is_none(), "{out}");
     *cursor = out["cursor"].as_str().unwrap().to_string();
@@ -77,13 +77,13 @@ async fn told(w: &World, who: &Person, cursor: &mut String) -> Vec<Value> {
 }
 
 /// That `account`'s space changed, as the log says it.
-fn changed(account: &Person) -> Value {
+pub(super) fn changed(account: &Person) -> Value {
     json!({"$type": "social.grain.getLog#logSpace", "did": account.did})
 }
 
 /// What the record `uri` pushes, to whom: each recipient, the push's
 /// title and where its tap goes.
-fn pushed(w: &World, uri: &str) -> Vec<(String, String, String)> {
+pub(super) fn pushed(w: &World, uri: &str) -> Vec<(String, String, String)> {
     let found = w.index.read(|db| grain_serve::push::send::pushes(db, uri));
     let found = found.unwrap().into_iter();
     found
@@ -203,17 +203,17 @@ async fn a_followers_favorites_and_comments_notify_the_private_account_while_it_
     // Read again whole, as once her identity changed, bob's repo from its
     // start: nothing new logged. Nor by the hourly read, which finds
     // nothing changed.
-    let held = w.index.private_records(&alice.did).unwrap();
+    let held = w.index.private_records(Kind::Private, &alice.did).unwrap();
     let his = held.into_iter().filter(|(did, _)| *did == bob.did);
     let his = Records::Whole(his.map(|(_, r)| r).collect());
     w.index
-        .keep_private_repo(&alice.did, &bob.did, None, his)
+        .keep_private_repo(Kind::Private, &alice.did, &bob.did, None, his)
         .unwrap();
     w.index.private_authority_moved(&alice.did).unwrap();
     grain_serve::private::sync::anew(&w.app).await;
     assert!(
         w.index
-            .private_repo(&alice.did, &bob.did)
+            .private_repo(Kind::Private, &alice.did, &bob.did)
             .unwrap()
             .is_some()
     );

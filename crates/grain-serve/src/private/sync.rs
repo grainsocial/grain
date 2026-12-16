@@ -1,5 +1,6 @@
-//! Keeping a copy of each private account's space, as conversations are
-//! kept ([`crate::chat::sync`], docs/chat.md's "Keeping a copy"):
+//! Keeping a copy of each private account's space, and of each account's
+//! close friends' ([`Kind`]), as conversations are kept
+//! ([`crate::chat::sync`], docs/chat.md's "Keeping a copy"):
 //! grain-serve learns of one from `social.grain.sync.refreshRecords`
 //! naming the space, as HUD's `members` refreshes it after changing its
 //! members, or a record in it ([`refreshed`]), and of its changes from the
@@ -15,18 +16,21 @@
 //! account and of Grain's moderation account, where either's repo moved;
 //! and each writing member's records there whose writer set entry is at a
 //! revision not yet read. Nothing changed, the listing is all it costs.
-//! Of what it reads, only what counts is kept ([`counted`]): the
-//! account's galleries, items, photos, EXIF and stories, and the
-//! favorites and comments of members who may write whose subject is a
-//! record in the same space. A repo the writer set lists of an account
-//! neither the authority nor a writing member is left out.
+//! Of what it reads, only what counts is kept ([`counted`]): what the
+//! account alone writes there ([`Kind::own`]: a private account's
+//! galleries, items, photos, EXIF and stories; its close friends'
+//! stories), and the favorites and comments of members who may write whose
+//! subject is a record in the same space. A repo the writer set lists of
+//! an account neither the authority nor a writing member is left out, and
+//! of a close friends' member list, only its friends are kept, those
+//! writing and not reading ([`Kind::counts`]).
 //!
 //! Nothing is dropped on a notice alone, and a failed read is judged as a
 //! conversation's is ([`crate::spaces::sync::judged`]): forgotten on
 //! `SpaceDeleted`, hidden on any other refusal and forgotten once the
 //! refusals have lasted 72 hours, left as it is on anything else.
 
-use super::{KEY, KIND, OWN, REACTIONS, READ};
+use super::{Kind, REACTIONS};
 use crate::App;
 use crate::index::Index;
 use crate::index::chat::RepoAt;
@@ -40,9 +44,9 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Reads every private account's space the index holds now and every
-/// hour, and every minute those to read anew, on the runtime this is
-/// called on, for a server that reads them.
+/// Reads every space of either kind the index holds now and every hour,
+/// and every minute those to read anew, on the runtime this is called on,
+/// for a server that reads them.
 pub fn start(app: Arc<App>) {
     keep_reading(app, all_of, anew_of);
 }
@@ -55,50 +59,47 @@ fn anew_of(app: &App) -> BoxFuture<'_, ()> {
     Box::pin(anew(app))
 }
 
-/// Reads every private account's space the index holds again, each by
-/// what changed since it was read ([`read`]).
+/// Reads every space of either kind the index holds again, each by what
+/// changed since it was read ([`read`]).
 pub async fn all(app: &App) {
     let Some(index) = &app.index else { return };
-    read_each(app, index.private_spaces().unwrap_or_default()).await
+    for kind in Kind::ALL {
+        let held = index.private_spaces(kind).unwrap_or_default();
+        read_each(app, kind, held).await;
+    }
 }
 
 /// Reads anew each space whose account's identity changed since it was
 /// read ([`Index::private_authority_moved`]).
 pub async fn anew(app: &App) {
     let Some(index) = &app.index else { return };
-    read_each(app, index.private_spaces_anew().unwrap_or_default()).await
-}
-
-/// The space of the private account `did`.
-pub fn space_of(did: &str) -> SpaceRef {
-    SpaceRef {
-        authority: did.to_string(),
-        kind: KIND.to_string(),
-        skey: KEY.to_string(),
+    for kind in Kind::ALL {
+        let moved = index.private_spaces_anew(kind).unwrap_or_default();
+        read_each(app, kind, moved).await;
     }
 }
 
-/// Reads the spaces of each of `accounts` again, one at a time, each
-/// failure logged.
-async fn read_each(app: &App, accounts: Vec<String>) {
+/// Reads the spaces of `kind` of each of `accounts` again, one at a time,
+/// each failure logged.
+async fn read_each(app: &App, kind: Kind, accounts: Vec<String>) {
     for did in accounts {
-        let named = space_of(&did);
-        if let Err(e) = space(app, &named).await {
-            tracing::info!(space = %named, error = %format!("{e:#}"), "a private account's space failed to be read");
+        let named = kind.space(&did);
+        if let Err(e) = space(app, kind, &named).await {
+            tracing::info!(space = %named, error = %format!("{e:#}"), "an account's space failed to be read");
         }
     }
 }
 
-/// Reads the private account's space `space` again ([`read`]), and keeps
-/// what it says, hides it or forgets it.
-pub async fn space(app: &App, space: &SpaceRef) -> Result<()> {
+/// Reads `space`, an account's of `kind`, again ([`read`]), and keeps what
+/// it says, hides it or forgets it.
+pub async fn space(app: &App, kind: Kind, space: &SpaceRef) -> Result<()> {
     let named = space.to_string();
     let turn = syncer(app)?.turn(&named);
     let _turn = turn.lock().await;
-    match judged(read(app, space).await)? {
+    match judged(read(app, kind, space).await)? {
         Judged::Read => Ok(()),
-        Judged::Deleted => forget(app, &space.authority, "its space was deleted"),
-        Judged::Refused(e) => refused(app, &space.authority, &e),
+        Judged::Deleted => forget(app, kind, &space.authority, "its space was deleted"),
+        Judged::Refused(e) => refused(app, kind, &space.authority, &e),
     }
 }
 
@@ -107,35 +108,35 @@ pub async fn space(app: &App, space: &SpaceRef) -> Result<()> {
 /// its account, whose repo there holds its member list and labels too, or
 /// Grain's moderation account, whose repo there holds its labels; nothing
 /// for a repo of no member who may write there.
-pub async fn space_repo(app: &App, space: &SpaceRef, repo: &str) -> Result<()> {
+pub async fn space_repo(app: &App, kind: Kind, space: &SpaceRef, repo: &str) -> Result<()> {
     let index = app.index.as_ref().context("no index")?;
-    let held = index.private_synced(&space.authority)?.is_some();
+    let held = index.private_synced(kind, &space.authority)?.is_some();
     let labels = repo == space.authority || app.moderation.as_deref() == Some(repo);
     if !held || labels {
-        return self::space(app, space).await;
+        return self::space(app, kind, space).await;
     }
-    let member = index.private_member(&space.authority, repo)?;
+    let member = index.private_member(kind, &space.authority, repo)?;
     if !member.is_some_and(|m| m.write) {
         return Ok(());
     }
     let named = space.to_string();
     let turn = syncer(app)?.turn(&named);
     let _turn = turn.lock().await;
-    let r = Reading::new(app, space, READ).await?;
-    match read_repo(index, &r, repo, None).await {
-        Err(e) if no_such_space(&e) => refused(app, &space.authority, &e),
+    let r = Reading::new(app, space, kind.read()).await?;
+    match read_repo(index, kind, &r, repo, None).await {
+        Err(e) if no_such_space(&e) => refused(app, kind, &space.authority, &e),
         other => other,
     }
 }
 
-/// The private accounts' spaces `uris` name, each read again: the
-/// caller's own space, named by its `at:space/` URI, as HUD's `members`
-/// refreshes it, read as [`space`] reads it; one the caller wrote a
-/// record in, named by the record's URI, the caller's records there read
-/// as [`space_repo`] reads them. Any other URI is left out. As
-/// `refreshRecords` has them read once written.
+/// The private accounts' spaces and close friends' spaces `uris` name,
+/// each read again: the caller's own space, named by its `at:space/` URI,
+/// as HUD's `members` refreshes it, read as [`space`] reads it; one the
+/// caller wrote a record in, named by the record's URI, the caller's
+/// records there read as [`space_repo`] reads them. Any other URI is left
+/// out. As `refreshRecords` has them read once written.
 pub async fn refreshed(app: &App, did: &str, uris: &[String]) {
-    let mut named: Vec<(SpaceRef, Option<String>)> = Vec::new();
+    let mut named: Vec<(Kind, SpaceRef, Option<String>)> = Vec::new();
     for uri in uris {
         let found = match SpaceRecordUri::parse(uri) {
             Ok(at) if at.author == did => Some((at.space, Some(at.author))),
@@ -145,44 +146,44 @@ pub async fn refreshed(app: &App, did: &str, uris: &[String]) {
                 .filter(|s| s.authority == did)
                 .map(|s| (s, None)),
         };
-        let ours = found.filter(|(s, _)| s.kind == KIND && s.skey == KEY);
+        let ours = found.and_then(|(s, author)| Some((Kind::of(&s)?, s, author)));
         if let Some(found) = ours.filter(|f| !named.contains(f)) {
             named.push(found);
         }
     }
-    for (space, author) in named {
+    for (kind, space, author) in named {
         let read = match &author {
-            Some(author) => space_repo(app, &space, author).await,
-            None => self::space(app, &space).await,
+            Some(author) => space_repo(app, kind, &space, author).await,
+            None => self::space(app, kind, &space).await,
         };
         if let Err(e) = read {
-            tracing::info!(%did, %space, error = %format!("{e:#}"), "refreshRecords: a private account's space failed to be read");
+            tracing::info!(%did, %space, error = %format!("{e:#}"), "refreshRecords: an account's space failed to be read");
         }
     }
 }
 
-/// Reads what `update`, a notice of a change to `space`, a private
-/// account's, says changed: a member's records, where grain-serve was in
+/// Reads what `update`, a notice of a change to `space`, an account's of
+/// `kind`, says changed: a member's records, where grain-serve was in
 /// step; else, after a write of the account's (its member list, policy
 /// and labels are there), a notice missed, a registration lapsed, a
 /// writer taken out or the space deleted, the space ([`space`]), which
 /// confirms each before anything is dropped. A notice of a space the
 /// index does not hold, or of a kind not known, reads nothing.
-pub async fn apply(app: &App, space: &SpaceRef, update: &SpaceUpdate) -> Result<()> {
+pub async fn apply(app: &App, kind: Kind, space: &SpaceRef, update: &SpaceUpdate) -> Result<()> {
     let index = app.index.as_ref().context("no index")?;
     let spaces = syncer(app)?;
     let named = space.to_string();
-    let known = index.private_synced(&space.authority)?.is_some();
+    let known = index.private_synced(kind, &space.authority)?.is_some();
     if !known || matches!(update, SpaceUpdate::Other(_)) {
         return Ok(());
     }
     let missed = spaces.missed(&named, update);
     match update {
         SpaceUpdate::Writer(WriterUpdate::Write(w)) if !missed && w.repo != space.authority => {
-            space_repo(app, space, &w.repo).await
+            space_repo(app, kind, space, &w.repo).await
         }
         _ => {
-            self::space(app, space).await?;
+            self::space(app, kind, space).await?;
             if let Some(rev) = revision(update) {
                 spaces.seen(&named, rev);
             }
@@ -191,50 +192,54 @@ pub async fn apply(app: &App, space: &SpaceRef, update: &SpaceUpdate) -> Result<
     }
 }
 
-/// Forgets `account`'s space, as `why` says, and everything kept of it.
-fn forget(app: &App, account: &str, why: &str) -> Result<()> {
+/// Forgets `account`'s space of `kind`, as `why` says, and everything
+/// kept of it.
+fn forget(app: &App, kind: Kind, account: &str, why: &str) -> Result<()> {
     let index = app.index.as_ref().context("no index")?;
-    let forgotten = index.forget_private(account)?;
-    tracing::info!(%account, why, forgotten, "a private account's space forgotten");
-    syncer(app)?.forget(&space_of(account).to_string());
+    let forgotten = index.forget_private(kind, account)?;
+    tracing::info!(%account, kind = kind.name(), why, forgotten, "an account's space forgotten");
+    syncer(app)?.forget(&kind.space(account).to_string());
     Ok(())
 }
 
-/// Hides `account`'s space, refused as `e` says, from now on: and forgets
-/// it where the refusals have lasted 72 hours.
-fn refused(app: &App, account: &str, e: &anyhow::Error) -> Result<()> {
+/// Hides `account`'s space of `kind`, refused as `e` says, from now on:
+/// and forgets it where the refusals have lasted 72 hours.
+fn refused(app: &App, kind: Kind, account: &str, e: &anyhow::Error) -> Result<()> {
     let index = app.index.as_ref().context("no index")?;
-    let since = index.refuse_private(account)?.unwrap_or_default();
+    let since = index.refuse_private(kind, account)?.unwrap_or_default();
     if lasted(&since) {
-        return forget(app, account, "refused for 72 hours");
+        return forget(app, kind, account, "refused for 72 hours");
     }
-    tracing::info!(%account, %since, error = %format!("{e:#}"), "a private account's space refused, and hidden");
+    tracing::info!(%account, kind = kind.name(), %since, error = %format!("{e:#}"), "an account's space refused, and hidden");
     Ok(())
 }
 
-/// Reads the space `space` again: a refusal is the caller's to read
-/// ([`space`]). Where the index holds it as read to a revision of the
-/// space, at the account's PDS now ([`Synced::since`]), only what changed
-/// since is read: the writer set's entries moved since, and nothing more
-/// where none did (or a label lapsing, its labels); the member list, where
-/// the account's repo there moved ([`members_moved`]); the labels, where
-/// the account's or Grain's moderation account's repo moved; and the
-/// repos listed of those who may write. Else, or where the member list's
-/// changes cannot be read, the space is read whole: its member list in
-/// place of the one kept, and every writing member's repo listed at a
-/// revision not yet read. The space's revision is kept once every repo
-/// listed was read, so that a repo failing to be read is read again.
+/// Reads the space `space`, of `kind`, again: a refusal is the caller's
+/// to read ([`space`]). Where the index holds it as read to a revision of
+/// the space, at the account's PDS now ([`Synced::since`]), only what
+/// changed since is read: the writer set's entries moved since, and
+/// nothing more where none did (or a label lapsing, its labels); the
+/// member list, where the account's repo there moved ([`members_moved`]);
+/// the labels, where the account's or Grain's moderation account's repo
+/// moved; and the repos listed of those who may write. Else, or where the
+/// member list's changes cannot be read, the space is read whole: its
+/// member list in place of the one kept, and every writing member's repo
+/// listed at a revision not yet read. The space's revision is kept once
+/// every repo listed was read, so that a repo failing to be read is read
+/// again. Of the members the list names, those that are its people are
+/// kept ([`Kind::counts`]): every one of a private account's; of a close
+/// friends', the account and its friends.
 ///
 /// [`Synced::since`]: crate::index::private::Synced::since
-async fn read(app: &App, space: &SpaceRef) -> Result<()> {
+async fn read(app: &App, kind: Kind, space: &SpaceRef) -> Result<()> {
     let index = app.index.as_ref().context("no index")?;
     let grain = app.did.as_deref().context("this server has no DID")?;
     let account = space.authority.as_str();
     // A fresh credential, which says whether grain-serve may still read
     // it, and registers it again.
     syncer(app)?.credentials.forget_space(&space.to_string());
-    let r = Reading::new(app, space, READ).await?;
-    let held = index.private_synced(account)?;
+    let r = Reading::new(app, space, kind.read()).await?;
+    let held = index.private_synced(kind, account)?;
     let since = held.as_ref().and_then(|h| h.since(r.host()));
     let (mut writers, mut newest) = r.writers_since(since).await?;
     let lapsing = held.as_ref().is_some_and(|h| h.lapsing);
@@ -268,16 +273,19 @@ async fn read(app: &App, space: &SpaceRef) -> Result<()> {
             let people = changes.into_iter();
             let people: Vec<_> = people
                 .filter(|(did, _)| !ours.contains(&did.as_str()))
+                .map(|(did, m)| (did, m.filter(|m| kind.counts(account, m))))
                 .collect();
-            index.change_private(account, &people, &at, moderated)?;
+            index.change_private(kind, account, &people, &at, moderated)?;
             (moderated, None)
         }
         Some(Members::Whole { members, at }) => {
             let moderated =
                 moderation.is_some_and(|m| members.iter().any(|x| x.did == m && x.write));
-            let accounts = accounts(account, &ours, &members);
+            let mut accounts = accounts(account, &ours, &members);
+            accounts.retain(|m| kind.counts(account, m));
             let published = !members.is_empty();
             index.keep_private(
+                kind,
                 account,
                 r.host(),
                 published,
@@ -291,7 +299,7 @@ async fn read(app: &App, space: &SpaceRef) -> Result<()> {
     let moved = |repo: Option<&str>| repo.is_some_and(|repo| writers.contains_key(repo));
     if whole || lapsing || moved(Some(account)) || moved(moderation) {
         let (hidden, lapsing) = r.labels(moderation.filter(|_| moderated)).await?;
-        index.keep_private_labels(account, &hidden, lapsing)?;
+        index.keep_private_labels(kind, account, &hidden, lapsing)?;
     }
     // The records of those who may write, though the writer set lists
     // others: it is the account's claim, needed but not enough.
@@ -305,7 +313,7 @@ async fn read(app: &App, space: &SpaceRef) -> Result<()> {
             let mut repos = Vec::new();
             for repo in writers.keys() {
                 if index
-                    .private_member(account, repo)?
+                    .private_member(kind, account, repo)?
                     .is_some_and(|m| m.write)
                 {
                     repos.push(repo.clone());
@@ -319,16 +327,16 @@ async fn read(app: &App, space: &SpaceRef) -> Result<()> {
     let mut read_all = true;
     for repo in &repos {
         let listed = writers.get(repo);
-        let kept = index.private_repo(account, repo)?;
+        let kept = index.private_repo(kind, account, repo)?;
         if !unchanged(listed, kept.as_ref())
-            && let Err(e) = read_repo(index, &r, repo, listed).await
+            && let Err(e) = read_repo(index, kind, &r, repo, listed).await
         {
             tracing::info!(space = %r.space, %repo, error = %format!("{e:#}"), "a member's records failed to be read");
             read_all = false;
         }
     }
     if read_all && let Some(newest) = newest {
-        index.private_read_to(account, &newest)?;
+        index.private_read_to(kind, account, &newest)?;
     }
     Ok(())
 }
@@ -359,20 +367,21 @@ async fn members_moved(
     }
 }
 
-/// `repo`'s records in the space `r` reads, read again
+/// `repo`'s records in the space `r` reads, of `kind`, read again
 /// ([`Reading::repo`]), and those that count kept.
 async fn read_repo(
     index: &Index,
+    kind: Kind,
     r: &Reading<'_>,
     repo: &str,
     listed: Option<&Option<String>>,
 ) -> Result<()> {
     let account = r.space.authority.as_str();
     let named = r.space.to_string();
-    let kept = index.private_repo(account, repo)?;
+    let kept = index.private_repo(kind, account, repo)?;
     let read = r.repo(repo, kept.as_ref(), listed).await?;
     let counts = |collection: &str, rkey: &str, cid: &str, value: &Value| {
-        let found = counted(index, &named, account, repo, collection, value);
+        let found = counted(index, kind, &named, account, repo, collection, value);
         let found = found.inspect_err(|why| tracing::info!(space = %named, %repo, %collection, %rkey, %why, "a record passed over"));
         found.ok().map(|subject| Record {
             collection: collection.to_string(),
@@ -389,7 +398,7 @@ async fn read_repo(
                 .iter()
                 .filter_map(|x| counts(&x.collection, &x.rkey, &x.cid.to_string(), &x.value));
             let records = Records::Whole(records.collect());
-            index.keep_private_repo(account, repo, at.as_ref(), records)?;
+            index.keep_private_repo(kind, account, repo, at.as_ref(), records)?;
         }
         Read::Changes { changes, at } => {
             let changed = changes.into_iter().map(|c| {
@@ -399,18 +408,20 @@ async fn read_repo(
                 (c.collection, c.rkey, now)
             });
             let records = Records::Changed(changed.collect());
-            index.keep_private_repo(account, repo, Some(&at), records)?;
+            index.keep_private_repo(kind, account, repo, Some(&at), records)?;
         }
     }
     Ok(())
 }
 
 /// Whether `author`'s record `value`, of `collection`, counts in `space`,
-/// `account`'s: one of [`OWN`] of the account's, or one of [`REACTIONS`]
-/// whose subject is a record in the same space, either fitting its
-/// lexicon. The subject of one that counts, if it has one; or why not.
+/// `account`'s of `kind`: one of the account's own there ([`Kind::own`]),
+/// or one of [`REACTIONS`] whose subject is a record in the same space,
+/// either fitting its lexicon. The subject of one that counts, if it has
+/// one; or why not.
 fn counted(
     index: &Index,
+    kind: Kind,
     space: &str,
     account: &str,
     author: &str,
@@ -420,7 +431,7 @@ fn counted(
     let subject = value["subject"].as_str();
     let within = subject.filter(|s| s.strip_prefix(space).is_some_and(|r| r.starts_with('/')));
     let reaction = REACTIONS.contains(&collection);
-    let own = author == account && OWN.contains(&collection);
+    let own = author == account && kind.own().contains(&collection);
     if reaction && within.is_none() {
         return Err("of no record in this space".into());
     }
@@ -434,6 +445,7 @@ fn counted(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::private::{KEY, KIND};
     use serde_json::json;
 
     const A: &str = "did:plc:a";
@@ -442,12 +454,12 @@ mod tests {
     #[test]
     fn only_the_accounts_own_and_reactions_within_count() {
         let index = Index::memory().unwrap();
-        let space = space_of(A).to_string();
+        let space = Kind::Private.space(A).to_string();
         let gallery = format!("{space}/{A}/social.grain.gallery/1");
         let made = json!({"$type": "social.grain.gallery", "title": "Rides", "createdAt": "2026-12-07T00:00:00Z"});
         let fav = |subject: &str| json!({"$type": "social.grain.favorite", "subject": subject, "createdAt": "2026-12-07T00:00:00Z"});
         let count = |author, collection, value: &Value| {
-            counted(&index, &space, A, author, collection, value)
+            counted(&index, Kind::Private, &space, A, author, collection, value)
         };
         assert_eq!(count(A, "social.grain.gallery", &made), Ok(None));
         assert!(
@@ -465,7 +477,7 @@ mod tests {
         // Of a public record, or of another space's, or one that
         // only starts as this space's name does: none counts.
         let public = format!("at://{A}/social.grain.gallery/1");
-        let other = format!("{}/{A}/social.grain.gallery/1", space_of(B));
+        let other = format!("{}/{A}/social.grain.gallery/1", Kind::Private.space(B));
         let longer = format!("{space}x/{A}/social.grain.gallery/1");
         for subject in [public, other, longer] {
             assert!(count(B, "social.grain.favorite", &fav(&subject)).is_err());
@@ -475,12 +487,33 @@ mod tests {
             json!({"$type": "social.grain.gallery", "createdAt": "2026-12-07T00:00:00Z"});
         assert!(count(A, "social.grain.gallery", &untitled).is_err());
         assert!(count(A, "social.grain.story", &made).is_err());
+        // Among close friends, the account's stories alone, and what is
+        // of a record there: not of one in its private account's space.
+        let friends = Kind::CloseFriends.space(A).to_string();
+        let among = |author, collection, value: &Value| {
+            counted(
+                &index,
+                Kind::CloseFriends,
+                &friends,
+                A,
+                author,
+                collection,
+                value,
+            )
+        };
+        assert!(among(A, "social.grain.gallery", &made).is_err());
+        let story = format!("{friends}/{A}/social.grain.story/1");
+        assert_eq!(
+            among(B, "social.grain.favorite", &fav(&story)),
+            Ok(Some(story))
+        );
+        assert!(among(B, "social.grain.favorite", &fav(&gallery)).is_err());
     }
 
     #[test]
     fn a_private_accounts_space_is_keyed_self() {
-        let space = space_of(A);
-        assert_eq!(space.to_string(), format!("at:space/{A}/{KIND}/self"));
+        let space = Kind::Private.space(A);
+        assert_eq!(space.to_string(), format!("at:space/{A}/{KIND}/{KEY}"));
     }
 
     #[tokio::test]
@@ -490,14 +523,14 @@ mod tests {
         anew(&app).await;
         all_of(&app).await;
         anew_of(&app).await;
-        let named = space_of(A);
-        assert!(space(&app, &named).await.is_err());
-        assert!(space_repo(&app, &named, B).await.is_err());
+        let named = Kind::Private.space(A);
+        assert!(space(&app, Kind::Private, &named).await.is_err());
+        assert!(space_repo(&app, Kind::Private, &named, B).await.is_err());
         let uri = format!("{named}/{A}/social.grain.gallery/1");
         refreshed(&app, A, &[uri, named.to_string()]).await;
         let lapsed = json!({"$type": "com.atproto.space.notifySpaceUpdate#registrationExpired", "spaceRev": "3l2fhtq5xwk2a"});
         let lapsed = SpaceUpdate::from_json(&lapsed).unwrap();
-        assert!(apply(&app, &named, &lapsed).await.is_err());
+        assert!(apply(&app, Kind::Private, &named, &lapsed).await.is_err());
         start(Arc::new(app));
     }
 
@@ -506,30 +539,33 @@ mod tests {
         let app = crate::groups::session::tests::app(true, true);
         let index = app.index.as_ref().unwrap();
         let refusal = anyhow::anyhow!("refused");
-        refused(&app, A, &refusal).unwrap();
+        refused(&app, Kind::Private, A, &refusal).unwrap();
         let a = crate::index::chat::Member {
             did: A.into(),
             read: true,
             write: true,
         };
         index
-            .keep_private(A, "https://pds.test", true, &[a], None, false)
+            .keep_private(
+                Kind::Private,
+                A,
+                "https://pds.test",
+                true,
+                &[a],
+                None,
+                false,
+            )
             .unwrap();
-        refused(&app, A, &refusal).unwrap();
-        assert!(
-            index
-                .private_space(A)
-                .unwrap()
-                .unwrap()
-                .refused_at
-                .is_some()
-        );
+        refused(&app, Kind::Private, A, &refusal).unwrap();
+        let held = index.private_space(Kind::Private, A).unwrap().unwrap();
+        assert!(held.refused_at.is_some());
         index.read(|db| {
             let sql =
                 "UPDATE private_space SET refused_at = '2020-01-01T00:00:00.000Z' WHERE did = ?1";
             db.execute(sql, [A]).unwrap()
         });
-        refused(&app, A, &refusal).unwrap();
-        assert_eq!(index.private_space(A).unwrap(), None, "forgotten");
+        refused(&app, Kind::Private, A, &refusal).unwrap();
+        let held = index.private_space(Kind::Private, A).unwrap();
+        assert_eq!(held, None, "forgotten");
     }
 }

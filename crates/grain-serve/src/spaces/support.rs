@@ -17,6 +17,7 @@
 //! call. `force` asks again whatever is kept.
 
 use crate::App;
+use crate::private::Kind;
 use crate::xrpc::Failure;
 use axum::Json;
 use axum::extract::{Query, State};
@@ -155,8 +156,12 @@ pub(crate) fn index(app: &App) -> Result<&crate::index::Index, Failure> {
 /// `social.grain.server.getSpaceSupport`: whether the caller's
 /// PDS, as its DID document names it, serves spaces; beside it, Grain's
 /// moderation account, which a private account's space names writing,
-/// as `moderation` and as `moderators`, the list a job's step pages, and the caller's own private space, where Grain holds it read with
-/// its member list published, whatever its profile and the flag say.
+/// as `moderation` and as `moderators`, the list a job's step pages, the
+/// caller's own private space, where Grain holds it read with its member
+/// list published, whatever its profile and the flag say, and its close
+/// friends' space, where Grain holds that so, a friend is on its list and
+/// the `closeFriends` flag is on for the caller
+/// ([`crate::index::Index::keeps_close_friends`]).
 pub async fn get_space_support(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -184,9 +189,14 @@ pub async fn get_space_support(
         .iter()
         .map(|did| json!({ "did": did.as_str() }));
     out["moderators"] = Value::Array(moderators.collect());
-    if index(&app)?.private_read(&did)? {
-        let (kind, key) = (crate::private::KIND, crate::private::KEY);
-        out["private"] = format!("at:space/{did}/{kind}/{key}").into();
+    let index = index(&app)?;
+    if index.private_read(&did)? {
+        out["private"] = Kind::Private.space(&did).to_string().into();
+    }
+    // Behind its flag: the story composer offers Close friends where this
+    // is, and nowhere else.
+    if index.keeps_close_friends(&did)? {
+        out["closeFriends"] = Kind::CloseFriends.space(&did).to_string().into();
     }
     Ok(Json(out))
 }

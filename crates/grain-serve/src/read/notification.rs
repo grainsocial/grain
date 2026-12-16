@@ -32,14 +32,14 @@
 //!   as they are kept.
 //!
 //! Beside them, [`PRIVATE_ARMS`]: a favorite or comment kept in a private
-//! account's space ([`crate::index::private`]), of a gallery, story or
-//! comment there, notifies the record's author as the public arms would,
-//! by the same reasons, under its `at:space/` URI, its gallery or story
-//! (`on`) one there too. Only while the account is private and its space
-//! shows both to the recipient and to the author
-//! ([`crate::index::private::sees`]), and neither record is hidden there
-//! ([`crate::index::private::shown`]). Mentions in them are not read, nor
-//! a private account's story's links.
+//! account's space, or in an account's close friends'
+//! ([`crate::index::private`]), of a gallery, story or comment there,
+//! notifies the record's author as the public arms would, by the same
+//! reasons, under its `at:space/` URI, its gallery or story (`on`) one
+//! there too. Only while the space shows both to the recipient and to the
+//! author ([`Kind::sees`]), and neither record is hidden there
+//! ([`Kind::shown`]). Mentions in them are not read, nor a story's links
+//! there.
 //!
 //! None is of the account's own doing, and each leaves out what reads
 //! leave out ([`moderation`]): an author not shown, one blocking or
@@ -63,7 +63,7 @@
 //! preference in place of the in-app one. The step that sends pushes
 //! calls it for each record the stream creates (not backfill's, which are
 //! old news), and [`unread_count`] for the badge; [`private_arising`] for
-//! each favorite or comment a read of a private space keeps new.
+//! each favorite or comment a read of such a space keeps new.
 //!
 //! [`schema`]: crate::index::schema
 //! [`moderation`]: super::moderation
@@ -73,8 +73,9 @@ use super::views::{TITLE, VIDEO_STILL, galleries_at_sql, gallery_title, is_video
 use super::{Params, Reader, list, page};
 use crate::cdn::AVATAR;
 use crate::index::moderation::notice;
-use crate::index::private::{private, record_uri, sees};
+use crate::index::private::private;
 use crate::index::records::{Gallery, GalleryItem, Story};
+use crate::private::Kind;
 use crate::xrpc::Failure;
 use atproto::space::SpaceRecordUri;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -429,14 +430,16 @@ pub fn union(of: Of, way: Way) -> String {
         .join("\nUNION ALL\n")
 }
 
-/// The notifications `of` names of favorites and comments in private
-/// accounts' spaces ([`PRIVATE_ARMS`]), reaching their recipients `way`,
-/// in the rows [`union`] gives: each while its space shows to both its
-/// recipient and its author, neither record hidden there.
-pub fn private_union(of: Of, way: Way) -> String {
-    let of_s = record_uri("s");
+/// The notifications `of` names of favorites and comments in the spaces
+/// of `kind`, private accounts' or close friends' ([`PRIVATE_ARMS`], those
+/// of what is read there), reaching their recipients `way`, in the rows
+/// [`union`] gives: each while its space shows to both its recipient and
+/// its author, neither record hidden there.
+pub fn private_union(kind: Kind, of: Of, way: Way) -> String {
+    let of_s = kind.record_uri("s");
     PRIVATE_ARMS
         .iter()
+        .filter(|arm| kind.read().contains(&arm.of))
         .map(|arm| {
             let pick = match of {
                 Of::Recipient => "m.did = ?1 AND s.did = ?1",
@@ -452,14 +455,15 @@ pub fn private_union(of: Of, way: Way) -> String {
                 "SELECT s.did AS recipient, {uri} AS uri, a.did AS did, a.created_at AS created_at,
                    {PRIVATE_SORT_AT} AS sort_at, {reason} AS reason, {on} AS on_uri, {text} AS text,
                    {reply_text} AS reply_text
-                 FROM private_record a
-                   JOIN private_record s ON s.account = a.account AND s.collection = '{of}'
+                 FROM {t}_record a
+                   JOIN {t}_record s ON s.account = a.account AND s.collection = '{of}'
                      AND {answers}
-                   JOIN private_member m ON m.account = s.account AND m.did = s.did
+                   JOIN {t}_member m ON m.account = s.account AND m.did = s.did
                  WHERE {pick} AND a.collection = '{collection}' AND a.did <> s.did AND ({only})
                    AND {shown_a} AND {shown_s} AND {sees_recipient} AND {sees_author}
                    AND {unblocked} AND {unmuted} AND {wanted}",
-                uri = record_uri("a"),
+                t = kind.name(),
+                uri = kind.record_uri("a"),
                 reason = arm.reason,
                 on = arm.on,
                 text = arm.text,
@@ -467,10 +471,10 @@ pub fn private_union(of: Of, way: Way) -> String {
                 of = arm.of,
                 collection = arm.collection,
                 only = arm.only,
-                shown_a = crate::index::private::shown("a"),
-                shown_s = crate::index::private::shown("s"),
-                sees_recipient = sees("a.account", "s.did"),
-                sees_author = sees("a.account", "a.did"),
+                shown_a = kind.shown("a"),
+                shown_s = kind.shown("s"),
+                sees_recipient = kind.sees("a.account", "s.did"),
+                sees_author = kind.sees("a.account", "a.did"),
                 unblocked = unblocked("a.did", "s.did"),
                 unmuted = unmuted("a.did", "s.did"),
                 wanted = wanted("s.did", arm.kind, way),
@@ -481,12 +485,13 @@ pub fn private_union(of: Of, way: Way) -> String {
 }
 
 /// The notifications of the account `?1`, reaching it `way`: [`union`]'s
-/// and [`private_union`]'s.
+/// and [`private_union`]'s, of each kind of space.
 fn of_recipient(way: Way) -> String {
     format!(
-        "{}\nUNION ALL\n{}",
+        "{}\nUNION ALL\n{}\nUNION ALL\n{}",
         union(Of::Recipient, way),
-        private_union(Of::Recipient, way)
+        private_union(Kind::Private, Of::Recipient, way),
+        private_union(Kind::CloseFriends, Of::Recipient, way)
     )
 }
 
@@ -516,12 +521,12 @@ pub fn arising_sql() -> String {
     )
 }
 
-/// Whom the favorite or comment `?4` of `?2`'s `?3` in `?1`'s private
-/// space notifies, by push, and why.
-pub fn private_arising_sql() -> String {
+/// Whom the favorite or comment `?4` of `?2`'s `?3` in `?1`'s space of
+/// `kind` notifies, by push, and why.
+pub fn private_arising_sql(kind: Kind) -> String {
     format!(
         "SELECT recipient, reason FROM ({}) ORDER BY recipient, reason",
-        private_union(Of::Record, Way::Push)
+        private_union(kind, Of::Record, Way::Push)
     )
 }
 
@@ -547,14 +552,14 @@ pub fn arising(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Stri
     rows.collect()
 }
 
-/// Whom `at`, a favorite or comment in a private account's space,
-/// notifies, and why, where they want it pushed: a `(recipient, reason)`
-/// each.
+/// Whom `at`, a favorite or comment in a space of `kind`, notifies, and
+/// why, where they want it pushed: a `(recipient, reason)` each.
 pub fn private_arising(
     db: &Connection,
+    kind: Kind,
     at: &SpaceRecordUri,
 ) -> rusqlite::Result<Vec<(String, String)>> {
-    let mut stmt = db.prepare_cached(&private_arising_sql())?;
+    let mut stmt = db.prepare_cached(&private_arising_sql(kind))?;
     let parts = [&at.space.authority, &at.author, &at.collection, &at.rkey];
     let rows = stmt.query_map(parts, |r| Ok((r.get(0)?, r.get(1)?)))?;
     rows.collect()
@@ -590,31 +595,32 @@ fn stories_sql() -> String {
 const ITEMS_SQL: &str = "SELECT * FROM gallery_item i
   WHERE i.gallery IN (SELECT value FROM json_each(?1)) ORDER BY i.position, i.uri";
 
-/// The story `?3` of `?2`'s in `?1`'s private space, its value, where it
-/// shows to `?4`.
-fn private_story_sql() -> String {
+/// The story `?3` of `?2`'s in `?1`'s space of `kind`, its value, where
+/// it shows to `?4`.
+fn private_story_sql(kind: Kind) -> String {
     format!(
-        "SELECT s.value FROM private_record s
+        "SELECT s.value FROM {}_record s
          WHERE s.account = ?1 AND s.did = ?2 AND s.collection = 'social.grain.story'
            AND s.rkey = ?3 AND {} AND {}",
-        crate::index::private::shown("s"),
-        sees("?1", "?4")
+        kind.name(),
+        kind.shown("s"),
+        kind.sees("?1", "?4")
     )
 }
 
-/// Whether `uri` is a story in a private account's space that shows to
-/// `viewer`: if so, its picture's signed URL, if this server draws one.
+/// Whether `uri` is a story in a private account's space, or a close
+/// friends', that shows to `viewer`: if so, its picture's signed URL, if
+/// this server draws one.
 fn private_story(r: &Reader, viewer: &str, uri: &str) -> rusqlite::Result<Option<Option<String>>> {
-    let Some(at) = SpaceRecordUri::parse(uri)
-        .ok()
-        .filter(|at| at.collection == "social.grain.story")
-    else {
+    let at = SpaceRecordUri::parse(uri).ok();
+    let at = at.filter(|at| at.collection == "social.grain.story");
+    let Some((kind, at)) = at.and_then(|at| Some((Kind::of(&at.space)?, at))) else {
         return Ok(None);
     };
     let account = at.space.authority.as_str();
     let found: Option<String> =
         r.db.query_row(
-            &private_story_sql(),
+            &private_story_sql(kind),
             params![account, at.author, at.rkey, viewer],
             |row| row.get(0),
         )
@@ -622,7 +628,7 @@ fn private_story(r: &Reader, viewer: &str, uri: &str) -> rusqlite::Result<Option
     Ok(found.map(|value| {
         let value: Value = serde_json::from_str(&value).unwrap_or_default();
         let cid = value["media"]["ref"]["$link"].as_str();
-        cid.and_then(|cid| r.cdn.space_url(account, "private", &at.author, cid))
+        cid.and_then(|cid| r.cdn.space_url(account, kind.name(), &at.author, cid))
     }))
 }
 
@@ -801,14 +807,17 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
 
 #[cfg(test)]
 pub fn queries() -> Vec<String> {
-    vec![
+    let mut queries = vec![
         list_sql(),
         count_sql(),
         arising_sql(),
-        private_arising_sql(),
         SEEN_SQL.to_string(),
         stories_sql(),
-        private_story_sql(),
         ITEMS_SQL.to_string(),
-    ]
+    ];
+    for kind in Kind::ALL {
+        queries.push(private_arising_sql(kind));
+        queries.push(private_story_sql(kind));
+    }
+    queries
 }

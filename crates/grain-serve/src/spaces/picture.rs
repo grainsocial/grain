@@ -25,9 +25,10 @@ pub const PREFIX: &str = "/group-picture";
 pub const PATH: &str = "/group-picture/{authority}/{kind}/{repo}/{cid}/{until}/{mac}";
 
 /// The file `cid` that `repo` holds in `authority`'s space of `kind`: a
-/// group's meta space (`meta`) or pool (`pool`), or a private account's
-/// (`private`); none for any other kind. The scans against known CSAM read
-/// a private account's pictures so too ([`crate::csam`]).
+/// group's meta space (`meta`) or pool (`pool`), or an account's own, a
+/// private account's (`private`) or its close friends' (`friends`); none
+/// for any other kind. The scans against known CSAM read an account's own
+/// spaces' pictures so too ([`crate::csam`]).
 pub(crate) async fn blob(
     app: &App,
     authority: &str,
@@ -38,15 +39,14 @@ pub(crate) async fn blob(
     let group = match kind {
         "pool" => crate::groups::pool(authority),
         "meta" => crate::groups::meta(authority),
-        "private" => {
-            let space = crate::private::sync::space_of(authority);
+        own => {
+            let space = crate::private::Kind::named(own)?.space(authority);
             let read = async {
                 let reading = super::member::Reading::new(app, &space, &[]).await?;
                 reading.blob(repo, cid, atproto_client::xrpc::AT_MOST).await
             };
             return Some(read.await);
         }
-        _ => return None,
     };
     let read = async {
         let reading = crate::groups::space::Reading::new(app, authority).await?;

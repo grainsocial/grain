@@ -1,9 +1,9 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.51.4/schemas/json/parts.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.52.0/schemas/json/parts.json",
 	"$type": "place.hud.parts",
 	"parts": {
 		"comment": {
-			"description": "A comment as a thread lists it: face, name, when, text, Favorite, More to delete or report it; reply, its Reply. One in a private account's space (space) is favorited and reported there",
+			"description": "A comment as a thread lists it: face, name, when, text, Favorite, More to delete or report it; reply, its Reply. One in a space (space, closeFriendsSpace) is favorited and reported there",
 			"layout": {
 				"component": "Row",
 				"props": {
@@ -95,39 +95,72 @@
 										}
 									},
 									{
-										"component": "Action",
-										"props": {
-											"label": {
-												"$w": "parts.comment.favorite.label"
-											},
-											"icon": "heart",
-											"count": {
-												"$": "favCount"
-											},
-											"done": {
-												"$w": "parts.comment.favorite.done"
-											},
-											"create": {
-												"collection": "social.grain.favorite",
-												"space": {
-													"type": "social.grain.actor.private",
-													"at": {
-														"$": "space"
-													}
-												},
-												"record": {
-													"subject": {
-														"$": "uri"
+										"component": "Stack",
+										"props": { "unless": "closeFriendsSpace" },
+										"children": [
+											{
+												"component": "Action",
+												"props": {
+													"label": {
+														"$w": "parts.comment.favorite.label"
 													},
-													"createdAt": {
-														"$now": true
+													"icon": "heart",
+													"count": {
+														"$": "favCount"
+													},
+													"done": {
+														"$w": "parts.comment.favorite.done"
+													},
+													"create": {
+														"collection": "social.grain.favorite",
+														"space": {
+															"type": "social.grain.actor.private",
+															"at": {
+																"$": "space"
+															}
+														},
+														"record": {
+															"subject": {
+																"$": "uri"
+															},
+															"createdAt": {
+																"$now": true
+															}
+														}
+													},
+													"existing": {
+														"$": "viewer.fav"
 													}
 												}
-											},
-											"existing": {
-												"$": "viewer.fav"
 											}
-										}
+										]
+									},
+									{
+										"component": "Stack",
+										"props": { "when": "closeFriendsSpace" },
+										"children": [
+											{
+												"component": "Action",
+												"props": {
+													"label": { "$w": "parts.comment.favorite.label" },
+													"icon": "heart",
+													"count": { "$": "favCount" },
+													"done": { "$w": "parts.comment.favorite.done" },
+													"create": {
+														"collection": "social.grain.favorite",
+														"space": {
+															"type": "social.grain.closeFriends",
+															"at": { "$": "closeFriendsSpace" }
+														},
+														"record": {
+															"subject": { "$": "uri" },
+															"createdAt": { "$now": true }
+														}
+													},
+													"existing": { "$": "viewer.fav" }
+												}
+											}
+										]
 									}
 								]
 							}
@@ -260,7 +293,7 @@
 															{
 																"$unless": [
 																	{
-																		"$": "space"
+																		"$": ["space", "closeFriendsSpace"]
 																	},
 																	{
 																		"$type": "com.atproto.repo.strongRef",
@@ -296,7 +329,7 @@
 			}
 		},
 		"storyMenu": {
-			"description": "A story's More: Delete story for its author, Report for everyone else",
+			"description": "A story's More: Delete story for its author, Report for everyone else, a story in a private account's space (space) or a close friends space (closeFriendsSpace) reported there",
 			"layout": {
 				"component": "Menu",
 				"props": {
@@ -424,7 +457,7 @@
 													{
 														"$unless": [
 															{
-																"$": "space"
+																"$": ["space", "closeFriendsSpace"]
 															},
 															{
 																"$type": "com.atproto.repo.strongRef",

@@ -92,9 +92,10 @@ pub fn reason_type(reason: &str) -> Result<String> {
 /// named. In a space, by its `at:space/` address, which only its members'
 /// PDSes and readers can read: in a conversation, a message
 /// (`social.grain.chat.defs#messageRef`), or the conversation itself
-/// (`social.grain.chat.defs#convoRef`); in a private account's space, a
-/// record (`social.grain.actor.defs#privateRecordRef`), or the space
-/// itself (`social.grain.actor.defs#privateSpaceRef`); as named.
+/// (`social.grain.chat.defs#convoRef`); in a private account's space, or
+/// an account's close friends', a record
+/// (`social.grain.actor.defs#privateRecordRef`), or the space itself
+/// (`social.grain.actor.defs#privateSpaceRef`); as named.
 pub async fn subject(ctx: &Ctx, target: &str) -> Result<Value> {
     let target = target.trim().trim_start_matches('@');
     if target.starts_with("at:space/") {
@@ -126,22 +127,23 @@ pub async fn subject(ctx: &Ctx, target: &str) -> Result<Value> {
     Ok(json!({"$type": "com.atproto.repo.strongRef", "uri": found.uri, "cid": found.cid}))
 }
 
-/// The type of a private account's space.
-const PRIVATE: &str = "social.grain.actor.private";
+/// The types of the spaces of an account's own that Grain reads and
+/// moderates as one: a private account's, and its close friends'.
+const OWN: [&str; 2] = ["social.grain.actor.private", "social.grain.closeFriends"];
 
 /// A record or a space by its `at:space/` address ([`subject`]): a
-/// private account's, or else a conversation's.
+/// private account's or a close friends', or else a conversation's.
 pub fn space_subject(target: &str) -> Result<Value> {
     use atproto::space::{SpaceRecordUri, SpaceRef};
     if let Ok(at) = SpaceRecordUri::parse(target) {
-        let kind = match at.space.kind == PRIVATE {
+        let kind = match OWN.contains(&at.space.kind.as_str()) {
             true => "social.grain.actor.defs#privateRecordRef",
             false => "social.grain.chat.defs#messageRef",
         };
         return Ok(json!({"$type": kind, "uri": target}));
     }
     if let Ok(space) = SpaceRef::parse(target) {
-        return Ok(match space.kind == PRIVATE {
+        return Ok(match OWN.contains(&space.kind.as_str()) {
             true => json!({"$type": "social.grain.actor.defs#privateSpaceRef", "space": target}),
             false => json!({"$type": "social.grain.chat.defs#convoRef", "convo": target}),
         });
@@ -412,6 +414,12 @@ mod tests {
         let found = space_subject(private).unwrap();
         assert_eq!(found["$type"], "social.grain.actor.defs#privateSpaceRef");
         assert_eq!(subject_key(&found), private);
+        let friends = "at:space/did:plc:a/social.grain.closeFriends/self";
+        let story = format!("{friends}/did:plc:a/social.grain.story/3l2fhtq5xwk2b");
+        let found = space_subject(&story).unwrap();
+        assert_eq!(found["$type"], "social.grain.actor.defs#privateRecordRef");
+        let found = space_subject(friends).unwrap();
+        assert_eq!(found["$type"], "social.grain.actor.defs#privateSpaceRef");
         let why = space_subject("at:space/nope").unwrap_err().to_string();
         assert!(why.starts_with("at:space/nope: a record is"), "{why}");
     }

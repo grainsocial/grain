@@ -1,14 +1,14 @@
 //! Which stories each account watched (`story_view`): private to it, kept
 //! here and nowhere else, so nothing on the network rebuilds them. A view
 //! matters only while its story stands, a day, so one is kept a week. A
-//! private account's story is kept watched by its `at:space/` URI, by
-//! those who see it.
+//! story in a private account's space, or in an account's close friends',
+//! is kept watched by its `at:space/` URI, by those who see it.
 
 use super::Index;
-use super::private::{record_uri, sees, shown};
-use crate::private::{KEY, KIND};
+use crate::private::Kind;
 use atproto::space::SpaceRecordUri;
 use rusqlite::params;
+use std::sync::LazyLock;
 
 /// How long a view is kept, in microseconds: a week.
 pub const VIEW_KEPT_MICROS: u64 = 7 * 24 * 60 * 60 * 1_000_000;
@@ -16,48 +16,55 @@ pub const VIEW_KEPT_MICROS: u64 = 7 * 24 * 60 * 60 * 1_000_000;
 /// A story's collection.
 pub const STORY: &str = "social.grain.story";
 
-/// The account and record key of the story `uri` names in a private
-/// account's space, by the account: none where it names none.
-pub fn space_story(uri: &str) -> Option<(String, String)> {
+/// The kind, account and record key of the story `uri` names in a
+/// private account's space or a close friends', by the account: none
+/// where it names none.
+pub fn space_story(uri: &str) -> Option<(Kind, String, String)> {
     let at = SpaceRecordUri::parse(uri).ok()?;
-    let ours = at.space.kind == KIND
-        && at.space.skey == KEY
-        && at.author == at.space.authority
-        && at.collection == STORY;
-    ours.then_some((at.space.authority, at.rkey))
+    let kind = Kind::of(&at.space)?;
+    let own = at.author == at.space.authority && at.collection == STORY;
+    own.then_some((kind, at.space.authority, at.rkey))
 }
 
-/// Keeps that `?1` watched the story `?4` in `?2`'s space at `?3`, where
-/// they see it and it shows.
-pub fn private_viewed_sql() -> String {
+/// Keeps that `?1` watched the story `?4` in `?2`'s space of `kind` at
+/// `?3`, where they see it and it shows.
+pub fn private_viewed_sql(kind: Kind) -> String {
     format!(
         "INSERT OR IGNORE INTO story_view (did, subject, created_at)
-         SELECT ?1, {}, ?3 FROM private_record r
+         SELECT ?1, {}, ?3 FROM {}_record r
          WHERE r.account = ?2 AND r.did = ?2 AND r.collection = '{STORY}' AND r.rkey = ?4
            AND {} AND {}",
-        record_uri("r"),
-        sees("?2", "?1"),
-        shown("r")
+        kind.record_uri("r"),
+        kind.name(),
+        kind.sees("?2", "?1"),
+        kind.shown("r")
     )
 }
 
+/// [`private_viewed_sql`] of each kind.
+static VIEWED_SQL: [LazyLock<String>; 2] = [
+    LazyLock::new(|| private_viewed_sql(Kind::Private)),
+    LazyLock::new(|| private_viewed_sql(Kind::CloseFriends)),
+];
+
 impl Index {
     /// Keeps that `did` watched each of `uris` the index holds as a story,
-    /// a public one or a private one `did` sees, at `at`, and lets go of
+    /// a public one or one in a space `did` sees, at `at`, and lets go of
     /// views older than a week before it; how many views are new.
     pub fn mark_viewed(&self, did: &str, uris: &[&str], at: &str) -> rusqlite::Result<usize> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
-        let private: Vec<(String, String)> = uris.iter().filter_map(|u| space_story(u)).collect();
+        let spaced: Vec<(Kind, String, String)> =
+            uris.iter().filter_map(|u| space_story(u)).collect();
         let uris = serde_json::to_string(uris).expect("strings are JSON");
         let mut marked = tx.execute(
             "INSERT OR IGNORE INTO story_view (did, subject, created_at)
              SELECT ?1, s.uri, ?3 FROM story s WHERE s.uri IN (SELECT value FROM json_each(?2))",
             params![did, uris, at],
         )?;
-        let sql = private_viewed_sql();
-        for (account, rkey) in &private {
-            marked += tx.execute(&sql, params![did, account, at, rkey])?;
+        for (kind, account, rkey) in &spaced {
+            let sql = &VIEWED_SQL[*kind as usize];
+            marked += tx.execute(sql, params![did, account, at, rkey])?;
         }
         let before = grain::keys::iso(grain::keys::now_micros().saturating_sub(VIEW_KEPT_MICROS));
         tx.execute("DELETE FROM story_view WHERE created_at < ?1", [before])?;

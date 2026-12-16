@@ -5,13 +5,15 @@
 //! see the story, and this serves it, for whoever holds the URL until it
 //! lapses, from a copy grain-serve keeps on disk ([`copies`]), made from
 //! where the clip is: a public story's from its author's PDS
-//! (`com.atproto.sync.getBlob`), a private account's from its space as
-//! grain-serve, a member, reads it ([`crate::spaces::member`]).
+//! (`com.atproto.sync.getBlob`), one in a private account's space or a
+//! close friends' from that space as grain-serve, a member, reads it
+//! ([`crate::spaces::member`]).
 //!
 //! Only the clip a story's record names in its `video.file`, within the
 //! policy ([`crate::video::takes`]), and only while the story shows: one
-//! deleted, taken down, or of an account taken down, gone, or no longer
-//! private for a private one, answers 404, as does any URL it did not
+//! deleted, taken down, or of an account taken down, gone, or, for one
+//! in a space, whose space shows no more, answers 404, as does any URL it
+//! did not
 //! sign. The copy is the clip whole, its bytes held to its CID, no more
 //! than its record says it is ([`crate::video::MOST_BYTES`] at most); it
 //! is served whole, or a `Range` of it as a player seeking in it asks
@@ -35,7 +37,7 @@ pub use copies::Copies;
 
 use crate::App;
 use crate::index::video::Found;
-use crate::private::{KEY, KIND};
+use crate::private::Kind as Own;
 use crate::read::Reader;
 use crate::video::takes;
 use atproto::blob::BlobRef;
@@ -45,20 +47,21 @@ use axum::response::{IntoResponse, Response};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Where a story is: public, or in its private account's space.
+/// Where a story is: public, or in a space of its account's own, a
+/// private account's or its close friends'.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     Public,
-    Private,
+    Space(Own),
 }
 
 impl Kind {
-    /// The kind a signed URL names: `public` or `private`.
+    /// The kind a signed URL names: `public`, or a space's by its name
+    /// (`private`, `friends`).
     fn named(kind: &str) -> Option<Kind> {
         match kind {
             "public" => Some(Kind::Public),
-            "private" => Some(Kind::Private),
-            _ => None,
+            space => Own::named(space).map(Kind::Space),
         }
     }
 }
@@ -75,12 +78,12 @@ pub struct Clip {
 
 impl Clip {
     /// The clip `cid` of `found`, the story at `uri`, as a URL would name
-    /// it: none for a story in a private account's space that another
-    /// account wrote, which no URL names.
+    /// it: none for a story in a space that another account than its own
+    /// wrote, which no URL names.
     pub fn of(found: &Found, uri: &str, cid: &str) -> Option<Clip> {
         let kind = match &found.account {
-            Some(account) if *account != found.did => return None,
-            Some(_) => Kind::Private,
+            Some((_, account)) if *account != found.did => return None,
+            Some((kind, _)) => Kind::Space(*kind),
             None => Kind::Public,
         };
         Some(Clip {
@@ -96,7 +99,7 @@ impl Clip {
         let Clip { did, rkey, .. } = self;
         match self.kind {
             Kind::Public => format!("at://{did}/{STORY}/{rkey}"),
-            Kind::Private => format!("at:space/{did}/{KIND}/{KEY}/{did}/{STORY}/{rkey}"),
+            Kind::Space(kind) => crate::index::private::uri_of(kind, did, did, STORY, rkey),
         }
     }
 }
@@ -170,7 +173,7 @@ pub async fn clip(
     };
     let left = until.saturating_sub(grain::keys::now_secs()).min(KEPT);
     let cache = match clip.kind {
-        Kind::Private => format!("private, max-age={left}"),
+        Kind::Space(_) => format!("private, max-age={left}"),
         Kind::Public => format!("public, max-age={left}"),
     };
     let mime = copy.mime.clone();
@@ -287,12 +290,12 @@ pub fn cleared(app: &App, cid: &str) -> bool {
     cleared.unwrap_or(false)
 }
 
-/// The clip `clip` names, a public story's from its author's PDS, or a
-/// private one's from its space: the answer, its body unread.
+/// The clip `clip` names, a public story's from its author's PDS, or one
+/// in a space from that space: the answer, its body unread.
 async fn fetched(app: &App, clip: &Clip) -> anyhow::Result<reqwest::Response> {
     let Clip { did, cid, .. } = clip;
-    if clip.kind == Kind::Private {
-        let space = crate::private::sync::space_of(did);
+    if let Kind::Space(kind) = clip.kind {
+        let space = kind.space(did);
         let reading = crate::spaces::member::Reading::new(app, &space, &[]).await?;
         return reading.blob_streamed(did, cid).await;
     }

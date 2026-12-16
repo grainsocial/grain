@@ -536,13 +536,13 @@ impl Scanner {
     }
 
     /// The blob the record `uri` carries: from its space, as Grain, for a
-    /// record in a private account's space; else from its account's PDS.
+    /// record in a private account's space or a close friends'; else from
+    /// its account's PDS.
     async fn fetch(&self, uri: &str, blob: &Blob) -> anyhow::Result<Bytes> {
-        if let Some(at) = crate::private::moderation::named(uri) {
-            let space = &at.space.authority;
-            let read =
-                crate::spaces::picture::blob(&self.app, space, "private", &blob.did, &blob.cid);
-            let (_, bytes) = read.await.expect("a private account's space is read")?;
+        if let Some((kind, at)) = crate::private::moderation::named(uri) {
+            let (space, kind) = (&at.space.authority, kind.name());
+            let read = crate::spaces::picture::blob(&self.app, space, kind, &blob.did, &blob.cid);
+            let (_, bytes) = read.await.expect("an account's own space is read")?;
             return Ok(bytes);
         }
         let ctx = &self.app.ctx;

@@ -15,10 +15,10 @@ use crate::cdn::{
     is_panorama,
 };
 use crate::index::Row;
-use crate::index::private;
 use crate::index::records::{
     Comment, Gallery, GalleryItem, Json, Photo, PhotoExif, Profile, Story,
 };
+use crate::private::Kind;
 use atproto::blob::BlobRef;
 use atproto::label::Label;
 use grain::lexicon;
@@ -735,11 +735,19 @@ impl Reader<'_> {
             .collect())
     }
 
-    /// Each of `rows`, stories in private accounts' spaces (their URIs
-    /// `at:space/`, their `did` the account), as a `storyView`: its
-    /// picture at a URL signed for a while, and its favorites and comments
-    /// those written in the same space.
-    pub fn private_stories(&self, rows: Vec<Row<Story>>) -> rusqlite::Result<Vec<Value>> {
+    /// Each of `rows`, stories in spaces of `kind`, private accounts' or
+    /// close friends' (their URIs `at:space/`, their `did` the account),
+    /// as a `storyView`: its picture at a URL signed for a while, its
+    /// favorites and comments those written in the same space, and its
+    /// space named as its kind's is ([`Kind::field`]).
+    pub fn private_stories(
+        &self,
+        kind: Kind,
+        rows: Vec<Row<Story>>,
+    ) -> rusqlite::Result<Vec<Value>> {
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
         let uris: Vec<&str> = rows.iter().map(|s| s.uri.as_str()).collect();
         let viewed: Vec<(String,)> = self.all(VIEWED_SQL, params![self.viewer, list(&uris)])?;
         let mut accounts: Vec<&str> = rows.iter().map(|s| s.did.as_str()).collect();
@@ -756,11 +764,12 @@ impl Reader<'_> {
                 .collect();
             let of = list(&theirs);
             let faved = params![account, of, self.viewer];
-            favorites.extend(self.all::<(String, String)>(&private_favorites_sql(), faved)?);
-            let counted =
-                self.all::<(String, i64)>(&private_comment_counts_sql(), params![account, of])?;
+            let sql = private_favorites_sql(kind);
+            favorites.extend(self.all::<(String, String)>(&sql, faved)?);
+            let sql = private_comment_counts_sql(kind);
+            let counted = self.all::<(String, i64)>(&sql, params![account, of])?;
             comment_counts.extend(counted);
-            let sql = private_latest_comments_sql();
+            let sql = private_latest_comments_sql(kind);
             let said: Vec<Said> = self.all(&sql, params![account, of, self.viewer])?;
             for (subject, at, uri, cid, did, value) in said {
                 if let Ok(record) = serde_json::from_str(&value) {
@@ -795,12 +804,13 @@ impl Reader<'_> {
                 // A picture in the space, drawn at a URL signed for a while.
                 let drawn = |blob: &Value| {
                     let cid = BlobRef::from_json(blob)?.cid.to_string();
-                    self.cdn.space_url(&s.did, "private", &s.did, &cid)
+                    self.cdn.space_url(&s.did, kind.name(), &s.did, &cid)
                 };
                 let url = match is_video(&r.media.0) {
                     true => Some(VIDEO_STILL.to_string()),
                     false => drawn(&r.media.0),
                 };
+                let space = kind.space(&s.did).to_string();
                 let mut view = json!({
                     "uri": s.uri,
                     "cid": s.cid,
@@ -811,13 +821,13 @@ impl Reader<'_> {
                     "createdAt": r.created_at,
                     "expired": r.created_at < expired_before,
                     "commentCount": comment_counts.get(&s.uri).copied().unwrap_or(0),
-                    "space": crate::private::sync::space_of(&s.did).to_string(),
                 });
+                view[kind.field()] = space.as_str().into();
                 locate(&mut view, r.location.as_ref(), r.address.as_ref());
                 put(&mut view, "alt", alt(&r.alt));
                 let own = |clip: &BlobRef| {
                     let cid = clip.cid.to_string();
-                    self.cdn.clip_url("private", &s.did, rkey(&s.uri), &cid)
+                    self.cdn.clip_url(kind.name(), &s.did, rkey(&s.uri), &cid)
                 };
                 let playing = playing.get(&s.uri);
                 let processed = processing.contains(&s.uri);
@@ -828,7 +838,7 @@ impl Reader<'_> {
                 put(&mut view, "labels", labels.get(&s.uri).cloned());
                 let comment = latest.get(&s.uri).map(|c| {
                     let mut said = comment_view(c, &creators[&c.did]);
-                    said["space"] = crate::private::sync::space_of(&s.did).to_string().into();
+                    said[kind.field()] = space.as_str().into();
                     said
                 });
                 put(&mut view, "latestComment", comment);
@@ -1139,25 +1149,29 @@ pub fn facepile_sql() -> String {
         )
 }
 
-/// The viewer `?3`'s favorite of each of `?2`, records in `?1`'s space.
-pub fn private_favorites_sql() -> String {
+/// The viewer `?3`'s favorite of each of `?2`, records in `?1`'s space of
+/// `kind`.
+pub fn private_favorites_sql(kind: Kind) -> String {
     format!(
-        "SELECT f.subject, {} FROM private_record f
+        "SELECT f.subject, {} FROM {}_record f
          WHERE f.account = ?1 AND f.subject IN (SELECT value FROM json_each(?2))
            AND f.collection = 'social.grain.favorite' AND f.did = ?3 AND {}",
-        private::record_uri("f"),
-        private::shown("f")
+        kind.record_uri("f"),
+        kind.name(),
+        kind.shown("f")
     )
 }
 
-/// How many comments shown are of each of `?2`, records in `?1`'s space.
-pub fn private_comment_counts_sql() -> String {
+/// How many comments shown are of each of `?2`, records in `?1`'s space
+/// of `kind`.
+pub fn private_comment_counts_sql(kind: Kind) -> String {
     format!(
-        "SELECT c.subject, count(*) FROM private_record c
+        "SELECT c.subject, count(*) FROM {}_record c
          WHERE c.account = ?1 AND c.subject IN (SELECT value FROM json_each(?2))
            AND c.collection = 'social.grain.comment' AND {}
          GROUP BY c.subject",
-        private::shown("c")
+        kind.name(),
+        kind.shown("c")
     )
 }
 
@@ -1165,18 +1179,19 @@ pub fn private_comment_counts_sql() -> String {
 /// URI, CID, author and value.
 type Said = (String, String, String, String, String, String);
 
-/// The newest comment on each of `?2`, records in `?1`'s space, that the
-/// viewer `?3` sees: shown, of an account neither blocking nor blocked by
-/// the viewer nor muted by them. Its subject and time, then its URI, CID,
-/// author and value, of the row `max` picks.
-pub fn private_latest_comments_sql() -> String {
+/// The newest comment on each of `?2`, records in `?1`'s space of `kind`,
+/// that the viewer `?3` sees: shown, of an account neither blocking nor
+/// blocked by the viewer nor muted by them. Its subject and time, then
+/// its URI, CID, author and value, of the row `max` picks.
+pub fn private_latest_comments_sql(kind: Kind) -> String {
     format!(
-        "SELECT c.subject, max(c.created_at), {}, c.cid, c.did, c.value FROM private_record c
+        "SELECT c.subject, max(c.created_at), {}, c.cid, c.did, c.value FROM {}_record c
          WHERE c.account = ?1 AND c.subject IN (SELECT value FROM json_each(?2))
            AND c.collection = 'social.grain.comment' AND {} AND {} AND {}
          GROUP BY c.subject",
-        private::record_uri("c"),
-        private::shown("c"),
+        kind.record_uri("c"),
+        kind.name(),
+        kind.shown("c"),
         unblocked("c.did", "?3"),
         unmuted("c.did", "?3")
     )
@@ -1205,12 +1220,16 @@ pub fn queries() -> Vec<String> {
         latest_comments_sql(),
         galleries_at_sql(),
         facepile_sql(),
-        private_favorites_sql(),
-        private_comment_counts_sql(),
-        private_latest_comments_sql(),
         linked_accounts_sql(),
         linked_galleries_sql(),
         private_labels_sql(),
     ]);
+    for kind in Kind::ALL {
+        queries.extend([
+            private_favorites_sql(kind),
+            private_comment_counts_sql(kind),
+            private_latest_comments_sql(kind),
+        ]);
+    }
     queries
 }

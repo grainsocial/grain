@@ -264,7 +264,7 @@ impl Classify {
         let settling: Settling = Arc::default();
         let turns = Arc::new(Semaphore::new(AT_ONCE));
         while let Some(uri) = from.recv().await {
-            if let Some((account, _)) = space_story(&uri) {
+            if let Some((_, account, _)) = space_story(&uri) {
                 if self.clef.is_some() {
                     for c in ALL.iter().filter(|c| c.covers(STORY)) {
                         self.clone()
@@ -483,7 +483,7 @@ impl Classify {
         if !index.may_classify(did)? {
             return Ok(Scored::Skipped);
         }
-        let space = space_story(subject).map(|(account, _)| account);
+        let space = space_story(subject).map(|(kind, account, _)| (kind, account));
         let held = match (record_uri(subject), &space) {
             (Some((_, collection, _)), _) => {
                 let table = records::table_of(collection).expect("a collection classified");
@@ -518,7 +518,7 @@ impl Classify {
         let mut images = vec![];
         for (did, cid) in (c.images)(&state).into_iter().take(MOST_IMAGES) {
             let bytes = match &space {
-                Some(account) => self.space_blob(account, &did, &cid).await?,
+                Some((kind, account)) => self.space_blob(*kind, account, &did, &cid).await?,
                 None => {
                     let url = self.app.cdn.at(&did, &cid, THUMBNAIL_OG);
                     self.fetch(&url)
@@ -616,16 +616,18 @@ impl Classify {
         Ok(res.bytes().await?)
     }
 
-    /// The blob `cid` of `did` in `account`'s space, as Grain, a member,
-    /// reads it ([`crate::spaces::picture::blob`]).
+    /// The blob `cid` of `did` in `account`'s space of `kind`, a private
+    /// account's or a close friends', as Grain, a member, reads it
+    /// ([`crate::spaces::picture::blob`]).
     async fn space_blob(
         &self,
+        kind: crate::private::Kind,
         account: &str,
         did: &str,
         cid: &str,
     ) -> anyhow::Result<bytes::Bytes> {
-        let read = crate::spaces::picture::blob(&self.app, account, "private", did, cid);
-        let (_, bytes) = read.await.expect("a private account's space is read")?;
+        let read = crate::spaces::picture::blob(&self.app, account, kind.name(), did, cid);
+        let (_, bytes) = read.await.expect("an account's own space is read")?;
         Ok(bytes)
     }
 

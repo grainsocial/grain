@@ -225,6 +225,7 @@ mod tests {
     async fn a_story_with_no_clip_to_read_has_no_frames() {
         use crate::index::Index;
         use crate::index::private::{Record, Records, uri_of};
+        use crate::private::Kind;
         use serde_json::json;
         let ctx = grain::env::Ctx::new(grain::env::Env::from_vars(|_| None));
         let (alice, bob) = ("did:plc:alice", "did:plc:bob");
@@ -261,9 +262,9 @@ mod tests {
             created_at: "2026-12-14T12:00:00.000Z".into(),
         };
         index
-            .keep_private_repo(alice, bob, None, Records::Whole(vec![kept]))
+            .keep_private_repo(Kind::Private, alice, bob, None, Records::Whole(vec![kept]))
             .unwrap();
-        let theirs = uri_of(alice, bob, "social.grain.story", "s");
+        let theirs = uri_of(Kind::Private, alice, bob, "social.grain.story", "s");
         assert!(index.found_story(&theirs).unwrap().is_some());
         assert!(of_story(&app, &theirs).await.unwrap().is_none());
         assert_eq!(Refused("why".into()).to_string(), "refused: why");

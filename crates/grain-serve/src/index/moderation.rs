@@ -336,7 +336,7 @@ pub(super) fn tell_owner(
         true => Some((subject.to_string(), None)),
         false => super::record_uri(subject)
             .map(|(did, _, _)| did.to_string())
-            .or_else(|| super::stories::space_story(subject).map(|(account, _)| account))
+            .or_else(|| super::stories::space_story(subject).map(|(_, account, _)| account))
             .map(|did| (did, Some(subject))),
     };
     let Some((did, on)) = owned else {
@@ -678,7 +678,7 @@ impl Index {
         let tx = db.transaction()?;
         let (src, uri, val, at) = (&label.src, &label.uri, &label.val, &label.cts);
         let stood = match super::stories::space_story(uri) {
-            Some((account, _)) => {
+            Some((_, account, _)) => {
                 let stood = stands_private(&tx, uri, val)?;
                 give_private(&tx, &account, label)?;
                 stood

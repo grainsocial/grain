@@ -12,6 +12,10 @@
           "type": "string",
           "description": "The permissioned space the story is in, as an at:space/ URI: a private account's space (social.grain.actor.private), which the account and the followers it approved alone see, the story's uri then its at:space/ URI. Absent for a public one."
         },
+        "closeFriendsSpace": {
+          "type": "string",
+          "description": "The close friends space the story is in, as an at:space/ URI (social.grain.closeFriends): its author shared it with their close friends alone, whom Grain alone shows it to, the story's uri then its at:space/ URI, and its favorites and comments are written there. Kept apart from space, a private account's alone, as published. Absent for any other story."
+        },
         "creator": { "type": "ref", "ref": "social.grain.actor.defs#profileView" },
         "thumb": {
           "type": "string",
@@ -148,6 +152,10 @@
         "unviewedCount": {
           "type": "integer",
           "description": "How many of this author's live stories the requesting account has not watched. Only present for an authenticated viewer."
+        },
+        "closeFriends": {
+          "type": "boolean",
+          "description": "True where a live story of this author's the requesting account has not watched, or, having watched them all, any live one, is one the author shared with close friends alone (a storyView's closeFriendsSpace): its ring is drawn as close friends'. Only present when true."
         }
       }
     }

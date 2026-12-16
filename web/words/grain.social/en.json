@@ -626,6 +626,62 @@
 		"text": "unread messages",
 		"note": "A count's label."
 	},
+	"closeFriends.about.value": {
+		"text": "Only your close friends see stories you share to Close friends. Nobody is told when you add or remove them.",
+		"note": "Over the list of close friends: what the list is for. Close friends, capitalized, is the button in the story composer."
+	},
+	"closeFriends.add.done": {
+		"text": "Added",
+		"note": "A button's words once its action is done."
+	},
+	"closeFriends.add.label": {
+		"text": "Add",
+		"note": "A button that acts at once. Puts a follower on your close friends list."
+	},
+	"closeFriends.followers.empty": {
+		"text": "No followers yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"closeFriends.followers.value": {
+		"text": "Add from your followers",
+		"note": "A heading over the list of your followers, each with Add, under your close friends."
+	},
+	"closeFriends.head.title": {
+		"text": "Close friends on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"closeFriends.list.empty": {
+		"text": "No close friends yet",
+		"note": "Shown where a list has nothing in it."
+	},
+	"closeFriends.noSpaces.value": {
+		"text": "Close friends need your account's server to keep permissioned spaces, and yours doesn't yet.",
+		"note": "When the account's server can't keep the space a close friends list needs."
+	},
+	"closeFriends.remove.done": {
+		"text": "Removed",
+		"note": "A button's words once its action is done."
+	},
+	"closeFriends.remove.label": {
+		"text": "Remove",
+		"note": "A button that acts at once. Takes an account off your close friends list."
+	},
+	"closeFriends.signIn": {
+		"text": "Sign in to see your close friends",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"closeFriends.summary.noun.one": {
+		"text": "close friend",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 close friend\"."
+	},
+	"closeFriends.summary.noun.other": {
+		"text": "close friends",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"3 close friends\"."
+	},
+	"closeFriends.title": {
+		"text": "Close friends",
+		"note": "A screen's title."
+	},
 	"comments.addComment.fields.text.placeholder": {
 		"text": "Add a comment",
 		"note": "Shown in an empty field until something is written."
@@ -2581,6 +2637,14 @@
 	"settings.list.items.appearance.label": "Appearance",
 	"settings.list.items.blockedAccounts.label": "Blocked accounts",
 	"settings.list.items.childSafetyStandards.label": "Child safety standards",
+	"settings.list.items.closeFriends.about": {
+		"text": "Who sees the stories you share to Close friends",
+		"note": "Under the Close friends row in Settings' Privacy."
+	},
+	"settings.list.items.closeFriends.label": {
+		"text": "Close friends",
+		"note": "A row in Settings' Privacy opening your close friends list."
+	},
 	"settings.list.items.communityGuidelines.label": "Community guidelines",
 	"settings.list.items.copyrightPolicy.label": "Copyright policy",
 	"settings.list.items.dID.label": "DID",
@@ -3038,6 +3102,10 @@
 		"text": "Profile",
 		"note": "A tab of the app's navigation (the bar at the bottom on a phone, the rail or sidebar on a wider screen): the account's own profile."
 	},
+	"stories.addStory.closeFriendsSend": {
+		"text": "Close friends",
+		"note": "The story composer: the second button beside Your story, drawn green with a star, that posts the stories being made to your close friends alone, as Instagram's Close Friends."
+	},
 	"stories.addStory.fields.labels.label": {
 		"text": "Content warning",
 		"note": "A button opening a form, or a part of that form. A form field's label."
@@ -3103,6 +3171,10 @@
 		"text": "New story",
 		"note": "A button opening a form, or a part of that form."
 	},
+	"stories.closeFriends.badge": {
+		"text": "Close friends",
+		"note": "A small green badge beside a story's author and time: the story was shared with close friends alone, and you are one. At most 24 characters."
+	},
 	"stories.comments.label": {
 		"text": "Comments",
 		"note": "A link or menu item."
@@ -3138,6 +3210,10 @@
 	"stories.summary.noun.other": {
 		"text": "stories",
 		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"storyArchive.closeFriends.badge": {
+		"text": "Close friends",
+		"note": "A small green badge beside a story's author and time: the story was shared with close friends alone. At most 24 characters."
 	},
 	"storyArchive.comments.label": {
 		"text": "Comments",

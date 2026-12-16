@@ -1,10 +1,10 @@
 {
-	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.51.4/schemas/json/view.json",
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.52.0/schemas/json/view.json",
 	"$type": "place.hud.view",
 	"method": "social.grain.comment.getThread",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "The comments on a Grain gallery or story, oldest first, with a way to add one and reply (params: { subject: its at-uri })",
+	"description": "The comments on a Grain gallery or story, oldest first, with a way to add one and reply, written in its space where it has one (params: { subject: its at-uri })",
 	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "comments",
@@ -78,6 +78,9 @@
 													},
 													null
 												]
+											},
+											"friendsspace": {
+												"$first": [{ "$root": "response.closeFriendsSpace" }, null]
 											}
 										},
 										"fields": [
@@ -116,6 +119,7 @@
 										"writes": [
 											{
 												"collection": "social.grain.comment",
+												"unless": ["friendsspace"],
 												"space": {
 													"type": "social.grain.actor.private",
 													"at": {
@@ -138,6 +142,21 @@
 													"createdAt": {
 														"$now": true
 													}
+												}
+											},
+											{
+												"collection": "social.grain.comment",
+												"when": ["friendsspace"],
+												"space": {
+													"type": "social.grain.closeFriends",
+													"at": { "$value": "friendsspace" }
+												},
+												"record": {
+													"subject": { "$value": "subject" },
+													"replyTo": { "$value": "replyTo" },
+													"text": { "$value": "text" },
+													"facets": { "$facets": "text" },
+													"createdAt": { "$now": true }
 												}
 											}
 										],
@@ -171,6 +190,9 @@
 									},
 									null
 								]
+							},
+							"friendsspace": {
+								"$first": [{ "$": "response.closeFriendsSpace" }, null]
 							}
 						},
 						"fields": [
@@ -200,6 +222,7 @@
 						"writes": [
 							{
 								"collection": "social.grain.comment",
+								"unless": ["friendsspace"],
 								"space": {
 									"type": "social.grain.actor.private",
 									"at": {
@@ -219,6 +242,20 @@
 									"createdAt": {
 										"$now": true
 									}
+								}
+							},
+							{
+								"collection": "social.grain.comment",
+								"when": ["friendsspace"],
+								"space": {
+									"type": "social.grain.closeFriends",
+									"at": { "$value": "friendsspace" }
+								},
+								"record": {
+									"subject": { "$value": "subject" },
+									"text": { "$value": "text" },
+									"facets": { "$facets": "text" },
+									"createdAt": { "$now": true }
 								}
 							}
 						],
