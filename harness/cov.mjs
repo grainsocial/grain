@@ -66,7 +66,6 @@ import {
 	cpSync,
 	createReadStream,
 	existsSync,
-	linkSync,
 	mkdirSync,
 	openSync,
 	readdirSync,
@@ -75,6 +74,7 @@ import {
 	renameSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync
 } from 'node:fs';
@@ -324,8 +324,11 @@ const own = (t) =>
 	Object.fromEntries(bins.filter((b) => b.pkg === t.pkg).map((b) => [depOf(b), b.sha]));
 const now = Object.fromEntries(made.map((m) => [depOf(m), m.sha]));
 
-// The report's own directory: this build's executables, linked, and the
-// profiles of this build's runs, fresh or from the store.
+// The report's own directory: this build's executables, linked by name,
+// and the profiles of this build's runs, fresh or from the store. Not
+// hard links: CI's target is a cache's overlay, where a hard link to a
+// file this run did not write copies it whole first, every executable a
+// change did not rebuild, 8 s of a run that builds none.
 const report = join(target, 'cov-report');
 rmSync(report, { recursive: true, force: true });
 mkdirSync(join(report, 'debug/deps'), { recursive: true });
@@ -336,11 +339,7 @@ for (const m of new Map(made.map((m) => [m.sha, m])).values()) {
 		'debug/deps',
 		`${basename(m.exe).replace(/-[0-9a-f]+$/, '')}-${m.sha.slice(0, 16)}`
 	);
-	try {
-		linkSync(m.exe, to);
-	} catch {
-		copyFileSync(m.exe, to);
-	}
+	symlinkSync(m.exe, to);
 }
 let profiles = 0;
 const profile = (file) => copyFileSync(file, join(report, `run-${profiles++}.profraw`));

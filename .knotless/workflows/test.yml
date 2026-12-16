@@ -88,6 +88,11 @@ steps:
       # the container's 4 CPUs and each PDS, one node process, 0.3, and
       # the longest test, not the share of runs each slot takes, was how
       # long they took. nproc names the host's cores, not the container's.
+      # More at once is no faster: each run's tests twelve at a time
+      # (libtest runs four, the container's CPUs) over four PDSes took
+      # 76 s where this takes 52 s, a PDS answering 500 to accounts made
+      # at once and a test's 5 s wait on the index running out; `spaces`'
+      # tests, 20 s at most alone, take 40 s beside the rest either way.
       COV_STORE=/opt/testcache COV_JOBS=10 COV_HARNESSES=2 COV_TOOLCHAIN=$(rustup show active-toolchain | cut -d' ' -f1) \
         node harness/cov.mjs
   - name: answers
