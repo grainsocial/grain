@@ -34,7 +34,10 @@
 //   aliased to HUD, the image CDN and the group host, with portless's
 //   authority. This machine's way.
 //
-// E2E_HUD names the hud binary (/opt/hud/hud, where the check builds it).
+// E2E_HUD names the hud binary (/opt/hud/hud, where the check has it).
+// E2E_WEB_BUILD has the web built here (`npm run build` in web/) while
+// the PDS comes up, which takes as long, rather than before: the check's
+// way. Without it the build in web/build is served as it is.
 // Each server's output goes to target/e2e/logs, for the check to show when
 // a flow fails.
 
@@ -113,6 +116,27 @@ export const BLUESKY_PROFILES = {
 		description: 'Salt flats and slow shutters.'
 	}
 };
+
+/// The web built, `npm run build` in web/, where E2E_WEB_BUILD asks: its
+/// output to the logs, and the end of it in the error when it fails. The
+/// build is among `children`, stopped with them if the rest fails first.
+const built = (children) =>
+	new Promise((done, fail) => {
+		if (!process.env.E2E_WEB_BUILD) return done();
+		const log = join(logs, 'web-build.log');
+		const fd = openSync(log, 'w');
+		const build = spawn('npm', ['run', 'build'], {
+			cwd: join(root, 'web'),
+			stdio: ['ignore', fd, fd]
+		});
+		children.push(build);
+		build.on('error', fail);
+		build.on('exit', (code) => {
+			if (code === 0) return done();
+			const end = readFileSync(log, 'utf8').split('\n').slice(-60).join('\n');
+			fail(new Error(`the web's build failed (${code}): web-build.log ends\n${end}`));
+		});
+	});
 
 /// A port free a moment ago, below Linux's ephemeral range (32768 on), so
 /// that no part asking for any port (`listen(0)`: the PDS, PLC) is given
@@ -324,26 +348,34 @@ export default async function setup() {
 		stops.push(await groupHost(groups));
 		/// How long each part took to come up, in the check's log.
 		const began = Date.now();
-		const up = (what) => console.log(`${what} up at ${((Date.now() - began) / 1000).toFixed(1)}s`);
+		const at = () => `${((Date.now() - began) / 1000).toFixed(1)}s`;
+		const up = (what) => console.log(`${what} up at ${at()}`);
 
 		// The web's build, as web/Dockerfile runs it, HUD in front of it
 		// saying the request's own host and scheme. It asks HUD nothing until
-		// a page is asked of it, so it starts beside the rest.
-		const pages = start('web', process.execPath, ['serve.js'], {
-			cwd: join(root, 'web'),
-			env: {
-				NODE_ENV: 'production',
-				HOST: '127.0.0.1',
-				PORT: String(web),
-				HOST_HEADER: 'x-forwarded-host',
-				PROTOCOL_HEADER: 'x-forwarded-proto',
-				BODY_SIZE_LIMIT: '64M',
-				HUD_INTERNAL_URL: `http://127.0.0.1:${hud}`,
-				PUBLIC_ORIGIN: front.base,
-				SESSION_SECRET: randomBytes(32).toString('hex')
-			}
+		// a page is asked of it, so it starts beside the rest, once it is
+		// built where that is done here (`built`).
+		const pages = built(children).then(() => {
+			if (process.env.E2E_WEB_BUILD) console.log(`the web built at ${at()}`);
+			const served = start('web', process.execPath, ['serve.js'], {
+				cwd: join(root, 'web'),
+				env: {
+					NODE_ENV: 'production',
+					HOST: '127.0.0.1',
+					PORT: String(web),
+					HOST_HEADER: 'x-forwarded-host',
+					PROTOCOL_HEADER: 'x-forwarded-proto',
+					BODY_SIZE_LIMIT: '64M',
+					HUD_INTERNAL_URL: `http://127.0.0.1:${hud}`,
+					PUBLIC_ORIGIN: front.base,
+					SESSION_SECRET: randomBytes(32).toString('hex')
+				}
+			});
+			children.push(served.child);
 		});
-		children.push(pages.child);
+		// Awaited below, once the rest is up: until then a build that fails
+		// is no unhandled rejection.
+		pages.catch(() => {});
 
 		// On the Node this runs on, which harness/.node-version names. It
 		// reaches grain-serve at its port whatever did:web:grain.social's
@@ -490,6 +522,7 @@ export default async function setup() {
 		children.push(hudServer.child);
 		await until('HUD', `http://127.0.0.1:${hud}/_health`);
 		up('HUD');
+		await pages;
 		await until('the web', `http://127.0.0.1:${web}/_app/version.json`);
 		await front.open();
 		await until('the front', `${front.base}/_status`, readFileSync(front.ca));

@@ -129,11 +129,11 @@ steps:
   # cargo rebuilds only the crates a change touches (harness/mtimes.mjs).
   - name: mtimes
     run: /opt/node/bin/node harness/mtimes.mjs target/mtimes.json
+  # grain-serve alone: the web is built as the flows' world comes up
+  # (E2E_WEB_BUILD, harness/e2e/setup.mjs), beside the PDS, which takes the
+  # 8 s the build does.
   - name: build
-    run: |
-      export PATH=/opt/node/bin:$PATH
-      cargo build --locked -p grain-serve --bin grain-serve
-      cd web && npm run build
+    run: cargo build --locked -p grain-serve --bin grain-serve
   - name: flows
     run: |
       export PATH=/opt/node/bin:$PATH
@@ -148,7 +148,7 @@ steps:
       sampler=$!
       rm -rf target/e2e
       status=0
-      (cd harness && E2E_HUD=/opt/hud/hud npx playwright test -c e2e/playwright.config.mjs) || status=$?
+      (cd harness && E2E_HUD=/opt/hud/hud E2E_WEB_BUILD=1 npx playwright test -c e2e/playwright.config.mjs) || status=$?
       kill $sampler 2>/dev/null || true
       echo "memory: at most $(($(cat /tmp/flows-peak 2>/dev/null || echo 0) / 1048576)) MiB anonymous"
       if [ $status -ne 0 ]; then
