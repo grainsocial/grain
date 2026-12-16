@@ -339,718 +339,86 @@
 					},
 					"children": [
 						{
-							"component": "Row",
+							"component": "Stack",
 							"props": {
-								"gap": "sm",
-								"align": "start"
+								"unless": "commentText"
+							},
+							"children": [
+								{
+									"component": "Use",
+									"props": {
+										"part": "#notice"
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "commentText",
+								"where": {
+									"reason": {
+										"$is": "comment-favorite"
+									}
+								}
+							},
+							"children": [
+								{
+									"component": "Use",
+									"props": {
+										"part": "#notice"
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "commentText",
+								"where": {
+									"reason": {
+										"$is": "gallery-mention"
+									}
+								}
+							},
+							"children": [
+								{
+									"component": "Use",
+									"props": {
+										"part": "#notice"
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": "commentText",
+								"where": {
+									"reason": {
+										"$not": {
+											"$is": "comment-favorite"
+										}
+									}
+								}
 							},
 							"children": [
 								{
 									"component": "Stack",
 									"props": {
-										"gap": "xs"
-									},
-									"children": [
-										{
-											"component": "Row",
-											"props": {
-												"gap": "sm",
-												"align": "start"
-											},
-											"children": [
-												{
-													"component": "Icon",
-													"props": {
-														"style": "glyph",
-														"name": {
-															"$": "reason"
-														},
-														"names": {
-															"gallery-favorite": "heart",
-															"story-favorite": "heart",
-															"comment-favorite": "heart",
-															"follow": "follow",
-															"follow-request": "follow",
-															"group-admitted": "people",
-															"group-removed": "shield",
-															"gallery-comment": "comment",
-															"story-comment": "comment",
-															"story-mention": "mention",
-															"reply": "reply",
-															"gallery-comment-mention": "mention",
-															"gallery-mention": "mention",
-															"report-actioned": "check",
-															"report-dismissed": "review",
-															"moderation-takedown": "shield",
-															"moderation-restored": "check",
-															"moderation-labeled": "shield",
-															"moderation-unlabeled": "shield",
-															"appeal-granted": "check",
-															"appeal-denied": "shield"
-														},
-														"tint": {
-															"$": "reason"
-														},
-														"tints": {
-															"gallery-favorite": "red",
-															"story-favorite": "red",
-															"comment-favorite": "red",
-															"follow": "blue",
-															"follow-request": "blue",
-															"group-admitted": "blue",
-															"group-removed": "red",
-															"gallery-comment": "blue",
-															"story-comment": "blue",
-															"story-mention": "blue",
-															"reply": "blue",
-															"gallery-comment-mention": "blue",
-															"gallery-mention": "blue",
-															"report-actioned": "green",
-															"report-dismissed": "gray",
-															"moderation-takedown": "red",
-															"moderation-restored": "green",
-															"moderation-labeled": "yellow",
-															"moderation-unlabeled": "gray",
-															"appeal-granted": "green",
-															"appeal-denied": "gray"
-														}
-													}
-												},
-												{
-													"component": "Stack",
-													"props": {
-														"gap": "xs"
-													},
-													"children": [
-														{
-															"component": "Faces",
-															"props": {
-																"style": "pile",
-																"items": {
-																	"$": "group.items"
-																},
-																"src": {
-																	"$": ["author.avatarThumb", "author.avatar"]
-																},
-																"name": {
-																	"$": ["author.displayName", "author.handle"]
-																},
-																"handle": {
-																	"$": "author.handle"
-																},
-																"href": {
-																	"$": "author.did"
-																},
-																"max": 5,
-																"expand": true
-															}
-														},
-														{
-															"component": "Stack",
-															"props": {
-																"where": {
-																	"reason": {
-																		"$is": "follow-request"
-																	}
-																}
-															},
-															"children": [
-																{
-																	"component": "Link",
-																	"props": {
-																		"label": {
-																			"$w": "notifications.seeFollowRequests.label"
-																		},
-																		"open": {
-																			"query": "social.grain.graph.getFollowRequests"
-																		}
-																	}
-																}
-															]
-														},
-														{
-															"component": "Stack",
-															"props": {
-																"where": {
-																	"reason": {
-																		"$not": {
-																			"$is": "appeal-granted"
-																		}
-																	}
-																}
-															},
-															"children": [
-																{
-																	"component": "Use",
-																	"props": {
-																		"part": "#byline"
-																	},
-																	"slots": {
-																		"notice": {
-																			"component": "Text",
-																			"props": {
-																				"value": {
-																					"$sep": [
-																						" ",
-																						{
-																							"$pick": [
-																								{
-																									"$": "reason"
-																								},
-																								{
-																									"report-actioned": "report-actioned",
-																									"report-dismissed": "report-dismissed",
-																									"moderation-takedown": "moderation-takedown",
-																									"moderation-restored": "moderation-restored",
-																									"moderation-labeled": "moderation-labeled",
-																									"moderation-unlabeled": "moderation-unlabeled",
-																									"appeal-denied": "appeal-denied"
-																								}
-																							]
-																						},
-																						{
-																							"$": "subjectKind"
-																						}
-																					]
-																				},
-																				"words": {
-																					"report-actioned": {
-																						"$w": "notifications.text.words.reportActioned"
-																					},
-																					"report-dismissed": {
-																						"$w": "notifications.text.words.reportDismissed"
-																					},
-																					"moderation-takedown account": {
-																						"$w": "notifications.text.words.moderationTakedownAccount"
-																					},
-																					"moderation-takedown gallery": {
-																						"$w": "notifications.text.words.moderationTakedownGallery"
-																					},
-																					"moderation-takedown photo": {
-																						"$w": "notifications.text.words.moderationTakedownPhoto"
-																					},
-																					"moderation-takedown comment": {
-																						"$w": "notifications.text.words.moderationTakedownComment"
-																					},
-																					"moderation-takedown story": {
-																						"$w": "notifications.text.words.moderationTakedownStory"
-																					},
-																					"moderation-takedown record": {
-																						"$w": "notifications.text.words.moderationTakedownRecord"
-																					},
-																					"moderation-restored account": {
-																						"$w": "notifications.text.words.moderationRestoredAccount"
-																					},
-																					"moderation-restored gallery": {
-																						"$w": "notifications.text.words.moderationRestoredGallery"
-																					},
-																					"moderation-restored photo": {
-																						"$w": "notifications.text.words.moderationRestoredPhoto"
-																					},
-																					"moderation-restored comment": {
-																						"$w": "notifications.text.words.moderationRestoredComment"
-																					},
-																					"moderation-restored story": {
-																						"$w": "notifications.text.words.moderationRestoredStory"
-																					},
-																					"moderation-restored record": {
-																						"$w": "notifications.text.words.moderationRestoredRecord"
-																					},
-																					"moderation-labeled account": {
-																						"$w": "notifications.text.words.moderationLabeledAccount"
-																					},
-																					"moderation-labeled gallery": {
-																						"$w": "notifications.text.words.moderationLabeledGallery"
-																					},
-																					"moderation-labeled photo": {
-																						"$w": "notifications.text.words.moderationLabeledPhoto"
-																					},
-																					"moderation-labeled comment": {
-																						"$w": "notifications.text.words.moderationLabeledComment"
-																					},
-																					"moderation-labeled story": {
-																						"$w": "notifications.text.words.moderationLabeledStory"
-																					},
-																					"moderation-labeled record": {
-																						"$w": "notifications.text.words.moderationLabeledRecord"
-																					},
-																					"moderation-unlabeled account": {
-																						"$w": "notifications.text.words.moderationUnlabeledAccount"
-																					},
-																					"moderation-unlabeled gallery": {
-																						"$w": "notifications.text.words.moderationUnlabeledGallery"
-																					},
-																					"moderation-unlabeled photo": {
-																						"$w": "notifications.text.words.moderationUnlabeledPhoto"
-																					},
-																					"moderation-unlabeled comment": {
-																						"$w": "notifications.text.words.moderationUnlabeledComment"
-																					},
-																					"moderation-unlabeled story": {
-																						"$w": "notifications.text.words.moderationUnlabeledStory"
-																					},
-																					"moderation-unlabeled record": {
-																						"$w": "notifications.text.words.moderationUnlabeledRecord"
-																					},
-																					"appeal-denied account": {
-																						"$w": "notifications.text.words.appealDeniedAccount"
-																					},
-																					"appeal-denied gallery": {
-																						"$w": "notifications.text.words.appealDeniedGallery"
-																					},
-																					"appeal-denied photo": {
-																						"$w": "notifications.text.words.appealDeniedPhoto"
-																					},
-																					"appeal-denied comment": {
-																						"$w": "notifications.text.words.appealDeniedComment"
-																					},
-																					"appeal-denied story": {
-																						"$w": "notifications.text.words.appealDeniedStory"
-																					},
-																					"appeal-denied record": {
-																						"$w": "notifications.text.words.appealDeniedRecord"
-																					}
-																				}
-																			}
-																		}
-																	}
-																}
-															]
-														},
-														{
-															"component": "Stack",
-															"props": {
-																"where": {
-																	"reason": {
-																		"$is": "appeal-granted"
-																	}
-																},
-																"unless": "label"
-															},
-															"children": [
-																{
-																	"component": "Use",
-																	"props": {
-																		"part": "#byline"
-																	},
-																	"slots": {
-																		"notice": {
-																			"component": "Text",
-																			"props": {
-																				"value": {
-																					"$pick": [
-																						{
-																							"$": "subjectKind"
-																						},
-																						{
-																							"account": {
-																								"$w": "notifications.text.value.subjectKind.account"
-																							},
-																							"gallery": {
-																								"$w": "notifications.text.value.subjectKind.gallery"
-																							},
-																							"photo": {
-																								"$w": "notifications.text.value.subjectKind.photo"
-																							},
-																							"comment": {
-																								"$w": "notifications.text.value.subjectKind.comment"
-																							},
-																							"story": {
-																								"$w": "notifications.text.value.subjectKind.story"
-																							},
-																							"record": {
-																								"$w": "notifications.text.value.subjectKind.record"
-																							}
-																						}
-																					]
-																				}
-																			}
-																		}
-																	}
-																}
-															]
-														},
-														{
-															"component": "Stack",
-															"props": {
-																"where": {
-																	"reason": {
-																		"$is": "appeal-granted"
-																	}
-																},
-																"when": "label"
-															},
-															"children": [
-																{
-																	"component": "Use",
-																	"props": {
-																		"part": "#byline"
-																	},
-																	"slots": {
-																		"notice": {
-																			"component": "Text",
-																			"props": {
-																				"value": {
-																					"$": "label"
-																				},
-																				"prefix": {
-																					"$w": "notifications.text.prefix"
-																				},
-																				"suffix": {
-																					"$w": "notifications.text.suffix"
-																				},
-																				"words": {
-																					"copyright": {
-																						"$w": "common.moderationLabel.copyright"
-																					},
-																					"csae": {
-																						"$w": "common.moderationLabel.csae"
-																					},
-																					"gore": {
-																						"$w": "common.moderationLabel.gore"
-																					},
-																					"graphic-media": {
-																						"$w": "common.moderationLabel.graphicMedia"
-																					},
-																					"harassment": {
-																						"$w": "common.moderationLabel.harassment"
-																					},
-																					"misleading": {
-																						"$w": "common.moderationLabel.misleading"
-																					},
-																					"nudity": {
-																						"$w": "common.moderationLabel.nudity"
-																					},
-																					"other": {
-																						"$w": "common.moderationLabel.other"
-																					},
-																					"sexual": {
-																						"$w": "common.moderationLabel.sexual"
-																					},
-																					"spam": {
-																						"$w": "common.moderationLabel.spam"
-																					},
-																					"porn": {
-																						"$w": "common.moderationLabel.porn"
-																					},
-																					"nsfl": {
-																						"$w": "common.moderationLabel.nsfl"
-																					},
-																					"dmca-violation": {
-																						"$w": "common.moderationLabel.dmcaViolation"
-																					},
-																					"doxxing": {
-																						"$w": "common.moderationLabel.doxxing"
-																					},
-																					"!hide": {
-																						"$w": "common.moderationLabel.hide"
-																					},
-																					"!warn": {
-																						"$w": "common.moderationLabel.warn"
-																					}
-																				}
-																			}
-																		}
-																	}
-																}
-															]
-														},
-														{
-															"component": "Stack",
-															"props": {
-																"gap": "xs",
-																"unless": "group.others"
-															},
-															"children": [
-																{
-																	"component": "Text",
-																	"props": {
-																		"value": {
-																			"$": "replyToText"
-																		},
-																		"style": "quote"
-																	}
-																},
-																{
-																	"component": "Stack",
-																	"props": {
-																		"where": {
-																			"reason": {
-																				"$is": "comment-favorite"
-																			}
-																		}
-																	},
-																	"children": [
-																		{
-																			"component": "Text",
-																			"props": {
-																				"value": {
-																					"$": "commentText"
-																				},
-																				"style": "muted",
-																				"clamp": 3
-																			}
-																		}
-																	]
-																},
-																{
-																	"component": "Stack",
-																	"props": {
-																		"where": {
-																			"reason": {
-																				"$not": {
-																					"$is": "comment-favorite"
-																				}
-																			}
-																		}
-																	},
-																	"children": [
-																		{
-																			"component": "Text",
-																			"props": {
-																				"value": {
-																					"$": "commentText"
-																				},
-																				"clamp": 8
-																			}
-																		}
-																	]
-																}
-															]
-														},
-														{
-															"component": "Text",
-															"props": {
-																"value": {
-																	"$": "galleryTitle"
-																},
-																"style": "muted"
-															}
-														},
-														{
-															"component": "Text",
-															"props": {
-																"value": {
-																	"$": "label"
-																},
-																"prefix": {
-																	"$w": "notifications.text.prefix.label"
-																},
-																"words": {
-																	"copyright": {
-																		"$w": "common.moderationLabel.copyright"
-																	},
-																	"csae": {
-																		"$w": "common.moderationLabel.csae"
-																	},
-																	"gore": {
-																		"$w": "common.moderationLabel.gore"
-																	},
-																	"graphic-media": {
-																		"$w": "common.moderationLabel.graphicMedia"
-																	},
-																	"harassment": {
-																		"$w": "common.moderationLabel.harassment"
-																	},
-																	"misleading": {
-																		"$w": "common.moderationLabel.misleading"
-																	},
-																	"nudity": {
-																		"$w": "common.moderationLabel.nudity"
-																	},
-																	"other": {
-																		"$w": "common.moderationLabel.other"
-																	},
-																	"sexual": {
-																		"$w": "common.moderationLabel.sexual"
-																	},
-																	"spam": {
-																		"$w": "common.moderationLabel.spam"
-																	},
-																	"porn": {
-																		"$w": "common.moderationLabel.porn"
-																	},
-																	"nsfl": {
-																		"$w": "common.moderationLabel.nsfl"
-																	},
-																	"dmca-violation": {
-																		"$w": "common.moderationLabel.dmcaViolation"
-																	},
-																	"doxxing": {
-																		"$w": "common.moderationLabel.doxxing"
-																	},
-																	"!hide": {
-																		"$w": "common.moderationLabel.hide"
-																	},
-																	"!warn": {
-																		"$w": "common.moderationLabel.warn"
-																	}
-																},
-																"style": "muted"
-															}
-														},
-														{
-															"component": "Time",
-															"props": {
-																"value": {
-																	"$": "createdAt"
-																}
-															}
-														},
-														{
-															"component": "Stack",
-															"props": {
-																"when": "commentText",
-																"where": {
-																	"reason": {
-																		"$not": {
-																			"$is": "comment-favorite"
-																		}
-																	}
-																}
-															},
-															"children": [
-																{
-																	"component": "Stack",
-																	"props": {
-																		"where": {
-																			"reason": {
-																				"$not": {
-																					"$is": "gallery-mention"
-																				}
-																			}
-																		}
-																	},
-																	"children": [
-																		{
-																			"component": "Use",
-																			"props": {
-																				"part": "#actions"
-																			}
-																		}
-																	]
-																}
-															]
-														},
-														{
-															"component": "Stack",
-															"props": {
-																"gap": "xs",
-																"when": {
-																	"$flag": "moderationInbox"
-																}
-															},
-															"children": [
-																{
-																	"component": "Link",
-																	"props": {
-																		"label": {
-																			"$pick": [
-																				{
-																					"$": "reason"
-																				},
-																				{
-																					"report-actioned": {
-																						"$w": "notifications.link.label.reason.reportActioned"
-																					},
-																					"report-dismissed": {
-																						"$w": "notifications.link.label.reason.reportDismissed"
-																					}
-																				}
-																			]
-																		},
-																		"open": {
-																			"query": "social.grain.moderation.listReports"
-																		}
-																	}
-																},
-																{
-																	"component": "Link",
-																	"props": {
-																		"label": {
-																			"$pick": [
-																				{
-																					"$": "reason"
-																				},
-																				{
-																					"moderation-takedown": {
-																						"$w": "notifications.link.label.reason.moderationTakedown"
-																					},
-																					"moderation-restored": {
-																						"$w": "notifications.link.label.reason.moderationRestored"
-																					},
-																					"moderation-labeled": {
-																						"$w": "notifications.link.label.reason.moderationLabeled"
-																					},
-																					"moderation-unlabeled": {
-																						"$w": "notifications.link.label.reason.moderationUnlabeled"
-																					},
-																					"appeal-granted": {
-																						"$w": "notifications.link.label.reason.appealGranted"
-																					},
-																					"appeal-denied": {
-																						"$w": "notifications.link.label.reason.appealDenied"
-																					}
-																				}
-																			]
-																		},
-																		"open": {
-																			"query": "social.grain.moderation.listActions"
-																		}
-																	}
-																}
-															]
-														}
-													]
-												}
-											]
-										}
-									]
-								},
-								{
-									"component": "Image",
-									"props": {
-										"src": {
-											"$": ["galleryThumb", "storyThumb"]
-										},
-										"alt": {
-											"$": "galleryTitle"
-										},
-										"size": "thumb"
-									}
-								},
-								{
-									"component": "Box",
-									"props": {
-										"unless": "author.viewer.following",
 										"where": {
 											"reason": {
-												"$is": "follow"
+												"$not": {
+													"$is": "gallery-mention"
+												}
 											}
 										}
 									},
 									"children": [
 										{
-											"component": "Action",
+											"component": "Use",
 											"props": {
-												"label": {
-													"$w": "notifications.followBack.label"
-												},
-												"done": {
-													"$w": "notifications.followBack.done"
-												},
-												"style": "button",
-												"create": {
-													"collection": "social.grain.graph.follow",
-													"record": {
-														"subject": {
-															"$": "author.did"
-														},
-														"createdAt": {
-															"$now": true
-														}
-													}
-												}
+												"part": "#post"
 											}
 										}
 									]
@@ -1069,6 +437,869 @@
 		}
 	},
 	"parts": {
+		"notice": {
+			"description": "A notification as a notice: its reason's glyph, who did it, what they did, what it was of, when and its picture; Follow back beside a follow not yet returned",
+			"layout": {
+				"component": "Row",
+				"props": {
+					"gap": "sm",
+					"align": "start"
+				},
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"gap": "xs"
+						},
+						"children": [
+							{
+								"component": "Row",
+								"props": {
+									"gap": "sm",
+									"align": "start"
+								},
+								"children": [
+									{
+										"component": "Icon",
+										"props": {
+											"style": "glyph",
+											"name": {
+												"$": "reason"
+											},
+											"names": {
+												"gallery-favorite": "heart",
+												"story-favorite": "heart",
+												"comment-favorite": "heart",
+												"follow": "follow",
+												"follow-request": "follow",
+												"group-admitted": "people",
+												"group-removed": "shield",
+												"gallery-comment": "comment",
+												"story-comment": "comment",
+												"story-mention": "mention",
+												"reply": "reply",
+												"gallery-comment-mention": "mention",
+												"gallery-mention": "mention",
+												"report-actioned": "check",
+												"report-dismissed": "review",
+												"moderation-takedown": "shield",
+												"moderation-restored": "check",
+												"moderation-labeled": "shield",
+												"moderation-unlabeled": "shield",
+												"appeal-granted": "check",
+												"appeal-denied": "shield"
+											},
+											"tint": {
+												"$": "reason"
+											},
+											"tints": {
+												"gallery-favorite": "red",
+												"story-favorite": "red",
+												"comment-favorite": "red",
+												"follow": "blue",
+												"follow-request": "blue",
+												"group-admitted": "blue",
+												"group-removed": "red",
+												"gallery-comment": "blue",
+												"story-comment": "blue",
+												"story-mention": "blue",
+												"reply": "blue",
+												"gallery-comment-mention": "blue",
+												"gallery-mention": "blue",
+												"report-actioned": "green",
+												"report-dismissed": "gray",
+												"moderation-takedown": "red",
+												"moderation-restored": "green",
+												"moderation-labeled": "yellow",
+												"moderation-unlabeled": "gray",
+												"appeal-granted": "green",
+												"appeal-denied": "gray"
+											}
+										}
+									},
+									{
+										"component": "Stack",
+										"props": {
+											"gap": "xs"
+										},
+										"children": [
+											{
+												"component": "Faces",
+												"props": {
+													"style": "pile",
+													"items": {
+														"$": "group.items"
+													},
+													"src": {
+														"$": ["author.avatarThumb", "author.avatar"]
+													},
+													"name": {
+														"$": ["author.displayName", "author.handle"]
+													},
+													"handle": {
+														"$": "author.handle"
+													},
+													"href": {
+														"$": "author.did"
+													},
+													"max": 5,
+													"expand": true
+												}
+											},
+											{
+												"component": "Stack",
+												"props": {
+													"where": {
+														"reason": {
+															"$is": "follow-request"
+														}
+													}
+												},
+												"children": [
+													{
+														"component": "Link",
+														"props": {
+															"label": {
+																"$w": "notifications.seeFollowRequests.label"
+															},
+															"open": {
+																"query": "social.grain.graph.getFollowRequests"
+															}
+														}
+													}
+												]
+											},
+											{
+												"component": "Stack",
+												"props": {
+													"where": {
+														"reason": {
+															"$not": {
+																"$is": "appeal-granted"
+															}
+														}
+													}
+												},
+												"children": [
+													{
+														"component": "Use",
+														"props": {
+															"part": "#byline"
+														},
+														"slots": {
+															"notice": {
+																"component": "Text",
+																"props": {
+																	"value": {
+																		"$sep": [
+																			" ",
+																			{
+																				"$pick": [
+																					{
+																						"$": "reason"
+																					},
+																					{
+																						"report-actioned": "report-actioned",
+																						"report-dismissed": "report-dismissed",
+																						"moderation-takedown": "moderation-takedown",
+																						"moderation-restored": "moderation-restored",
+																						"moderation-labeled": "moderation-labeled",
+																						"moderation-unlabeled": "moderation-unlabeled",
+																						"appeal-denied": "appeal-denied"
+																					}
+																				]
+																			},
+																			{
+																				"$": "subjectKind"
+																			}
+																		]
+																	},
+																	"words": {
+																		"report-actioned": {
+																			"$w": "notifications.text.words.reportActioned"
+																		},
+																		"report-dismissed": {
+																			"$w": "notifications.text.words.reportDismissed"
+																		},
+																		"moderation-takedown account": {
+																			"$w": "notifications.text.words.moderationTakedownAccount"
+																		},
+																		"moderation-takedown gallery": {
+																			"$w": "notifications.text.words.moderationTakedownGallery"
+																		},
+																		"moderation-takedown photo": {
+																			"$w": "notifications.text.words.moderationTakedownPhoto"
+																		},
+																		"moderation-takedown comment": {
+																			"$w": "notifications.text.words.moderationTakedownComment"
+																		},
+																		"moderation-takedown story": {
+																			"$w": "notifications.text.words.moderationTakedownStory"
+																		},
+																		"moderation-takedown record": {
+																			"$w": "notifications.text.words.moderationTakedownRecord"
+																		},
+																		"moderation-restored account": {
+																			"$w": "notifications.text.words.moderationRestoredAccount"
+																		},
+																		"moderation-restored gallery": {
+																			"$w": "notifications.text.words.moderationRestoredGallery"
+																		},
+																		"moderation-restored photo": {
+																			"$w": "notifications.text.words.moderationRestoredPhoto"
+																		},
+																		"moderation-restored comment": {
+																			"$w": "notifications.text.words.moderationRestoredComment"
+																		},
+																		"moderation-restored story": {
+																			"$w": "notifications.text.words.moderationRestoredStory"
+																		},
+																		"moderation-restored record": {
+																			"$w": "notifications.text.words.moderationRestoredRecord"
+																		},
+																		"moderation-labeled account": {
+																			"$w": "notifications.text.words.moderationLabeledAccount"
+																		},
+																		"moderation-labeled gallery": {
+																			"$w": "notifications.text.words.moderationLabeledGallery"
+																		},
+																		"moderation-labeled photo": {
+																			"$w": "notifications.text.words.moderationLabeledPhoto"
+																		},
+																		"moderation-labeled comment": {
+																			"$w": "notifications.text.words.moderationLabeledComment"
+																		},
+																		"moderation-labeled story": {
+																			"$w": "notifications.text.words.moderationLabeledStory"
+																		},
+																		"moderation-labeled record": {
+																			"$w": "notifications.text.words.moderationLabeledRecord"
+																		},
+																		"moderation-unlabeled account": {
+																			"$w": "notifications.text.words.moderationUnlabeledAccount"
+																		},
+																		"moderation-unlabeled gallery": {
+																			"$w": "notifications.text.words.moderationUnlabeledGallery"
+																		},
+																		"moderation-unlabeled photo": {
+																			"$w": "notifications.text.words.moderationUnlabeledPhoto"
+																		},
+																		"moderation-unlabeled comment": {
+																			"$w": "notifications.text.words.moderationUnlabeledComment"
+																		},
+																		"moderation-unlabeled story": {
+																			"$w": "notifications.text.words.moderationUnlabeledStory"
+																		},
+																		"moderation-unlabeled record": {
+																			"$w": "notifications.text.words.moderationUnlabeledRecord"
+																		},
+																		"appeal-denied account": {
+																			"$w": "notifications.text.words.appealDeniedAccount"
+																		},
+																		"appeal-denied gallery": {
+																			"$w": "notifications.text.words.appealDeniedGallery"
+																		},
+																		"appeal-denied photo": {
+																			"$w": "notifications.text.words.appealDeniedPhoto"
+																		},
+																		"appeal-denied comment": {
+																			"$w": "notifications.text.words.appealDeniedComment"
+																		},
+																		"appeal-denied story": {
+																			"$w": "notifications.text.words.appealDeniedStory"
+																		},
+																		"appeal-denied record": {
+																			"$w": "notifications.text.words.appealDeniedRecord"
+																		}
+																	}
+																}
+															}
+														}
+													}
+												]
+											},
+											{
+												"component": "Stack",
+												"props": {
+													"where": {
+														"reason": {
+															"$is": "appeal-granted"
+														}
+													},
+													"unless": "label"
+												},
+												"children": [
+													{
+														"component": "Use",
+														"props": {
+															"part": "#byline"
+														},
+														"slots": {
+															"notice": {
+																"component": "Text",
+																"props": {
+																	"value": {
+																		"$pick": [
+																			{
+																				"$": "subjectKind"
+																			},
+																			{
+																				"account": {
+																					"$w": "notifications.text.value.subjectKind.account"
+																				},
+																				"gallery": {
+																					"$w": "notifications.text.value.subjectKind.gallery"
+																				},
+																				"photo": {
+																					"$w": "notifications.text.value.subjectKind.photo"
+																				},
+																				"comment": {
+																					"$w": "notifications.text.value.subjectKind.comment"
+																				},
+																				"story": {
+																					"$w": "notifications.text.value.subjectKind.story"
+																				},
+																				"record": {
+																					"$w": "notifications.text.value.subjectKind.record"
+																				}
+																			}
+																		]
+																	}
+																}
+															}
+														}
+													}
+												]
+											},
+											{
+												"component": "Stack",
+												"props": {
+													"where": {
+														"reason": {
+															"$is": "appeal-granted"
+														}
+													},
+													"when": "label"
+												},
+												"children": [
+													{
+														"component": "Use",
+														"props": {
+															"part": "#byline"
+														},
+														"slots": {
+															"notice": {
+																"component": "Text",
+																"props": {
+																	"value": {
+																		"$": "label"
+																	},
+																	"prefix": {
+																		"$w": "notifications.text.prefix"
+																	},
+																	"suffix": {
+																		"$w": "notifications.text.suffix"
+																	},
+																	"words": {
+																		"copyright": {
+																			"$w": "common.moderationLabel.copyright"
+																		},
+																		"csae": {
+																			"$w": "common.moderationLabel.csae"
+																		},
+																		"gore": {
+																			"$w": "common.moderationLabel.gore"
+																		},
+																		"graphic-media": {
+																			"$w": "common.moderationLabel.graphicMedia"
+																		},
+																		"harassment": {
+																			"$w": "common.moderationLabel.harassment"
+																		},
+																		"misleading": {
+																			"$w": "common.moderationLabel.misleading"
+																		},
+																		"nudity": {
+																			"$w": "common.moderationLabel.nudity"
+																		},
+																		"other": {
+																			"$w": "common.moderationLabel.other"
+																		},
+																		"sexual": {
+																			"$w": "common.moderationLabel.sexual"
+																		},
+																		"spam": {
+																			"$w": "common.moderationLabel.spam"
+																		},
+																		"porn": {
+																			"$w": "common.moderationLabel.porn"
+																		},
+																		"nsfl": {
+																			"$w": "common.moderationLabel.nsfl"
+																		},
+																		"dmca-violation": {
+																			"$w": "common.moderationLabel.dmcaViolation"
+																		},
+																		"doxxing": {
+																			"$w": "common.moderationLabel.doxxing"
+																		},
+																		"!hide": {
+																			"$w": "common.moderationLabel.hide"
+																		},
+																		"!warn": {
+																			"$w": "common.moderationLabel.warn"
+																		}
+																	}
+																}
+															}
+														}
+													}
+												]
+											},
+											{
+												"component": "Stack",
+												"props": {
+													"gap": "xs",
+													"unless": "group.others"
+												},
+												"children": [
+													{
+														"component": "Text",
+														"props": {
+															"value": {
+																"$": "replyToText"
+															},
+															"style": "quote"
+														}
+													},
+													{
+														"component": "Stack",
+														"props": {
+															"where": {
+																"reason": {
+																	"$is": "comment-favorite"
+																}
+															}
+														},
+														"children": [
+															{
+																"component": "Text",
+																"props": {
+																	"value": {
+																		"$": "commentText"
+																	},
+																	"style": "muted",
+																	"clamp": 3
+																}
+															}
+														]
+													},
+													{
+														"component": "Stack",
+														"props": {
+															"where": {
+																"reason": {
+																	"$not": {
+																		"$is": "comment-favorite"
+																	}
+																}
+															}
+														},
+														"children": [
+															{
+																"component": "Text",
+																"props": {
+																	"value": {
+																		"$": "commentText"
+																	},
+																	"clamp": 8
+																}
+															}
+														]
+													}
+												]
+											},
+											{
+												"component": "Text",
+												"props": {
+													"value": {
+														"$": "galleryTitle"
+													},
+													"style": "muted"
+												}
+											},
+											{
+												"component": "Text",
+												"props": {
+													"value": {
+														"$": "label"
+													},
+													"prefix": {
+														"$w": "notifications.text.prefix.label"
+													},
+													"words": {
+														"copyright": {
+															"$w": "common.moderationLabel.copyright"
+														},
+														"csae": {
+															"$w": "common.moderationLabel.csae"
+														},
+														"gore": {
+															"$w": "common.moderationLabel.gore"
+														},
+														"graphic-media": {
+															"$w": "common.moderationLabel.graphicMedia"
+														},
+														"harassment": {
+															"$w": "common.moderationLabel.harassment"
+														},
+														"misleading": {
+															"$w": "common.moderationLabel.misleading"
+														},
+														"nudity": {
+															"$w": "common.moderationLabel.nudity"
+														},
+														"other": {
+															"$w": "common.moderationLabel.other"
+														},
+														"sexual": {
+															"$w": "common.moderationLabel.sexual"
+														},
+														"spam": {
+															"$w": "common.moderationLabel.spam"
+														},
+														"porn": {
+															"$w": "common.moderationLabel.porn"
+														},
+														"nsfl": {
+															"$w": "common.moderationLabel.nsfl"
+														},
+														"dmca-violation": {
+															"$w": "common.moderationLabel.dmcaViolation"
+														},
+														"doxxing": {
+															"$w": "common.moderationLabel.doxxing"
+														},
+														"!hide": {
+															"$w": "common.moderationLabel.hide"
+														},
+														"!warn": {
+															"$w": "common.moderationLabel.warn"
+														}
+													},
+													"style": "muted"
+												}
+											},
+											{
+												"component": "Time",
+												"props": {
+													"value": {
+														"$": "createdAt"
+													}
+												}
+											},
+											{
+												"component": "Stack",
+												"props": {
+													"gap": "xs",
+													"when": {
+														"$flag": "moderationInbox"
+													}
+												},
+												"children": [
+													{
+														"component": "Link",
+														"props": {
+															"label": {
+																"$pick": [
+																	{
+																		"$": "reason"
+																	},
+																	{
+																		"report-actioned": {
+																			"$w": "notifications.link.label.reason.reportActioned"
+																		},
+																		"report-dismissed": {
+																			"$w": "notifications.link.label.reason.reportDismissed"
+																		}
+																	}
+																]
+															},
+															"open": {
+																"query": "social.grain.moderation.listReports"
+															}
+														}
+													},
+													{
+														"component": "Link",
+														"props": {
+															"label": {
+																"$pick": [
+																	{
+																		"$": "reason"
+																	},
+																	{
+																		"moderation-takedown": {
+																			"$w": "notifications.link.label.reason.moderationTakedown"
+																		},
+																		"moderation-restored": {
+																			"$w": "notifications.link.label.reason.moderationRestored"
+																		},
+																		"moderation-labeled": {
+																			"$w": "notifications.link.label.reason.moderationLabeled"
+																		},
+																		"moderation-unlabeled": {
+																			"$w": "notifications.link.label.reason.moderationUnlabeled"
+																		},
+																		"appeal-granted": {
+																			"$w": "notifications.link.label.reason.appealGranted"
+																		},
+																		"appeal-denied": {
+																			"$w": "notifications.link.label.reason.appealDenied"
+																		}
+																	}
+																]
+															},
+															"open": {
+																"query": "social.grain.moderation.listActions"
+															}
+														}
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"component": "Image",
+						"props": {
+							"src": {
+								"$": ["galleryThumb", "storyThumb"]
+							},
+							"alt": {
+								"$": "galleryTitle"
+							},
+							"size": "thumb"
+						}
+					},
+					{
+						"component": "Box",
+						"props": {
+							"unless": "author.viewer.following",
+							"where": {
+								"reason": {
+									"$is": "follow"
+								}
+							}
+						},
+						"children": [
+							{
+								"component": "Action",
+								"props": {
+									"label": {
+										"$w": "notifications.followBack.label"
+									},
+									"done": {
+										"$w": "notifications.followBack.done"
+									},
+									"style": "button",
+									"create": {
+										"collection": "social.grain.graph.follow",
+										"record": {
+											"subject": {
+												"$": "author.did"
+											},
+											"createdAt": {
+												"$now": true
+											}
+										}
+									}
+								}
+							}
+						]
+					}
+				]
+			}
+		},
+		"post": {
+			"description": "A comment, a reply or a mention in one, as a post: its author's face badged with the reason, name, @handle, when, what it answers, its text, Reply and Favorite",
+			"layout": {
+				"component": "Row",
+				"props": {
+					"gap": "sm",
+					"align": "start"
+				},
+				"children": [
+					{
+						"component": "Image",
+						"props": {
+							"src": {
+								"$": ["author.avatarThumb", "author.avatar"]
+							},
+							"alt": {
+								"$": "author.handle"
+							},
+							"size": "avatar",
+							"href": {
+								"$": "author.did"
+							},
+							"badge": {
+								"$": "reason"
+							},
+							"badges": {
+								"gallery-comment": "comment",
+								"story-comment": "comment",
+								"reply": "reply",
+								"gallery-comment-mention": "mention"
+							},
+							"badgeTint": {
+								"$": "reason"
+							},
+							"badgeTints": {
+								"gallery-comment": "blue",
+								"story-comment": "blue",
+								"reply": "purple",
+								"gallery-comment-mention": "blue"
+							}
+						}
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"gap": "xs"
+						},
+						"children": [
+							{
+								"component": "Row",
+								"props": {
+									"wrap": "inline"
+								},
+								"children": [
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$": ["author.displayName", "author.handle"]
+											},
+											"style": "strong"
+										}
+									},
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$": "author.handle"
+											},
+											"prefix": "@",
+											"style": "muted"
+										}
+									},
+									{
+										"component": "Text",
+										"props": {
+											"value": "·",
+											"style": "muted"
+										}
+									},
+									{
+										"component": "Time",
+										"props": {
+											"value": {
+												"$": "createdAt"
+											}
+										}
+									}
+								]
+							},
+							{
+								"component": "Row",
+								"props": {
+									"wrap": "cut"
+								},
+								"children": [
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$sep": [
+													": ",
+													{
+														"$pick": [
+															{
+																"$": "reason"
+															},
+															{
+																"gallery-comment": {
+																	"$w": "notifications.byline.text.value.reason.galleryComment"
+																},
+																"gallery-comment-mention": {
+																	"$w": "notifications.byline.text.value.reason.galleryCommentMention"
+																},
+																"story-comment": {
+																	"$w": "notifications.byline.text.value.reason.storyComment"
+																},
+																"reply": {
+																	"$w": "notifications.byline.text.value.reason.reply"
+																}
+															}
+														]
+													},
+													{
+														"$": "replyToText"
+													}
+												]
+											},
+											"prefix": "↳ ",
+											"style": "muted",
+											"cut": true
+										}
+									}
+								]
+							},
+							{
+								"component": "Text",
+								"props": {
+									"value": {
+										"$": "commentText"
+									},
+									"clamp": 8
+								}
+							},
+							{
+								"component": "Text",
+								"props": {
+									"value": {
+										"$": "galleryTitle"
+									},
+									"style": "muted"
+								}
+							},
+							{
+								"component": "Use",
+								"props": {
+									"part": "#actions"
+								}
+							}
+						]
+					},
+					{
+						"component": "Image",
+						"props": {
+							"src": {
+								"$": ["galleryThumb", "storyThumb"]
+							},
+							"alt": {
+								"$": "galleryTitle"
+							},
+							"size": "thumb"
+						}
+					}
+				]
+			}
+		},
 		"actions": {
 			"description": "A comment's Reply and Favorite, in place, as the comments' thread offers them: in the private account's or the close friends' space the comment is in, where it is in one",
 			"layout": {

@@ -172,13 +172,17 @@ test.describe("a gallery's life", () => {
 		await expect(profileName(bob, 'alice', BLUESKY_PROFILES.alice.displayName)).toBeVisible();
 	});
 
-	// That bob followed her too: following, below.
+	// That bob followed her too: following, below. A favorite is a notice
+	// ("bob.test favorited your gallery"); a comment a post, its author's
+	// face, name and handle, then "↳ commented on your gallery" over its text.
 	test('notifications show alice what bob did to her gallery', async () => {
 		await go(alice, '/notifications');
 		const from = (what) => alice.getByRole('main').getByRole('listitem').filter({ hasText: what });
 		await anew(alice, async (expect) => {
 			await expect(from('bob.test favorited your gallery')).toContainText(TITLE);
-			await expect(from('bob.test commented on your gallery')).toContainText(SAID);
+			const comment = from('commented on your gallery').filter({ hasText: '@bob.test' });
+			await expect(comment).toContainText(SAID);
+			await expect(comment.getByRole('button', { name: 'Reply' })).toBeVisible();
 		});
 	});
 
