@@ -200,7 +200,8 @@
 			"call": {
 				"name": "query",
 				"args": {
-					"method": "social.grain.notification.listNotifications"
+					"method": "social.grain.notification.listNotifications",
+					"params": {}
 				}
 			},
 			"badge": {
@@ -455,10 +456,67 @@
 			}
 		},
 		{
+			"path": "/notifications/following",
+			"tab": { "$w": "shell.tabs.notifications.label" },
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.notification.listNotifications",
+					"params": { "priority": true }
+				}
+			}
+		},
+		{
+			"path": "/notifications/comments",
+			"tab": { "$w": "shell.tabs.notifications.label" },
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.notification.listNotifications",
+					"params": { "reasons": ["gallery-comment", "story-comment", "reply"] }
+				}
+			}
+		},
+		{
+			"path": "/notifications/mentions",
+			"tab": { "$w": "shell.tabs.notifications.label" },
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.notification.listNotifications",
+					"params": {
+						"reasons": ["gallery-mention", "gallery-comment-mention", "story-mention"]
+					}
+				}
+			}
+		},
+		{
+			"path": "/notifications/favorites",
+			"tab": { "$w": "shell.tabs.notifications.label" },
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.notification.listNotifications",
+					"params": { "reasons": ["gallery-favorite", "story-favorite", "comment-favorite"] }
+				}
+			}
+		},
+		{
+			"path": "/notifications/follows",
+			"tab": { "$w": "shell.tabs.notifications.label" },
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.notification.listNotifications",
+					"params": { "reasons": ["follow", "follow-request"] }
+				}
+			}
+		},
+		{
 			"path": "/notifications",
 			"call": {
 				"name": "query",
-				"args": { "method": "social.grain.notification.listNotifications" }
+				"args": { "method": "social.grain.notification.listNotifications", "params": {} }
 			}
 		},
 		{
