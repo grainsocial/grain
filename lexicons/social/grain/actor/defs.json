@@ -32,7 +32,12 @@
           "format": "uri",
           "description": "The avatar drawn small, 144 pixels square, for faces in lines and lists."
         },
-        "createdAt": { "type": "string", "format": "datetime" }
+        "createdAt": { "type": "string", "format": "datetime" },
+        "viewer": {
+          "type": "ref",
+          "ref": "#viewerState",
+          "description": "The viewer's relationship with the account, where a list says it: of social.grain.notification.listNotifications' authors, following and followRequested."
+        }
       }
     },
     "profileViewDetailed": {

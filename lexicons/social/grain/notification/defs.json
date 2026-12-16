@@ -61,6 +61,19 @@
         "storyThumb": { "type": "string" },
         "commentText": { "type": "string" },
         "replyToText": { "type": "string" },
+        "viewer": {
+          "type": "ref",
+          "ref": "social.grain.comment.defs#viewerState",
+          "description": "Of a notification whose uri is a comment (gallery-comment, gallery-comment-mention, story-comment, reply): the viewer's favorite of the comment (fav), in the space it is in where it is in one. Absent where they have not favorited it."
+        },
+        "space": {
+          "type": "string",
+          "description": "Of a notification whose uri is a comment, as viewer: the private account's space it is in (social.grain.actor.private), as an at:space/ URI, as social.grain.comment.defs#commentView has it. Absent for a public one."
+        },
+        "closeFriendsSpace": {
+          "type": "string",
+          "description": "Of a notification whose uri is a comment, as viewer: the close friends space it is in (social.grain.closeFriends), as an at:space/ URI, as social.grain.comment.defs#commentView has it. Absent for any other."
+        },
         "label": {
           "type": "string",
           "description": "Of report-* and moderation-*: the label a report the viewer made asked for, the label given or taken back, or the label a takedown was for, if any."

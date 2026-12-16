@@ -2054,9 +2054,13 @@
 		"note": "A button that acts at once."
 	},
 	"notifications.byline.others.countNoun": {
-		"one": "and {n} other",
-		"other": "and {n} others",
-		"note": "{n} is the count the component draws."
+		"one": "{n} other",
+		"other": "{n} others",
+		"note": "{n} is the count the component draws. Drawn bold, after notifications.byline.others.prefix: \"and 2 others\"."
+	},
+	"notifications.byline.others.prefix": {
+		"text": "and ",
+		"note": "Drawn right before a value from the data, on the same line: keep its space. Before \"2 others\", which is bold."
 	},
 	"notifications.byline.text.value.reason.commentFavorite": {
 		"text": "favorited your comment",
@@ -2114,6 +2118,22 @@
 		"text": "Dismiss",
 		"note": "A button that acts at once."
 	},
+	"notifications.favorite.done": {
+		"text": "Favorited",
+		"note": "A button's words once its action is done."
+	},
+	"notifications.favorite.label": {
+		"text": "Favorite",
+		"note": "A button that acts at once: favorites the comment a notification is of."
+	},
+	"notifications.followBack.done": {
+		"text": "Following",
+		"note": "A button's words once its action is done."
+	},
+	"notifications.followBack.label": {
+		"text": "Follow back",
+		"note": "A button that acts at once: follows the account that followed you."
+	},
 	"notifications.head.title": {
 		"text": "Notifications on Grain",
 		"note": "The page's title, in a browser's tab and in search results."
@@ -2135,6 +2155,18 @@
 	"notifications.noNotificationsYet.empty": {
 		"text": "No notifications yet",
 		"note": "Shown where a list has nothing in it."
+	},
+	"notifications.reply.fields.text.placeholder": {
+		"text": "Write your reply",
+		"note": "Shown in an empty field until something is written."
+	},
+	"notifications.reply.label": {
+		"text": "Reply",
+		"note": "A button opening a form, or a part of that form: answers a comment from its notification."
+	},
+	"notifications.reply.send": {
+		"text": "Post",
+		"note": "The button that sends this form."
 	},
 	"notifications.seeFollowRequests.label": {
 		"text": "See follow requests",

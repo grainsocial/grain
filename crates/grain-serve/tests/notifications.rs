@@ -406,6 +406,54 @@ async fn every_way_of_notifying_the_viewer_is_listed_the_latest_first() {
 }
 
 #[tokio::test]
+async fn authors_say_whom_the_viewer_follows_and_comments_what_they_favorited() {
+    let w = world().await;
+    let f = w.fixture();
+    let me = w.did.as_str();
+    let back = w.follow(me, BOB, "back", &day(18));
+    let c1 = format!("at://{BOB}/social.grain.comment/c1");
+    let fav = w.favorite(me, &c1, "f-c1", &day(18));
+    let (status, body) = w.get_as(&format!("{LIST}?limit=50")).await;
+    assert_eq!(status, 200, "{body}");
+    let items = body["notifications"].as_array().unwrap();
+    let by = |uri: &str| items.iter().find(|n| n["uri"] == uri).unwrap().clone();
+
+    // Followed back, bob's follow says so; erin's, not followed, does not.
+    let bobs = by(&format!("at://{BOB}/social.grain.graph.follow/fol"));
+    assert_eq!(bobs["author"]["viewer"], json!({"following": back}));
+    let erins = by(&format!("at://{ERIN}/social.grain.graph.follow/fol"));
+    assert_eq!(erins["author"]["viewer"], json!({}));
+
+    // The comment the viewer favorited says so; the others do not.
+    assert_eq!(by(&c1)["viewer"], json!({"fav": fav}));
+    // Each comment's gallery or story, to answer it on.
+    for (rkey, reason, gallery, story) in [
+        ("c1", "gallery-comment", Some(&f.gallery), None),
+        ("c2", "reply", Some(&f.bobs), None),
+        ("c3", "gallery-comment-mention", Some(&f.bobs), None),
+        ("c6", "gallery-comment-mention", Some(&f.bobs), None),
+        ("c5", "gallery-comment-mention", Some(&f.gallery), None),
+        ("c4", "story-comment", None, Some(&f.story)),
+        ("c7", "story-comment", None, Some(&f.story)),
+    ] {
+        let item = by(&format!("at://{BOB}/social.grain.comment/{rkey}"));
+        assert_eq!(item["reason"], reason, "{item}");
+        assert_eq!(item.get("galleryUri"), gallery.map(|g| json!(g)).as_ref());
+        assert_eq!(item.get("storyUri"), story.map(|s| json!(s)).as_ref());
+        assert!(item.get("space").is_none() && item.get("closeFriendsSpace").is_none());
+        if rkey != "c1" {
+            assert!(item.get("viewer").is_none(), "{item}");
+        }
+    }
+    let carols = by(&format!("at://{CAROL}/social.grain.comment/c8"));
+    assert_eq!(carols["galleryUri"], f.gallery.as_str());
+    assert!(carols.get("viewer").is_none());
+    // Not a comment: no viewer of its own.
+    let liked = by(&format!("at://{BOB}/social.grain.favorite/f-ca"));
+    assert!(liked.get("viewer").is_none());
+}
+
+#[tokio::test]
 async fn each_notification_and_seeing_them_is_in_the_viewers_log() {
     let w = world().await;
     let (status, now) = w.get_as(LOG).await;

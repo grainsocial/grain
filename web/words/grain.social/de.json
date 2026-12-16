@@ -638,9 +638,10 @@
 	"mutes.youveMutedNoOne.empty": "Du hast niemanden stummgeschaltet",
 	"notifications.accept.label": "Annehmen",
 	"notifications.byline.others.countNoun": {
-		"one": "und {n} weitere Person",
-		"other": "und {n} weitere"
+		"one": "{n} weitere Person",
+		"other": "{n} weitere"
 	},
+	"notifications.byline.others.prefix": "und ",
 	"notifications.byline.text.value.reason.commentFavorite": "hat deinen Kommentar favorisiert",
 	"notifications.byline.text.value.reason.follow": "folgt dir jetzt",
 	"notifications.byline.text.value.reason.followRequest": "möchte dir folgen",
@@ -655,6 +656,10 @@
 	"notifications.byline.text.value.reason.storyFavorite": "hat deine Story favorisiert",
 	"notifications.byline.text.value.reason.storyMention": "hat dich in der eigenen Story erwähnt",
 	"notifications.dismiss.label": "Schließen",
+	"notifications.favorite.done": "Favorisiert",
+	"notifications.favorite.label": "Favorisieren",
+	"notifications.followBack.done": "Folge ich",
+	"notifications.followBack.label": "Zurückfolgen",
 	"notifications.head.title": "Mitteilungen auf Grain",
 	"notifications.invitedJoin.value": "{displayName} hat dich eingeladen beizutreten",
 	"notifications.invites.title": "Einladungen",
@@ -668,6 +673,9 @@
 	"notifications.link.label.reason.reportActioned": "Deine Meldungen ansehen",
 	"notifications.link.label.reason.reportDismissed": "Deine Meldungen ansehen",
 	"notifications.noNotificationsYet.empty": "Noch keine Mitteilungen",
+	"notifications.reply.fields.text.placeholder": "Schreib deine Antwort",
+	"notifications.reply.label": "Antworten",
+	"notifications.reply.send": "Posten",
 	"notifications.seeFollowRequests.label": "Folgeanfragen ansehen",
 	"notifications.settings.label": "Mitteilungseinstellungen",
 	"notifications.signIn": "Anmelden, um Mitteilungen zu sehen",

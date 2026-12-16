@@ -72,12 +72,14 @@
 //! [`schema`]: crate::index::schema
 //! [`moderation`]: super::moderation
 
+use super::group::pooled_rows;
 use super::moderation::{shown, unblocked, unhidden, unhidden_by_author, unmuted};
+use super::private::reactions_sql;
 use super::views::{TITLE, VIDEO_STILL, galleries_at_sql, gallery_title, is_video, put};
 use super::{Params, Reader, list, page};
 use crate::cdn::AVATAR;
 use crate::index::moderation::notice;
-use crate::index::private::private;
+use crate::index::private::{private, sees};
 use crate::index::records::{Gallery, GalleryItem, Story};
 use crate::private::Kind;
 use crate::xrpc::Failure;
@@ -602,6 +604,94 @@ fn stories_sql() -> String {
     )
 }
 
+/// The reasons whose notification's `uri` is a comment, which the list
+/// says the viewer's favorite of (`viewer.fav`) and, kept in a space, the
+/// space of (`space` or `closeFriendsSpace`), for it to be answered and
+/// favorited where it is.
+const COMMENTED: &[&str] = &[
+    "gallery-comment",
+    "gallery-comment-mention",
+    "story-comment",
+    "reply",
+];
+
+/// The viewer `?1`'s follow of each of `?2`: the first by URI of each
+/// last, as `getProfile` names one.
+const FOLLOWING_SQL: &str = "SELECT subject, uri FROM follow
+  WHERE did = ?1 AND subject IN (SELECT value FROM json_each(?2)) ORDER BY uri DESC";
+
+/// Whether `?1` is private and does not show its space to `?2`, who
+/// follows it: their follow a request, as `getProfile` says it
+/// ([`Reader::put_private`]).
+fn requested_sql() -> String {
+    format!("SELECT {} AND NOT {}", private("?1"), sees("?1", "?2"))
+}
+
+/// On each of `authors`, the `viewerState` of `viewer` towards it: its
+/// follow of it (`following`), and whether that is a request
+/// (`followRequested`), for the list to offer to follow back.
+fn put_viewer_states(
+    r: &Reader,
+    viewer: &str,
+    authors: &mut HashMap<String, Value>,
+) -> rusqlite::Result<()> {
+    let dids: Vec<&str> = authors.keys().map(String::as_str).collect();
+    let follows: HashMap<String, String> = r
+        .all::<(String, String)>(FOLLOWING_SQL, params![viewer, list(&dids)])?
+        .into_iter()
+        .collect();
+    let requested = requested_sql();
+    for (did, author) in authors.iter_mut() {
+        let mut stand = json!({});
+        if let Some(follow) = follows.get(did) {
+            stand["following"] = follow.as_str().into();
+            let asked: bool =
+                r.db.query_row(&requested, params![did, viewer], |row| row.get(0))?;
+            put(&mut stand, "followRequested", asked.then_some(true));
+        }
+        author["viewer"] = stand;
+    }
+    Ok(())
+}
+
+/// The viewer's favorite of each of `comments`, by its URI: of a public
+/// one, theirs in the index; of one in a space, theirs in that space.
+fn comment_favorites(
+    r: &Reader,
+    viewer: &str,
+    comments: &[&str],
+) -> rusqlite::Result<HashMap<String, String>> {
+    let (spaced, public): (Vec<&str>, Vec<&str>) =
+        comments.iter().partition(|u| u.starts_with("at:space/"));
+    let mut favorites = r.viewer_favorites(&public)?;
+    // Those in each space, `(kind, space)`, read together.
+    let mut spaces: Vec<(Kind, SpaceRecordUri, Vec<&str>)> = Vec::new();
+    for uri in spaced {
+        let Ok(at) = SpaceRecordUri::parse(uri) else {
+            continue;
+        };
+        let Some(kind) = Kind::of(&at.space) else {
+            continue;
+        };
+        match spaces.iter_mut().find(|(_, s, _)| s.space == at.space) {
+            Some((_, _, uris)) => uris.push(uri),
+            None => spaces.push((kind, at, vec![uri])),
+        }
+    }
+    for (kind, at, uris) in spaces {
+        let account = at.space.authority.as_str();
+        let bound = params![account, list(&uris), "social.grain.favorite"];
+        for f in pooled_rows(r, &reactions_sql(kind), bound)? {
+            let subject = f.value["subject"].as_str().unwrap_or_default();
+            if f.did == viewer && uris.contains(&subject) {
+                let fav = grain::space::record(&at.space, &f.did, "social.grain.favorite", &f.rkey);
+                favorites.insert(subject.to_string(), fav);
+            }
+        }
+    }
+    Ok(favorites)
+}
+
 /// The items of each gallery of `?1`, in order.
 const ITEMS_SQL: &str = "SELECT * FROM gallery_item i
   WHERE i.gallery IN (SELECT value FROM json_each(?1)) ORDER BY i.position, i.uri";
@@ -686,7 +776,14 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
         .collect();
     dids.sort_unstable();
     dids.dedup();
-    let authors = r.profiles(&dids)?;
+    let mut authors = r.profiles(&dids)?;
+    put_viewer_states(r, viewer, &mut authors)?;
+    let commented: Vec<&str> = rows
+        .iter()
+        .filter(|n| COMMENTED.contains(&n.reason.as_str()))
+        .map(|n| n.uri.as_str())
+        .collect();
+    let favorites = comment_favorites(r, viewer, &commented)?;
     // Those of private accounts' spaces, drawn as the viewer sees them.
     let mut spaced: Vec<&str> = rows
         .iter()
@@ -813,6 +910,14 @@ pub fn list_notifications(r: &Reader, p: &Params) -> Result<Value, Failure> {
             let text = if decided { "label" } else { "commentText" };
             put(&mut item, text, n.text.clone());
             put(&mut item, "replyToText", n.reply_text.clone());
+            if COMMENTED.contains(&n.reason.as_str()) {
+                let fav = favorites.get(&n.uri).map(|fav| json!({ "fav": fav }));
+                put(&mut item, "viewer", fav);
+                let at = SpaceRecordUri::parse(&n.uri).ok();
+                if let Some((kind, at)) = at.and_then(|at| Some((Kind::of(&at.space)?, at))) {
+                    item[kind.field()] = at.space.to_string().into();
+                }
+            }
             item
         })
         .collect();
@@ -831,6 +936,8 @@ pub fn queries() -> Vec<String> {
         SEEN_SQL.to_string(),
         stories_sql(),
         ITEMS_SQL.to_string(),
+        FOLLOWING_SQL.to_string(),
+        requested_sql(),
     ];
     for kind in Kind::ALL {
         queries.push(private_arising_sql(kind));

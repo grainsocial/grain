@@ -620,8 +620,9 @@
 	"mutes.youveMutedNoOne.empty": "ミュート中のアカウントはありません",
 	"notifications.accept.label": "承認",
 	"notifications.byline.others.countNoun": {
-		"other": "ほか{n}人"
+		"other": "{n}人"
 	},
+	"notifications.byline.others.prefix": "ほか",
 	"notifications.byline.text.value.reason.commentFavorite": "があなたのコメントをお気に入りしました",
 	"notifications.byline.text.value.reason.follow": "があなたをフォローしました",
 	"notifications.byline.text.value.reason.followRequest": "があなたにフォローをリクエストしました",
@@ -636,6 +637,10 @@
 	"notifications.byline.text.value.reason.storyFavorite": "があなたのストーリーズをお気に入りしました",
 	"notifications.byline.text.value.reason.storyMention": "がストーリーズであなたをメンションしました",
 	"notifications.dismiss.label": "閉じる",
+	"notifications.favorite.done": "お気に入り済み",
+	"notifications.favorite.label": "お気に入り",
+	"notifications.followBack.done": "フォロー中",
+	"notifications.followBack.label": "フォローバック",
 	"notifications.head.title": "お知らせ | Grain",
 	"notifications.invitedJoin.value": "{displayName}から参加の招待が届きました",
 	"notifications.invites.title": "招待",
@@ -649,6 +654,9 @@
 	"notifications.link.label.reason.reportActioned": "あなたの報告を見る",
 	"notifications.link.label.reason.reportDismissed": "あなたの報告を見る",
 	"notifications.noNotificationsYet.empty": "お知らせはまだありません",
+	"notifications.reply.fields.text.placeholder": "返信を書く",
+	"notifications.reply.label": "返信",
+	"notifications.reply.send": "投稿",
 	"notifications.seeFollowRequests.label": "フォローリクエストを見る",
 	"notifications.settings.label": "お知らせの設定",
 	"notifications.signIn": "ログインしてお知らせを見る",

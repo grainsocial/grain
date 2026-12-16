@@ -303,6 +303,8 @@ async fn a_list_is_its_accounts_alone_and_its_stories_show_to_those_on_it() {
     let item = notice(&w, &alice, &said).await.unwrap();
     assert_eq!(item["storyUri"], mid);
     assert_eq!(item["commentText"], "lovely");
+    assert_eq!(item["closeFriendsSpace"], space.as_str());
+    assert!(item.get("space").is_none(), "{item}");
     let thumb = item["storyThumb"].as_str().unwrap();
     assert!(thumb.contains("/friends/"), "{thumb}");
     let pushes = pushed(&w, &faved);

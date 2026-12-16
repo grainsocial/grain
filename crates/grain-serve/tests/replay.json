@@ -5766,7 +5766,8 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "viewer": {}
           },
           "createdAt": "{recent}",
           "indexedAt": "{recent}",
@@ -5781,7 +5782,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "viewer": {
+              "following": "at://{viewer}/social.grain.graph.follow/w1"
+            }
           },
           "createdAt": "{recent}",
           "indexedAt": "{recent}",
@@ -5806,7 +5810,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "viewer": {
+              "following": "at://{viewer}/social.grain.graph.follow/w1"
+            }
           },
           "createdAt": "{recent}",
           "indexedAt": "{recent}",
@@ -5858,7 +5865,8 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "viewer": {}
           },
           "createdAt": "{recent}",
           "indexedAt": "{recent}",
@@ -5873,7 +5881,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "viewer": {
+              "following": "at://{viewer}/social.grain.graph.follow/w1"
+            }
           },
           "createdAt": "{recent}",
           "indexedAt": "{recent}",

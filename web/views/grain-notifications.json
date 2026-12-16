@@ -306,6 +306,11 @@
 							"$": "items"
 						},
 						"style": "rows",
+						"tint": {
+							"isRead": {
+								"$is": false
+							}
+						},
 						"empty": {
 							"$w": "notifications.noNotificationsYet.empty"
 						},
@@ -895,6 +900,41 @@
 														{
 															"component": "Stack",
 															"props": {
+																"when": "commentText",
+																"where": {
+																	"reason": {
+																		"$not": {
+																			"$is": "comment-favorite"
+																		}
+																	}
+																}
+															},
+															"children": [
+																{
+																	"component": "Stack",
+																	"props": {
+																		"where": {
+																			"reason": {
+																				"$not": {
+																					"$is": "gallery-mention"
+																				}
+																			}
+																		}
+																	},
+																	"children": [
+																		{
+																			"component": "Use",
+																			"props": {
+																				"part": "#actions"
+																			}
+																		}
+																	]
+																}
+															]
+														},
+														{
+															"component": "Stack",
+															"props": {
 																"gap": "xs",
 																"when": {
 																	"$flag": "moderationInbox"
@@ -978,6 +1018,42 @@
 										},
 										"size": "thumb"
 									}
+								},
+								{
+									"component": "Box",
+									"props": {
+										"unless": "author.viewer.following",
+										"where": {
+											"reason": {
+												"$is": "follow"
+											}
+										}
+									},
+									"children": [
+										{
+											"component": "Action",
+											"props": {
+												"label": {
+													"$w": "notifications.followBack.label"
+												},
+												"done": {
+													"$w": "notifications.followBack.done"
+												},
+												"style": "button",
+												"create": {
+													"collection": "social.grain.graph.follow",
+													"record": {
+														"subject": {
+															"$": "author.did"
+														},
+														"createdAt": {
+															"$now": true
+														}
+													}
+												}
+											}
+										}
+									]
 								}
 							]
 						}
@@ -993,6 +1069,174 @@
 		}
 	},
 	"parts": {
+		"actions": {
+			"description": "A comment's Reply and Favorite, in place, as the comments' thread offers them: in the private account's or the close friends' space the comment is in, where it is in one",
+			"layout": {
+				"component": "Row",
+				"props": {
+					"gap": "lg",
+					"align": "center"
+				},
+				"children": [
+					{
+						"component": "Compose",
+						"props": {
+							"label": {
+								"$w": "notifications.reply.label"
+							},
+							"icon": "reply",
+							"send": {
+								"$w": "notifications.reply.send"
+							},
+							"given": {
+								"subject": {
+									"$": ["galleryUri", "storyUri"]
+								},
+								"replyTo": {
+									"$": "uri"
+								},
+								"privatespace": {
+									"$first": [{ "$": "space" }, null]
+								},
+								"friendsspace": {
+									"$first": [{ "$": "closeFriendsSpace" }, null]
+								}
+							},
+							"fields": [
+								{
+									"name": "text",
+									"kind": "text",
+									"placeholder": {
+										"$w": "notifications.reply.fields.text.placeholder"
+									},
+									"value": {
+										"$join": ["@", { "$": "author.handle" }, " "]
+									},
+									"facets": true,
+									"suggest": {
+										"method": "social.grain.actor.searchActorsTypeahead",
+										"service": "did:web:grain.social#grain_appview",
+										"param": "q",
+										"params": {
+											"limit": 8
+										},
+										"items": "actors",
+										"did": "did",
+										"handle": "handle",
+										"name": "displayName",
+										"avatar": "avatar"
+									},
+									"required": true
+								}
+							],
+							"writes": [
+								{
+									"collection": "social.grain.comment",
+									"unless": ["friendsspace"],
+									"space": {
+										"type": "social.grain.actor.private",
+										"at": { "$value": "privatespace" }
+									},
+									"record": {
+										"subject": { "$value": "subject" },
+										"replyTo": { "$value": "replyTo" },
+										"text": { "$value": "text" },
+										"facets": { "$facets": "text" },
+										"createdAt": { "$now": true }
+									}
+								},
+								{
+									"collection": "social.grain.comment",
+									"when": ["friendsspace"],
+									"space": {
+										"type": "social.grain.closeFriends",
+										"at": { "$value": "friendsspace" }
+									},
+									"record": {
+										"subject": { "$value": "subject" },
+										"replyTo": { "$value": "replyTo" },
+										"text": { "$value": "text" },
+										"facets": { "$facets": "text" },
+										"createdAt": { "$now": true }
+									}
+								}
+							],
+							"about": {
+								"$": "commentText"
+							}
+						}
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"unless": "closeFriendsSpace"
+						},
+						"children": [
+							{
+								"component": "Action",
+								"props": {
+									"label": {
+										"$w": "notifications.favorite.label"
+									},
+									"icon": "heart",
+									"done": {
+										"$w": "notifications.favorite.done"
+									},
+									"create": {
+										"collection": "social.grain.favorite",
+										"space": {
+											"type": "social.grain.actor.private",
+											"at": { "$": "space" }
+										},
+										"record": {
+											"subject": { "$": "uri" },
+											"createdAt": { "$now": true }
+										}
+									},
+									"existing": {
+										"$": "viewer.fav"
+									}
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": "closeFriendsSpace"
+						},
+						"children": [
+							{
+								"component": "Action",
+								"props": {
+									"label": {
+										"$w": "notifications.favorite.label"
+									},
+									"icon": "heart",
+									"done": {
+										"$w": "notifications.favorite.done"
+									},
+									"create": {
+										"collection": "social.grain.favorite",
+										"space": {
+											"type": "social.grain.closeFriends",
+											"at": { "$": "closeFriendsSpace" }
+										},
+										"record": {
+											"subject": { "$": "uri" },
+											"createdAt": { "$now": true }
+										}
+									},
+									"existing": {
+										"$": "viewer.fav"
+									}
+								}
+							}
+						]
+					}
+				]
+			}
+		},
 		"byline": {
 			"description": "Who did it, and others with them, and what they did, on one line, as Bluesky's notifications say it: grain's notices' words filled in at notice",
 			"layout": {
@@ -1017,9 +1261,13 @@
 							"value": {
 								"$": "group.others"
 							},
+							"prefix": {
+								"$w": "notifications.byline.others.prefix"
+							},
 							"countNoun": {
 								"$w": "notifications.byline.others.countNoun"
-							}
+							},
+							"strongValue": true
 						}
 					},
 					{

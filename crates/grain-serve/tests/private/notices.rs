@@ -162,6 +162,11 @@ async fn a_followers_favorites_and_comments_notify_the_private_account_while_it_
     assert_eq!(item["galleryTitle"], "Rides");
     assert_eq!(item["isRead"], false);
     assert!(item["galleryThumb"].is_string(), "{item}");
+    // Kept in her space, which it names, to answer and favorite it there;
+    // she has not favorited it, nor follows bob.
+    assert_eq!(item["space"], space);
+    assert!(item.get("viewer").is_none(), "{item}");
+    assert_eq!(item["author"]["viewer"], json!({}));
     // Of her story, its picture signed, as the space's are.
     for (uri, reason) in [(&starred, "story-favorite"), (&replied, "story-comment")] {
         let item = notice(&w, &alice, uri).await.expect(reason);
@@ -229,6 +234,13 @@ async fn a_followers_favorites_and_comments_notify_the_private_account_while_it_
     assert_eq!(item["commentText"], "lovely");
     assert_eq!(item["galleryUri"], rides);
     assert!(notice(&w, &alice, &liked).await.is_none());
+    assert_eq!(
+        item["author"]["viewer"],
+        json!({"following": bobs_follow.as_str()})
+    );
+    // Her notice of it says she favorited it, in her space.
+    let item = notice(&w, &alice, &said).await.unwrap();
+    assert_eq!(item["viewer"], json!({"fav": liked.as_str()}));
     assert_eq!(
         pushed(&w, &liked),
         [(bob.did.clone(), "New favorite".into(), said.clone())]
