@@ -6,11 +6,14 @@
 #
 # - x86_64 alone: AGP publishes no linux-arm64 AAPT2, so on an arm64 runner
 #   the build dies in `processDebugResources`.
-# - A run has 3 GB, and android/gradle.properties asks for a 4 GB heap, so
-#   Gradle gets less here and compiles Kotlin in its own process.
+# - A run has 4 CPUs and 12 GB: Gradle takes the 4 GB heap
+#   android/gradle.properties asks for, four workers, and compiles Kotlin
+#   in its own process rather than start a compiler daemon for one build.
 # - The SDK (android/tools/sdk.sh, cmdline-tools pinned, so an SDK moving
 #   under the pipeline turns no unrelated push red) and Gradle's caches are
-#   kept between runs.
+#   kept between runs. Nothing is installed in a run that finds the SDK
+#   kept: apt fetched git, unzip and curl on every run, 40 to 100 s of it,
+#   and only installing the SDK needs any of them (sdk.sh asks apt then).
 #
 # The debug build is signed with the SDK's debug key, so it needs no
 # keystore and no secret. The release build is not here: R8 is slow.
@@ -28,15 +31,19 @@ env:
   ANDROID_HOME: /opt/android-sdk
   GRADLE_FLAGS: >-
     --no-daemon
-    -Dorg.gradle.jvmargs=-Xmx1536m
     -Pkotlin.compiler.execution.strategy=in-process
-    -Dorg.gradle.workers.max=2
+    -Dorg.gradle.workers.max=4
 steps:
   - name: android sdk
-    run: |
-      apt-get update -qq
-      apt-get install -y -qq git unzip curl >/dev/null
-      android/tools/sdk.sh
+    run: android/tools/sdk.sh
   - name: assemble debug
     timeout: 30
-    run: cd android && ./gradlew $GRADLE_FLAGS :app:assembleDebug
+    run: |
+      cd android
+      # Each line Gradle prints, after the seconds since the build began: a
+      # task's line is printed as it starts, so the log says where the
+      # step's time went.
+      began=$(date +%s)
+      { ./gradlew $GRADLE_FLAGS :app:assembleDebug 2>&1 || echo $? > /tmp/gradle.failed; } |
+        while IFS= read -r line; do printf '%3ss %s\n' "$(($(date +%s) - began))" "$line"; done
+      [ ! -f /tmp/gradle.failed ] || exit "$(cat /tmp/gradle.failed)"
