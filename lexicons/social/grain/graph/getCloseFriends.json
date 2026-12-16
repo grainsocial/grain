@@ -9,7 +9,12 @@
         "type": "params",
         "properties": {
           "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
-          "cursor": { "type": "string" }
+          "cursor": { "type": "string" },
+          "q": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Words to find accounts to add by, as social.grain.actor.searchActors matches them: matches is answered beside the list, which they leave as it is."
+          }
         }
       },
       "output": {
@@ -22,7 +27,12 @@
               "type": "array",
               "items": { "type": "ref", "ref": "social.grain.actor.defs#profileView" }
             },
-            "cursor": { "type": "string" }
+            "cursor": { "type": "string" },
+            "matches": {
+              "type": "array",
+              "description": "With q, up to 25 accounts it matches that the viewer may put on the list, best first: shown, not the viewer, neither blocking the other, no group. Each one's viewer.closeFriend says whether it is on the list already. Absent without q; empty where the closeFriends flag is off for the viewer.",
+              "items": { "type": "ref", "ref": "social.grain.graph.defs#followingItem" }
+            }
           }
         }
       }

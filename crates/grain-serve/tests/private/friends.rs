@@ -474,6 +474,80 @@ async fn a_private_accounts_close_friends_are_among_the_followers_it_approved() 
     assert!(held.unwrap().is_some());
 }
 
+/// `who`'s Grain profile named `name`, at their PDS, grain-serve told of
+/// it as the clients tell it.
+async fn named(w: &World, who: &Person, name: &str) {
+    let record = json!({"$type": "social.grain.actor.profile", "displayName": name});
+    let put = json!({"repo": who.did, "collection": "social.grain.actor.profile", "rkey": "self", "record": record});
+    let made = w.at_pds(who, "com.atproto.repo.putRecord", put).await;
+    refresh(w, who, made["uri"].as_str().unwrap()).await;
+}
+
+/// `getCloseFriends` searched by `who` for `words`: the friends it lists,
+/// and each account it finds with whether it is on the list, sorted.
+async fn search(w: &World, who: &Person, words: &str) -> (Vec<String>, Vec<(String, bool)>) {
+    let out = w.ok(who, &format!("{FRIENDS}?q={}", q(words))).await;
+    let did = |v: &Value| v["did"].as_str().unwrap().to_string();
+    let friends = out["friends"].as_array().unwrap().iter().map(did).collect();
+    let matches = out["matches"].as_array().unwrap().iter();
+    let mut found: Vec<(String, bool)> = matches
+        .map(|m| (did(m), m["viewer"]["closeFriend"] == true))
+        .collect();
+    found.sort();
+    (friends, found)
+}
+
+#[tokio::test]
+async fn a_search_finds_whom_to_add_and_whom_the_list_holds() {
+    let w = world().await;
+    let (alice, bob, carol, dave) = (
+        w.person().await,
+        w.person().await,
+        w.person().await,
+        w.person().await,
+    );
+    for (who, name) in [
+        (&alice, "Alice Avery"),
+        (&bob, "Wren Bishop"),
+        (&carol, "Wren Cole"),
+        (&dave, "Wren Drake"),
+    ] {
+        named(&w, who, name).await;
+    }
+    befriend(&w, &alice, &[&bob]).await;
+    w.graph(&dave, BLOCK, &alice.did);
+
+    // Unsearched, the list alone, as before.
+    let out = w.ok(&alice, FRIENDS).await;
+    assert!(out.get("matches").is_none(), "{out}");
+
+    // "wren" finds bob, on her list, and carol, to add; dave, who blocks
+    // her, is not found; her list is as it was.
+    let mut expected = vec![(bob.did.clone(), true), (carol.did.clone(), false)];
+    expected.sort();
+    assert_eq!(
+        search(&w, &alice, "wren").await,
+        (vec![bob.did.clone()], expected)
+    );
+    // Her own name finds no one to add.
+    assert_eq!(
+        search(&w, &alice, "avery").await,
+        (vec![bob.did.clone()], vec![])
+    );
+    // Words of nothing to match find no one.
+    assert_eq!(
+        search(&w, &alice, "...").await,
+        (vec![bob.did.clone()], vec![])
+    );
+    // Carol, who keeps no list, may search whom to add before her first.
+    let found = search(&w, &carol, "bishop").await;
+    assert_eq!(found, (vec![], vec![(bob.did.clone(), false)]));
+
+    // Behind the flag, off for her: nothing found, nothing listed.
+    w.index.gate(&GATED).unwrap();
+    assert_eq!(search(&w, &alice, "wren").await, (vec![], vec![]));
+}
+
 #[tokio::test]
 async fn close_friends_records_are_reported_taken_down_and_planned_for_deletion() {
     let w = moderated().await;

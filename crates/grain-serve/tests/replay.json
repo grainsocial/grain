@@ -7031,6 +7031,16 @@
   },
   {
     "answer": {
+      "friends": [],
+      "matches": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.graph.getCloseFriends?q=qqxv",
+    "from": "next: Settings' Close friends, searched for people to add (views/grain-close-friends.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "error": "NotRequested",
       "message": "the account does not ask to follow the viewer"
     },

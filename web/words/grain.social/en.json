@@ -654,6 +654,14 @@
 		"text": "No close friends yet",
 		"note": "Shown where a list has nothing in it."
 	},
+	"closeFriends.matches.empty": {
+		"text": "No one found",
+		"note": "Shown where a search for people to add to your close friends finds no one."
+	},
+	"closeFriends.matches.value": {
+		"text": "People",
+		"note": "A heading over the accounts a search found, each to add to your close friends or remove."
+	},
 	"closeFriends.noSpaces.value": {
 		"text": "Close friends need your account's server to keep permissioned spaces, and yours doesn't yet.",
 		"note": "When the account's server can't keep the space a close friends list needs."
@@ -665,6 +673,10 @@
 	"closeFriends.remove.label": {
 		"text": "Remove",
 		"note": "A button that acts at once. Takes an account off your close friends list."
+	},
+	"closeFriends.search.placeholder": {
+		"text": "Search people",
+		"note": "The empty search field's hint, on the Close friends screen: finds accounts to add by name or handle."
 	},
 	"closeFriends.signIn": {
 		"text": "Sign in to see your close friends",

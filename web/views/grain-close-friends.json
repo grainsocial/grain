@@ -4,11 +4,138 @@
 	"method": "social.grain.graph.getCloseFriends",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Your close friends on Grain, the accounts that see the stories you share to Close friends, each removed in place, and under them your followers, each added in place (no params; signed in)",
+	"description": "Your close friends on Grain, who see the stories you share to Close friends, and a search for people to add, your followers until you search (params: { q?: words to find people by }; signed in)",
 	"signIn": {
 		"$w": "closeFriends.signIn"
 	},
 	"origins": ["https://cdn.grain.social"],
+	"parts": {
+		"candidate": {
+			"description": "An account the list may hold, a follower or one a search found: face, name and bio, and Add, or Remove where it is on the list (viewer.closeFriend). Add makes the space the first time.",
+			"layout": {
+				"component": "Row",
+				"props": {
+					"gap": "sm",
+					"align": "start"
+				},
+				"children": [
+					{
+						"component": "Image",
+						"props": {
+							"src": {
+								"$": ["avatarThumb", "avatar"]
+							},
+							"alt": {
+								"$": "handle"
+							},
+							"size": "face"
+						}
+					},
+					{
+						"component": "Use",
+						"props": {
+							"part": "grain.social#actorAbout"
+						}
+					},
+					{
+						"component": "Row",
+						"props": {
+							"gap": "sm",
+							"align": "center"
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"unless": "viewer.closeFriend"
+								},
+								"children": [
+									{
+										"component": "Action",
+										"props": {
+											"label": {
+												"$w": "closeFriends.add.label"
+											},
+											"done": {
+												"$w": "closeFriends.add.done"
+											},
+											"style": "button",
+											"reload": true,
+											"members": {
+												"space": {
+													"type": "social.grain.closeFriends",
+													"at": {
+														"$root": "me.did"
+													}
+												},
+												"start": true,
+												"put": [
+													{
+														"did": "did:web:grain.social",
+														"read": true,
+														"write": false
+													},
+													{
+														"did": {
+															"$root": "joins.support.moderation"
+														},
+														"read": false,
+														"write": true,
+														"optional": true
+													},
+													{
+														"did": {
+															"$": "did"
+														},
+														"read": false,
+														"write": true
+													}
+												]
+											}
+										}
+									}
+								]
+							},
+							{
+								"component": "Stack",
+								"props": {
+									"when": "viewer.closeFriend"
+								},
+								"children": [
+									{
+										"component": "Action",
+										"props": {
+											"label": {
+												"$w": "closeFriends.remove.label"
+											},
+											"done": {
+												"$w": "closeFriends.remove.done"
+											},
+											"style": "outline",
+											"reload": true,
+											"members": {
+												"space": {
+													"type": "social.grain.closeFriends",
+													"at": {
+														"$root": "me.did"
+													}
+												},
+												"remove": [
+													{
+														"$": "did"
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		}
+	},
 	"query": {
 		"fresh": true,
 		"items": "friends",
@@ -40,9 +167,10 @@
 				"params": {
 					"actor": {
 						"$": "me.did"
-					}
+					},
+					"limit": 100
 				},
-				"when": "me",
+				"when": "joins.support.supported",
 				"fresh": true
 			}
 		],
@@ -98,100 +226,20 @@
 							]
 						},
 						{
-							"component": "List",
-							"props": {
-								"items": {
-									"$": "items"
-								},
-								"style": "rows",
-								"empty": {
-									"$w": "closeFriends.list.empty"
-								},
-								"open": {
-									"$": "did"
-								}
-							},
-							"children": [
-								{
-									"component": "Row",
-									"props": {
-										"gap": "sm",
-										"align": "start"
-									},
-									"children": [
-										{
-											"component": "Image",
-											"props": {
-												"src": {
-													"$": ["avatarThumb", "avatar"]
-												},
-												"alt": {
-													"$": "handle"
-												},
-												"size": "face"
-											}
-										},
-										{
-											"component": "Use",
-											"props": {
-												"part": "grain.social#actorAbout"
-											}
-										},
-										{
-											"component": "Action",
-											"props": {
-												"label": {
-													"$w": "closeFriends.remove.label"
-												},
-												"done": {
-													"$w": "closeFriends.remove.done"
-												},
-												"style": "outline",
-												"reload": true,
-												"members": {
-													"space": {
-														"type": "social.grain.closeFriends",
-														"at": {
-															"$root": "me.did"
-														}
-													},
-													"remove": [
-														{
-															"$": "did"
-														}
-													]
-												}
-											}
-										}
-									]
-								}
-							]
-						},
-						{
 							"component": "Stack",
 							"props": {
-								"gap": "md",
-								"when": "joins.support.supported"
+								"unless": "params.q"
 							},
 							"children": [
-								{
-									"component": "Text",
-									"props": {
-										"value": {
-											"$w": "closeFriends.followers.value"
-										},
-										"style": "heading"
-									}
-								},
 								{
 									"component": "List",
 									"props": {
 										"items": {
-											"$": "joins.followers.items"
+											"$": "items"
 										},
 										"style": "rows",
 										"empty": {
-											"$w": "closeFriends.followers.empty"
+											"$w": "closeFriends.list.empty"
 										},
 										"open": {
 											"$": "did"
@@ -224,65 +272,137 @@
 													}
 												},
 												{
-													"component": "Row",
+													"component": "Action",
 													"props": {
-														"gap": "sm",
-														"align": "center"
-													},
-													"children": [
-														{
-															"component": "Stack",
-															"props": {
-																"unless": "viewer.closeFriend"
+														"label": {
+															"$w": "closeFriends.remove.label"
+														},
+														"done": {
+															"$w": "closeFriends.remove.done"
+														},
+														"style": "outline",
+														"reload": true,
+														"members": {
+															"space": {
+																"type": "social.grain.closeFriends",
+																"at": {
+																	"$root": "me.did"
+																}
 															},
-															"children": [
+															"remove": [
 																{
-																	"component": "Action",
-																	"props": {
-																		"label": {
-																			"$w": "closeFriends.add.label"
-																		},
-																		"done": {
-																			"$w": "closeFriends.add.done"
-																		},
-																		"style": "button",
-																		"reload": true,
-																		"members": {
-																			"space": {
-																				"type": "social.grain.closeFriends",
-																				"at": {
-																					"$root": "me.did"
-																				}
-																			},
-																			"start": true,
-																			"put": [
-																				{
-																					"did": "did:web:grain.social",
-																					"read": true,
-																					"write": false
-																				},
-																				{
-																					"did": {
-																						"$root": "joins.support.moderation"
-																					},
-																					"read": false,
-																					"write": true,
-																					"optional": true
-																				},
-																				{
-																					"did": {
-																						"$": "did"
-																					},
-																					"read": false,
-																					"write": true
-																				}
-																			]
-																		}
-																	}
+																	"$": "did"
 																}
 															]
 														}
-													]
+													}
+												}
+											]
+										}
+									]
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"gap": "md",
+								"when": "joins.support.supported"
+							},
+							"children": [
+								{
+									"component": "Search",
+									"props": {
+										"open": {
+											"query": "social.grain.graph.getCloseFriends",
+											"params": {}
+										},
+										"param": "q",
+										"placeholder": {
+											"$w": "closeFriends.search.placeholder"
+										},
+										"value": {
+											"$": "params.q"
+										}
+									}
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"gap": "md",
+										"unless": "params.q"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "closeFriends.followers.value"
+												},
+												"style": "heading"
+											}
+										},
+										{
+											"component": "List",
+											"props": {
+												"items": {
+													"$": "joins.followers.items"
+												},
+												"style": "rows",
+												"empty": {
+													"$w": "closeFriends.followers.empty"
+												},
+												"open": {
+													"$": "did"
+												}
+											},
+											"children": [
+												{
+													"component": "Use",
+													"props": {
+														"part": "#candidate"
+													}
+												}
+											]
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"gap": "md",
+										"when": "params.q"
+									},
+									"children": [
+										{
+											"component": "Text",
+											"props": {
+												"value": {
+													"$w": "closeFriends.matches.value"
+												},
+												"style": "heading"
+											}
+										},
+										{
+											"component": "List",
+											"props": {
+												"items": {
+													"$": "response.matches"
+												},
+												"style": "rows",
+												"empty": {
+													"$w": "closeFriends.matches.empty"
+												},
+												"open": {
+													"$": "did"
+												}
+											},
+											"children": [
+												{
+													"component": "Use",
+													"props": {
+														"part": "#candidate"
+													}
 												}
 											]
 										}

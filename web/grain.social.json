@@ -576,6 +576,16 @@
 			}
 		},
 		{
+			"path": "/settings/close-friends?q={q}",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.graph.getCloseFriends",
+					"params": { "q": "{q}" }
+				}
+			}
+		},
+		{
 			"path": "/settings/close-friends",
 			"call": {
 				"name": "query",

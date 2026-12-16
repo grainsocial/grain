@@ -95,8 +95,10 @@ These are a private account's rules, through the same gates.
 
 As on Instagram:
 
-- Settings, Close friends: the list, each with Remove, and the account's
-  followers to add, each with Add.
+- Settings, Close friends: the list, each with Remove; a search for people
+  to add, anyone shown on Grain who neither blocks the other; and, until
+  something is searched, the account's newest 100 followers. Each found or
+  following account has Add, or Remove where it is on the list.
 - The story composer: Close friends beside Your story, posting into the
   space.
 - The story tray: an author's ring green where a story the viewer has not
@@ -149,9 +151,12 @@ statements are the same, their tables named for the kind
 What it answers:
 
 - `social.grain.graph.getCloseFriends`: the viewer's list, by DID, paged;
-  none with the flag off. `viewer.closeFriend` on the items of
-  `getFollowers` and the like, to the viewer alone: the Close friends
-  screen adds and removes by it. A profile says nothing of it.
+  none with the flag off. With `q`, beside it `matches`: up to 25 accounts
+  it finds, as `searchActors` finds them, less the viewer, groups and
+  blocks either way, each with `viewer.closeFriend`. `viewer.closeFriend`
+  on the items of `getFollowers` and the like too, to the viewer alone:
+  the Close friends screen adds and removes by it. A profile says nothing
+  of it.
 - Stories: a close friends story is merged with the public ones, and a
   private account's, in `getStories`, `getStory`, `getArchive`,
   `getAuthors` and `markViewed`, by its `at:space/` URI, with
