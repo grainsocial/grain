@@ -1,6 +1,6 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.52.0/schemas/json/app.json",
-	"hud": ">=0.52.0",
+	"hud": ">=0.53.0-main.20261216175424.4095c227efbd",
 	"domain": "grain.social",
 	"name": "Grain",
 	"head": {
@@ -693,6 +693,16 @@
 			}
 		},
 		{
+			"path": "/profile/{actor}/gallery/{rkey}",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"at": "at://{actor}/social.grain.gallery/{rkey}"
+				}
+			}
+		},
+		{
 			"path": "/profile/{actor}/gallery/{rkey}/favorited-by",
 			"call": {
 				"name": "query",
@@ -711,6 +721,16 @@
 					"params": {
 						"gallery": "at:space/{actor:did}/social.grain.actor.private/self/{actor:did}/social.grain.gallery/{rkey}"
 					}
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/private/gallery/{rkey}",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"at": "at:space/{actor:did}/social.grain.actor.private/self/{actor:did}/social.grain.gallery/{rkey}"
 				}
 			}
 		},
@@ -1015,6 +1035,9 @@
 	"flags": {
 		"closeFriends": {
 			"description": "Close friends: the Close friends list in Settings and on a profile's menu, for who may keep one, and Close friends beside Your story, posting a story to them alone"
+		},
+		"gridOpensFeed": {
+			"description": "A profile's or group's grid opens its galleries as a feed at the one tapped, as Instagram does, rather than that gallery's page"
 		},
 		"moderationInbox": {
 			"description": "The Moderation inbox: your reports, what was done to your posts, and their notices"

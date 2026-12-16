@@ -444,13 +444,16 @@ export default async function setup() {
 		const hudData = join(dir, 'hud');
 		// HUD's feature flags, as its operators set them (set_flag), read as
 		// it starts: private accounts on for gina alone, so no other flow's
-		// account can turn private. grain-serve names no HUD here, so its own
-		// gate holds everything on (flags.rs); HUD's gates the views.
+		// account can turn private; the grid opening its feed for alice
+		// alone, so bob's taps open a gallery's page as everyone's do.
+		// grain-serve names no HUD here, so its own gate holds everything on
+		// (flags.rs); HUD's gates the views.
 		mkdirSync(join(hudData, 'flags'), { recursive: true });
-		const gina = net.accounts.find((a) => a.handle.startsWith('gina.')).did;
+		const did = (name) => net.accounts.find((a) => a.handle.startsWith(`${name}.`)).did;
+		const only = (name) => ({ all: false, operators: false, dids: [did(name)] });
 		writeFileSync(
 			join(hudData, 'flags/grain.social.json'),
-			JSON.stringify({ privateAccounts: { all: false, operators: false, dids: [gina] } }),
+			JSON.stringify({ privateAccounts: only('gina'), gridOpensFeed: only('alice') }),
 			{ mode: 0o600 }
 		);
 		const hudServer = start('hud', HUD, ['serve'], {

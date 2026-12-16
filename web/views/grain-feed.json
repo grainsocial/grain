@@ -2284,6 +2284,7 @@
 														},
 														"style": "rows",
 														"divided": false,
+														"start": "uri",
 														"empty": {
 															"$w": "feed.noGalleries.empty"
 														},

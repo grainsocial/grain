@@ -106,6 +106,28 @@ test.describe("a gallery's life", () => {
 		await expect(heading(bob, TITLE)).toBeVisible();
 	});
 
+	test("a profile's tile opens the gallery's page, and its galleries at it where gridOpensFeed is on", async () => {
+		// bob, the flag off for him: the gallery's page.
+		await go(bob, '/profile/alice.test');
+		await anew(bob, (expect) => expect(galleryLink(bob)).toBeVisible());
+		await galleryLink(bob).click();
+		await expect(heading(bob, TITLE)).toBeVisible();
+		// alice, the flag on for her: her galleries, this one among them, at
+		// the gallery's address, which the tile still links to.
+		await go(alice, '/profile/alice.test');
+		await anew(alice, (expect) => expect(galleryLink(alice)).toBeVisible());
+		await galleryLink(alice).click();
+		await alice.waitForURL((u) => u.pathname === galleryPage());
+		await expect(
+			alice.getByRole('main').getByText(TITLE, { exact: true }).filter({ visible: true }).first()
+		).toBeVisible();
+		await expect(heading(alice, TITLE)).toHaveCount(0);
+		// Back on her profile: the feed's entry holds the gallery's address,
+		// and loading that address again over it would draw the feed again.
+		await alice.goBack();
+		await alice.waitForURL((u) => u.pathname === '/profile/alice.test');
+	});
+
 	test('favoriting a gallery', async () => {
 		await go(bob, galleryPage());
 		await bob.getByRole('main').getByRole('button', { name: 'Favorite, 0' }).click();

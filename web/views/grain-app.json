@@ -2415,77 +2415,174 @@
 											},
 											"children": [
 												{
-													"component": "Covers",
+													"component": "Stack",
 													"props": {
-														"style": "tiles",
-														"select": {
-															"mine": "actor.did",
-															"action": {
-																"$w": "app.covers.select.action"
-															},
-															"noun": ["gallery", "galleries"],
-															"confirm": {
-																"$w": "app.covers.select.confirm"
-															},
-															"tone": "danger",
-															"deletes": {
-																"method": "social.grain.gallery.getDeletionPlan",
-																"service": "did:web:grain.social#grain_appview",
-																"params": {
-																	"gallery": {
+														"when": {
+															"$flag": "gridOpensFeed"
+														}
+													},
+													"children": [
+														{
+															"component": "Covers",
+															"props": {
+																"style": "tiles",
+																"select": {
+																	"mine": "actor.did",
+																	"action": {
+																		"$w": "app.covers.select.action"
+																	},
+																	"noun": ["gallery", "galleries"],
+																	"confirm": {
+																		"$w": "app.covers.select.confirm"
+																	},
+																	"tone": "danger",
+																	"deletes": {
+																		"method": "social.grain.gallery.getDeletionPlan",
+																		"service": "did:web:grain.social#grain_appview",
+																		"params": {
+																			"gallery": {
+																				"$": "uri"
+																			}
+																		}
+																	}
+																},
+																"items": {
+																	"$": "joins.galleries.items"
+																},
+																"src": {
+																	"$": ["items.0.small", "items.0.thumb"]
+																},
+																"srcset": [
+																	{
+																		"src": {
+																			"$": "items.0.small"
+																		},
+																		"width": 640
+																	},
+																	{
+																		"src": {
+																			"$": "items.0.thumb"
+																		},
+																		"width": 1000
+																	}
+																],
+																"title": {
+																	"$": "title"
+																},
+																"count": {
+																	"$": "items"
+																},
+																"labels": {
+																	"$": "labels"
+																},
+																"badge": {
+																	"when": "space",
+																	"icon": "lock",
+																	"label": {
+																		"$w": "app.covers.badge.members.label"
+																	}
+																},
+																"open": {
+																	"query": "social.grain.feed.getFeed",
+																	"params": {
+																		"feed": "at://did:web:grain.social/social.grain.feed.generator/actor",
+																		"actor": {
+																			"$root": "actor.did"
+																		}
+																	},
+																	"at": {
 																		"$": "uri"
 																	}
-																}
-															}
-														},
-														"items": {
-															"$": "joins.galleries.items"
-														},
-														"src": {
-															"$": ["items.0.small", "items.0.thumb"]
-														},
-														"srcset": [
-															{
-																"src": {
-																	"$": "items.0.small"
 																},
-																"width": 640
-															},
-															{
-																"src": {
-																	"$": "items.0.thumb"
+																"min": "sm",
+																"columns": 3,
+																"empty": ""
+															}
+														}
+													]
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"unless": {
+															"$flag": "gridOpensFeed"
+														}
+													},
+													"children": [
+														{
+															"component": "Covers",
+															"props": {
+																"style": "tiles",
+																"select": {
+																	"mine": "actor.did",
+																	"action": {
+																		"$w": "app.covers.select.action"
+																	},
+																	"noun": ["gallery", "galleries"],
+																	"confirm": {
+																		"$w": "app.covers.select.confirm"
+																	},
+																	"tone": "danger",
+																	"deletes": {
+																		"method": "social.grain.gallery.getDeletionPlan",
+																		"service": "did:web:grain.social#grain_appview",
+																		"params": {
+																			"gallery": {
+																				"$": "uri"
+																			}
+																		}
+																	}
 																},
-																"width": 1000
+																"items": {
+																	"$": "joins.galleries.items"
+																},
+																"src": {
+																	"$": ["items.0.small", "items.0.thumb"]
+																},
+																"srcset": [
+																	{
+																		"src": {
+																			"$": "items.0.small"
+																		},
+																		"width": 640
+																	},
+																	{
+																		"src": {
+																			"$": "items.0.thumb"
+																		},
+																		"width": 1000
+																	}
+																],
+																"title": {
+																	"$": "title"
+																},
+																"count": {
+																	"$": "items"
+																},
+																"labels": {
+																	"$": "labels"
+																},
+																"badge": {
+																	"when": "space",
+																	"icon": "lock",
+																	"label": {
+																		"$w": "app.covers.badge.members.label"
+																	}
+																},
+																"open": {
+																	"query": "social.grain.gallery.getGallery",
+																	"params": {
+																		"gallery": {
+																			"$": "uri"
+																		}
+																	}
+																},
+																"min": "sm",
+																"columns": 3,
+																"empty": ""
 															}
-														],
-														"title": {
-															"$": "title"
-														},
-														"count": {
-															"$": "items"
-														},
-														"labels": {
-															"$": "labels"
-														},
-														"badge": {
-															"when": "space",
-															"icon": "lock",
-															"label": {
-																"$w": "app.covers.badge.members.label"
-															}
-														},
-														"open": {
-															"query": "social.grain.gallery.getGallery",
-															"params": {
-																"gallery": {
-																	"$": "uri"
-																}
-															}
-														},
-														"min": "sm",
-														"columns": 3,
-														"empty": ""
-													}
+														}
+													]
 												},
 												{
 													"component": "Stack",
@@ -2889,98 +2986,221 @@
 		"profileGalleries": {
 			"description": "An account's galleries as tiles, private ones locked; where a private account shows the viewer none, drawn only with public ones, so its notice stands alone",
 			"layout": {
-				"component": "Covers",
-				"props": {
-					"style": "tiles",
-					"select": {
-						"mine": "actor.did",
-						"action": {
-							"$w": "app.covers.select.action"
+				"component": "Stack",
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"when": {
+								"$flag": "gridOpensFeed"
+							}
 						},
-						"noun": ["gallery", "galleries"],
-						"confirm": {
-							"$w": "app.covers.select.confirm"
-						},
-						"tone": "danger",
-						"deletes": {
-							"method": "social.grain.gallery.getDeletionPlan",
-							"service": "did:web:grain.social#grain_appview",
-							"params": {
-								"gallery": {
-									"$": "uri"
+						"children": [
+							{
+								"component": "Covers",
+								"props": {
+									"style": "tiles",
+									"select": {
+										"mine": "actor.did",
+										"action": {
+											"$w": "app.covers.select.action"
+										},
+										"noun": ["gallery", "galleries"],
+										"confirm": {
+											"$w": "app.covers.select.confirm"
+										},
+										"tone": "danger",
+										"deletes": {
+											"method": "social.grain.gallery.getDeletionPlan",
+											"service": "did:web:grain.social#grain_appview",
+											"params": {
+												"gallery": {
+													"$": "uri"
+												}
+											}
+										}
+									},
+									"items": {
+										"$": "joins.galleries.items"
+									},
+									"src": {
+										"$": ["items.0.small", "items.0.thumb"]
+									},
+									"srcset": [
+										{
+											"src": {
+												"$": "items.0.small"
+											},
+											"width": 640
+										},
+										{
+											"src": {
+												"$": "items.0.thumb"
+											},
+											"width": 1000
+										}
+									],
+									"title": {
+										"$": "title"
+									},
+									"count": {
+										"$": "items"
+									},
+									"labels": {
+										"$": "labels"
+									},
+									"badge": [
+										{
+											"when": "space",
+											"unless": "inGroup.viewer.member",
+											"icon": "lock",
+											"label": {
+												"$w": "app.covers.badge.left.label",
+												"displayName": {
+													"$": ["inGroup.displayName", "inGroup.handle"]
+												}
+											},
+											"tone": "attention"
+										},
+										{
+											"when": "space",
+											"icon": "lock",
+											"label": {
+												"$": ["inGroup.displayName", "inGroup.handle"]
+											}
+										},
+										{
+											"when": "space",
+											"unless": "privateSpace",
+											"icon": "lock",
+											"label": {
+												"$w": "app.covers.badge.label"
+											}
+										}
+									],
+									"open": {
+										"query": "social.grain.feed.getFeed",
+										"params": {
+											"feed": "at://did:web:grain.social/social.grain.feed.generator/actor",
+											"actor": {
+												"$root": "actor.did"
+											}
+										},
+										"at": {
+											"$": "uri"
+										}
+									},
+									"min": "sm",
+									"columns": 3
 								}
 							}
-						}
+						]
 					},
-					"items": {
-						"$": "joins.galleries.items"
-					},
-					"src": {
-						"$": ["items.0.small", "items.0.thumb"]
-					},
-					"srcset": [
-						{
-							"src": {
-								"$": "items.0.small"
-							},
-							"width": 640
+					{
+						"component": "Stack",
+						"props": {
+							"unless": {
+								"$flag": "gridOpensFeed"
+							}
 						},
-						{
-							"src": {
-								"$": "items.0.thumb"
-							},
-							"width": 1000
-						}
-					],
-					"title": {
-						"$": "title"
-					},
-					"count": {
-						"$": "items"
-					},
-					"labels": {
-						"$": "labels"
-					},
-					"badge": [
-						{
-							"when": "space",
-							"unless": "inGroup.viewer.member",
-							"icon": "lock",
-							"label": {
-								"$w": "app.covers.badge.left.label",
-								"displayName": {
-									"$": ["inGroup.displayName", "inGroup.handle"]
+						"children": [
+							{
+								"component": "Covers",
+								"props": {
+									"style": "tiles",
+									"select": {
+										"mine": "actor.did",
+										"action": {
+											"$w": "app.covers.select.action"
+										},
+										"noun": ["gallery", "galleries"],
+										"confirm": {
+											"$w": "app.covers.select.confirm"
+										},
+										"tone": "danger",
+										"deletes": {
+											"method": "social.grain.gallery.getDeletionPlan",
+											"service": "did:web:grain.social#grain_appview",
+											"params": {
+												"gallery": {
+													"$": "uri"
+												}
+											}
+										}
+									},
+									"items": {
+										"$": "joins.galleries.items"
+									},
+									"src": {
+										"$": ["items.0.small", "items.0.thumb"]
+									},
+									"srcset": [
+										{
+											"src": {
+												"$": "items.0.small"
+											},
+											"width": 640
+										},
+										{
+											"src": {
+												"$": "items.0.thumb"
+											},
+											"width": 1000
+										}
+									],
+									"title": {
+										"$": "title"
+									},
+									"count": {
+										"$": "items"
+									},
+									"labels": {
+										"$": "labels"
+									},
+									"badge": [
+										{
+											"when": "space",
+											"unless": "inGroup.viewer.member",
+											"icon": "lock",
+											"label": {
+												"$w": "app.covers.badge.left.label",
+												"displayName": {
+													"$": ["inGroup.displayName", "inGroup.handle"]
+												}
+											},
+											"tone": "attention"
+										},
+										{
+											"when": "space",
+											"icon": "lock",
+											"label": {
+												"$": ["inGroup.displayName", "inGroup.handle"]
+											}
+										},
+										{
+											"when": "space",
+											"unless": "privateSpace",
+											"icon": "lock",
+											"label": {
+												"$w": "app.covers.badge.label"
+											}
+										}
+									],
+									"open": {
+										"query": "social.grain.gallery.getGallery",
+										"params": {
+											"gallery": {
+												"$": "uri"
+											}
+										}
+									},
+									"min": "sm",
+									"columns": 3
 								}
-							},
-							"tone": "attention"
-						},
-						{
-							"when": "space",
-							"icon": "lock",
-							"label": {
-								"$": ["inGroup.displayName", "inGroup.handle"]
 							}
-						},
-						{
-							"when": "space",
-							"unless": "privateSpace",
-							"icon": "lock",
-							"label": {
-								"$w": "app.covers.badge.label"
-							}
-						}
-					],
-					"open": {
-						"query": "social.grain.gallery.getGallery",
-						"params": {
-							"gallery": {
-								"$": "uri"
-							}
-						}
-					},
-					"min": "sm",
-					"columns": 3
-				}
+						]
+					}
+				]
 			}
 		},
 		"requestButton": {
