@@ -8,7 +8,11 @@
 #
 # kaniko ships only as an image, whose entry point is the build itself, not
 # something a run's container can idle in, so its executor is taken out of
-# that image with crane. The run's container is Debian, as the image's base
+# that image with crane: once for each version of it, into /opt/kaniko,
+# kept between runs as main's leave it, where apt, crane and the export
+# took 30 s of every run. The executor reads the registry with the
+# certificates its own image carries, so a run that finds it kept installs
+# nothing. The run's container is Debian, as the image's base
 # is: its /sbin is already the link to usr/sbin that the base lays down, so
 # kaniko need not replace the directory holding docker's /sbin/docker-init,
 # which it cannot (alpine's /sbin is a directory).
@@ -19,19 +23,30 @@ on:
   pull:
     base: [refs/heads/main, refs/heads/feature/*]
     paths: [web/**, .knotless/workflows/web-image.yml]
+cache: [/opt/kaniko]
 env:
   CRANE: v0.22.1
   KANIKO: gcr.io/kaniko-project/executor:v1.24.0
 steps:
   - name: kaniko
     run: |
-      apt-get update -qq
-      apt-get install -y -qq --no-install-recommends ca-certificates curl >/dev/null
-      # crane's releases name arm64 so, not aarch64.
-      arch=$(uname -m | sed 's/^aarch64$/arm64/')
-      curl -fsSL "https://github.com/google/go-containerregistry/releases/download/$CRANE/go-containerregistry_Linux_$arch.tar.gz" \
-        | tar -xz -C /usr/local/bin crane
-      crane export "$KANIKO" - | tar -x -C / kaniko
+      kept=/opt/kaniko
+      if [ "$(cat $kept/.version 2>/dev/null)" != "$CRANE $KANIKO" ]; then
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends ca-certificates curl >/dev/null
+        # crane's releases name arm64 so, not aarch64.
+        arch=$(uname -m | sed 's/^aarch64$/arm64/')
+        curl -fsSL "https://github.com/google/go-containerregistry/releases/download/$CRANE/go-containerregistry_Linux_$arch.tar.gz" \
+          | tar -xz -C /usr/local/bin crane
+        # /opt/kaniko is the cache's mount: emptied, not removed.
+        mkdir -p $kept && find $kept -mindepth 1 -delete
+        crane export "$KANIKO" - | tar -x -C $kept kaniko
+        echo "$CRANE $KANIKO" > $kept/.version
+      fi
+      # At /kaniko, where the executor keeps its own files, out of the
+      # image it builds.
+      cp -a $kept/kaniko /kaniko
+      [ -s /kaniko/ssl/certs/ca-certificates.crt ] || { echo "kaniko's image has no certificates at /kaniko/ssl/certs"; exit 1; }
       /kaniko/executor version
   - name: image
     timeout: 25
@@ -41,5 +56,9 @@ steps:
       ctx=$PWD/.image-context
       mkdir -p "$ctx"
       cp -a web "$ctx/"
+      # The certificates kaniko's image has it read registries with, and
+      # no others, so a run with the container's own (apt's, when kaniko
+      # is fetched) reads them as one without does.
+      export SSL_CERT_FILE=/kaniko/ssl/certs/ca-certificates.crt SSL_CERT_DIR=/kaniko/ssl/certs
       /kaniko/executor --context "dir://$ctx" --dockerfile "$ctx/web/Dockerfile" \
         --no-push --snapshot-mode=redo --force
