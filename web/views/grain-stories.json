@@ -91,9 +91,6 @@
 				"time": {
 					"$": "createdAt"
 				},
-				"place": {
-					"$": "locationDisplay"
-				},
 				"labels": {
 					"$": "labels"
 				},
