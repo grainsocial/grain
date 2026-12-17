@@ -53,6 +53,7 @@
 		}
 	},
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
 	"measureWhen": [
 		{
 			"when": "params.camera",

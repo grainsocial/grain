@@ -5,7 +5,8 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "Grain's Cameras: its top cameras by photos, each with its photos' count, opening its galleries (no params)",
-	"origins": ["https://cdn.grain.social"],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
 	"query": {
 		"items": "cameras",
 		"summary": {

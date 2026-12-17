@@ -8,7 +8,8 @@
 	"signIn": {
 		"$w": "moderationActions.signIn"
 	},
-	"origins": ["https://cdn.grain.social"],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
 	"query": {
 		"items": "actions",
 		"cursor": "cursor",

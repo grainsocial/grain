@@ -32,6 +32,7 @@
 		}
 	],
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
 	"parts": {
 		"share": {
 			"description": "Share, the gallery's public page: a gallery in no private account's space",

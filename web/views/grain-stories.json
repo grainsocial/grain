@@ -6,6 +6,7 @@
 	"service": "did:web:grain.social#grain_appview",
 	"description": "An account's Grain stories of the last day, one at a time, each marked watched as it shows (params: { actor })",
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
 	"query": {
 		"items": "stories",
 		"summary": {
