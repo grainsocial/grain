@@ -33,6 +33,7 @@ pub const DESCRIBE_LABELS: &str = "social.grain.moderation.describeLabels";
 pub const ADD_REPOS: &str = "social.grain.admin.addRepos";
 pub const RESYNC_REPOS: &str = "social.grain.admin.resyncRepos";
 pub const LIST_ACTIONS: &str = "social.grain.admin.listAutomaticActions";
+pub const GET_USAGE: &str = "social.grain.admin.getUsage";
 
 /// The methods the command line and MCP call with a service token, which
 /// an OAuth login asks to be let call ([`crate::oauth::loopback_scope`]).
@@ -50,6 +51,7 @@ pub const CALLED: &[&str] = &[
     GET_SUBJECT,
     ADD_REPOS,
     RESYNC_REPOS,
+    GET_USAGE,
 ];
 
 /// The reasons a report gives by a short name, and the `reasonType` each
@@ -332,6 +334,14 @@ impl Appview {
     /// The labels grain gives out.
     pub async fn definitions(&self) -> Result<Value> {
         self.query(LIST_DEFINITIONS, &[]).await
+    }
+
+    /// How grain is used, day by day, over the last `days` (the appview's
+    /// default when none), today the last.
+    pub async fn usage(&self, days: Option<u32>) -> Result<Value> {
+        let days = days.map(|d| d.to_string());
+        let params: Vec<(&str, &str)> = days.iter().map(|d| ("days", d.as_str())).collect();
+        self.query(GET_USAGE, &params).await
     }
 
     /// What the moderation of `account`, a handle or DID, stands at.

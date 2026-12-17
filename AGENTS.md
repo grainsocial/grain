@@ -573,7 +573,11 @@ stories show unlabeled), `story_video`
 lose it and those stories are their covers, their videos left at Bunny,
 paid for, until deleted there by hand), `video_delete` (the videos at
 Bunny Stream still to delete: lose it and those are left there, paid for,
-until deleted by hand), and `takedown`, which is where an
+until deleted by hand), `flag_change` (when each feature flag's state
+changed, the only record of when one went on: lose it and the stats know
+none of it before), `usage_call` and `usage_account` (the requests and
+the accounts the stats count, `docs/observability.md`: lose them and
+those days count none), and `takedown`, which is where an
 admin takedown lives.
 
 `takedown` is the trap: it reads as moderation bookkeeping beside tables

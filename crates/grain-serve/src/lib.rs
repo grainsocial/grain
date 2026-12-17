@@ -51,6 +51,7 @@ pub mod status;
 pub mod story;
 pub mod sync;
 pub mod telemetry;
+pub mod usage;
 pub mod video;
 pub mod viewer;
 pub mod xrpc;
@@ -681,7 +682,7 @@ pub fn check_index(path: &std::path::Path) -> anyhow::Result<String> {
 /// The routes the server answers; anything else is not found.
 pub fn router(app: Arc<App>) -> Router {
     let routes = spaces::routes(moderation::routes(og::routes(read::routes(Router::new()))));
-    let routes = chat::routes(routes);
+    let routes = usage::routes(chat::routes(routes));
     groups::routes(routes, &app)
         .route("/healthz", get(status::healthz))
         .route("/_status", get(status::status))
@@ -782,10 +783,18 @@ async fn health() -> Json<Value> {
 
 /// Serves `app` on `listener` until the process is told to stop, by
 /// SIGTERM or SIGINT, each request logged and counted
-/// ([`telemetry::observed`]).
+/// ([`telemetry::observed`]), and, with an index, counted by its route
+/// for the admins ([`usage::counted`]), what was counted written as it
+/// stops.
 pub async fn serve(listener: tokio::net::TcpListener, app: Arc<App>) -> anyhow::Result<()> {
     std::sync::LazyLock::force(&status::STARTED);
-    axum::serve(listener, telemetry::observed(router(app)))
+    let index = app.index.clone();
+    let routes = router(app);
+    let routes = match &index {
+        Some(index) => usage::counted(routes, index.clone()),
+        None => routes,
+    };
+    axum::serve(listener, telemetry::observed(routes))
         // As docker stops it (SIGTERM, through tini) or ctrl-c does: it
         // finishes the requests it has, for a rollout's old container.
         .with_graceful_shutdown(async {
@@ -798,6 +807,9 @@ pub async fn serve(listener: tokio::net::TcpListener, app: Arc<App>) -> anyhow::
             telemetry::said("stopping: finishing the requests it has", None);
         })
         .await?;
+    if let Some(index) = &index {
+        index.flush_usage()?;
+    }
     telemetry::said("stopped", None);
     Ok(())
 }

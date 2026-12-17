@@ -155,6 +155,14 @@
 //! know what to read again ([`super::log`]): a client older than that
 //! reads everything.
 //!
+//! # How Grain is used
+//!
+//! `usage_call` counts the requests grain-serve answered, and those it
+//! failed, by UTC day and the route each matched, for good;
+//! `usage_account`, which accounts called which method signed in each
+//! day, kept 30 days; `flag_change`, each change to who a feature flag is
+//! on for, for good ([`super::usage`]).
+//!
 //! # What the labelers grain follows say
 //!
 //! `network_label` is the latest word of each labeler grain follows
@@ -179,7 +187,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46, V47,
+    V41, V42, V43, V44, V45, V46, V47, V48,
 ];
 
 const V1: &str = "
@@ -1433,4 +1441,33 @@ CREATE TABLE friends_repo (
 CREATE TABLE friends_takedown (
   account TEXT NOT NULL, subject TEXT NOT NULL, taken_by TEXT NOT NULL, taken_at TEXT NOT NULL,
   PRIMARY KEY (account, subject)) WITHOUT ROWID;
+";
+
+/// How Grain is used ([`super::usage`], `social.grain.admin.getUsage`):
+///
+/// - `usage_call`, the requests grain-serve answered each UTC day
+///   (`YYYY-MM-DD`) by the route each matched, and those it failed (5xx),
+///   kept for good: a row a route a day;
+/// - `usage_account`, each account that called a method signed in each
+///   day, kept 30 days, and gone with the account ([`super::KEPT_FOR`]);
+/// - `flag_change`, who each feature flag was on for from when
+///   grain-serve saw it change (`at`): on for all, and the number of
+///   accounts it named, kept for good, the only record of when a flag
+///   went on;
+/// - the indexes the report counts records by the day they were made with.
+const V48: &str = "
+CREATE TABLE usage_call (
+  day TEXT NOT NULL, route TEXT NOT NULL, calls INTEGER NOT NULL, failed INTEGER NOT NULL,
+  PRIMARY KEY (day, route)) WITHOUT ROWID;
+CREATE TABLE usage_account (
+  day TEXT NOT NULL, method TEXT NOT NULL, did TEXT NOT NULL,
+  PRIMARY KEY (day, method, did)) WITHOUT ROWID;
+CREATE INDEX usage_account_did ON usage_account (did);
+CREATE TABLE flag_change (
+  name TEXT NOT NULL, at TEXT NOT NULL, all_on INTEGER NOT NULL, accounts INTEGER NOT NULL,
+  PRIMARY KEY (name, at)) WITHOUT ROWID;
+CREATE INDEX profile_created ON profile (created_at);
+CREATE INDEX favorite_created ON favorite (created_at);
+CREATE INDEX comment_created ON comment (created_at);
+CREATE INDEX follow_created ON follow (created_at);
 ";

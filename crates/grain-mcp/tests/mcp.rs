@@ -147,6 +147,8 @@ async fn an_admin_moderates_and_never_sees_what_child_safety_is_about() {
     let on_bob = theirs.json("report", args).await["id"].as_i64().unwrap();
     let why = theirs.refused("list_reports", json!({})).await;
     assert!(why.contains("is not an admin of this server"), "{why}");
+    let why = theirs.refused("stats", json!({})).await;
+    assert!(why.contains("is not an admin of this server"), "{why}");
 
     let c = Client::of(w.ctx(&admin)).await;
 
@@ -311,6 +313,9 @@ async fn an_admin_moderates_and_never_sees_what_child_safety_is_about() {
         defs["definitions"].as_array().unwrap().len(),
         grain::labels::DEFINITIONS.len()
     );
+    let stats = c.json("stats", json!({"days": 3})).await;
+    assert_eq!(stats["days"].as_array().unwrap().len(), 3);
+    assert!(stats["network"]["accounts"].is_i64(), "{stats}");
 
     // Nothing a child-safety report or label is about was ever said.
     let seen = c.seen.lock().unwrap().join("\n") + &theirs.seen.lock().unwrap().join("\n");

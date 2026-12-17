@@ -21,33 +21,45 @@ fn answer(flags: &[(&str, &str, bool, &[&str])]) -> serde_json::Value {
     json!({ "flags": flags })
 }
 
+/// `states` as [`read`] answers them, each flag by its name.
+fn named(states: &[(&str, State)]) -> Vec<(String, State)> {
+    let named = states
+        .iter()
+        .map(|(name, state)| (name.to_string(), state.clone()));
+    named.collect()
+}
+
 #[test]
-fn hud_says_each_gated_flags_state() {
+fn hud_says_each_flags_state() {
     let said = answer(&[
+        ("grain.social", "gridOpensFeed", true, &[]),
         ("grain.social", MODERATION_INBOX, false, &[ALICE, BOB]),
         ("other.app", MODERATION_INBOX, true, &[]),
         ("grain.social", PRIVATE_ACCOUNTS, false, &[BOB]),
     ]);
     let states = read(&said).unwrap();
+    let alice_and_bob = State {
+        all: false,
+        dids: vec![ALICE.into(), BOB.into()],
+    };
+    let bob = State {
+        all: false,
+        dids: vec![BOB.into()],
+    };
+    let everyone = State {
+        all: true,
+        dids: vec![],
+    };
+    // Every one Grain declares, in HUD's order, then those gated it does
+    // not declare, off.
     assert_eq!(
         states,
-        [
-            (
-                MODERATION_INBOX,
-                State {
-                    all: false,
-                    dids: vec![ALICE.into(), BOB.into()]
-                }
-            ),
-            (
-                PRIVATE_ACCOUNTS,
-                State {
-                    all: false,
-                    dids: vec![BOB.into()]
-                }
-            ),
+        named(&[
+            ("gridOpensFeed", everyone),
+            (MODERATION_INBOX, alice_and_bob),
+            (PRIVATE_ACCOUNTS, bob),
             (CLOSE_FRIENDS, State::default())
-        ]
+        ])
     );
     // One HUD does not declare is off: another app's is not Grain's.
     let undeclared = read(&answer(&[("other.app", MODERATION_INBOX, true, &[])])).unwrap();
@@ -56,7 +68,7 @@ fn hud_says_each_gated_flags_state() {
         (PRIVATE_ACCOUNTS, State::default()),
         (CLOSE_FRIENDS, State::default()),
     ];
-    assert_eq!(undeclared, off);
+    assert_eq!(undeclared, named(&off));
     let all = read(&answer(&[("grain.social", MODERATION_INBOX, true, &[])])).unwrap();
     assert!(all[0].1.all);
     assert!(read(&json!({"flag": []})).is_err());
@@ -90,6 +102,69 @@ fn the_index_keeps_each_gate_as_hud_said() {
     assert!(!on(ALICE), "off for all, members gone");
     index.ungate(&GATED).unwrap();
     assert!(on(BOB));
+}
+
+#[test]
+fn each_flag_is_kept_with_its_changes() {
+    let index = Index::memory().unwrap();
+    let kept = || -> Vec<(String, bool)> {
+        index.read(|db| {
+            let mut stmt = db
+                .prepare("SELECT name, all_on FROM flag ORDER BY name")
+                .unwrap();
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)));
+            rows.unwrap().map(Result::unwrap).collect()
+        })
+    };
+    let changes = |name: &str| -> Vec<(bool, i64)> {
+        index.read(|db| {
+            let sql = "SELECT all_on, accounts FROM flag_change WHERE name = ?1 ORDER BY at";
+            let mut stmt = db.prepare(sql).unwrap();
+            let rows = stmt.query_map([name], |r| Ok((r.get(0)?, r.get(1)?)));
+            rows.unwrap().map(Result::unwrap).collect()
+        })
+    };
+    // A tick apart, as each change is kept by when it was seen.
+    let tick = || std::thread::sleep(std::time::Duration::from_millis(2));
+    let alice = State {
+        all: false,
+        dids: vec![ALICE.into(), ALICE.into()],
+    };
+    let said = [
+        ("gridOpensFeed", State::default()),
+        (MODERATION_INBOX, alice.clone()),
+    ];
+    index.set_flags(&said).unwrap();
+    tick();
+    // Said again as it was: no change.
+    index.set_flags(&said).unwrap();
+    tick();
+    let everyone = State {
+        all: true,
+        dids: vec![],
+    };
+    index
+        .set_flags(&[("gridOpensFeed", everyone), (MODERATION_INBOX, alice)])
+        .unwrap();
+    assert_eq!(changes("gridOpensFeed"), [(false, 0), (true, 0)]);
+    assert_eq!(changes(MODERATION_INBOX), [(false, 1)], "ALICE once");
+    index.gate(&GATED).unwrap();
+    // One no longer declared is no longer kept, but for the gated; its
+    // changes stay.
+    let none: [(&str, State); 0] = [];
+    index.set_flags(&none).unwrap();
+    let names: Vec<String> = kept().into_iter().map(|(name, _)| name).collect();
+    let mut gated = GATED.map(String::from).to_vec();
+    gated.sort();
+    assert_eq!(names, gated);
+    assert_eq!(changes("gridOpensFeed").len(), 2);
+    assert!(
+        index.flag_on(MODERATION_INBOX, ALICE).unwrap(),
+        "as HUD last said"
+    );
+    assert!(crate::index::flags::changed(None, (false, 0)));
+    assert!(!crate::index::flags::changed(Some((true, 2)), (true, 2)));
+    assert!(crate::index::flags::changed(Some((true, 2)), (true, 3)));
 }
 
 /// A stand-in HUD: the requests it was sent, answering each with `body`.

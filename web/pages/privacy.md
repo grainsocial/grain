@@ -1,4 +1,4 @@
-_Last Updated: December 15, 2026_
+_Last Updated: December 16, 2026_
 
 ## Who this covers
 
@@ -59,6 +59,7 @@ Grain doesn't yet let you delete a conversation, and deleting your account doesn
 - **Reports:** what you reported, the reason you chose, what you wrote, and your account; for a message, it and the messages around it (see Messages).
 - **Moderation:** the labels, hides and takedowns we give out, by a person or automatically, the scores described under Moderation below, and a fingerprint of each picture and clip frame checked, also described there.
 - **Story clips:** a copy of each clip Grain serves, on Grain's servers, for up to 24 hours (see Video stories below).
+- **Usage:** which of Grain's methods your account called each day, kept for 30 days (see Analytics below).
 
 Grain also keeps the Bluesky posts and Bluesky follows of accounts that use Grain. These are public records. We use them to find a gallery's cross-post on Bluesky and to suggest people to follow.
 
@@ -133,7 +134,13 @@ Grain's servers log each request: the page or method asked for, including any se
 
 ## Analytics
 
-We don't run analytics or tracking scripts.
+Grain counts how it's used, so we can tell which features people use and whether they work. It runs no analytics or tracking scripts and sets no cookies for this: the counts come from Grain's own servers, as they answer the app.
+
+- Each day, Grain's server counts the requests it answers for each of Grain's methods, and how many failed. These counts name no one.
+- When you're signed in, it notes which of Grain's methods your account's DID called each day, such as opening your notifications or the Moderation inbox. That's what lets us count how many people use a feature, rather than how often it's asked for. These notes are deleted after 30 days, leaving only counts.
+- It counts what's posted to Grain each day, and how many accounts posted, favorited, commented or followed, from the records in its index.
+
+Only Grain's moderators see these counts, and only as totals: how many accounts did something, never which. They're not shared with or sold to anyone. Deleting your account deletes its notes.
 
 ## No ads or tracking
 
@@ -161,13 +168,14 @@ We do not serve ads, use third-party tracking, or sell user data.
 - Copies of story clips on Grain's servers: up to 24 hours.
 - Story views: a week.
 - Logs: up to 30 days.
+- Which methods your account called each day: 30 days. The counts made from them, which name no one: kept.
 - Backups: taken nightly and kept for 14 days.
 - Picture fingerprints: while a post in Grain's index shows the picture.
 - Reports, labels, hides, takedowns and moderation scores: kept, as described under Moderation.
 
 ## Deleting your account
 
-Settings > Account > Delete account deletes every Grain record from your PDS. Grain then forgets what it indexed from your account, along with your settings, notification state, push tokens, mutes and story views.
+Settings > Account > Delete account deletes every Grain record from your PDS. Grain then forgets what it indexed from your account, along with your settings, notification state, push tokens, mutes, story views and the methods it called.
 
 Deleting your Grain account doesn't delete:
 

@@ -132,6 +132,11 @@ async fn an_account_reports_and_an_admin_moderates() {
         why.contains(&format!("{} is not an admin of this server", someone.did)),
         "{why}"
     );
+    let why = failed(&mine, &["admin", "stats"]).await;
+    assert!(
+        why.contains(&format!("{} is not an admin of this server", someone.did)),
+        "{why}"
+    );
 
     // The admin logs in by GRAIN_PASSWORD, and sees the reports.
     let theirs = w.ctx("admin", &[("GRAIN_PASSWORD", &admin.password)]);
@@ -272,6 +277,57 @@ async fn an_account_reports_and_an_admin_moderates() {
     assert!(labels.contains("csae\tChild Safety: "), "{labels}");
     assert_eq!(labels.lines().count(), grain::labels::DEFINITIONS.len());
 
+    // How grain is used, as lines and as JSON: close friends on for Bob
+    // alone, and video stories for everyone, as HUD said them.
+    let bob = grain_serve::flags::State {
+        all: false,
+        dids: vec![BOB.into()],
+    };
+    let everyone = grain_serve::flags::State {
+        all: true,
+        dids: Vec::new(),
+    };
+    let flags = [
+        (grain_serve::flags::CLOSE_FRIENDS, bob),
+        ("videoStories", everyone),
+    ];
+    w.index.set_flags(&flags).unwrap();
+    let stats = ok(&theirs, &["admin", "stats", "--days", "2"]).await;
+    let lines: Vec<&str> = stats.lines().collect();
+    assert!(lines[0].starts_with("network\t"), "{stats}");
+    assert!(lines[0].contains(" accounts, "), "{stats}");
+    assert_eq!(
+        lines[1],
+        "day\tsignups\tgalleries\tstories\tfavorites\tcomments\tfollows\twriters\tactive\trequests\tfailed"
+    );
+    assert_eq!(lines[2].split('\t').count(), 11, "{stats}");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("route\t/xrpc/social.grain.admin.listReports\t")),
+        "{stats}"
+    );
+    let said = "flag\tcloseFriends\ton for 1 accounts\t0 posted a story to close friends";
+    assert!(lines.contains(&said), "{stats}");
+    let change = lines
+        .iter()
+        .find(|l| l.starts_with("change\tcloseFriends\t"));
+    assert!(change.unwrap().ends_with("\t1 accounts"), "{stats}");
+    let said = "flag\tvideoStories\ton for everyone\t0 posted a video story";
+    assert!(lines.contains(&said), "{stats}");
+    let change = lines
+        .iter()
+        .find(|l| l.starts_with("change\tvideoStories\t"));
+    assert!(change.unwrap().ends_with("\teveryone"), "{stats}");
+    let funnel = lines
+        .iter()
+        .find(|l| l.starts_with("funnel\tsignup-gallery\t"));
+    assert!(funnel.unwrap().ends_with(" reached"), "{stats}");
+    assert!(stats.ends_with(" accounts left out\n"), "{stats}");
+    let json: Value =
+        serde_json::from_str(&ok(&theirs, &["admin", "stats", "--json"]).await).unwrap();
+    assert_eq!(json["days"].as_array().unwrap().len(), 14);
+
     // An account's moderation whole.
     let account: Value =
         serde_json::from_str(&ok(&theirs, &["admin", "account", BOB]).await).unwrap();
@@ -303,6 +359,8 @@ async fn an_account_reports_and_an_admin_moderates() {
             "a limit is a number",
         ),
         (&["admin", "resolve", "one"], "a report's id is a number"),
+        (&["admin", "stats", "--days", "many"], "days is a number"),
+        (&["admin", "stats", "--nope"], "unexpected --nope"),
         (&["admin", "takedown", BOB, "--nope"], "unexpected --nope"),
         (&["admin", "status", BOB, "more"], "unexpected more"),
         (

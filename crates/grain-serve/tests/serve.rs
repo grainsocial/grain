@@ -45,6 +45,7 @@ mod sitemap;
 mod spaces;
 mod stories;
 mod story_nsfw;
+mod usage;
 mod videos;
 
 /// Every file of tests/ is a module above: cargo builds this target

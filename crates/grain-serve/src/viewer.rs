@@ -40,7 +40,9 @@ tokio::task_local! {
 /// sends no token, whom the queries answer as anyone. One whose token
 /// does not hold is refused, as Bluesky's appview refuses them, rather
 /// than answered as no one: checked as the reference checks one
-/// ([`atproto_server::auth::ServiceAuth`]), named [`invalid_token`].
+/// ([`atproto_server::auth::ServiceAuth`]), named [`invalid_token`]. An
+/// account found is counted as calling `lxm` today, for the admins
+/// ([`crate::usage`]).
 pub async fn viewer(app: &App, headers: &HeaderMap, lxm: &str) -> Result<Option<String>, Failure> {
     if !headers.contains_key(header::AUTHORIZATION) {
         return Ok(None);
@@ -59,8 +61,11 @@ pub async fn viewer(app: &App, headers: &HeaderMap, lxm: &str) -> Result<Option<
         return Err(invalid_token(Error::authentication_required(why)));
     };
     let now = grain::keys::now_secs();
-    let caller = auth.verify(token, lxm, now).await;
-    caller.map(|c| asked(Some(c.did))).map_err(invalid_token)
+    let caller = auth.verify(token, lxm, now).await.map_err(invalid_token)?;
+    if let Some(index) = &app.index {
+        index.count_account(lxm, &caller.did);
+    }
+    Ok(Some(asked(caller.did)))
 }
 
 /// A service token refused, as grain-serve names every such refusal:
@@ -74,11 +79,9 @@ pub fn invalid_token(mut e: Error) -> Failure {
     Failure(e.named("InvalidToken"))
 }
 
-/// `did`, kept as who asks the query being answered, if it is someone.
-fn asked(did: Option<String>) -> Option<String> {
-    if let Some(did) = &did {
-        let _ = ASKED.try_with(|a| *a.viewer.lock().unwrap() = Some(did.clone()));
-    }
+/// `did`, kept as who asks the query being answered.
+fn asked(did: String) -> String {
+    let _ = ASKED.try_with(|a| *a.viewer.lock().unwrap() = Some(did.clone()));
     did
 }
 

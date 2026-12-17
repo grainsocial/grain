@@ -3,7 +3,10 @@
 //! operators, and gate what HUD draws; grain-serve reads them too, for
 //! what it does apart from any screen (a notification's row, the badge's
 //! count, a push), and keeps them in its index (`flag`, `flag_member`)
-//! for its queries to read ([`gate`]).
+//! for its queries to read ([`gate`]), every one HUD declares for Grain,
+//! with each change to who it is on for as grain-serve saw it
+//! (`flag_change`), for its admins to read (`social.grain.admin.getUsage`,
+//! [`crate::usage`]).
 //!
 //! Each flag grain-serve gates on is one of [`GATED`], in code, so that
 //! a flag is gated here from the build that gates it to the one that no
@@ -104,31 +107,39 @@ struct Did {
     did: String,
 }
 
-/// Each of [`GATED`]'s state in HUD's `answer` to `getFlags`: off where
-/// it declares none.
-pub fn read(answer: &serde_json::Value) -> anyhow::Result<Vec<(&'static str, State)>> {
-    let answer: Answer = serde_json::from_value(answer.clone())?;
-    Ok(GATED
-        .iter()
-        .map(|&name| {
-            let found = answer.flags.iter().find(|f| f.app == APP && f.flag == name);
-            let state = found.map_or_else(State::default, |f| State {
+/// Each flag HUD declares for [`APP`] in its `answer` to `getFlags`, in
+/// its order, then each of [`GATED`] it declares none of, off.
+pub fn read(answer: &serde_json::Value) -> anyhow::Result<Vec<(String, State)>> {
+    let answer = Answer::deserialize(answer)?;
+    let mut states: Vec<(String, State)> = answer
+        .flags
+        .into_iter()
+        .filter(|f| f.app == APP)
+        .map(|f| {
+            let dids = f.state.dids.into_iter().map(|d| d.did).collect();
+            let state = State {
                 all: f.state.all,
-                dids: f.state.dids.iter().map(|d| d.did.clone()).collect(),
-            });
-            (name, state)
+                dids,
+            };
+            (f.flag, state)
         })
-        .collect())
+        .collect();
+    for name in GATED {
+        if !states.iter().any(|(declared, _)| declared == name) {
+            states.push((name.to_string(), State::default()));
+        }
+    }
+    Ok(states)
 }
 
 /// Asks HUD for Grain's flags as `iss` (grain-serve's DID), signed with
-/// `key`: each of [`GATED`]'s state.
+/// `key`: each flag's state ([`read`]).
 pub async fn ask(
     http: &reqwest::Client,
     hud: &Hud,
     iss: &str,
     key: &P256Key,
-) -> anyhow::Result<Vec<(&'static str, State)>> {
+) -> anyhow::Result<Vec<(String, State)>> {
     let claims = atproto::service_auth::Claims::new(
         iss,
         &hud.did,
@@ -150,9 +161,9 @@ pub async fn ask(
     read(&answer)
 }
 
-/// Keeps [`GATED`]'s flags as `hud` says, every [`EVERY`], on the runtime
-/// this is called on: off for everyone until HUD first answers, then as
-/// it last answered. With no `hud`, gates nothing.
+/// Keeps Grain's flags as `hud` says, every [`EVERY`], on the runtime
+/// this is called on: each of [`GATED`] off for everyone until HUD first
+/// answers, then as it last answered. With no `hud`, gates nothing.
 pub fn start(
     index: Arc<Index>,
     http: reqwest::Client,
@@ -185,7 +196,7 @@ async fn refresh(
     key: &P256Key,
 ) -> anyhow::Result<()> {
     let states = ask(http, hud, iss, key).await?;
-    index.set_flags(&states)?;
+    index.set_flags(states.as_slice())?;
     Ok(())
 }
 

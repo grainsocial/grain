@@ -52,6 +52,10 @@ as an admin, an account grain's appview names in GRAIN_ADMIN_DIDS:
                                         their repos, as for one the relays missed
   admin resync <handle or DID>...      have the appview read accounts' repos
                                         again, whatever it made of them before
+  admin stats [--days <n>] [--json]    how grain is used, day by day: the
+                                        network, requests by route, feature
+                                        flags and funnels, over the last 14
+                                        days unless --days says otherwise
 
 GRAIN_APPVIEW names the appview, https://grain.social unless it is set.";
 
@@ -178,7 +182,7 @@ pub async fn run(
 
 async fn admin(ctx: &Ctx, args: &mut Args<'_>, out: &mut dyn Write) -> Result<()> {
     let what = args.next(
-        "reports, resolve, dismiss, report, takedown, status, label, account, labels, add-repos or resync",
+        "reports, resolve, dismiss, report, takedown, status, label, account, labels, stats, add-repos or resync",
     )?;
     let appview = Appview::new(ctx).await?;
     match what {
@@ -280,6 +284,22 @@ async fn admin(ctx: &Ctx, args: &mut Args<'_>, out: &mut dyn Write) -> Result<()
                 writeln!(out, "{}\t{name}: {about}", text(&d["identifier"]))?;
             }
         }
+        "stats" => {
+            let (mut days, mut json) = (None, false);
+            while let Some(flag) = args.rest.next() {
+                match flag.as_str() {
+                    "--days" => days = Some(args.next("<n>")?.parse().context("days is a number")?),
+                    "--json" => json = true,
+                    other => bail!("unexpected {other}"),
+                }
+            }
+            let found = appview.usage(days).await?;
+            if json {
+                writeln!(out, "{}", serde_json::to_string_pretty(&found)?)?;
+            } else {
+                write_usage(&found, out)?;
+            }
+        }
         verb @ ("add-repos" | "resync") => {
             let accounts: Vec<&str> = args.rest.by_ref().map(String::as_str).collect();
             if accounts.is_empty() {
@@ -299,6 +319,65 @@ async fn admin(ctx: &Ctx, args: &mut Args<'_>, out: &mut dyn Write) -> Result<()
         }
         other => bail!("admin {other}: no such command\n{USAGE}"),
     }
+    Ok(())
+}
+
+/// `found`, a `social.grain.admin.getUsage` answer, one line each,
+/// tab-separated.
+fn write_usage(found: &Value, out: &mut dyn Write) -> Result<()> {
+    let n = &found["network"];
+    let (accounts, writers7, writers30) = (&n["accounts"], &n["writers7"], &n["writers30"]);
+    let (active7, active30) = (&n["active7"], &n["active30"]);
+    let network = format!(
+        "network\t{accounts} accounts, {writers7} writers this week, {writers30} this month, {active7} active this week, {active30} this month"
+    );
+    writeln!(out, "{network}")?;
+    const DAY: [&str; 10] = [
+        "signups",
+        "galleries",
+        "stories",
+        "favorites",
+        "comments",
+        "follows",
+        "writers",
+        "active",
+        "requests",
+        "failed",
+    ];
+    writeln!(out, "day\t{}", DAY.join("\t"))?;
+    for d in found["days"].as_array().into_iter().flatten() {
+        let counts: Vec<String> = DAY.iter().map(|k| d[k].to_string()).collect();
+        writeln!(out, "{}\t{}", text(&d["date"]), counts.join("\t"))?;
+    }
+    for m in found["methods"].as_array().into_iter().flatten() {
+        let (calls, failed, accounts) = (&m["calls"], &m["failed"], &m["accounts"]);
+        let route = text(&m["route"]);
+        let line = format!("route\t{route}\t{calls} calls, {failed} failed, {accounts} accounts");
+        writeln!(out, "{line}")?;
+    }
+    for f in found["flags"].as_array().into_iter().flatten() {
+        let name = text(&f["name"]);
+        let mut line = match f["all"].as_bool() {
+            Some(true) => format!("flag\t{name}\ton for everyone"),
+            _ => format!("flag\t{name}\ton for {} accounts", f["accounts"]),
+        };
+        if let Some(signal) = f["signal"].as_str() {
+            line += &format!("\t{} {signal}", f["used"]);
+        }
+        writeln!(out, "{line}")?;
+        for c in f["changes"].as_array().into_iter().flatten() {
+            let who = match c["all"].as_bool() {
+                Some(true) => "everyone".to_string(),
+                _ => format!("{} accounts", c["accounts"]),
+            };
+            writeln!(out, "change\t{name}\t{}\t{who}", text(&c["at"]))?;
+        }
+    }
+    for f in found["funnels"].as_array().into_iter().flatten() {
+        let (name, started, reached) = (text(&f["name"]), &f["started"], &f["reached"]);
+        writeln!(out, "funnel\t{name}\t{started} started, {reached} reached")?;
+    }
+    writeln!(out, "internal\t{} accounts left out", found["internal"])?;
     Ok(())
 }
 

@@ -36,6 +36,7 @@ pub mod records;
 pub mod schema;
 pub mod spaces;
 pub mod stories;
+pub mod usage;
 pub mod video;
 
 use anyhow::{Context, bail};
@@ -94,6 +95,8 @@ pub struct Index {
     path: Option<std::path::PathBuf>,
     /// The feeds that keep it current, as `/_status` tells of them.
     pub feeds: crate::status::Feeds,
+    /// How Grain was used since it was last written ([`Index::flush_usage`]).
+    usage: Mutex<usage::Pending>,
 }
 
 /// What putting a record did.
@@ -180,9 +183,9 @@ pub fn row<T: Record>(r: &rusqlite::Row) -> rusqlite::Result<Row<T>> {
 /// What grain keeps for an account, which goes with its records
 /// ([`Index::purge`]): its preferences, how and when it reads its
 /// notifications, the devices they are pushed to, whom it muted, what its
-/// groups and grain's moderators did to it, and the stories it watched.
-/// The reports it made stay: they are the moderators', with what they
-/// decided.
+/// groups and grain's moderators did to it, the stories it watched, and
+/// the methods it called ([`usage`]). The reports it made stay: they are
+/// the moderators', with what they decided.
 pub const KEPT_FOR: &[&str] = &[
     "DELETE FROM preference WHERE did = ?1",
     "DELETE FROM notification_seen WHERE did = ?1",
@@ -192,6 +195,7 @@ pub const KEPT_FOR: &[&str] = &[
     "DELETE FROM group_notice WHERE recipient = ?1",
     "DELETE FROM moderation_notice WHERE recipient = ?1",
     "DELETE FROM story_view WHERE did = ?1",
+    "DELETE FROM usage_account WHERE did = ?1",
 ];
 
 /// The author, collection and key of a record's AT-URI.
@@ -340,6 +344,7 @@ impl Index {
             declared: tokio::sync::Notify::new(),
             path: None,
             feeds: crate::status::Feeds::default(),
+            usage: Mutex::default(),
         })
     }
 
@@ -696,6 +701,8 @@ impl Index {
         for sql in KEPT_FOR.iter().chain(private::PURGED) {
             tx.execute(sql, [did])?;
         }
+        // Held still, so no flush has taken them to write.
+        self.forget_usage(did);
         tx.commit()?;
         self.to_purge(images);
         self.to_delete(videos);

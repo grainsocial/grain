@@ -65,6 +65,44 @@ included; `docker exec` does. Without `--metrics`, nowhere.
 None of it logs a query string, a header, a cookie, a token or a body.
 DIDs are logged; handles only as a path names them; client IPs never.
 
+## Usage
+
+`grain admin stats` (`--days <n>`, 14 by default; `--json`), or the MCP
+tool `stats` in `grain-mcp`, shows the admins (`GRAIN_ADMIN_DIDS`) how
+Grain is used, from `social.grain.admin.getUsage`:
+
+- **The network**: accounts with a Grain profile, those that posted a
+  gallery or a story, favorited, commented or followed in the last 7 and
+  30 days (writers), and those that called grain-serve signed in
+  (active).
+- **Each day**: profiles made, galleries, public stories, favorites,
+  comments and follows, writers, active accounts, and the requests
+  grain-serve answered and failed.
+- **Routes**: each route's calls and failures in the days asked, by its
+  pattern, never its path, and how many accounts called it.
+- **Flags**: each feature flag HUD declares for Grain, who it is on for,
+  each change to that grain-serve saw (`flag_change`, from the first
+  build that keeps it), and, for a flag whose use grain-serve can see,
+  how many accounts used what it gates (`signal`, in
+  `crates/grain-serve/src/index/usage.rs`).
+- **Funnels**: of the accounts that made a Grain profile in the days
+  asked, how many have since posted a gallery, posted a public story or
+  followed someone.
+
+Every count of accounts leaves out the internal ones, the admins and
+those any flag names, so testers do not count as adoption; counts of
+records and requests keep them.
+
+What it keeps, in the index: what was posted is the records themselves,
+so the days before this build count too. Each request is counted in
+memory by its route and day, and each signed-in caller by the method it
+called and the day (`viewer::viewer`), written every 15 seconds, as
+serve stops, and before each `getUsage` answers: `usage_call`, counts
+kept; `usage_account`, `(day, method, did)`, deleted after 30 days and
+with the account. No address, header or query is kept. So a week's or a
+month's active accounts reach back 30 days at most, and a funnel counts
+an account by when it made its profile.
+
 ## What was left out, and why
 
 As knotless leaves them out: the OpenTelemetry SDK and OTLP export (no

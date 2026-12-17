@@ -48,7 +48,9 @@
 //!   it touches the safety of children;
 //! - have accounts tracked and their repos read, as for one the relays
 //!   never told us of (`social.grain.admin.addRepos`), or read again
-//!   (`resyncRepos`): the backfill reads what the index queues.
+//!   (`resyncRepos`): the backfill reads what the index queues;
+//! - read how Grain is used (`social.grain.admin.getUsage`,
+//!   [`crate::usage`]).
 
 use crate::App;
 use crate::chat;
@@ -117,7 +119,8 @@ pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
         .route(&at(GET_SUBJECT), get(get_review_subject))
 }
 
-fn index(app: &App) -> Result<&Index, Failure> {
+/// `app`'s index, or the method refused where it keeps none.
+pub(crate) fn index(app: &App) -> Result<&Index, Failure> {
     let why = "this server keeps no index";
     let none = || Failure::new(StatusCode::NOT_IMPLEMENTED, "MethodNotImplemented", why);
     app.index.as_deref().ok_or_else(none)
@@ -130,7 +133,7 @@ fn parse<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Failure> {
 /// The admin calling `lxm`, with a service token for it from their PDS,
 /// and the DID this server gives out labels as: its own. A caller who is
 /// not an admin is refused, as is one who sends no token.
-async fn admin<'a>(
+pub(crate) async fn admin<'a>(
     app: &'a App,
     headers: &HeaderMap,
     lxm: &str,
