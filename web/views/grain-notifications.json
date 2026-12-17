@@ -1142,7 +1142,7 @@
 							"alt": {
 								"$": "author.handle"
 							},
-							"size": "avatar",
+							"size": "face",
 							"href": {
 								"$": "author.did"
 							},
@@ -1398,7 +1398,7 @@
 						}
 					},
 					{
-						"component": "Stack",
+						"component": "Box",
 						"props": {
 							"unless": "closeFriendsSpace"
 						},
@@ -1432,7 +1432,7 @@
 						]
 					},
 					{
-						"component": "Stack",
+						"component": "Box",
 						"props": {
 							"when": "closeFriendsSpace"
 						},
