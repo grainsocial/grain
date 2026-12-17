@@ -17,13 +17,13 @@
 //! than [`Copies::cap`] bytes of them, the least lately asked for dropped
 //! first, none for longer than [`Copies::keep`]. A copy goes, too, once
 //! its story no longer shows with that clip (deleted, taken down, its
-//! account gone or taken down, a private one no longer private) or Bunny
-//! plays the clip in its place, as the sweeper finds ([`start`]): woken as
-//! the index lets a story go or Bunny's word comes, and each minute.
+//! account gone or taken down, a private one no longer private), as the
+//! sweeper finds ([`start`]): woken as the index lets a story go or
+//! Bunny's word comes, and each minute. Bunny playing the clip drops no
+//! copy: a player given the clip's URL before goes on asking it.
 
 use super::{Clip, fetched, named, playable};
 use crate::App;
-use crate::index::Index;
 use anyhow::{Context, bail, ensure};
 use atproto::blob::BlobRef;
 use atproto::cid::{Cid, RAW};
@@ -60,6 +60,8 @@ pub struct Copies {
     /// The longest a copy is kept.
     pub keep: Duration,
     held: Mutex<Held>,
+    /// The frames read of them lately ([`super::frames::Read`]).
+    pub(crate) frames: super::frames::Read,
 }
 
 /// What the copies are, as they are now.
@@ -111,6 +113,7 @@ impl Copies {
             most,
             keep,
             held: Mutex::default(),
+            frames: super::frames::Read::default(),
         }
     }
 
@@ -391,34 +394,22 @@ pub fn start(app: Arc<App>) {
                 () = index.clips_told() => {}
                 () = tokio::time::sleep(SWEEP) => {}
             }
-            sweep(&app, &index);
+            sweep(&app);
         }
     });
 }
 
-/// Drops each copy no longer served from ([`kept`]), and those kept past
-/// [`Copies::keep`].
-fn sweep(app: &App, index: &Index) {
+/// Drops each copy no longer served from, and those kept past
+/// [`Copies::keep`]. A copy is served from while its story shows with
+/// that clip: once Bunny plays it, views name Bunny's in its place, but a
+/// player given the clip's URL before goes on asking it for ranges while
+/// that URL is good, so the copy stays until [`Copies::cap`] or
+/// [`Copies::keep`] drops it.
+fn sweep(app: &App) {
     for clip in app.clips.clips() {
-        if !kept(app, index, &clip) {
+        if named(app, &clip).is_none() {
             app.clips.remove(&clip);
         }
     }
     app.clips.expire(&mut app.clips.held.lock().unwrap());
-}
-
-/// Whether the copy of `clip` is still served from: its story shows with
-/// that clip, and its view names it as grain-serve serves it, not as
-/// Bunny plays it ([`crate::read::views`]).
-fn kept(app: &App, index: &Index, clip: &Clip) -> bool {
-    if named(app, clip).is_none() {
-        return false;
-    }
-    let uri = clip.story();
-    let playing = index.playing_video(&uri, &clip.cid);
-    let playing = playing.inspect_err(
-        |e| tracing::warn!(%uri, error = %e, "video: reading whether Bunny plays a clip"),
-    );
-    let playing = playing.ok().flatten();
-    !playing.is_some_and(|guid| app.cdn.video_urls(&guid, None).is_some())
 }

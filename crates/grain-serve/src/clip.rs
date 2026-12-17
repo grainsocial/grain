@@ -302,15 +302,16 @@ async fn fetched(app: &App, clip: &Clip) -> anyhow::Result<reqwest::Response> {
     from_pds(app, did, cid).await
 }
 
-/// The blob `cid` of `did`'s, from its PDS (`com.atproto.sync.getBlob`):
-/// an answer that succeeded, its body left to read as it streams in.
+/// The blob `cid` of `did`'s, from its PDS (`com.atproto.sync.getBlob`),
+/// or where it redirects to ([`grain::env::Ctx::blobs`]): an answer that
+/// succeeded, its body left to read as it streams in.
 pub async fn from_pds(app: &App, did: &str, cid: &str) -> anyhow::Result<reqwest::Response> {
     let pds = grain::identity::resolve_pds(&app.ctx, did).await?;
     let url = format!(
         "{}/xrpc/com.atproto.sync.getBlob",
         pds.trim_end_matches('/')
     );
-    let res = app.ctx.guarded.get(&url)?;
+    let res = app.ctx.blobs.get(&url)?;
     let res = res.query(&[("did", did), ("cid", cid)]).timeout(TAKES);
     let res = res.send().await?;
     anyhow::ensure!(

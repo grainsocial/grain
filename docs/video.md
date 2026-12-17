@@ -36,9 +36,14 @@ and `src/index/video.rs` for what the index keeps:
   cover for good; so is one longer than the policy's 20 seconds, whatever
   its record's `duration` says, as it is served and given whole: ffmpeg
   reads 22 seconds of it, one frame a second from the first, and more than
-  20 frames refuse it. A 15 s 1080x1920 clip at 8 Mbps is read in 0.6 to 1 s
-  (4 threads, measured on an Apple M-series machine; about 1.1 s on 2
-  cores); Shield answers a request in about a second (`docs/csam.md`).
+  20 frames refuse it. In grain-serve's container, of 2 CPUs, a 7.5 s
+  1080x1920 clip at 8 Mbps is read in 1.7 s (2 threads; 2026-12-17), so a
+  15 s one in about 3.5 s; Shield answers a request in about a second
+  (`docs/csam.md`). A clip is read once for every check that asks for its
+  frames within two minutes (`src/clip/frames.rs`, `Read`): the check of
+  its arrival, the check a read asks for, and the classifier (below) come
+  within seconds of each other, and each reading it at once took three
+  times as long, past `refreshRecords`'s 8 seconds (below).
   Each clip checked is logged `csam: a story's clip checked`, with its
   frames, how long reading them took (`read`) and all of it (`ms`).
   A clip with no check passed yet is asked to be checked by the first
@@ -67,8 +72,9 @@ and `src/index/video.rs` for what the index keeps:
   or a read of a private account's space), with a clip within the policy
   (20 seconds and 30 MB at most, as its record says) and still in its day,
   is given to Bunny once it is checked: grain-serve copies the clip
-  (below), from the
-  author's PDS (`com.atproto.sync.getBlob`) or, for a private account's
+  (below), from the author's PDS (`com.atproto.sync.getBlob`, following
+  its redirect to where it stores blobs, as Bluesky's PDSes answer some
+  with a presigned R2 URL) or, for a private account's
   story, from its space as grain-serve, a member, reads it
   (`com.atproto.space.getBlob`), makes a video in the stories' library
   titled with the story's URI, and uploads the copy's bytes. Either way it
@@ -120,12 +126,13 @@ and `src/index/video.rs` for what the index keeps:
   past 24 hours.
   A copy goes once its story no longer shows with that clip (deleted,
   taken down, its account taken down or gone, a private account no longer
-  private) or once Bunny plays the clip and views name Bunny's in its
-  place: a sweeper looks over them as the index lets a story go or
+  private): a sweeper looks over them as the index lets a story go or
   Bunny's word comes, and each minute; and a request finding the story
-  gone drops its copy then. Each copy made is logged, `a story's clip
-  copied`, with its bytes and how long it took (`ms`); one refused, `a
-  story's clip not copied`, with why.
+  gone drops its copy then. Bunny playing the clip drops no copy: a
+  player given the clip's URL before goes on asking it for ranges, each
+  of which once fetched the clip whole again. Each copy made is logged,
+  `a story's clip copied`, with its bytes and how long it took (`ms`);
+  one refused, `a story's clip not copied`, with why.
 - `storyView.video`, once Bunny plays it: `playlist` (HLS) and `file`
   (the MP4 up to 720p, once Bunny made it) on the library's CDN, each
   signed with Bunny's token authentication, a directory token for the
@@ -155,8 +162,8 @@ and `src/index/video.rs` for what the index keeps:
   picture (`VIDEO_STILL`), as imgproxy draws no video.
 - **Classified.** The `story-nsfw` classifier (`src/classify/`) sends
   Clef a clip story's cover, its text and stickers drawn in, and three
-  of the clip's frames spread across it (`CLIP_FRAMES`, read as the CSAM
-  check reads them, `clip::frames::of_story`), and labels the story from
+  of the clip's frames spread across it (`CLIP_FRAMES`, the frames the
+  CSAM check read, `clip::frames::of_story`), and labels the story from
   what it says, as it does a photo story.
 
 `story_video` is the index's table of what Bunny holds, and

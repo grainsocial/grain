@@ -1,7 +1,7 @@
 //! Process configuration, read once from the environment.
 
 use crate::identity::Disk;
-use atproto_client::guard::{Guard, Guarded, Refused};
+use atproto_client::guard::{Guard, Guarded, Options, Refused};
 use atproto_client::identity::{self, Resolver};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -19,6 +19,10 @@ pub enum HandleResolver {
 
 /// grain's appview.
 pub const APPVIEW: &str = "https://grain.social";
+
+/// How many redirects [`Ctx::blobs`] follows: a PDS's one to its storage,
+/// and room for one more there.
+pub const BLOB_REDIRECTS: usize = 2;
 
 #[derive(Clone, Debug)]
 pub struct Env {
@@ -142,6 +146,11 @@ pub struct Ctx {
     /// For the hosts identity data names, held to [`Env::guard`]: a
     /// `did:web` host, a handle's, the PDS a DID document names.
     pub guarded: Guarded,
+    /// [`Ctx::guarded`], following [`BLOB_REDIRECTS`] redirects, each hop
+    /// held to the guard: for blobs at the PDS a DID document names, which
+    /// may answer `com.atproto.sync.getBlob` with a redirect to where it
+    /// stores them (Bluesky's send some to a presigned R2 URL).
+    pub blobs: Guarded,
     /// Handles, DIDs and their documents, kept under
     /// [`Env::cache_dir`] ([`crate::identity::Disk`]), each request sent
     /// through [`crate::telemetry::sender`].
@@ -171,6 +180,13 @@ impl Ctx {
         let guarded = Guarded::new(env.guard(), base())
             .expect(built)
             .sending(crate::telemetry::sender());
+        let redirects = Options {
+            redirects: BLOB_REDIRECTS,
+            ..Options::default()
+        };
+        let blobs = Guarded::with(env.guard(), base(), redirects)
+            .expect(built)
+            .sending(crate::telemetry::sender());
         let resolvers = env.handle_resolvers.iter().map(|r| match r {
             HandleResolver::WellKnown { .. } => identity::HandleResolver::WellKnown,
             HandleResolver::Xrpc { service } => identity::HandleResolver::Xrpc(service.clone()),
@@ -197,6 +213,7 @@ impl Ctx {
             env,
             http,
             guarded,
+            blobs,
             resolver,
         }
     }

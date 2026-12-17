@@ -23,11 +23,12 @@ use super::copies::{self, Opened};
 use crate::App;
 use anyhow::Context;
 use image::RgbImage;
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::Semaphore;
+use tokio::sync::{OnceCell, Semaphore};
 
 /// The longest side a frame is kept at: enough for a perceptual hash, which
 /// reads 64 by 64, and for a classifier's look.
@@ -51,17 +52,56 @@ pub const TAKES: Duration = Duration::from_secs(20);
 pub const CPU_SECONDS: u64 = 30;
 /// How much address space ffmpeg may map, on Linux.
 pub const MEMORY: u64 = 2 << 30;
-/// The threads ffmpeg decodes with: with 2, that clip took twice as long.
-const THREADS: &str = "4";
+/// The threads ffmpeg decodes with: the CPUs grain-serve's container has.
+/// There, on 2026-12-17, a 7.5 s 1080x1920 clip at 8 Mbps took 1.7 s with
+/// 2 threads or 4, and two at once 3.4 s with 2 and 3.6 s with 4.
+const THREADS: &str = "2";
 /// How many clips are decoded at once.
 pub const AT_ONCE: usize = 2;
+/// How long a clip's frames are kept once read: past the checks that ask
+/// for them as it is posted, within seconds of each other (the CSAM check
+/// of its arrival, and of the first read meeting it; the classifier), so
+/// that it is decoded once for all of them, not once each at once, three
+/// decodes sharing grain-serve's two CPUs taking three times as long.
+pub const KEEP: Duration = Duration::from_secs(120);
 /// The program, as the `PATH` finds it.
 const FFMPEG: &str = "ffmpeg";
 
 static TURNS: Semaphore = Semaphore::const_new(AT_ONCE);
 
+/// The frames of the clips read lately, by CID, each read once however
+/// many ask for it at once, and kept for [`KEEP`]. A read that fails is
+/// not kept: the next to ask reads it again.
+#[derive(Default)]
+pub struct Read {
+    held: Mutex<HashMap<String, (Instant, Reading)>>,
+}
+
+/// A clip's frames, being read or read.
+type Reading = Arc<OnceCell<Vec<Frame>>>;
+
+impl Read {
+    /// The frames of the clip `cid`: those kept or being read, else those
+    /// `read` reads.
+    async fn of<F, Fut>(&self, cid: &str, read: F) -> anyhow::Result<Vec<Frame>>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = anyhow::Result<Vec<Frame>>>,
+    {
+        let cell = {
+            let mut held = self.held.lock().unwrap();
+            held.retain(|_, (at, _)| at.elapsed() < KEEP);
+            let entry = held.entry(cid.to_string());
+            let (_, cell) = entry.or_insert_with(|| (Instant::now(), Arc::default()));
+            cell.clone()
+        };
+        cell.get_or_try_init(read).await.cloned()
+    }
+}
+
 /// A frame of a clip: about when it is shown, from the clip's start, and
 /// the picture.
+#[derive(Clone)]
 pub struct Frame {
     pub at: Duration,
     pub image: RgbImage,
@@ -82,10 +122,10 @@ impl std::fmt::Display for Refused {
 impl std::error::Error for Refused {}
 
 /// The frames of the clip a story's record names, the story at `uri`, from
-/// its copy, made if there is none ([`copies::open`]): its CID and its
-/// frames; none where the index holds no such story, it names no clip
-/// grain-serve takes ([`crate::video::takes`]), or it is in a space another
-/// account holds.
+/// its copy, made if there is none ([`copies::open`]), or as read lately
+/// ([`Read`]): its CID and its frames; none where the index holds no such
+/// story, it names no clip grain-serve takes ([`crate::video::takes`]), or
+/// it is in a space another account holds.
 pub async fn of_story(app: &Arc<App>, uri: &str) -> anyhow::Result<Option<(String, Vec<Frame>)>> {
     let found = match app.index.as_ref() {
         Some(index) => index.found_story(uri)?,
@@ -98,8 +138,12 @@ pub async fn of_story(app: &Arc<App>, uri: &str) -> anyhow::Result<Option<(Strin
     let Some((clip, file)) = named else {
         return Ok(None);
     };
-    let copy = copies::open(app, &clip, &file).await?;
-    Ok(Some((clip.cid.clone(), of_copy(&copy).await?)))
+    let read = || async {
+        let copy = copies::open(app, &clip, &file).await?;
+        of_copy(&copy).await
+    };
+    let frames = app.clips.frames.of(&clip.cid, read).await?;
+    Ok(Some((clip.cid.clone(), frames)))
 }
 
 /// The frames of `copy`, a clip's copy, opened.
@@ -268,6 +312,37 @@ mod tests {
         assert!(index.found_story(&theirs).unwrap().is_some());
         assert!(of_story(&app, &theirs).await.unwrap().is_none());
         assert_eq!(Refused("why".into()).to_string(), "refused: why");
+    }
+
+    #[tokio::test]
+    async fn a_clip_s_frames_are_read_once_however_many_ask_at_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let read = Read::default();
+        let reads = AtomicUsize::new(0);
+        let frame = || Frame {
+            at: Duration::ZERO,
+            image: RgbImage::new(2, 2),
+        };
+        let reading = || async {
+            reads.fetch_add(1, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            Ok(vec![frame(), frame()])
+        };
+        // The CSAM check of its arrival, of a read asking for it, and the
+        // classifier, at once: one read.
+        let asked = (0..3).map(|_| read.of("bafyclip", reading));
+        for frames in futures::future::join_all(asked).await {
+            assert_eq!(frames.unwrap().len(), 2);
+        }
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        // Asked again while kept: not read again.
+        read.of("bafyclip", reading).await.unwrap();
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        // Another clip is read; one that failed is read again by the next.
+        let failing = || async { anyhow::bail!("no copy") };
+        assert!(read.of("bafyother", failing).await.is_err());
+        read.of("bafyother", reading).await.unwrap();
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
     }
 
     #[test]

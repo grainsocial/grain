@@ -547,7 +547,7 @@ impl Scanner {
         }
         let ctx = &self.app.ctx;
         let pds = grain::identity::resolve_pds(ctx, &blob.did).await?;
-        let xrpc = grain::telemetry::xrpc(ctx.guarded.clone(), &pds);
+        let xrpc = grain::telemetry::xrpc(ctx.blobs.clone(), &pds);
         let at = [("did", blob.did.as_str()), ("cid", blob.cid.as_str())];
         let reply = xrpc.query_raw(GET_BLOB, &at, None).await?;
         Ok(reply.body)

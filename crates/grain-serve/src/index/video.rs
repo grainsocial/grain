@@ -288,14 +288,6 @@ impl Index {
         .optional()
     }
 
-    /// The video Bunny plays the clip `file` of the story at `uri` as, by
-    /// its GUID, if it does.
-    pub fn playing_video(&self, uri: &str, file: &str) -> rusqlite::Result<Option<String>> {
-        let db = self.db.lock().unwrap();
-        let sql = "SELECT guid FROM story_video WHERE uri = ?1 AND file = ?2 AND playable = 1";
-        db.query_row(sql, [uri, file], |r| r.get(0)).optional()
-    }
-
     /// Keeps that Bunny holds the clip `file` of `did`'s story at `uri` as
     /// the video `guid`, in place of any it held of it, not yet playing.
     pub fn hold_video(&self, uri: &str, did: &str, file: &str, guid: &str) -> rusqlite::Result<()> {
