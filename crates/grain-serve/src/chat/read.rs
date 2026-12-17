@@ -20,7 +20,8 @@
 //! - a message counts ([`counted`]) where its author is the authority or
 //!   an account its member list lets write, is active, and neither a
 //!   `!takedown` standing in it nor Grain's admins name it or its author;
-//!   a gallery a message shares shows where the viewer may see it;
+//!   a gallery a message shares shows where the viewer may see it, and a
+//!   story it replies to where the viewer may still see it ([`replied_view`]);
 //! - what each account chose of it, for itself alone: one it left
 //!   (`chat_left`, `leaveConvo`) is out of its list ([`present`]) and its
 //!   count, and it reads only the messages Grain held after
@@ -35,15 +36,18 @@
 use crate::index::chat::{MESSAGE, message_uri};
 use crate::index::preferences::ALLOW_INCOMING;
 use crate::index::records::Gallery;
+use crate::index::stories::STORY;
 use crate::push::Message;
 use crate::read::moderation::{shown, unblocked, unhidden};
 use crate::read::{Params, Reader, list, page};
 use crate::xrpc::Failure;
+use atproto::AtUri;
 use atproto::space::SpaceRecordUri;
 use axum::http::StatusCode;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 pub const LIST_CONVOS: &str = "social.grain.chat.listConvos";
 pub const GET_MESSAGES: &str = "social.grain.chat.getMessages";
@@ -51,6 +55,9 @@ pub const GET_UNREAD_COUNT: &str = "social.grain.chat.getUnreadCount";
 
 /// How a push shows a message's text: at most so many graphemes of it.
 const PUSHED_GRAPHEMES: usize = 100;
+
+/// A message's `embed` replying to a story.
+const STORY_EMBED: &str = "social.grain.chat.message#story";
 
 /// A conversation of the viewer's that Grain does not know.
 pub fn convo_not_found() -> Failure {
@@ -303,8 +310,60 @@ fn shared(embed: Option<&str>) -> Option<String> {
     embed["gallery"]["uri"].as_str().map(str::to_string)
 }
 
+/// The story a message's `embed` replies to, if it replies to one.
+fn replied(embed: Option<&str>) -> Option<String> {
+    let embed: Value = serde_json::from_str(embed?).ok()?;
+    if embed["$type"] != STORY_EMBED {
+        return None;
+    }
+    embed["uri"].as_str().map(str::to_string)
+}
+
+/// The story at `uri` a message replies to, as `viewer` may still see it
+/// there: as `getStory` answers it to them, the same rules deciding who
+/// sees a private account's or a close friends' story, and, but to its
+/// author, within its 24 hours, as Instagram drops a reply's story once it
+/// expires.
+fn replied_view(r: &Reader, viewer: &str, uri: &str) -> rusqlite::Result<Option<Value>> {
+    let story = crate::read::story::story_view(r, &r.did_uri(uri)?)?;
+    Ok(story.filter(|s| s["expired"] != true || s["creator"]["did"] == viewer))
+}
+
+/// The story at `uri` the viewer replies to, as
+/// `social.grain.chat.getStoryReply` answers it: its author, by its URI,
+/// none where it names no story; and the story where `viewer` may reply to
+/// it, as `getStory` answers it to them, within its 24 hours, and not
+/// theirs.
+pub fn reply_story(
+    r: &Reader,
+    viewer: &str,
+    uri: &str,
+) -> rusqlite::Result<(Option<String>, Option<Value>)> {
+    let uri = r.did_uri(uri)?;
+    let Some(author) = story_author(&uri) else {
+        return Ok((None, None));
+    };
+    let story = match author == viewer {
+        true => None,
+        false => crate::read::story::story_view(r, &uri)?.filter(|s| s["expired"] != true),
+    };
+    Ok((Some(author), story))
+}
+
+/// The account whose story `uri` is, by its URI: its space's authority,
+/// or its repo's; none where it names no story.
+fn story_author(uri: &str) -> Option<String> {
+    match crate::index::stories::space_story(uri) {
+        Some((_, account, _)) => Some(account),
+        None => AtUri::parse(uri)
+            .ok()
+            .filter(|at| at.collection() == Some(STORY))
+            .map(|at| at.authority().to_string()),
+    }
+}
+
 /// Each of `rows`, messages of `space`, as a `messageView`, as `viewer`
-/// sees the galleries they share.
+/// sees the galleries they share and the stories they reply to.
 fn message_views(
     r: &Reader,
     viewer: &str,
@@ -321,6 +380,13 @@ fn message_views(
         for view in r.galleries(found)? {
             let uri = view["uri"].as_str().unwrap_or_default().to_string();
             galleries.insert(uri, view);
+        }
+    }
+    let mut stories: HashMap<String, Option<Value>> = HashMap::new();
+    for uri in rows.iter().filter_map(|m| replied(m.embed.as_deref())) {
+        if let Entry::Vacant(slot) = stories.entry(uri) {
+            let view = replied_view(r, viewer, slot.key())?;
+            slot.insert(view);
         }
     }
     Ok(rows
@@ -342,6 +408,13 @@ fn message_views(
                     json!({"$type": "social.grain.chat.defs#galleryEmbedView", "uri": uri});
                 if let Some(gallery) = galleries.get(&uri) {
                     embed["gallery"] = gallery.clone();
+                }
+                view["embed"] = embed;
+            } else if let Some(uri) = replied(m.embed.as_deref()) {
+                let mut embed =
+                    json!({"$type": "social.grain.chat.defs#storyEmbedView", "uri": uri});
+                if let Some(Some(story)) = stories.get(&uri) {
+                    embed["story"] = story.clone();
                 }
                 view["embed"] = embed;
             }
@@ -482,15 +555,30 @@ pub fn pushes(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Messa
         return Ok(Vec::new());
     }
     let name: Option<String> = db.query_row(NAME_SQL, [&at.author], |r| r.get(0))?;
-    let body = match (text.is_empty(), shared(embed.as_deref())) {
-        (true, Some(_)) => "Shared a gallery".to_string(),
-        _ => grain::lexicon::cut(&text, PUSHED_GRAPHEMES).to_string(),
+    let story = replied(embed.as_deref());
+    let said = grain::lexicon::cut(&text, PUSHED_GRAPHEMES);
+    // A reply to a story says so: to its author as theirs.
+    let body = |recipient: &str| match &story {
+        Some(uri) => {
+            let whose = match story_author(uri).as_deref() == Some(recipient) {
+                true => "your story",
+                false => "a story",
+            };
+            match text.is_empty() {
+                true => format!("Replied to {whose}"),
+                false => format!("Replied to {whose}: {said}"),
+            }
+        }
+        None => match (text.is_empty(), shared(embed.as_deref())) {
+            (true, Some(_)) => "Shared a gallery".to_string(),
+            _ => said.to_string(),
+        },
     };
     let mut pushes = Vec::with_capacity(recipients.len());
     for recipient in recipients {
         let message = Message {
             title: name.as_deref().unwrap_or("Someone").to_string(),
-            body: body.clone(),
+            body: body(&recipient),
             data: [
                 ("type".to_string(), "chat-message".to_string()),
                 ("uri".to_string(), space.clone()),

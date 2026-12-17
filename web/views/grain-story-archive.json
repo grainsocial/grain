@@ -47,6 +47,16 @@
 					}
 				},
 				"when": "at"
+			},
+			{
+				"as": "chat",
+				"query": "social.grain.chat.getConvoAvailability",
+				"params": {
+					"member": {
+						"$": "params.actor"
+					}
+				},
+				"when": "me"
 			}
 		],
 		"layout": {
@@ -135,6 +145,23 @@
 						"when": "uri"
 					},
 					"children": [
+						{
+							"component": "Stack",
+							"props": {
+								"when": {
+									"$root": "joins.chat.canChat"
+								},
+								"unless": "expired"
+							},
+							"children": [
+								{
+									"component": "Use",
+									"props": {
+										"part": "grain.social#storyReply"
+									}
+								}
+							]
+						},
 						{
 							"component": "Link",
 							"props": {

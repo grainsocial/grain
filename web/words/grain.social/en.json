@@ -2367,6 +2367,18 @@
 		"note": "The button that sends this form."
 	},
 	"parts.accountReport.reportAccount.title": "Report this account",
+	"parts.chatMessage.repliedToTheirStory": {
+		"text": "Replied to {name}'s story",
+		"note": "Over the picture of a story a message replies to, in the message's bubble, to anyone but the story's author. {name} is the story's author."
+	},
+	"parts.chatMessage.repliedToYourStory": {
+		"text": "Replied to your story",
+		"note": "Over the picture of a story a message replies to, in the message's bubble, to the story's author."
+	},
+	"parts.chatMessage.storyUnavailable": {
+		"text": "Story unavailable",
+		"note": "In a message's bubble, in place of the story it replied to, once that story expired, was deleted or no longer shows to the reader."
+	},
 	"parts.comment.deleteComment.confirm": {
 		"text": "Delete this comment?",
 		"note": "A question asked before acting, with the matching .answer as its yes."
@@ -2481,6 +2493,10 @@
 		"note": "The button that sends this form."
 	},
 	"parts.storyMenu.report.title": "Report this story",
+	"parts.storyReply.reply.label": {
+		"text": "Send message",
+		"note": "A field over the foot of someone's story, as Instagram's: opens your conversation with them, what you send replying to the story."
+	},
 	"search.head.title.byQ": {
 		"text": "“{q}” on Grain",
 		"note": "The page's title, in a browser's tab and in search results. {q}: the words searched for."
@@ -3334,6 +3350,62 @@
 	"storyArchive.summary.noun.other": {
 		"text": "stories",
 		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"storyReply.bar.subtitle": {
+		"text": "Replying to their story",
+		"note": "Under the name over a conversation opened from Reply on someone's story: what is sent here replies to that story."
+	},
+	"storyReply.block.confirm": {
+		"text": "Block this account? They won't be able to message you, or see or interact with your galleries.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"storyReply.block.done": {
+		"text": "Blocked",
+		"note": "A button's words once its action is done."
+	},
+	"storyReply.block.label": {
+		"text": "Block",
+		"note": "A button that acts at once."
+	},
+	"storyReply.conversationOptions.label": {
+		"text": "Conversation options",
+		"note": "A menu's button."
+	},
+	"storyReply.copyText.label": {
+		"text": "Copy text",
+		"note": "A link or menu item."
+	},
+	"storyReply.head.title": {
+		"text": "Messages on Grain",
+		"note": "The page's title, in a browser's tab and in search results."
+	},
+	"storyReply.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"storyReply.noMessagesYetSay.empty": {
+		"text": "No messages yet. Say hi.",
+		"note": "Shown where a list has nothing in it."
+	},
+	"storyReply.sProfile.label": {
+		"text": "@{handle}'s profile",
+		"note": "A link or menu item. {handle}: an account's handle, without the @."
+	},
+	"storyReply.signIn": {
+		"text": "Sign in to message people",
+		"note": "Shown to someone signed out, with a sign-in button."
+	},
+	"storyReply.unsend.answer": {
+		"text": "Unsend",
+		"note": "The button that says yes to the question in the matching .confirm."
+	},
+	"storyReply.unsend.confirm": {
+		"text": "Unsend this message? It's removed for both of you.",
+		"note": "A question asked before acting, with the matching .answer as its yes."
+	},
+	"storyReply.unsend.label": {
+		"text": "Unsend",
+		"note": "A button that acts at once."
 	},
 	"wrapped.addSlideStory.confirm": {
 		"text": "Add this slide to your story?",

@@ -1097,14 +1097,133 @@
 				}
 			}
 		},
+		"storyReply": {
+			"description": "Reply over a story (a storyView in scope), to anyone but its author: their conversation as a sheet over the story, what is sent there replying to it",
+			"layout": {
+				"component": "Stack",
+				"props": {
+					"others": "creator.did"
+				},
+				"children": [
+					{
+						"component": "Link",
+						"props": {
+							"label": {
+								"$w": "parts.storyReply.reply.label"
+							},
+							"style": "field",
+							"open": {
+								"query": "social.grain.chat.getStoryReply",
+								"params": {
+									"story": {
+										"$": "uri"
+									}
+								},
+								"sheet": true
+							}
+						}
+					}
+				]
+			}
+		},
 		"chatMessage": {
-			"description": "A message in a conversation, in its bubble: its text, its links and mentions opening (from its facets, else found in it), and the gallery it shares, opening it",
+			"description": "A message in its bubble: the story it replies to, opening it (or Story unavailable), its text, its links and mentions opening, and the gallery it shares, opening it",
 			"layout": {
 				"component": "Stack",
 				"props": {
 					"gap": "xs"
 				},
 				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"when": "embed.story",
+							"gap": "xs"
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"mine": "embed.story.creator.did"
+								},
+								"children": [
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$w": "parts.chatMessage.repliedToYourStory"
+											},
+											"style": "muted"
+										}
+									}
+								]
+							},
+							{
+								"component": "Stack",
+								"props": {
+									"others": "embed.story.creator.did"
+								},
+								"children": [
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$w": "parts.chatMessage.repliedToTheirStory",
+												"name": {
+													"$": ["embed.story.creator.displayName", "embed.story.creator.handle"]
+												}
+											},
+											"style": "muted"
+										}
+									}
+								]
+							},
+							{
+								"component": "Image",
+								"props": {
+									"size": "story",
+									"src": {
+										"$": "embed.story.thumb"
+									},
+									"alt": {
+										"$": "embed.story.alt"
+									},
+									"aspectRatio": {
+										"$": "embed.story.aspectRatio"
+									},
+									"href": {
+										"$": "embed.uri"
+									}
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"unless": "embed.story"
+						},
+						"children": [
+							{
+								"component": "Text",
+								"props": {
+									"value": {
+										"$pick": [
+											{
+												"$": "embed.$type"
+											},
+											{
+												"social.grain.chat.defs#storyEmbedView": {
+													"$w": "parts.chatMessage.storyUnavailable"
+												}
+											}
+										]
+									},
+									"style": "muted"
+								}
+							}
+						]
+					},
 					{
 						"component": "RichText",
 						"props": {

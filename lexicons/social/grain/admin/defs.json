@@ -132,8 +132,8 @@
         },
         "embed": {
           "type": "union",
-          "refs": ["social.grain.chat.message#gallery"],
-          "description": "What it shared, as its record had it."
+          "refs": ["social.grain.chat.message#gallery", "social.grain.chat.message#story"],
+          "description": "What it shared, or the story it replied to, as its record had it."
         },
         "sentAt": { "type": "string", "format": "datetime" },
         "reported": {

@@ -57,6 +57,16 @@
 				"query": "social.grain.server.getSpaceSupport",
 				"params": {},
 				"mine": "params.actor"
+			},
+			{
+				"as": "chat",
+				"query": "social.grain.chat.getConvoAvailability",
+				"params": {
+					"member": {
+						"$": "params.actor"
+					}
+				},
+				"when": "me"
 			}
 		],
 		"layout": {
@@ -829,6 +839,22 @@
 												}
 											}
 										]
+									}
+								}
+							]
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": {
+									"$root": "joins.chat.canChat"
+								}
+							},
+							"children": [
+								{
+									"component": "Use",
+									"props": {
+										"part": "grain.social#storyReply"
 									}
 								}
 							]

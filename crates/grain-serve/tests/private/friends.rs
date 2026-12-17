@@ -789,3 +789,134 @@ async fn a_close_friends_story_s_clip_plays_from_its_space_to_those_on_the_list(
         .until("deleted", |b| b.deleted() == [guid.clone()])
         .await;
 }
+
+const STORY_REPLY: &str = "/xrpc/social.grain.chat.getStoryReply";
+const MESSAGES: &str = "/xrpc/social.grain.chat.getMessages";
+const MESSAGE: &str = "social.grain.chat.message";
+
+/// What `getStoryReply` answers `who` replying to the story `uri`.
+async fn reply_to(w: &World, who: &Person, uri: &str) -> Value {
+    w.ok(who, &format!("{STORY_REPLY}?story={}", q(uri))).await
+}
+
+/// The story `getStoryReply` answers `who` replying to `uri`, if it
+/// answers one: its URI.
+async fn replying(w: &World, who: &Person, uri: &str) -> Option<String> {
+    let out = reply_to(w, who, uri).await;
+    out["story"]["uri"].as_str().map(String::from)
+}
+
+/// A message replying to the story `uri`, saying `text`.
+fn reply(uri: &str, text: &str) -> Value {
+    let cid = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm";
+    let embed = json!({"$type": "social.grain.chat.message#story", "uri": uri, "cid": cid});
+    json!({"$type": MESSAGE, "text": text, "embed": embed, "createdAt": grain::keys::now_iso()})
+}
+
+/// The stories the messages of `convo` reply to as `who` reads them, the
+/// newest first: each the story's URI, and whether it shows to them.
+async fn replied(w: &World, who: &Person, convo: &str) -> Vec<(String, bool)> {
+    let out = w.ok(who, &format!("{MESSAGES}?convo={}", q(convo))).await;
+    let messages = out["messages"].as_array().unwrap().iter();
+    let stories =
+        messages.filter(|m| m["embed"]["$type"] == "social.grain.chat.defs#storyEmbedView");
+    stories
+        .map(|m| {
+            let embed = &m["embed"];
+            let shown = embed.get("story").is_some();
+            if shown {
+                assert_eq!(embed["story"]["uri"], embed["uri"], "{embed}");
+            }
+            (embed["uri"].as_str().unwrap().to_string(), shown)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_reply_to_a_story_shows_it_to_whom_it_still_shows() {
+    let w = world().await;
+    let (alice, bob, carol) = (w.person().await, w.person().await, w.person().await);
+    w.takes(&alice, "all").await;
+    let space = befriend(&w, &alice, &[&bob]).await;
+    let media = w.upload(&alice, png(), "image/png").await;
+    let friends_only = private_story(&w, &alice, &space, &media, 60 * 60).await;
+    let public = public_story(&w, &alice, 60 * 60);
+    let expired = public_story(&w, &alice, 2 * 24 * 60 * 60);
+
+    // What bob may reply to, as Reply opens it: alice's stories that stand
+    // and show to him; never one expired, nor to carol, on no list, alice's
+    // close friends' one, nor alice her own. Each says whether they may
+    // message alice, as availability does; what names no story is refused.
+    let replies = |uri: &str| Some(uri.to_string());
+    assert_eq!(
+        replying(&w, &bob, &friends_only).await,
+        replies(&friends_only)
+    );
+    assert_eq!(replying(&w, &bob, &public).await, replies(&public));
+    assert_eq!(replying(&w, &carol, &public).await, replies(&public));
+    assert_eq!(replying(&w, &carol, &friends_only).await, None);
+    assert_eq!(replying(&w, &bob, &expired).await, None);
+    let own = reply_to(&w, &alice, &public).await;
+    assert!(own.get("story").is_none(), "{own}");
+    assert_eq!(
+        (&own["canChat"], &own["reason"]),
+        (&json!(false), &json!("self"))
+    );
+    let to_alice = reply_to(&w, &bob, &public).await;
+    assert_eq!(to_alice["canChat"], true, "{to_alice}");
+    assert_eq!(to_alice["author"], alice.did.as_str());
+    assert!(to_alice.get("convo").is_none(), "{to_alice}");
+    let gallery = format!(
+        "at://{}/social.grain.gallery/{}",
+        alice.did,
+        grain::keys::tid()
+    );
+    let unknown = "at://nobody.test/social.grain.story/3l2fhtq5xwk2a".to_string();
+    for wrong in [gallery, unknown] {
+        let path = format!("{STORY_REPLY}?story={}", q(&wrong));
+        assert_eq!(w.get(&bob, &path).await.0, 400, "{wrong}");
+    }
+
+    // bob replies to each, in his conversation with alice: both see the
+    // stories that stand, and only alice the one expired, hers.
+    let theirs = w.start(&bob, &alice).await;
+    w.say(&bob, &theirs, "hi").await;
+    assert_eq!(reply_to(&w, &bob, &public).await["convo"]["convo"], theirs);
+    let to_friends = w.put(&bob, &theirs, reply(&friends_only, "so good")).await;
+    w.put(&bob, &theirs, reply(&public, "")).await;
+    w.put(&bob, &theirs, reply(&expired, "late")).await;
+    let all = |shown: [bool; 3]| {
+        let uris = [&expired, &public, &friends_only].map(|u| u.to_string());
+        uris.into_iter().zip(shown).collect::<Vec<_>>()
+    };
+    assert_eq!(replied(&w, &bob, &theirs).await, all([false, true, true]));
+    assert_eq!(replied(&w, &alice, &theirs).await, all([true, true, true]));
+    let pushes = w.pushed(&to_friends);
+    let to: Vec<&str> = pushes.iter().map(|p| p.0.as_str()).collect();
+    assert_eq!(to, [alice.did.as_str()]);
+    assert_eq!(pushes[0].1.body, "Replied to your story: so good");
+
+    // carol names alice's close friends' story in hers with alice: it never
+    // shows to her, though it does to alice, its author. A reply to
+    // another's story says so.
+    let hers = w.start(&carol, &alice).await;
+    w.say(&carol, &hers, "hey").await;
+    let named = w.put(&carol, &hers, reply(&friends_only, "")).await;
+    assert_eq!(
+        replied(&w, &carol, &hers).await,
+        [(friends_only.clone(), false)]
+    );
+    assert_eq!(
+        replied(&w, &alice, &hers).await,
+        [(friends_only.clone(), true)]
+    );
+    assert_eq!(w.pushed(&named)[0].1.body, "Replied to your story");
+    let bobs = format!("at://{}/social.grain.story/{}", bob.did, grain::keys::tid());
+    let elsewhere = w.put(&carol, &hers, reply(&bobs, "")).await;
+    assert_eq!(w.pushed(&elsewhere)[0].1.body, "Replied to a story");
+
+    // Off her list, bob no longer sees it in what he said of it.
+    unfriend(&w, &alice, &space, &bob).await;
+    assert_eq!(replied(&w, &bob, &theirs).await, all([false, true, false]));
+    assert_eq!(replying(&w, &bob, &friends_only).await, None);
+}

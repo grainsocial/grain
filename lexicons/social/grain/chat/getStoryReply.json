@@ -1,0 +1,59 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.chat.getStoryReply",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "The viewer's conversation with a story's author, to reply to the story, as a reply to a story goes to its author alone: getConvoAvailability's answer for the story's author, and the story, where the viewer may reply to it. Each message the viewer's client sends then replies to it (social.grain.chat.message#story), into their conversation, or one it starts as getConvoAvailability says. Requires auth.",
+      "parameters": {
+        "type": "params",
+        "required": ["story"],
+        "properties": {
+          "story": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "The story replied to: its at:// URI, or its at:space/ URI where it is in a private account's space or a close friends' (a storyView's uri)."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["author", "canChat"],
+          "properties": {
+            "author": {
+              "type": "string",
+              "format": "did",
+              "description": "The story's author, by its URI, whom the reply goes to."
+            },
+            "story": {
+              "type": "ref",
+              "ref": "social.grain.story.defs#storyView",
+              "description": "The story, where the viewer may reply to it: within its 24 hours, shown to them as getStory answers it, and not theirs. Absent otherwise."
+            },
+            "canChat": {
+              "type": "boolean",
+              "description": "Whether the viewer can message the story's author, as getConvoAvailability answers it."
+            },
+            "reason": {
+              "type": "string",
+              "description": "Why not, where canChat is false, as getConvoAvailability says it.",
+              "knownValues": ["self", "blocked", "notAccepted", "noSpaces"]
+            },
+            "convo": {
+              "type": "ref",
+              "ref": "social.grain.chat.defs#convoView",
+              "description": "Their conversation, where they have one, as getConvoAvailability answers it."
+            },
+            "moderation": {
+              "type": "string",
+              "format": "did",
+              "description": "Grain's moderation account, which a conversation's starter names a member writing and not reading, as getConvoAvailability answers it."
+            }
+          }
+        }
+      }
+    }
+  }
+}

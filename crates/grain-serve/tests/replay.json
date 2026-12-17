@@ -7995,5 +7995,15 @@
     "call": "GET /xrpc/social.grain.group.getFounderAdmission",
     "from": "next: Groups where the account is eligible, its admission join (views/grain-groups.json)",
     "status": 501
+  },
+  {
+    "answer": {
+      "error": "UpstreamFailure",
+      "message": "finding did:plc:alice's PDS: did:plc:alice: no one's DID"
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.chat.getStoryReply?story=at://did:plc:alice/social.grain.story/s1",
+    "from": "next: Reply on someone's story, their conversation as a sheet over it (parts/grain.social.json's storyReply, views/grain-story-reply.json); here alice has no PDS to ask whether she takes messages",
+    "status": 502
   }
 ]

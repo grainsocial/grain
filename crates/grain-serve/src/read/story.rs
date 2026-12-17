@@ -223,25 +223,29 @@ pub fn clip_story(r: &Reader, uri: &str) -> rusqlite::Result<Option<Row<Story>>>
     Ok(rows.into_iter().next())
 }
 
-/// `social.grain.story.getStory`: the story, labels and all, expired or
-/// not; nothing where there is none to show or an admin took it down. One
-/// in a private account's space or a close friends', by its `at:space/`
-/// URI, only to those who see it.
-pub fn get_story(r: &Reader, p: &Params) -> Result<Value, Failure> {
-    let uri = r.record_uri(p, "story")?;
-    let story = match space_story(&uri) {
+/// The story at `uri` as the viewer sees it, as `getStory` answers it:
+/// labels and all, expired or not; none where there is none to show or an
+/// admin took it down. One in a private account's space or a close
+/// friends', by its `at:space/` URI, only to those who see it.
+pub fn story_view(r: &Reader, uri: &str) -> rusqlite::Result<Option<Value>> {
+    Ok(match space_story(uri) {
         Some((kind, account, rkey)) => {
             let found = params![account, r.viewer, rkey];
             let rows = private_rows(r, &private_story_sql(kind), found)?;
             r.private_stories(kind, rows)?.pop()
         }
         None => {
-            let rows = r.rows::<Story>(&story_sql(), [&uri])?;
+            let rows = r.rows::<Story>(&story_sql(), [uri])?;
             r.stories(rows)?.pop()
         }
-    };
+    })
+}
+
+/// `social.grain.story.getStory`: the story, as [`story_view`] has it.
+pub fn get_story(r: &Reader, p: &Params) -> Result<Value, Failure> {
+    let uri = r.record_uri(p, "story")?;
     let mut answer = json!({});
-    put(&mut answer, "story", story);
+    put(&mut answer, "story", story_view(r, &uri)?);
     Ok(answer)
 }
 

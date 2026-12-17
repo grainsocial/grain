@@ -17,6 +17,10 @@
 //!   serving spaces, [`crate::spaces::support`]), their conversation, the
 //!   oldest should each have started one, and Grain's moderation account,
 //!   for the client to name a writer in one it starts;
+//! - [`STORY_REPLY`], `social.grain.chat.getStoryReply`: the same for a
+//!   story's author, with the story where the viewer may reply to it
+//!   ([`read::reply_story`]), for the client to attach to what it sends
+//!   there (`social.grain.chat.message#story`);
 //! - [`UPDATE_READ`], `social.grain.chat.updateRead`: a conversation marked
 //!   read by the viewer, up to now, kept for them alone;
 //! - [`LEAVE`], `social.grain.chat.leaveConvo`: a conversation left by the
@@ -47,6 +51,7 @@ use std::sync::Arc;
 pub const KIND: &str = "social.grain.chat.convo";
 
 pub const AVAILABILITY: &str = "social.grain.chat.getConvoAvailability";
+pub const STORY_REPLY: &str = "social.grain.chat.getStoryReply";
 pub const UPDATE_READ: &str = "social.grain.chat.updateRead";
 pub const LEAVE: &str = "social.grain.chat.leaveConvo";
 pub const MUTE: &str = "social.grain.chat.muteConvo";
@@ -55,13 +60,15 @@ pub const UNMUTE: &str = "social.grain.chat.unmuteConvo";
 /// The longest `convo` the procedures take, as their lexicons bound it.
 const MOST_CONVO_BYTES: usize = 2048;
 
-/// `router` with `getConvoAvailability` and the procedures.
+/// `router` with `getConvoAvailability`, `getStoryReply` and the
+/// procedures.
 pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
     router
         .route(
             &format!("/xrpc/{AVAILABILITY}"),
             get(get_convo_availability),
         )
+        .route(&format!("/xrpc/{STORY_REPLY}"), get(get_story_reply))
         .route(&format!("/xrpc/{UPDATE_READ}"), post(update_read))
         .route(&format!("/xrpc/{LEAVE}"), post(leave_convo))
         .route(&format!("/xrpc/{MUTE}"), post(mute_convo))
@@ -98,23 +105,14 @@ async fn serves_spaces(app: &App, did: &str) -> Result<bool, Failure> {
     Ok(crate::spaces::support(app, &pds, false).await?.supported)
 }
 
-/// `social.grain.chat.getConvoAvailability`.
-pub async fn get_convo_availability(
-    State(app): State<Arc<App>>,
-    headers: HeaderMap,
-    uri: Uri,
-) -> Result<Json<Value>, Failure> {
-    let index = index(&app)?;
-    let viewer = crate::viewer::viewer(&app, &headers, AVAILABILITY).await?;
-    let viewer = viewer.ok_or_else(Failure::authentication_required)?;
-    crate::viewer::unshared();
-    let params = crate::read::checked(AVAILABILITY, &uri)?;
-    let member = params.required("member")?.to_string();
-    let standing =
-        index.read(|db| read::availability::standing(&reader(&app, db, &viewer), &viewer, &member));
+/// Whether `viewer` can message `member`, as
+/// `social.grain.chat.getConvoAvailability` answers it.
+async fn availability(app: &App, viewer: &str, member: &str) -> Result<Value, Failure> {
+    let standing = index(app)?
+        .read(|db| read::availability::standing(&reader(app, db, viewer), viewer, member));
     let (mut reason, convo) = standing?;
     if reason.is_none()
-        && !(serves_spaces(&app, &viewer).await? && serves_spaces(&app, &member).await?)
+        && !(serves_spaces(app, viewer).await? && serves_spaces(app, member).await?)
     {
         reason = Some("noSpaces");
     }
@@ -127,6 +125,51 @@ pub async fn get_convo_availability(
     }
     if let Some(moderation) = &app.moderation {
         out["moderation"] = moderation.as_str().into();
+    }
+    Ok(out)
+}
+
+/// The signed-in viewer of `lxm`, a query of conversations.
+async fn signed_in(app: &App, headers: &HeaderMap, lxm: &str) -> Result<String, Failure> {
+    index(app)?;
+    let viewer = crate::viewer::viewer(app, headers, lxm).await?;
+    let viewer = viewer.ok_or_else(Failure::authentication_required)?;
+    crate::viewer::unshared();
+    Ok(viewer)
+}
+
+/// `social.grain.chat.getConvoAvailability`.
+pub async fn get_convo_availability(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Result<Json<Value>, Failure> {
+    let viewer = signed_in(&app, &headers, AVAILABILITY).await?;
+    let params = crate::read::checked(AVAILABILITY, &uri)?;
+    let member = params.required("member")?;
+    Ok(Json(availability(&app, &viewer, member).await?))
+}
+
+/// `social.grain.chat.getStoryReply`: availability for the story's author,
+/// and the story where the viewer may reply to it
+/// ([`read::reply_story`]).
+pub async fn get_story_reply(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Result<Json<Value>, Failure> {
+    let viewer = signed_in(&app, &headers, STORY_REPLY).await?;
+    let params = crate::read::checked(STORY_REPLY, &uri)?;
+    let story = params.required("story")?;
+    let found =
+        index(&app)?.read(|db| read::reply_story(&reader(&app, db, &viewer), &viewer, story));
+    let (author, story) = found?;
+    let author = author.filter(|a| a.starts_with("did:"));
+    let author = author.ok_or_else(|| Failure::invalid("story is no story's URI"))?;
+    let mut out = availability(&app, &viewer, &author).await?;
+    out["author"] = author.into();
+    if let Some(story) = story {
+        out["story"] = story;
     }
     Ok(Json(out))
 }

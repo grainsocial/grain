@@ -23,8 +23,8 @@
           },
           "embed": {
             "type": "union",
-            "refs": ["#gallery"],
-            "description": "Something on Grain the message shares."
+            "refs": ["#gallery", "#story"],
+            "description": "Something on Grain the message shares, or the story it replies to."
           },
           "createdAt": {
             "type": "string",
@@ -41,6 +41,23 @@
         "gallery": {
           "type": "ref",
           "ref": "com.atproto.repo.strongRef"
+        }
+      }
+    },
+    "story": {
+      "type": "object",
+      "description": "A story the message replies to, as a reply to a story goes to its author alone: the story by its record's URI and the version replied to, as a strong ref names a record, its URI an at:space/ one where the story is in a permissioned space (a private account's, or its close friends'), which no at-uri names.",
+      "required": ["uri"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "The story's record: its at:// URI where it is public, else its at:space/ URI (a storyView's uri)."
+        },
+        "cid": {
+          "type": "string",
+          "format": "cid",
+          "description": "The version of the story replied to (a storyView's cid)."
         }
       }
     }

@@ -196,6 +196,28 @@ hears: Unsend, in a message's menu on one's own, does so in Grain's views
 (HUD's Action `delete` of an `at:space/` URI, then `refreshRecords`), so it
 is gone for both.
 
+### Replying to a story
+
+As Instagram's replies to a story, a story offers Reply to anyone but its
+author who can message them (`grain.social#storyReply`, over each story in
+the stories and the archive, gated by `getConvoAvailability`). It opens
+`social.grain.chat.getStoryReply` as a sheet over the story: availability
+for the story's author (`author`), and the story where the viewer may reply
+to it (within its 24 hours, shown to them as `getStory` answers it, not
+theirs). Its view (`grain-story-reply.json`) is the conversation with the
+author, started by the first reply where there is none, each message sent
+there carrying the story (`social.grain.chat.message#story`, its `uri`, an
+`at:space/` one for a private account's or a close friends' story, and
+`cid`). A view of its own, as HUD's `Messages` `send` writes every field
+its record names, so a box cannot attach the story only sometimes.
+
+grain-serve draws the story in `messageView.embed`
+(`#storyEmbedView`) only to a reader who may still see it, by `getStory`'s
+rules (a close friends' story never reaches anyone off the list), and, but
+to its author, within its 24 hours; otherwise its `story` is absent, and
+the bubble says "Story unavailable". Its push says "Replied to your story"
+to the story's author.
+
 ## Moderation
 
 As Bluesky's DMs and atproto's Moderating Spaces guide have it: a member

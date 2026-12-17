@@ -253,7 +253,7 @@ impl World {
     /// `who` starts a conversation with `with`, as the clients do: the
     /// space at their PDS, naming `with` and grain-serve its members. Its
     /// space.
-    async fn start(&self, who: &Person, with: &Person) -> String {
+    pub(crate) async fn start(&self, who: &Person, with: &Person) -> String {
         let policy = json!({"$type": "com.atproto.memberspace.policy", "publishPolicy": true, "publishMembers": true});
         let made = json!({"spaceType": "social.grain.chat.convo", "policy": policy});
         let made = self
@@ -292,7 +292,7 @@ impl World {
     /// three seconds the reference PDS allows, and the PDS every test
     /// running shares is now and then slower. So it is told again, as the
     /// writer's next refresh would tell it, at most five times.
-    async fn say(&self, who: &Person, space: &str, text: &str) -> String {
+    pub(crate) async fn say(&self, who: &Person, space: &str, text: &str) -> String {
         const TELLS: u64 = 5;
         let uri = self.write(who, space, text).await;
         for tried in 1..=TELLS {
@@ -345,7 +345,7 @@ impl World {
     }
 
     /// `who`'s `chatPref` set to take messages from `from`.
-    async fn takes(&self, who: &Person, from: &str) {
+    pub(crate) async fn takes(&self, who: &Person, from: &str) {
         let pref = json!({"$type": "social.grain.actor.defs#chatPref", "allowIncoming": from});
         let (status, out) = self
             .post(who, SET_PREFERENCE, json!({"preference": pref}))
@@ -387,7 +387,7 @@ impl World {
 
     /// `who` writes `record` into `space` at their PDS, unchecked, as
     /// another app could: its URI, grain-serve told of it.
-    async fn put(&self, who: &Person, space: &str, record: Value) -> String {
+    pub(crate) async fn put(&self, who: &Person, space: &str, record: Value) -> String {
         let input = json!({"space": space, "repo": who.did, "collection": MESSAGE, "record": record, "validate": false});
         let made = self
             .at_pds(who, "com.atproto.space.createRecord", input)
@@ -408,7 +408,7 @@ impl World {
     }
 
     /// What `uri`, a message, pushes, to whom.
-    fn pushed(&self, uri: &str) -> Vec<(String, grain_serve::push::Message)> {
+    pub(crate) fn pushed(&self, uri: &str) -> Vec<(String, grain_serve::push::Message)> {
         let found = self
             .index
             .read(|db| grain_serve::push::send::pushes(db, uri));
