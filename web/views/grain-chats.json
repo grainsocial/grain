@@ -15,8 +15,7 @@
 	"signIn": {
 		"$w": "chats.signIn"
 	},
-	"origins": ["https://cdn.grain.social", "https://grain.social"],
-	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "convos",
 		"cursor": "cursor",

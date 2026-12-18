@@ -5,8 +5,7 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "The accounts an account follows on Grain, each opening its Grain page (params: { actor: a DID or handle })",
-	"origins": ["https://cdn.grain.social", "https://grain.social"],
-	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "items",
 		"cursor": "cursor",

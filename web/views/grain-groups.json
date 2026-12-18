@@ -6,7 +6,6 @@
 	"service": "did:web:grain.social#grain_appview",
 	"description": "Grain's Groups: what a group is, the groups worth browsing, and Start a group with Grain's admission for an account it vouches for (no params)",
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
-	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
 	"measure": "wide",
 	"query": {
 		"items": "groups",

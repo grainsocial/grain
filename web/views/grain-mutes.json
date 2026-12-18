@@ -5,8 +5,7 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "The accounts you muted on Grain, each unmuted in place (no params; signed in)",
-	"origins": ["https://cdn.grain.social", "https://grain.social"],
-	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "items",
 		"cursor": "cursor",

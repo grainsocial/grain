@@ -8,8 +8,7 @@
 	"signIn": {
 		"$w": "closeFriends.signIn"
 	},
-	"origins": ["https://cdn.grain.social", "https://grain.social"],
-	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
+	"origins": ["https://cdn.grain.social"],
 	"parts": {
 		"candidate": {
 			"description": "An account the list may hold, a follower or one a search found: face, name and bio, and Add, or Remove where it is on the list (viewer.closeFriend). Add makes the space the first time.",

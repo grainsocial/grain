@@ -1,8 +1,11 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.53.0/schemas/json/app.json",
-	"hud": ">=0.54.0-main.20261218020617.67a0b3d6e444",
+	"hud": ">=0.54.0-main.20261218022723.f9b8cccb998b",
 	"domain": "grain.social",
 	"name": "Grain",
+	"images": {
+		"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }]
+	},
 	"head": {
 		"siteName": { "$w": "shell.head.siteName" },
 		"title": { "$w": "shell.head.title" },

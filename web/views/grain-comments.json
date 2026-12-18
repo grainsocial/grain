@@ -5,8 +5,7 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "The comments on a Grain gallery or story, oldest first, with a way to add one and reply, written in its space where it has one (params: { subject: its at-uri })",
-	"origins": ["https://cdn.grain.social", "https://grain.social"],
-	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
+	"origins": ["https://cdn.grain.social"],
 	"query": {
 		"items": "comments",
 		"cursor": "cursor",

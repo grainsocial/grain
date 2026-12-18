@@ -5,8 +5,7 @@
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
 	"description": "Grain galleries matching a search, with the field to search again and Accounts, groups with them, beside them (params: { q })",
-	"origins": ["https://cdn.grain.social", "https://grain.social"],
-	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
+	"origins": ["https://cdn.grain.social"],
 	"measure": "wide",
 	"query": {
 		"items": "items",

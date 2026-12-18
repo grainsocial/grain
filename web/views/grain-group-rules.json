@@ -6,7 +6,6 @@
 	"service": "did:web:grain.social#grain_appview",
 	"description": "A group's rules, numbered, as its members read them, opened as a sheet from its profile (params: { group: a group's DID or handle })",
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
-	"fallbacks": [{ "from": "https://cdn.grain.social/", "to": "https://grain.social/img/" }],
 	"query": {
 		"layout": {
 			"component": "Stack",
