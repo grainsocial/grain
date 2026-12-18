@@ -946,11 +946,8 @@ impl Index {
         let db = self.db.lock().unwrap();
         let (mut sampled, mut counts) = (Vec::new(), Vec::new());
         for &(collection, table) in records::COLLECTIONS {
-            let count: i64 = db.query_row(
-                &format!("SELECT count(*) FROM {table} WHERE did = ?1"),
-                [did],
-                |r| r.get(0),
-            )?;
+            let sql = format!("SELECT count(*) FROM {table} WHERE did = ?1");
+            let count: i64 = db.query_row(&sql, [did], |r| r.get(0))?;
             if count == 0 {
                 continue;
             }
@@ -959,16 +956,50 @@ impl Index {
                 "SELECT * FROM {table} WHERE did = ?1 ORDER BY indexed_at DESC, uri DESC LIMIT ?2"
             );
             let mut stmt = db.prepare_cached(&sql)?;
-            let rows = stmt.query_map(params![did, each as i64], |r| {
-                Ok(Sampled {
-                    collection,
-                    uri: r.get("uri")?,
-                    cid: r.get("cid")?,
-                    indexed_at: r.get("indexed_at")?,
-                    value: records::value(collection, r)?,
-                })
-            })?;
+            let rows = stmt.query_map(params![did, each as i64], |r| sampled_row(collection, r))?;
             sampled.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
+        }
+        Ok((sampled, counts))
+    }
+
+    /// The newest `each` records of each collection `did` wrote in private
+    /// accounts' spaces, any account's, by their `at:space/` URIs, each with
+    /// the labels of Grain's standing on it ([`private_standing`]), and how
+    /// many it holds of each collection it holds any of.
+    pub fn private_records_of(
+        &self,
+        did: &str,
+        each: usize,
+    ) -> rusqlite::Result<(Vec<PrivateSampled>, Vec<PrivateCount>)> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare_cached(
+            "SELECT collection, count(*) FROM private_record WHERE did = ?1
+             GROUP BY collection ORDER BY collection",
+        )?;
+        let counts = stmt
+            .query_map([did], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let sql = format!(
+            "SELECT uri, collection, cid, value, created_at FROM (
+               SELECT {uri} AS uri, r.collection, r.cid, r.value, r.created_at,
+                 row_number() OVER (PARTITION BY r.collection
+                   ORDER BY r.created_at DESC, r.rkey DESC) AS n
+               FROM private_record r WHERE r.did = ?1)
+             WHERE n <= ?2 ORDER BY collection, created_at DESC, uri DESC",
+            uri = super::private::record_uri("r"),
+        );
+        let mut stmt = db.prepare_cached(&sql)?;
+        let rows = stmt.query_map(params![did, each as i64], private_sampled)?;
+        let mut sampled = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        let sql = format!(
+            "SELECT l.val, l.cts FROM private_content_label l WHERE l.uri = ?1 AND {}
+             ORDER BY l.cts, l.val",
+            private_standing("l")
+        );
+        let mut stmt = db.prepare_cached(&sql)?;
+        for record in &mut sampled {
+            let labels = stmt.query_map([&record.uri], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            record.labels = labels.collect::<rusqlite::Result<_>>()?;
         }
         Ok((sampled, counts))
     }
@@ -976,6 +1007,10 @@ impl Index {
 
 /// How many records of a collection an account has.
 pub type Count = (&'static str, i64);
+
+/// How many records of a collection an account has in private accounts'
+/// spaces.
+pub type PrivateCount = (String, i64);
 
 /// A record of an account's, as [`Index::records_of`] samples them.
 #[derive(Debug, Clone, PartialEq)]
@@ -985,4 +1020,42 @@ pub struct Sampled {
     pub cid: String,
     pub indexed_at: String,
     pub value: Value,
+}
+
+/// A record of an account's in a private account's space, as
+/// [`Index::private_records_of`] samples them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PrivateSampled {
+    /// Its `at:space/` URI.
+    pub uri: String,
+    pub collection: String,
+    pub cid: String,
+    pub value: Value,
+    pub created_at: String,
+    /// Grain's labels standing on it: each its value and when given.
+    pub labels: Vec<(String, String)>,
+}
+
+/// A row of [`Index::private_records_of`]'s sample, its labels yet to read.
+fn private_sampled(r: &rusqlite::Row) -> rusqlite::Result<PrivateSampled> {
+    let value: String = r.get(3)?;
+    Ok(PrivateSampled {
+        uri: r.get(0)?,
+        collection: r.get(1)?,
+        cid: r.get(2)?,
+        value: serde_json::from_str(&value).unwrap_or(Value::Null),
+        created_at: r.get(4)?,
+        labels: Vec::new(),
+    })
+}
+
+/// A row of [`Index::records_of`]'s sample of `collection`.
+fn sampled_row(collection: &'static str, r: &rusqlite::Row) -> rusqlite::Result<Sampled> {
+    Ok(Sampled {
+        collection,
+        uri: r.get("uri")?,
+        cid: r.get("cid")?,
+        indexed_at: r.get("indexed_at")?,
+        value: records::value(collection, r)?,
+    })
 }

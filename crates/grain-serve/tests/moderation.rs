@@ -1371,3 +1371,75 @@ async fn a_labeler_followed_shows_to_an_admin_and_never_overrules_one() {
         .collect();
     assert_eq!(vals, [(json!(AUD), json!("!takedown"))]);
 }
+
+#[tokio::test]
+async fn an_accounts_records_in_private_spaces_are_seen_with_their_labels() {
+    let w = world().await;
+    let (_, none) = w.get(&w.admin, &format!("{SUBJECT}?did={BOB}")).await;
+    assert_eq!(
+        (&none["privateRecords"], &none["privateCounts"]),
+        (&json!([]), &json!([]))
+    );
+    // Bob's story in Carol's private account's space, self-labelled, which
+    // Grain's classifier labelled nudity and porn, then took porn back.
+    let story = json!({"$type": "social.grain.story", "createdAt": NOW,
+        "labels": {"$type": "com.atproto.label.defs#selfLabels", "values": [{"val": "sexual"}]}});
+    let uri =
+        format!("at:space/{CAROL}/social.grain.actor.private/self/{BOB}/social.grain.story/s1");
+    w.index
+        .read(|db| {
+            db.execute(
+                "INSERT INTO private_record (account, did, collection, rkey, cid, value, created_at)
+                 VALUES (?1, ?2, 'social.grain.story', 's1', ?3, ?4, ?5)",
+                rusqlite::params![CAROL, BOB, cid(&uri), story.to_string(), NOW],
+            )?;
+            // An older one, unlabelled.
+            db.execute(
+                "INSERT INTO private_record (account, did, collection, rkey, cid, value, created_at)
+                 VALUES (?1, ?2, 'social.grain.story', 's0', ?3, '{}', '2026-10-30T12:00:00.000Z')",
+                rusqlite::params![CAROL, BOB, cid("s0")],
+            )?;
+            for (val, neg, cts) in [
+                ("nudity", 0, NOW),
+                ("porn", 0, NOW),
+                ("porn", 1, "2026-10-31T12:01:00.000Z"),
+            ] {
+                db.execute(
+                    "INSERT INTO private_content_label (account, uri, val, neg, cts, reason)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 'story-nsfw')",
+                    rusqlite::params![CAROL, uri, val, neg, cts],
+                )?;
+            }
+            Ok::<_, rusqlite::Error>(())
+        })
+        .unwrap();
+
+    let (code, out) = w.get(&w.admin, &format!("{SUBJECT}?did={BOB}")).await;
+    assert_eq!(code, 200, "{out}");
+    assert_eq!(out["records"], json!([]), "a private record is not public");
+    assert_eq!(
+        out["privateCounts"],
+        json!([{"collection": "social.grain.story", "count": 2}])
+    );
+    let records = out["privateRecords"].as_array().unwrap();
+    assert_eq!(records.len(), 2, "{out}");
+    assert_eq!(records[1]["value"], json!({}));
+    assert!(records[1].get("labels").is_none(), "{out}");
+    let record = &records[0];
+    assert_eq!(record["uri"], uri);
+    assert_eq!(record["did"], BOB);
+    assert_eq!(record["collection"], "social.grain.story");
+    assert_eq!(record["cid"], cid(&uri));
+    assert_eq!(record["value"], story);
+    assert_eq!(record["indexedAt"], NOW);
+    let labels = record["labels"].as_array().unwrap();
+    let vals: Vec<(&str, &str)> = labels
+        .iter()
+        .map(|l| (l["val"].as_str().unwrap(), l["src"].as_str().unwrap()))
+        .collect();
+    assert_eq!(vals, [("nudity", AUD)], "a negated label does not stand");
+    assert_eq!(labels[0]["uri"], uri);
+    // Carol, whose space it is, wrote none of it.
+    let (_, carol) = w.get(&w.admin, &format!("{SUBJECT}?did={CAROL}")).await;
+    assert_eq!(carol["privateRecords"], json!([]));
+}

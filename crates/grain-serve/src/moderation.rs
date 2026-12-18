@@ -884,10 +884,8 @@ pub async fn get_review_subject(
     let index = index(&app)?;
     admin(&app, &headers, GET_SUBJECT).await?;
     let params = params(GET_SUBJECT, &uri)?;
+    // The lexicon's did format, which params checks, holds it a DID.
     let did = params.required("did")?;
-    if !atproto::syntax::is_did(did) {
-        return Err(Failure::invalid("did must be a valid did"));
-    }
     let mut labels = index.labels_on(did)?;
     labels.extend(index.network_labels_on(did)?);
     let (sampled, counts) = index.records_of(did, SAMPLED)?;
@@ -917,10 +915,45 @@ pub async fn get_review_subject(
         .iter()
         .map(|(collection, count)| json!({"collection": collection, "count": count}))
         .collect();
+    let src = app.did.as_deref().unwrap_or_default();
+    let (private, private_counts) = index.private_records_of(did, SAMPLED)?;
+    let private: Vec<Value> = private
+        .iter()
+        .map(|r| {
+            let mut view = json!({
+                "uri": r.uri,
+                "cid": r.cid,
+                "did": did,
+                "collection": r.collection,
+                "value": r.value,
+                "indexedAt": r.created_at,
+            });
+            if !r.labels.is_empty() {
+                let on = r.labels.iter().map(|(val, cts)| {
+                    label_view(&Label {
+                        src: src.into(),
+                        uri: r.uri.clone(),
+                        val: val.clone(),
+                        neg: false,
+                        cts: cts.clone(),
+                        exp: None,
+                    })
+                });
+                view["labels"] = on.collect::<Vec<_>>().into();
+            }
+            view
+        })
+        .collect();
+    let private_counts: Vec<Value> = private_counts
+        .iter()
+        .map(|(collection, count)| json!({"collection": collection, "count": count}))
+        .collect();
     let mut out = json!({
         "did": did,
         "records": records,
         "counts": counts,
+        "privateRecords": private,
+        "privateCounts": private_counts,
         "labels": labels.iter().map(label_view).collect::<Vec<_>>(),
         "reports": index.reports_on(did)?.iter().map(report_view).collect::<Vec<_>>(),
         "childSafety": index.child_safety(did)?,

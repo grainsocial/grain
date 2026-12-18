@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Everything needed to judge one account: its status, the labels on it and on its records, the reports against them, a sample of its records and how many it has of each kind. Requires an admin session.",
+      "description": "Everything needed to judge one account: its status, the labels on it and on its records, the reports against them, a sample of its records, public and in private accounts' spaces, and how many it has of each kind. Requires an admin session.",
       "parameters": {
         "type": "params",
         "required": ["did"],
@@ -27,6 +27,16 @@
             "counts": {
               "type": "array",
               "items": { "type": "ref", "ref": "social.grain.admin.defs#collectionCount" }
+            },
+            "privateRecords": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.admin.defs#recordView" },
+              "description": "The newest few of each collection the account wrote in private accounts' spaces, any account's: each by its at:space/ URI, as reports and labels name it, with the labels Grain's classifiers give standing on it; indexedAt is when it was made."
+            },
+            "privateCounts": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.admin.defs#collectionCount" },
+              "description": "How many records of each collection the account has in private accounts' spaces."
             },
             "labels": {
               "type": "array",

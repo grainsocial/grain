@@ -45,7 +45,15 @@ pub const REPORT_FIELDS: &[&str] = &[
 
 /// What a tool says of an account with a child-safety report or label
 /// ([`REPORT_FIELDS`] of each report).
-pub const ACCOUNT_FIELDS: &[&str] = &["did", "handle", "status", "counts", "labels", "childSafety"];
+pub const ACCOUNT_FIELDS: &[&str] = &[
+    "did",
+    "handle",
+    "status",
+    "counts",
+    "privateCounts",
+    "labels",
+    "childSafety",
+];
 
 /// What a tool says of an automatic action that concerns the safety of a
 /// child, a known-CSAM match's hold or any on an account with a
@@ -490,7 +498,7 @@ impl Server {
     }
 
     #[tool(
-        description = "As an admin, an account's moderation whole: whether it is taken down, the labels on it and its records, every report about them, and its newest records of each kind with their counts. For an account with a child-safety report or label (childSafety true), only its ids, status, counts and labels, and its reports' ids and dates: its records and any report's text are never shown to a model, and it is for a person to review with the grain command line."
+        description = "As an admin, an account's moderation whole: whether it is taken down, the labels on it and its records, every report about them, its newest records of each kind with their counts, and likewise its records in private accounts' spaces (privateRecords, privateCounts), each by its at:space/ URI with the labels Grain's classifiers give standing on it. For an account with a child-safety report or label (childSafety true), only its ids, status, counts and labels, and its reports' ids and dates: its records, public or private, and any report's text are never shown to a model, and it is for a person to review with the grain command line."
     )]
     async fn account(
         &self,
@@ -596,14 +604,20 @@ mod tests {
     fn an_account_with_child_safety_is_shown_without_its_records() {
         let found = json!({"did": "did:plc:b", "handle": "b.test", "status": "active",
             "counts": [{"collection": "social.grain.gallery", "count": 1}],
+            "privateCounts": [{"collection": "social.grain.story", "count": 1}],
             "labels": [{"val": "csae"}], "childSafety": true,
-            "records": [{"value": {"title": SECRET}}], "reports": [csae_report()]});
+            "records": [{"value": {"title": SECRET}}],
+            "privateRecords": [{"uri": "at:space/did:plc:a/social.grain.actor.private/self/did:plc:b/social.grain.story/s1",
+                "value": {"text": SECRET}}],
+            "reports": [csae_report()]});
         let shown = shown_account(&found);
         assert!(!shown.to_string().contains(SECRET), "{shown}");
         assert_eq!(shown["reports"][0]["id"], 3);
         assert_eq!(shown["counts"], found["counts"]);
+        assert_eq!(shown["privateCounts"], found["privateCounts"]);
         assert_eq!(shown["withheld"], HUMAN);
         assert!(shown.get("records").is_none());
+        assert!(shown.get("privateRecords").is_none());
         // An answer that does not say is taken to have it.
         let unsaid = json!({"did": "did:plc:b", "records": [{"value": {"title": SECRET}}]});
         assert!(!shown_account(&unsaid).to_string().contains(SECRET));
