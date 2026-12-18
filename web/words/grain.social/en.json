@@ -935,6 +935,10 @@
 		"text": "places",
 		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
 	},
+	"feed.addCloseFriends.label": {
+		"text": "Add close friends ›",
+		"note": "A link on Home's card introducing close friends, opening Settings → Close friends."
+	},
 	"feed.addPicture.label": "Add a profile photo ›",
 	"feed.blockAccount.confirm": {
 		"text": "Block this account? They won't be able to see or interact with your galleries.",
@@ -1112,6 +1116,14 @@
 	"feed.list.first.label": {
 		"text": "Your story",
 		"note": "Under your own face at the start of the stories row: add to your story."
+	},
+	"feed.list.items.closeFriendsHere.text": {
+		"text": "Share stories with just the people you choose.",
+		"note": "Under the title of Home's card introducing close friends: what they are for."
+	},
+	"feed.list.items.closeFriendsHere.title": {
+		"text": "Close friends are here",
+		"note": "The title of Home's card introducing close friends, as \"Groups are here\" introduced groups."
 	},
 	"feed.list.items.groupsHere.text": "Share galleries with your camera club, crew or class.",
 	"feed.list.items.groupsHere.title": "Groups are here",
