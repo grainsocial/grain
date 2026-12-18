@@ -249,7 +249,12 @@ blocking the other, taking messages from them, and their PDS serving
 spaces. One whose PDS is not found is left out. grain-serve reads each
 source from its own index, as many again as asked, each account's PDS from
 its document as the resolver keeps it (a fresh read of each took seconds),
-and asks at most sixteen at once. Each target has its `actor` (`profileView`) and, where they
+and whether each PDS serves spaces once, as last found however long ago,
+asking again in the background where that has lapsed (asking one takes a
+second or more, and a no lasts five minutes, so each sheet opened asked
+most again); a PDS never asked is asked then, for at most 1.5 seconds, and
+its accounts left out where it has not answered. Each target has its
+`actor` (`profileView`) and, where they
 have one, their conversation (`convo`, the oldest of one to one, as
 availability answers it). The sheet is HUD's `Share` (`grain-share.json`):
 Send writes one message to each person picked, the line written as its

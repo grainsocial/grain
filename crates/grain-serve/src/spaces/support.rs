@@ -147,6 +147,50 @@ pub async fn support(app: &App, pds: &str, force: bool) -> Result<Support, Failu
     Ok(found)
 }
 
+/// The PDSes asked again in the background now, so each is asked once.
+static ASKING: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// `pds` asked again in the background, and kept, unless it is being.
+fn ask_again(app: &std::sync::Arc<App>, pds: &str) -> Option<tokio::task::JoinHandle<bool>> {
+    if !ASKING.lock().unwrap().insert(pds.to_string()) {
+        return None;
+    }
+    let (app, pds) = (app.clone(), pds.to_string());
+    Some(tokio::spawn(async move {
+        let found = support(&app, &pds, true).await.map(|s| s.supported);
+        ASKING.lock().unwrap().remove(&pds);
+        found.unwrap_or(false)
+    }))
+}
+
+/// Whether `pds` serves spaces, for a read of many accounts at once: as
+/// last found however long ago, asked again in the background where that
+/// has lapsed; where nothing was ever found, asked now for at most `wait`,
+/// none where it has not answered by then (still asked, and kept). Asking
+/// a PDS takes a second or more, and a no lasts five minutes, so each
+/// Share opened asked most of its accounts' PDSes again.
+pub async fn kept_support(
+    app: &std::sync::Arc<App>,
+    pds: &str,
+    wait: std::time::Duration,
+) -> Result<Option<bool>, Failure> {
+    if let Some((kept, age)) = index(app)?.space_support(pds)? {
+        let lasts = if kept.supported { YES_LASTS } else { NO_LASTS };
+        if age >= lasts {
+            ask_again(app, pds);
+        }
+        return Ok(Some(kept.supported));
+    }
+    let Some(asking) = ask_again(app, pds) else {
+        return Ok(None);
+    };
+    Ok(tokio::time::timeout(wait, asking)
+        .await
+        .ok()
+        .and_then(Result::ok))
+}
+
 pub(crate) fn index(app: &App) -> Result<&crate::index::Index, Failure> {
     let why = "this server keeps no index";
     let none = || Failure::new(StatusCode::NOT_IMPLEMENTED, "MethodNotImplemented", why);

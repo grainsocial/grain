@@ -105,6 +105,24 @@ impl Disk {
     }
 }
 
+/// Each cache file this process reads, by path: read from disk once, then
+/// looked up here and written back whole as it changes. Read anew from disk
+/// for every lookup, grain-serve's `documents.json` (4.6 MB) was parsed
+/// whole for each account a read named. Another process's writes since are
+/// not seen, and the next write here drops them: a lookup they would have
+/// spared is asked again.
+static FILES: LazyLock<std::sync::Mutex<BTreeMap<PathBuf, Kepts<Value>>>> =
+    LazyLock::new(Default::default);
+
+/// `f` of the map at `path`, read from disk the first time.
+fn with_file<R>(path: &Path, f: impl FnOnce(&mut Kepts<Value>) -> R) -> R {
+    let mut files = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    let map = files
+        .entry(path.to_path_buf())
+        .or_insert_with(|| store::read(path).unwrap_or_default());
+    f(map)
+}
+
 /// `key`'s entry of the map at `path`, if fresh at `now`.
 fn kept<T: serde::de::DeserializeOwned>(
     path: &Path,
@@ -112,26 +130,30 @@ fn kept<T: serde::de::DeserializeOwned>(
     now: u64,
     for_: Duration,
 ) -> Option<Kept<T>> {
-    let mut map: Kepts<T> = store::read(path)?;
-    let kept = map.remove(key)?;
-    fresh(kept.at, now, for_).then_some(kept)
+    let (at, value) = with_file(path, |map| map.get(key).map(|k| (k.at, k.value.clone())))?;
+    let value = serde_json::from_value(value).ok()?;
+    fresh(at, now, for_).then_some(Kept { at, value })
 }
 
 /// Keeps `value` as `key`'s at `now` in the map at `path`. A cache that
 /// cannot be written only costs the next lookup.
-fn keep<T: Serialize + serde::de::DeserializeOwned>(path: &Path, key: &str, value: T, now: u64) {
-    let mut map: Kepts<T> = store::read(path).unwrap_or_default();
-    map.insert(key.to_string(), Kept { at: now, value });
-    let _ = store::write(path, &map, false);
+fn keep<T: Serialize>(path: &Path, key: &str, value: T, now: u64) {
+    let Ok(value) = serde_json::to_value(value) else {
+        return;
+    };
+    with_file(path, |map| {
+        map.insert(key.to_string(), Kept { at: now, value });
+        let _ = store::write(path, map, false);
+    });
 }
 
 /// Drops `key` from the map at `path`.
-fn drop_from<T: Serialize + serde::de::DeserializeOwned>(path: &Path, key: &str) {
-    if let Some(mut map) = store::read::<Kepts<T>>(path)
-        && map.remove(key).is_some()
-    {
-        let _ = store::write(path, &map, false);
-    }
+fn drop_from(path: &Path, key: &str) {
+    with_file(path, |map| {
+        if map.remove(key).is_some() {
+            let _ = store::write(path, map, false);
+        }
+    });
 }
 
 impl Cache for Disk {
@@ -156,8 +178,8 @@ impl Cache for Disk {
     }
 
     fn forget(&self, key: &str) {
-        drop_from::<Value>(&self.documents(), key);
-        drop_from::<Option<String>>(&self.handles(), key);
+        drop_from(&self.documents(), key);
+        drop_from(&self.handles(), key);
     }
 }
 

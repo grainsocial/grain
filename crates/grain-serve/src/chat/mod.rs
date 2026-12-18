@@ -65,9 +65,11 @@ pub const UNMUTE: &str = "social.grain.chat.unmuteConvo";
 /// The longest `convo` the procedures take, as their lexicons bound it.
 const MOST_CONVO_BYTES: usize = 2048;
 
-/// How many of Share's accounts are asked at once whether their PDSes
-/// serve spaces.
+/// How many of Share's accounts' documents are read at once.
 const SHARE_AT_ONCE: usize = 16;
+
+/// How long Share waits on a PDS it never asked whether it serves spaces.
+const SHARE_ASK_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// `router` with `getConvoAvailability`, `getStoryReply`,
 /// `getShareTargets` and the procedures.
@@ -115,13 +117,11 @@ async fn serves_spaces(app: &App, did: &str) -> Result<bool, Failure> {
     Ok(crate::spaces::support(app, &pds, false).await?.supported)
 }
 
-/// Whether `did`'s PDS serves spaces, as last found, its document as the
-/// resolver keeps it: Share asks so of every account it offers at once,
-/// where a fresh read of each document took seconds.
-async fn kept_serves_spaces(app: &App, did: &str) -> Result<bool, Failure> {
-    let pds = grain::identity::kept_pds(&app.ctx, did).await;
-    let pds = pds.map_err(|e| crate::spaces::upstream(format!("finding {did}'s PDS: {e:#}")))?;
-    Ok(crate::spaces::support(app, &pds, false).await?.supported)
+/// The PDS `did`'s document names, as the resolver keeps it: Share reads
+/// every account it offers at once, where a fresh read of each document
+/// took seconds. None where it is not found.
+async fn kept_pds(app: &App, did: &str) -> Option<String> {
+    grain::identity::kept_pds(&app.ctx, did).await.ok()
 }
 
 /// Whether `viewer` can message `member`, as
@@ -197,7 +197,9 @@ pub async fn get_story_reply(
 /// it ([`read::share_subject`]), refused where it is none the viewer may
 /// share; and, where the viewer's PDS serves spaces, the accounts Share
 /// offers ([`read::share_candidates`]), each whose PDS serves spaces too,
-/// up to `limit`. One whose PDS is not found is left out.
+/// up to `limit`, as last found ([`crate::spaces::support::kept_support`]),
+/// each PDS asked once. One whose PDS is not found, or was never asked and
+/// does not answer in [`SHARE_ASK_WAIT`], is left out.
 pub async fn get_share_targets(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -222,7 +224,18 @@ pub async fn get_share_targets(
     if let Some(moderation) = &app.moderation {
         out["moderation"] = moderation.as_str().into();
     }
-    if !kept_serves_spaces(&app, &viewer).await? {
+    let support = |pds: String| {
+        let app = app.clone();
+        async move {
+            let found = crate::spaces::support::kept_support(&app, &pds, SHARE_ASK_WAIT).await;
+            (pds, found.ok().flatten().unwrap_or(false))
+        }
+    };
+    let mine = match kept_pds(&app, &viewer).await {
+        Some(pds) => support(pds).await.1,
+        None => false,
+    };
+    if !mine {
         out["canChat"] = false.into();
         out["reason"] = "noSpaces".into();
         return Ok(Json(out));
@@ -232,21 +245,28 @@ pub async fn get_share_targets(
     let candidates = index(&app)?
         .read(|db| read::share_candidates(&reader(&app, db, &viewer), &viewer, q, 2 * limit))?;
     let app = &app;
-    let mut reachable = futures::stream::iter(candidates)
+    let located: Vec<(String, Option<String>, Option<String>)> = futures::stream::iter(candidates)
         .map(|(did, convo)| async move {
-            let serves = kept_serves_spaces(app, &did).await.unwrap_or(false);
-            serves.then_some((did, convo))
+            let pds = kept_pds(app, &did).await;
+            (did, convo, pds)
         })
-        .buffered(SHARE_AT_ONCE);
-    let mut targets = Vec::with_capacity(limit);
-    while targets.len() < limit {
-        match reachable.next().await {
-            Some(Some(target)) => targets.push(target),
-            Some(None) => {}
-            None => break,
-        }
-    }
-    drop(reachable);
+        .buffered(SHARE_AT_ONCE)
+        .collect()
+        .await;
+    let mut hosts: Vec<String> = located.iter().filter_map(|(_, _, p)| p.clone()).collect();
+    hosts.sort();
+    hosts.dedup();
+    let serving: std::collections::HashMap<String, bool> = futures::stream::iter(hosts)
+        .map(support)
+        .buffer_unordered(SHARE_AT_ONCE)
+        .collect()
+        .await;
+    let targets: Vec<(String, Option<String>)> = located
+        .into_iter()
+        .filter(|(_, _, pds)| pds.as_ref().is_some_and(|p| serving.get(p) == Some(&true)))
+        .map(|(did, convo, _)| (did, convo))
+        .take(limit)
+        .collect();
     let dids: Vec<&str> = targets.iter().map(|(did, _)| did.as_str()).collect();
     let mut profiles = index(app)?.read(|db| reader(app, db, &viewer).profiles(&dids))?;
     let targets: Vec<Value> = targets
