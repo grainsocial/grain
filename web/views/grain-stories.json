@@ -6,6 +6,33 @@
 	"service": "did:web:grain.social#grain_appview",
 	"description": "An account's Grain stories of the last day, one at a time, each marked watched as it shows (params: { actor })",
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"parts": {
+		"share": {
+			"description": "Share, the story's public page: a story in no private account's space",
+			"layout": {
+				"component": "Link",
+				"props": {
+					"label": {
+						"$w": "stories.share.label"
+					},
+					"icon": "send",
+					"style": "icon",
+					"share": {
+						"$join": [
+							"https://grain.social/profile/",
+							{
+								"$": ["creator.handle", "creator.did"]
+							},
+							"/story/",
+							{
+								"$rkey": "uri"
+							}
+						]
+					}
+				}
+			}
+		}
+	},
 	"query": {
 		"items": "stories",
 		"summary": {
@@ -962,28 +989,54 @@
 									"component": "Stack",
 									"props": {
 										"when": {
-											"$root": "me"
+											"$flag": "shareSheet"
 										}
 									},
 									"children": [
 										{
-											"component": "Link",
+											"component": "Stack",
 											"props": {
-												"label": {
-													"$w": "stories.share.label"
-												},
-												"icon": "send",
-												"style": "icon",
-												"open": {
-													"query": "social.grain.chat.getShareTargets",
-													"params": {
-														"subject": {
-															"$": "uri"
-														}
-													},
-													"sheet": true
+												"when": {
+													"$root": "me"
 												}
-											}
+											},
+											"children": [
+												{
+													"component": "Link",
+													"props": {
+														"label": {
+															"$w": "stories.share.label"
+														},
+														"icon": "send",
+														"style": "icon",
+														"open": {
+															"query": "social.grain.chat.getShareTargets",
+															"params": {
+																"subject": {
+																	"$": "uri"
+																}
+															},
+															"sheet": true
+														}
+													}
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"unless": {
+													"$root": "me"
+												}
+											},
+											"children": [
+												{
+													"component": "Use",
+													"props": {
+														"part": "#share"
+													}
+												}
+											]
 										}
 									]
 								},
@@ -991,30 +1044,14 @@
 									"component": "Stack",
 									"props": {
 										"unless": {
-											"$root": "me"
+											"$flag": "shareSheet"
 										}
 									},
 									"children": [
 										{
-											"component": "Link",
+											"component": "Use",
 											"props": {
-												"label": {
-													"$w": "stories.share.label"
-												},
-												"icon": "send",
-												"style": "icon",
-												"share": {
-													"$join": [
-														"https://grain.social/profile/",
-														{
-															"$": ["creator.handle", "creator.did"]
-														},
-														"/story/",
-														{
-															"$rkey": "uri"
-														}
-													]
-												}
+												"part": "#share"
 											}
 										}
 									]

@@ -1119,6 +1119,9 @@
 		"privateAccounts": {
 			"description": "Private accounts: the Private account setting, Follow requests and Remove follower, so an account can post to the followers it approves alone"
 		},
+		"shareSheet": {
+			"description": "Share on a gallery or a story opens a sheet, signed in: the people to send it to in a message, a search, Copy link and Share to…; off, Share shares its link as before"
+		},
 		"storyComposer": {
 			"description": "The new story composer: the camera, text and stickers, each photo its own story"
 		},

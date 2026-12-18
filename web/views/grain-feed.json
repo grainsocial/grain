@@ -129,11 +129,33 @@
 				]
 			}
 		},
-		"shareSignedOut": {
-			"description": "A card's Share on a public gallery, signed out: its page shared as #share",
+		"shareNoSheet": {
+			"description": "A card's Share on a public gallery where the shareSheet flag is off: its page shared as #share",
 			"layout": {
 				"component": "Stack",
 				"props": {
+					"unless": {
+						"$flag": "shareSheet"
+					}
+				},
+				"children": [
+					{
+						"component": "Use",
+						"props": {
+							"part": "#share"
+						}
+					}
+				]
+			}
+		},
+		"shareSignedOut": {
+			"description": "A card's Share on a public gallery, signed out where the shareSheet flag is on: its page shared as #share",
+			"layout": {
+				"component": "Stack",
+				"props": {
+					"when": {
+						"$flag": "shareSheet"
+					},
 					"unless": {
 						"$root": "me"
 					}
@@ -3438,7 +3460,7 @@
 																					"component": "Stack",
 																					"props": {
 																						"when": {
-																							"$kit": ">=0.22.0"
+																							"$flag": "shareSheet"
 																						},
 																						"unless": "space"
 																					},
@@ -3447,6 +3469,23 @@
 																							"component": "Use",
 																							"props": {
 																								"part": "#send"
+																							}
+																						}
+																					]
+																				},
+																				{
+																					"component": "Stack",
+																					"props": {
+																						"when": {
+																							"$kit": ">=0.22.0"
+																						},
+																						"unless": "space"
+																					},
+																					"children": [
+																						{
+																							"component": "Use",
+																							"props": {
+																								"part": "#shareNoSheet"
 																							}
 																						},
 																						{

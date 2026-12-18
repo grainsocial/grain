@@ -291,29 +291,15 @@
 								{
 									"component": "Stack",
 									"props": {
-										"when": {
-											"$root": "me"
-										},
-										"unless": "expired"
+										"unless": {
+											"$flag": "shareSheet"
+										}
 									},
 									"children": [
 										{
-											"component": "Link",
+											"component": "Use",
 											"props": {
-												"label": {
-													"$w": "storyArchive.share.label"
-												},
-												"icon": "send",
-												"style": "icon",
-												"open": {
-													"query": "social.grain.chat.getShareTargets",
-													"params": {
-														"subject": {
-															"$": "uri"
-														}
-													},
-													"sheet": true
-												}
+												"part": "#share"
 											}
 										}
 									]
@@ -322,14 +308,70 @@
 									"component": "Stack",
 									"props": {
 										"when": {
-											"$root": "me"
+											"$flag": "shareSheet"
 										}
 									},
 									"children": [
 										{
 											"component": "Stack",
 											"props": {
-												"when": "expired"
+												"when": {
+													"$root": "me"
+												},
+												"unless": "expired"
+											},
+											"children": [
+												{
+													"component": "Link",
+													"props": {
+														"label": {
+															"$w": "storyArchive.share.label"
+														},
+														"icon": "send",
+														"style": "icon",
+														"open": {
+															"query": "social.grain.chat.getShareTargets",
+															"params": {
+																"subject": {
+																	"$": "uri"
+																}
+															},
+															"sheet": true
+														}
+													}
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"when": {
+													"$root": "me"
+												}
+											},
+											"children": [
+												{
+													"component": "Stack",
+													"props": {
+														"when": "expired"
+													},
+													"children": [
+														{
+															"component": "Use",
+															"props": {
+																"part": "#share"
+															}
+														}
+													]
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"unless": {
+													"$root": "me"
+												}
 											},
 											"children": [
 												{
@@ -339,22 +381,6 @@
 													}
 												}
 											]
-										}
-									]
-								},
-								{
-									"component": "Stack",
-									"props": {
-										"unless": {
-											"$root": "me"
-										}
-									},
-									"children": [
-										{
-											"component": "Use",
-											"props": {
-												"part": "#share"
-											}
 										}
 									]
 								}

@@ -223,7 +223,9 @@ to the story's author.
 
 As Instagram's Share sheet, a public gallery and a public story offer
 Share: a sheet of people, each with Send, and the page's link to copy or
-share elsewhere. It opens `social.grain.chat.getShareTargets` with the
+share elsewhere, to those the app file's `shareSheet` flag is on for, signed
+in; to anyone else Share shares the page's link alone. It opens
+`social.grain.chat.getShareTargets` with the
 subject's at:// URI. It answers the subject as a message carries it
 (`embed`): a gallery as `social.grain.chat.message#gallery`, its strong
 ref; a story as `#story`, its `uri` and `cid`, with `shared` true. It
