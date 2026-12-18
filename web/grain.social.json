@@ -1,6 +1,6 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.53.0/schemas/json/app.json",
-	"hud": ">=0.54.0-main.20261217234512.aeaf98eb0095",
+	"hud": ">=0.54.0-main.20261218020617.67a0b3d6e444",
 	"domain": "grain.social",
 	"name": "Grain",
 	"head": {
@@ -1101,6 +1101,9 @@
 		}
 	},
 	"flags": {
+		"avatarCrop": {
+			"description": "Edit profile crops a new avatar before it goes: a Move and scale screen to drag and zoom the photo into its circle, only that square uploaded"
+		},
 		"closeFriends": {
 			"description": "Close friends: the Close friends list in Settings and on a profile's menu, for who may keep one, and Close friends beside Your story, posting a story to them alone"
 		},

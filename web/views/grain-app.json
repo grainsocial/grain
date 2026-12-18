@@ -2071,6 +2071,9 @@
 																		"maxBytes": 1000000,
 																		"maxSide": 1000,
 																		"round": true,
+																		"crop": {
+																			"$flag": "avatarCrop"
+																		},
 																		"value": {
 																			"$": "joins.profile.avatar"
 																		}
