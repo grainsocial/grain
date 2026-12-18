@@ -13,7 +13,9 @@
 //!   records grain's labeler labelled `porn` or `sexual` automatically
 //!   (as the classifiers label galleries, photos and stories,
 //!   [`super::classify`]) [`Rules::repeats`] times within
-//!   [`Rules::repeat_days`], labels standing,
+//!   [`Rules::repeat_days`], labels standing, of records it posted within
+//!   them too ([`POSTED`]: by their own `createdAt`, so a back catalogue
+//!   imported at once counts not),
 //!   is labelled `sexual` itself (`repeat-offender: …`), which hides what it
 //!   posts from anyone with adult content off
 //!   ([`crate::read::moderation::unfiltered`]), and a report of it by grain
@@ -118,6 +120,19 @@ impl Default for Rules {
 
 /// `now` moved by the SQLite modifier `by`, as the index writes times.
 const SHIFTED: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', ?3, ?4)";
+
+/// When the record a label `l` is on was posted, as the repeat-offender
+/// rule counts it, `?3` being now: its own `createdAt` (its gallery's,
+/// photo's or story's, `g`, `p` or `s`), as the record says it was
+/// written, not when grain indexed or labelled it. Where that is in the
+/// future or no datetime, the record has no date to trust, and it is when
+/// the index first held it (`indexed_at`); where the index holds no
+/// record, deleted since or never read, when it was labelled (`l.cts`).
+const POSTED: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', CASE
+    WHEN strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(g.created_at, p.created_at, s.created_at))
+      <= strftime('%Y-%m-%dT%H:%M:%fZ', ?3)
+    THEN coalesce(g.created_at, p.created_at, s.created_at)
+    ELSE coalesce(g.indexed_at, p.indexed_at, s.indexed_at, l.cts) END)";
 
 /// Whether any label of `val` was ever given on `uri`, or negated: as
 /// [`give_automatically`] asks before it gives one.
@@ -485,10 +500,12 @@ impl Index {
 
     /// Labels the account `did` `sexual` as `src`, at `now`, where `src`
     /// labelled [`Rules::repeats`] of its records `porn` or `sexual`
-    /// automatically within [`Rules::repeat_days`], labels that stand, and
-    /// files a report of it, by `src`, for a person to confirm. Not an
-    /// account with anything about the safety of a child, nor one ever
-    /// labelled `sexual` before or a person cleared of it ([`ever`]).
+    /// automatically, records posted within [`Rules::repeat_days`]
+    /// ([`POSTED`]) and labelled within them, labels that stand, and files
+    /// a report of it, by `src`, for a person to confirm. A back catalogue
+    /// imported now counts not: what was posted months ago is no spree.
+    /// Not an account with anything about the safety of a child, nor one
+    /// ever labelled `sexual` before or a person cleared of it ([`ever`]).
     /// Whether it labelled it.
     pub fn repeat_offender(
         &self,
@@ -507,8 +524,13 @@ impl Index {
         }
         let adult = ADULT.map(|v| format!("'{v}'")).join(",");
         let sql = format!(
-            "SELECT count(DISTINCT l.uri) FROM label l WHERE {} AND l.uri != ?1 AND l.src = ?2
-               AND l.val IN ({adult}) AND l.reason IS NOT NULL AND l.cts >= {SHIFTED} AND {}",
+            "SELECT count(DISTINCT l.uri) FROM label l
+               LEFT JOIN gallery g ON g.uri = l.uri
+               LEFT JOIN photo p ON p.uri = l.uri
+               LEFT JOIN story s ON s.uri = l.uri
+             WHERE {} AND l.uri != ?1 AND l.src = ?2
+               AND l.val IN ({adult}) AND l.reason IS NOT NULL AND l.cts >= {SHIFTED}
+               AND {POSTED} >= {SHIFTED} AND {}",
             of_account("l.uri", "?1"),
             standing("l", "?3"),
         );
@@ -520,7 +542,7 @@ impl Index {
             return Ok(false);
         }
         let reason = format!(
-            "{REPEAT_REASON}: {count} of its records labelled porn or sexual within {} days",
+            "{REPEAT_REASON}: {count} of its records posted within {} days labelled porn or sexual",
             rules.repeat_days
         );
         let mut told = Vec::new();

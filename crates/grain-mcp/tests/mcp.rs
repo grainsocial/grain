@@ -337,7 +337,7 @@ async fn automatic_actions_are_listed_undone_and_confirmed_but_child_safety_is_w
     let now = grain::keys::now_iso();
     let gallery = |did: &str| format!("at://{did}/social.grain.gallery/3l3qo2vuowo2a");
     let threshold = "report-threshold: reported by 3 established accounts within 24 hours";
-    let repeat = "repeat-offender: 3 of its records labelled porn or sexual within 7 days";
+    let repeat = "repeat-offender: 3 of its records posted within 7 days labelled porn or sexual";
     let given = [
         (gallery(CAROL), "porn", "nsfw: porn 0.97"),
         (gallery(CAROL), "!hide", threshold),

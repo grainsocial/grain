@@ -26,11 +26,17 @@ null for a person's label), so the reads already know what it means.
   account with any is acted on.
 - **Repeat offenders.** An account whose records grain labelled `porn` or
   `sexual` automatically 3 times within 7 days, labels still standing, is
-  labelled `sexual` itself (`repeat-offender: …`), which hides what it
-  posts from anyone with adult content off, and grain files a report of
-  it for a person. A loop reads grain's new labels each minute
-  (`stream_cursor` `automatic:labels`). Private spaces' labels do not
-  count.
+  labelled `sexual` itself (`repeat-offender: 3 of its records posted
+  within 7 days labelled porn or sexual`), which hides what it posts from
+  anyone with adult content off, and grain files a report of it for a
+  person. Only records posted within those days count, by their own
+  `createdAt`, not when grain indexed or labelled them: an account
+  importing its back catalogue, labelled within minutes of joining, has
+  posted none of it lately. A record whose `createdAt` is in the future or
+  not a datetime counts from when the index first held it (`indexed_at`),
+  and a label on a record the index no longer holds from when it was
+  given. A loop reads grain's new labels each minute (`stream_cursor`
+  `automatic:labels`). Private spaces' labels do not count.
 - **Known CSAM** holds a record by a report with `hold` set
   ([csam.md](csam.md)), which only a person decides.
 

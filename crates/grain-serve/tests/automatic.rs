@@ -476,6 +476,74 @@ async fn an_account_labelled_often_is_labelled_until_a_person_clears_it() {
 }
 
 #[tokio::test]
+async fn a_back_catalogue_imported_at_once_is_no_spree() {
+    let w = world(0).await;
+    let now = ago(0);
+    let blob =
+        json!({"$type": "blob", "ref": {"$link": BLOB}, "mimeType": "image/jpeg", "size": 1000});
+    // A photo or story of `did`'s that says it was posted at `created`,
+    // which the index first held a minute ago, labelled `porn` now as the
+    // classifiers label it.
+    let post = |did: &str, collection: &str, rkey: &str, created: &str| {
+        let record = match collection {
+            "social.grain.story" => json!({
+                "media": blob, "aspectRatio": {"width": 9, "height": 16}, "createdAt": created,
+            }),
+            _ => json!({
+                "photo": blob, "aspectRatio": {"width": 4, "height": 5}, "alt": "",
+                "createdAt": created,
+            }),
+        };
+        let uri = w.put(did, collection, rkey, record, &ago(60));
+        let labelled = w
+            .index
+            .auto_label(AUD, &uri, "porn", "nsfw: porn 0.97", &now);
+        assert!(labelled.unwrap());
+    };
+
+    // Portraits posted in July, imported on joining and labelled within
+    // minutes: nothing was posted lately.
+    for n in 0..19 {
+        let created = ago(160 * DAY + n);
+        post(CAROL, "social.grain.photo", &format!("old{n}"), &created);
+    }
+    post(CAROL, "social.grain.story", "old", &ago(150 * DAY));
+    let rules = Rules::default();
+    assert!(
+        w.index
+            .repeat_offenders(AUD, &rules, &now)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!w.index.repeat_offender(AUD, CAROL, &rules, &now).unwrap());
+    assert!(!w.index.labeled(AUD, CAROL, "sexual").unwrap());
+
+    // Posted lately, they count, and one dated in the future counts from
+    // when the index first held it.
+    post(CAROL, "social.grain.photo", "new1", &ago(DAY));
+    post(CAROL, "social.grain.story", "new2", &ago(2 * DAY));
+    assert!(
+        !w.index.repeat_offender(AUD, CAROL, &rules, &now).unwrap(),
+        "two are too few"
+    );
+    post(
+        CAROL,
+        "social.grain.photo",
+        "ahead",
+        "2999-01-01T00:00:00.000Z",
+    );
+    assert_eq!(
+        w.index.repeat_offenders(AUD, &rules, &now).unwrap(),
+        [CAROL]
+    );
+    let listed = w.actions("?kind=repeatOffender").await;
+    assert_eq!(
+        action(&listed, CAROL)["reason"],
+        "repeat-offender: 3 of its records posted within 7 days labelled porn or sexual"
+    );
+}
+
+#[tokio::test]
 async fn every_automatic_action_is_listed_newest_first() {
     let w = world(0).await;
     let gallery = w.gallery(BOB, "g1");

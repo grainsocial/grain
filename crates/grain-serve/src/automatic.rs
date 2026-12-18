@@ -16,7 +16,8 @@
 //! - `GRAIN_AUTO_ESTABLISHED_DAYS` (30): how long the index must have held
 //!   a reporter's Grain profile;
 //! - `GRAIN_AUTO_REPEAT_LABELS` (3): how many of an account's records
-//!   labelled automatically label it, within `GRAIN_AUTO_REPEAT_DAYS` (7)
+//!   labelled automatically label it, records it posted (by their own
+//!   `createdAt`) and grain labelled within `GRAIN_AUTO_REPEAT_DAYS` (7)
 //!   days.
 
 pub use crate::index::automatic::Rules;

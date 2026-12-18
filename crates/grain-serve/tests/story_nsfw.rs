@@ -13,6 +13,7 @@ use grain::env::Ctx;
 use grain::session::{self, Session};
 use grain_serve::App;
 use grain_serve::classify::Classify;
+use grain_serve::classify::classifiers::ALL;
 use grain_serve::index::Index;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -380,13 +381,18 @@ async fn with_clef_down_a_story_shows_after_its_hold_and_is_scored_later() {
     assert!(posted.elapsed() >= w.hold);
     assert!(!w.scored(&story) && w.labels(&story).is_empty());
     // The pending pass asks of it again, and fails again, while Clef is
-    // down.
+    // down: waited for until a pass has asked past all a pass asks, so the
+    // one under way when counting began has failed whole, its failure
+    // told, before Clef is back.
     let of_story = |w: &World| {
         let asked = w.fake.asked().into_iter();
         asked.filter(|(_, q)| q["state"]["media"] == BLOB).count()
     };
+    let classifiers = ALL.iter().filter(|c| c.covers("social.grain.story"));
+    let a_pass = classifiers.count() * crate::classify::quick().clef.attempts as usize;
     let tried = of_story(&w);
-    w.until("asked again", |w| of_story(w) > tried).await;
+    w.until("asked again", |w| of_story(w) > tried + a_pass)
+        .await;
     assert!(!w.scored(&story));
     // Clef back, it is scored and labeled, and hidden from then on.
     w.fake.down(false);

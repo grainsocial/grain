@@ -84,8 +84,8 @@ pub const DEFINITIONS: &[Definition] = &[
         blurs: "media",
         default_setting: "warn",
         adult_only: false,
-        name: "Nudity",
-        description: "Content containing nudity.",
+        name: "Non-sexual Nudity",
+        description: "E.g. artistic nudes.",
     },
     Definition {
         identifier: "other",
@@ -103,7 +103,7 @@ pub const DEFINITIONS: &[Definition] = &[
         default_setting: "hide",
         adult_only: true,
         name: "Adult Content",
-        description: "Sexual activity or erotic nudity.",
+        description: "Explicit sexual images.",
     },
     Definition {
         identifier: "sexual",
@@ -111,8 +111,8 @@ pub const DEFINITIONS: &[Definition] = &[
         blurs: "media",
         default_setting: "warn",
         adult_only: true,
-        name: "Sexual Content",
-        description: "Unwanted or mislabeled sexual content.",
+        name: "Sexually Suggestive",
+        description: "Does not include nudity.",
     },
     Definition {
         identifier: "spam",
@@ -263,5 +263,25 @@ mod tests {
         let mut ids: Vec<_> = DEFINITIONS.iter().map(|d| d.identifier).collect();
         ids.dedup();
         assert_eq!(ids.len(), DEFINITIONS.len());
+    }
+
+    #[test]
+    fn blueskys_labels_mean_what_bluesky_says() {
+        // As Bluesky's app names them (social-app's
+        // src/lib/moderation/useGlobalLabelStrings.ts): a client of
+        // grain's labeler reads these values as Bluesky's.
+        let said = |id: &str| {
+            let d = DEFINITIONS.iter().find(|d| d.identifier == id).unwrap();
+            (d.name, d.description)
+        };
+        assert_eq!(said("porn"), ("Adult Content", "Explicit sexual images."));
+        assert_eq!(
+            said("sexual"),
+            ("Sexually Suggestive", "Does not include nudity.")
+        );
+        assert_eq!(
+            said("nudity"),
+            ("Non-sexual Nudity", "E.g. artistic nudes.")
+        );
     }
 }
