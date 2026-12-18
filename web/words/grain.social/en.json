@@ -1620,6 +1620,18 @@
 		"text": "Move",
 		"note": "The button that sends this form."
 	},
+	"galleryView.notFound.head": {
+		"text": "Gallery no longer available on Grain",
+		"note": "The page title, as a browser tab shows it, of a gallery that was deleted or no longer shows."
+	},
+	"galleryView.notFound.text": {
+		"text": "It may have been deleted, or its author's account is gone.",
+		"note": "Under the title, where a gallery's link leads to one that was deleted or no longer shows."
+	},
+	"galleryView.notFound.title": {
+		"text": "Gallery no longer available",
+		"note": "In place of a gallery that was deleted or no longer shows, as a photo app says a post is gone."
+	},
 	"galleryView.postBluesky.done": {
 		"text": "Posted to Bluesky",
 		"note": "A button's words once its action is done."

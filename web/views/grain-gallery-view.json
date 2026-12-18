@@ -212,6 +212,27 @@
 				"noun": ["photo", "photos"]
 			}
 		},
+		"errors": {
+			"NotFound": {
+				"head": {
+					"title": {
+						"$w": "galleryView.notFound.head"
+					}
+				},
+				"layout": {
+					"component": "Empty",
+					"props": {
+						"icon": "photo",
+						"title": {
+							"$w": "galleryView.notFound.title"
+						},
+						"text": {
+							"$w": "galleryView.notFound.text"
+						}
+					}
+				}
+			}
+		},
 		"layout": {
 			"component": "Stack",
 			"props": {
