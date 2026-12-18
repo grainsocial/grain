@@ -111,21 +111,17 @@ page.
 Xcode Cloud archives the app for TestFlight: the Grain Social app's
 product, workflow "TestFlight (grain)", on `github.com/grainsocial/grain`,
 the mirror `mirror.yml` fast-forwards from knotless. It starts when main
-changes `ios/` (or `web/grain.social.json`, which its start conditions
-still name, though the app no longer bundles it: take it out of them in
-App Store Connect), runs `ci_scripts/ci_post_clone.sh` and archives
-`ios/Grain.xcodeproj`'s `Grain` scheme with Xcode 26.6. Its start
+changes `ios/`, runs `ci_scripts/ci_post_clone.sh`, archives
+`ios/Grain.xcodeproj`'s `Grain` scheme with Xcode 26.6, and its post-action
+"TestFlight Internal Testing" gives each build to the Devs group. Its start
 conditions and actions are edited in App Store Connect (or the API), not
 here. grain-ios's own workflow, "TestFlight", is disabled.
 
-Its builds reach no TestFlight group by themselves: Devs is set to get
-every build, and they stay `READY_FOR_BETA_TESTING` all the same. On a push
-changing `ios/`, the `testflight` workflow
-(`.knotless/workflows/testflight.yml`) waits for the build Xcode Cloud
-uploads and gives it to Devs; not on one changing the app file alone, whose
-build is the last one again, as waiting on it held the runner every deploy
-runs on for up to an hour. By hand: `just ios-release distribute "" -e
-GROUP=Devs` (the newest, or `-e BUILD=<number>`), and `just ios-release
+Devs' own setting to get every build gave it none (they stayed
+`READY_FOR_BETA_TESTING`), and a workflow of ours that waited on Apple for
+each build held the runner every deploy runs on for up to an hour; the
+post-action does it with neither. By hand: `just ios-release distribute ""
+-e GROUP=Devs` (the newest, or `-e BUILD=<number>`), and `just ios-release
 groups` says where each build is.
 
 ## Versions
