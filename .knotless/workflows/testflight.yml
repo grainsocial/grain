@@ -1,11 +1,16 @@
 # Gives each TestFlight build of main to the Devs group. Xcode Cloud
-# archives a push to main that changes the app (ios/, or the app file its
-# start conditions still name: ios/README.md, "TestFlight") and uploads it,
-# but its builds reach no group: Devs is set to get every build and they
-# stay READY_FOR_BETA_TESTING all the same. So on the same pushes this
-# waits for the build Xcode Cloud uploads after it, as Apple processes it,
-# and gives it to Devs (ios/tools/app_store.py `distribute --since`):
-# about twenty minutes after the push, at most an hour.
+# archives a push to main that changes the app (ios/) and uploads it, but
+# its builds reach no group: Devs is set to get every build and they stay
+# READY_FOR_BETA_TESTING all the same. So on the same pushes this waits for
+# the build Xcode Cloud uploads after it, as Apple processes it, and gives
+# it to Devs (ios/tools/app_store.py `distribute --since`): about twenty
+# minutes after the push, at most an hour.
+#
+# Not on a push changing the app file alone (web/grain.social.json), which
+# Xcode Cloud's start conditions still name though the app no longer
+# bundles it (ios/README.md, "TestFlight"): that build is the last one
+# again, and waiting on it held ci.knotless.dev, where every deploy runs,
+# for up to an hour, web-deploy and deploy queued behind it.
 #
 # `just ios-release distribute "" -e GROUP=Devs` does it by hand, for the
 # newest build or `-e BUILD=<number>`.
@@ -15,7 +20,7 @@
 on:
   push:
     refs: [refs/heads/main]
-    paths: [ios/**, web/grain.social.json, .knotless/workflows/testflight.yml]
+    paths: [ios/**, .knotless/workflows/testflight.yml]
 superseded: finish
 image: alpine:3.22
 runners: [ci.knotless.dev]
