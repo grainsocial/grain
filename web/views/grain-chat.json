@@ -308,16 +308,24 @@
 									]
 								},
 								{
-									"component": "Link",
+									"component": "Stack",
 									"props": {
-										"label": {
-											"$w": "chat.copyText.label"
-										},
-										"href": {
-											"$": "text"
-										},
-										"copy": ""
-									}
+										"when": "text"
+									},
+									"children": [
+										{
+											"component": "Link",
+											"props": {
+												"label": {
+													"$w": "chat.copyText.label"
+												},
+												"href": {
+													"$": "text"
+												},
+												"copy": ""
+											}
+										}
+									]
 								},
 								{
 									"component": "Stack",
