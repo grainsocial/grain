@@ -152,6 +152,8 @@ const server = createServer((req, res) => {
 	if (earlier(req, res, pathname)) return;
 	// sirv answers it with no cache-control of its own, so this one stands.
 	if (LASTING.has(pathname)) res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+	// A story's sticker packs' pictures, drawn into the story on a canvas, which reads them across origins wherever HUD's story composer runs off grain.social.
+	if (pathname.startsWith('/stickers/')) res.setHeader('access-control-allow-origin', '*');
 	handler(req, res, () => {
 		res.writeHead(404).end('Not found');
 	});

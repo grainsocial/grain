@@ -3274,6 +3274,106 @@
 		"text": "Photo",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
+	"stories.addStory.fields.photos.stickers.doodles.arrow": {
+		"text": "Arrow",
+		"note": "A sticker in the story composer's Doodles pack, a hand-drawn arrow: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.doodles.circle": {
+		"text": "Circle",
+		"note": "A sticker in the story composer's Doodles pack, a hand-drawn circle: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.doodles.name": {
+		"text": "Doodles",
+		"note": "The story composer's sticker tray: the name of a pack of hand-drawn stickers (arrows, circles), a tab. One short word."
+	},
+	"stories.addStory.fields.photos.stickers.doodles.sparkle": {
+		"text": "Sparkle",
+		"note": "A sticker in the story composer's Doodles pack, a four-pointed star: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.doodles.underline": {
+		"text": "Underline",
+		"note": "A sticker in the story composer's Doodles pack, a hand-drawn underline: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.emoji.camera": {
+		"text": "Camera with flash",
+		"note": "A sticker in the story composer's Emoji pack, the emoji 📸: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.emoji.film": {
+		"text": "Film frames",
+		"note": "A sticker in the story composer's Emoji pack, the emoji 🎞️: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.emoji.flower": {
+		"text": "Cherry blossom",
+		"note": "A sticker in the story composer's Emoji pack, the emoji 🌸: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.emoji.heart": {
+		"text": "Red heart",
+		"note": "A sticker in the story composer's Emoji pack, the emoji ❤️: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.emoji.mountain": {
+		"text": "Snow-capped mountain",
+		"note": "A sticker in the story composer's Emoji pack, the emoji 🏔️: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.emoji.name": {
+		"text": "Emoji",
+		"note": "The story composer's sticker tray: the name of a pack of emoji stickers, a tab. One short word."
+	},
+	"stories.addStory.fields.photos.stickers.emoji.sparkles": {
+		"text": "Sparkles",
+		"note": "A sticker in the story composer's Emoji pack, the emoji ✨: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.emoji.sunrise": {
+		"text": "Sunrise",
+		"note": "A sticker in the story composer's Emoji pack, the emoji 🌅: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.emoji.wave": {
+		"text": "Wave",
+		"note": "A sticker in the story composer's Emoji pack, the emoji 🌊: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.film.35mm": {
+		"text": "35mm badge",
+		"note": "A sticker in the story composer's Film pack, a white pill reading 35mm (the film format): read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.film.canister": {
+		"text": "Film canister",
+		"note": "A sticker in the story composer's Film pack, a roll of 35mm film in its canister: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.film.dateStamp": {
+		"text": "Date stamp",
+		"note": "A sticker in the story composer's Film pack, an orange date printed as old film cameras did: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.film.goldenHour": {
+		"text": "Golden hour",
+		"note": "A sticker in the story composer's Film pack, the words Golden hour (the hour before sunset): read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.film.instant": {
+		"text": "Instant photo frame",
+		"note": "A sticker in the story composer's Film pack, the white frame of an instant camera's print: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.film.iso": {
+		"text": "ISO 400 badge",
+		"note": "A sticker in the story composer's Film pack, a round badge reading ISO 400 (a film's speed): read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.film.lightLeak": {
+		"text": "Light leak",
+		"note": "A sticker in the story composer's Film pack, an orange glow as light leaking into a film camera makes: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.film.name": {
+		"text": "Film",
+		"note": "The story composer's sticker tray: the name of a pack of stickers about film photography, a tab. One short word."
+	},
+	"stories.addStory.fields.photos.stickers.film.shotOnFilm": {
+		"text": "Shot on film",
+		"note": "A sticker in the story composer's Film pack, the words Shot on film in a script: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.film.strip": {
+		"text": "Film strip",
+		"note": "A sticker in the story composer's Film pack, a strip of film with two frames: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.film.viewfinder": {
+		"text": "Viewfinder",
+		"note": "A sticker in the story composer's Film pack, a camera viewfinder's corners and red dot: read aloud, and what the sticker search finds it by."
+	},
 	"stories.addStory.fields.photos.storyLabel": {
 		"text": "Photos",
 		"note": "The story composer (behind the storyComposer flag): a form field's label, the photos picked, each its own story."

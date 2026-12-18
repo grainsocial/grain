@@ -358,7 +358,165 @@
 														],
 														"places": {
 															"$root": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
-														}
+														},
+														"stickers": [
+															{
+																"name": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.name"
+																},
+																"icon": "🎞️",
+																"items": [
+																	{
+																		"src": "https://grain.social/stickers/film/strip.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.strip"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/date-stamp.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.dateStamp"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/canister.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.canister"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/iso.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.iso"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/35mm.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.35mm"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/shot-on-film.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.shotOnFilm"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/light-leak.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.lightLeak"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/instant.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.instant"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/viewfinder.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.viewfinder"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/golden-hour.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.goldenHour"
+																		}
+																	}
+																]
+															},
+															{
+																"name": {
+																	"$w": "stories.addStory.fields.photos.stickers.doodles.name"
+																},
+																"icon": "✏️",
+																"items": [
+																	{
+																		"src": "https://grain.social/stickers/doodles/arrow.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.doodles.arrow"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/doodles/circle.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.doodles.circle"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/doodles/underline.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.doodles.underline"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/doodles/sparkle.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.doodles.sparkle"
+																		}
+																	}
+																]
+															},
+															{
+																"name": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.name"
+																},
+																"icon": "🙂",
+																"items": [
+																	{
+																		"emoji": "📸",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.camera"
+																		}
+																	},
+																	{
+																		"emoji": "🎞️",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.film"
+																		}
+																	},
+																	{
+																		"emoji": "🌅",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.sunrise"
+																		}
+																	},
+																	{
+																		"emoji": "✨",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.sparkles"
+																		}
+																	},
+																	{
+																		"emoji": "🌊",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.wave"
+																		}
+																	},
+																	{
+																		"emoji": "🏔️",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.mountain"
+																		}
+																	},
+																	{
+																		"emoji": "🌸",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.flower"
+																		}
+																	},
+																	{
+																		"emoji": "❤️",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.heart"
+																		}
+																	}
+																]
+															}
+														]
 													}
 												],
 												"sends": [
@@ -596,7 +754,165 @@
 														],
 														"places": {
 															"$root": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
-														}
+														},
+														"stickers": [
+															{
+																"name": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.name"
+																},
+																"icon": "🎞️",
+																"items": [
+																	{
+																		"src": "https://grain.social/stickers/film/strip.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.strip"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/date-stamp.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.dateStamp"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/canister.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.canister"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/iso.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.iso"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/35mm.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.35mm"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/shot-on-film.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.shotOnFilm"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/light-leak.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.lightLeak"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/instant.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.instant"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/viewfinder.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.viewfinder"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/film/golden-hour.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.film.goldenHour"
+																		}
+																	}
+																]
+															},
+															{
+																"name": {
+																	"$w": "stories.addStory.fields.photos.stickers.doodles.name"
+																},
+																"icon": "✏️",
+																"items": [
+																	{
+																		"src": "https://grain.social/stickers/doodles/arrow.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.doodles.arrow"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/doodles/circle.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.doodles.circle"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/doodles/underline.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.doodles.underline"
+																		}
+																	},
+																	{
+																		"src": "https://grain.social/stickers/doodles/sparkle.png",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.doodles.sparkle"
+																		}
+																	}
+																]
+															},
+															{
+																"name": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.name"
+																},
+																"icon": "🙂",
+																"items": [
+																	{
+																		"emoji": "📸",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.camera"
+																		}
+																	},
+																	{
+																		"emoji": "🎞️",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.film"
+																		}
+																	},
+																	{
+																		"emoji": "🌅",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.sunrise"
+																		}
+																	},
+																	{
+																		"emoji": "✨",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.sparkles"
+																		}
+																	},
+																	{
+																		"emoji": "🌊",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.wave"
+																		}
+																	},
+																	{
+																		"emoji": "🏔️",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.mountain"
+																		}
+																	},
+																	{
+																		"emoji": "🌸",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.flower"
+																		}
+																	},
+																	{
+																		"emoji": "❤️",
+																		"alt": {
+																			"$w": "stories.addStory.fields.photos.stickers.emoji.heart"
+																		}
+																	}
+																]
+															}
+														]
 													}
 												],
 												"sends": [
@@ -1216,7 +1532,157 @@
 												],
 												"places": {
 													"$": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
-												}
+												},
+												"stickers": [
+													{
+														"name": { "$w": "stories.addStory.fields.photos.stickers.film.name" },
+														"icon": "🎞️",
+														"items": [
+															{
+																"src": "https://grain.social/stickers/film/strip.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.strip"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/date-stamp.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.dateStamp"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/canister.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.canister"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/iso.png",
+																"alt": { "$w": "stories.addStory.fields.photos.stickers.film.iso" }
+															},
+															{
+																"src": "https://grain.social/stickers/film/35mm.png",
+																"alt": { "$w": "stories.addStory.fields.photos.stickers.film.35mm" }
+															},
+															{
+																"src": "https://grain.social/stickers/film/shot-on-film.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.shotOnFilm"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/light-leak.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.lightLeak"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/instant.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.instant"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/viewfinder.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.viewfinder"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/golden-hour.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.goldenHour"
+																}
+															}
+														]
+													},
+													{
+														"name": {
+															"$w": "stories.addStory.fields.photos.stickers.doodles.name"
+														},
+														"icon": "✏️",
+														"items": [
+															{
+																"src": "https://grain.social/stickers/doodles/arrow.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.doodles.arrow"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/doodles/circle.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.doodles.circle"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/doodles/underline.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.doodles.underline"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/doodles/sparkle.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.doodles.sparkle"
+																}
+															}
+														]
+													},
+													{
+														"name": { "$w": "stories.addStory.fields.photos.stickers.emoji.name" },
+														"icon": "🙂",
+														"items": [
+															{
+																"emoji": "📸",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.camera"
+																}
+															},
+															{
+																"emoji": "🎞️",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.film"
+																}
+															},
+															{
+																"emoji": "🌅",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.sunrise"
+																}
+															},
+															{
+																"emoji": "✨",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.sparkles"
+																}
+															},
+															{
+																"emoji": "🌊",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.wave"
+																}
+															},
+															{
+																"emoji": "🏔️",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.mountain"
+																}
+															},
+															{
+																"emoji": "🌸",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.flower"
+																}
+															},
+															{
+																"emoji": "❤️",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.heart"
+																}
+															}
+														]
+													}
+												]
 											}
 										],
 										"sends": [
@@ -1455,7 +1921,157 @@
 												],
 												"places": {
 													"$": "joins.prefs.preferences.@photoMetadataPref.includeLocation"
-												}
+												},
+												"stickers": [
+													{
+														"name": { "$w": "stories.addStory.fields.photos.stickers.film.name" },
+														"icon": "🎞️",
+														"items": [
+															{
+																"src": "https://grain.social/stickers/film/strip.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.strip"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/date-stamp.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.dateStamp"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/canister.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.canister"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/iso.png",
+																"alt": { "$w": "stories.addStory.fields.photos.stickers.film.iso" }
+															},
+															{
+																"src": "https://grain.social/stickers/film/35mm.png",
+																"alt": { "$w": "stories.addStory.fields.photos.stickers.film.35mm" }
+															},
+															{
+																"src": "https://grain.social/stickers/film/shot-on-film.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.shotOnFilm"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/light-leak.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.lightLeak"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/instant.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.instant"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/viewfinder.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.viewfinder"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/film/golden-hour.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.film.goldenHour"
+																}
+															}
+														]
+													},
+													{
+														"name": {
+															"$w": "stories.addStory.fields.photos.stickers.doodles.name"
+														},
+														"icon": "✏️",
+														"items": [
+															{
+																"src": "https://grain.social/stickers/doodles/arrow.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.doodles.arrow"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/doodles/circle.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.doodles.circle"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/doodles/underline.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.doodles.underline"
+																}
+															},
+															{
+																"src": "https://grain.social/stickers/doodles/sparkle.png",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.doodles.sparkle"
+																}
+															}
+														]
+													},
+													{
+														"name": { "$w": "stories.addStory.fields.photos.stickers.emoji.name" },
+														"icon": "🙂",
+														"items": [
+															{
+																"emoji": "📸",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.camera"
+																}
+															},
+															{
+																"emoji": "🎞️",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.film"
+																}
+															},
+															{
+																"emoji": "🌅",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.sunrise"
+																}
+															},
+															{
+																"emoji": "✨",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.sparkles"
+																}
+															},
+															{
+																"emoji": "🌊",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.wave"
+																}
+															},
+															{
+																"emoji": "🏔️",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.mountain"
+																}
+															},
+															{
+																"emoji": "🌸",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.flower"
+																}
+															},
+															{
+																"emoji": "❤️",
+																"alt": {
+																	"$w": "stories.addStory.fields.photos.stickers.emoji.heart"
+																}
+															}
+														]
+													}
+												]
 											}
 										],
 										"sends": [
