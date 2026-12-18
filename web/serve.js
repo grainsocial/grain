@@ -103,10 +103,18 @@ const TYPES = {
 	'.wasm': 'application/wasm'
 };
 
+/** A request URL's path, or null for one `new URL` refuses (such as `//`, a host left empty). */
+function pathOf(url) {
+	try {
+		return new URL(url, 'http://localhost').pathname;
+	} catch {
+		return null;
+	}
+}
+
 /** Answers an immutable file of an earlier build that this one lacks; false for any other request. */
-function earlier(req, res) {
+function earlier(req, res, pathname) {
 	if (!kept || (req.method !== 'GET' && req.method !== 'HEAD')) return false;
-	const { pathname } = new URL(req.url, 'http://localhost');
 	if (!pathname.startsWith(IMMUTABLE)) return false;
 	let file;
 	try {
@@ -135,10 +143,15 @@ function earlier(req, res) {
 }
 
 const server = createServer((req, res) => {
-	if (earlier(req, res)) return;
+	const pathname = pathOf(req.url);
+	// Thrown here, it would end the process.
+	if (pathname === null) {
+		res.writeHead(400).end('Bad request');
+		return;
+	}
+	if (earlier(req, res, pathname)) return;
 	// sirv answers it with no cache-control of its own, so this one stands.
-	if (LASTING.has(new URL(req.url, 'http://localhost').pathname))
-		res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+	if (LASTING.has(pathname)) res.setHeader('cache-control', 'public, max-age=31536000, immutable');
 	handler(req, res, () => {
 		res.writeHead(404).end('Not found');
 	});
