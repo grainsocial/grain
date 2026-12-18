@@ -8005,5 +8005,40 @@
     "call": "GET /xrpc/social.grain.chat.getStoryReply?story=at://did:plc:alice/social.grain.story/s1",
     "from": "next: Reply on someone's story, their conversation as a sheet over it (parts/grain.social.json's storyReply, views/grain-story-reply.json); here alice has no PDS to ask whether she takes messages",
     "status": 502
+  },
+  {
+    "answer": {
+      "canChat": true,
+      "embed": {
+        "$type": "social.grain.chat.message#gallery",
+        "gallery": {
+          "cid": "bafyreiewaya7ax5udpvogttfdw6rtz77nfahsvk6n7emgmlq4yqmhy7num",
+          "uri": "at://did:plc:alice/social.grain.gallery/fog"
+        }
+      },
+      "path": "profile/alice.test/gallery/fog",
+      "targets": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.chat.getShareTargets?subject=at://did:plc:alice/social.grain.gallery/fog",
+    "from": "next: Share on a gallery, whom to send it to as a sheet over it (views/grain-share.json, opened from views/grain-gallery-view.json and grain-feed.json); here Carol takes no messages from the viewer and Alice, of their conversation and their follow, has no PDS to ask whether it serves spaces, so none is offered",
+    "status": 200
+  },
+  {
+    "answer": {
+      "canChat": true,
+      "embed": {
+        "$type": "social.grain.chat.message#story",
+        "cid": "bafyreigjfbwvb5vocpbb6hfk2yoxfrytkrppzlk7oolcq4t25tm4h3k4me",
+        "shared": true,
+        "uri": "at://did:plc:alice/social.grain.story/s1"
+      },
+      "path": "profile/alice.test/story/s1",
+      "targets": []
+    },
+    "as": "app",
+    "call": "GET /xrpc/social.grain.chat.getShareTargets?subject=at://did:plc:alice/social.grain.story/s1&q=bob",
+    "from": "next: Share on a story, its sheet searched (views/grain-share.json's Search, param q, opened from views/grain-stories.json); here Bob, whom the words match, has no PDS to ask whether it serves spaces",
+    "status": 200
   }
 ]

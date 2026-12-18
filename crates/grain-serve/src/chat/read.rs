@@ -21,7 +21,8 @@
 //!   an account its member list lets write, is active, and neither a
 //!   `!takedown` standing in it nor Grain's admins name it or its author;
 //!   a gallery a message shares shows where the viewer may see it, and a
-//!   story it replies to where the viewer may still see it ([`replied_view`]);
+//!   story it replies to or shares where the viewer may still see it
+//!   ([`replied_view`]);
 //! - what each account chose of it, for itself alone: one it left
 //!   (`chat_left`, `leaveConvo`) is out of its list ([`present`]) and its
 //!   count, and it reads only the messages Grain held after
@@ -56,8 +57,11 @@ pub const GET_UNREAD_COUNT: &str = "social.grain.chat.getUnreadCount";
 /// How a push shows a message's text: at most so many graphemes of it.
 const PUSHED_GRAPHEMES: usize = 100;
 
-/// A message's `embed` replying to a story.
+/// A message's `embed` replying to a story, or sharing one.
 const STORY_EMBED: &str = "social.grain.chat.message#story";
+
+/// A message's `embed` sharing a gallery.
+const GALLERY_EMBED: &str = "social.grain.chat.message#gallery";
 
 /// A conversation of the viewer's that Grain does not know.
 pub fn convo_not_found() -> Failure {
@@ -310,13 +314,15 @@ fn shared(embed: Option<&str>) -> Option<String> {
     embed["gallery"]["uri"].as_str().map(str::to_string)
 }
 
-/// The story a message's `embed` replies to, if it replies to one.
-fn replied(embed: Option<&str>) -> Option<String> {
+/// The story a message's `embed` replies to or shares, if it names one:
+/// its URI, and whether it shares it (`shared`) rather than replying.
+fn replied(embed: Option<&str>) -> Option<(String, bool)> {
     let embed: Value = serde_json::from_str(embed?).ok()?;
     if embed["$type"] != STORY_EMBED {
         return None;
     }
-    embed["uri"].as_str().map(str::to_string)
+    let uri = embed["uri"].as_str()?.to_string();
+    Some((uri, embed["shared"] == true))
 }
 
 /// The story at `uri` a message replies to, as `viewer` may still see it
@@ -348,6 +354,136 @@ pub fn reply_story(
         false => crate::read::story::story_view(r, &uri)?.filter(|s| s["expired"] != true),
     };
     Ok((Some(author), story))
+}
+
+/// The subject at `uri` `viewer` shares, as
+/// `social.grain.chat.getShareTargets` answers it: the `embed` a message
+/// sharing it carries, and its page's path on grain.social; none where it
+/// is no public gallery shown to `viewer` (as a message sharing it shows
+/// it, [`galleries_sql`]), nor a public story shown to them within its 24
+/// hours (as `getStory` answers it), of an account neither blocks.
+pub fn share_subject(
+    r: &Reader,
+    viewer: &str,
+    uri: &str,
+) -> rusqlite::Result<Option<(Value, String)>> {
+    let uri = r.did_uri(uri)?;
+    let Ok(at) = AtUri::parse(&uri) else {
+        return Ok(None);
+    };
+    let (Some(collection), Some(rkey)) = (at.collection(), at.rkey()) else {
+        return Ok(None);
+    };
+    let (embed, view, kind) = match collection {
+        "social.grain.gallery" => {
+            let found = r.rows::<Gallery>(&galleries_sql(), params![list(&[&uri]), viewer])?;
+            let Some(view) = r.galleries(found)?.pop() else {
+                return Ok(None);
+            };
+            let gallery = json!({"uri": view["uri"], "cid": view["cid"]});
+            let embed = json!({"$type": GALLERY_EMBED, "gallery": gallery});
+            (embed, view, "gallery")
+        }
+        STORY => {
+            let story = crate::read::story::story_view(r, &uri)?;
+            let Some(view) = story.filter(|s| s["expired"] != true) else {
+                return Ok(None);
+            };
+            let blocked = availability::blocked_sql();
+            let blocked: bool =
+                r.db.query_row(&blocked, [viewer, at.authority()], |x| x.get(0))?;
+            if blocked {
+                return Ok(None);
+            }
+            let embed = json!({"$type": STORY_EMBED, "uri": view["uri"], "cid": view["cid"], "shared": true});
+            (embed, view, "story")
+        }
+        _ => return Ok(None),
+    };
+    // By handle, as grain.social's pages are named, or by DID where it
+    // has none that holds.
+    let creator = &view["creator"];
+    let handle = creator["handle"]
+        .as_str()
+        .filter(|h| *h != "handle.invalid");
+    let who = handle.or(creator["did"].as_str()).unwrap_or(at.authority());
+    Ok(Some((embed, format!("profile/{who}/{kind}/{rkey}"))))
+}
+
+/// The accounts Share offers `viewer` to send to, best first, before
+/// asking whether their PDSes serve spaces, as
+/// `social.grain.chat.getShareTargets` lists them: without `q`, the other
+/// accounts of their latest one-to-one conversations ([`list_sql`]), then
+/// those they follow, the latest followed first; with `q`, those its words
+/// match ([`crate::read::graph::found_sql`]). Each once, shown, not
+/// `viewer`, and one availability gives no reason against
+/// ([`availability::reason`]), with their conversation where they have one
+/// that shows to `viewer`. At most `most` are read of each source.
+pub fn share_candidates(
+    r: &Reader,
+    viewer: &str,
+    q: Option<&str>,
+    most: usize,
+) -> rusqlite::Result<Vec<(String, Option<String>)>> {
+    let most = most as i64;
+    let mut dids: Vec<String> = Vec::new();
+    // An empty search, as a sheet's box before anything is typed in it,
+    // asks for no words.
+    match q.filter(|q| !q.trim().is_empty()) {
+        Some(q) => {
+            let words = crate::read::search::query(q, crate::read::search::Prefix::Every);
+            if let Some(words) = words {
+                let sql = crate::read::graph::found_sql();
+                let found: Vec<(String,)> = r.all(&sql, params![viewer, words, most])?;
+                dids.extend(found.into_iter().map(|(did,)| did));
+            }
+        }
+        None => {
+            let end = crate::read::PAST_THE_END;
+            let convos: Vec<(String, String)> =
+                r.all(&list_sql(), params![viewer, end, end, most])?;
+            for (space, _) in &convos {
+                let members: Vec<(String,)> = r.all(MEMBERS_SQL, [space])?;
+                if let [(a,), (b,)] = members.as_slice() {
+                    dids.push(if a == viewer { b } else { a }.clone());
+                }
+            }
+            let (follows, _) = crate::read::graph::Way::Following.sql();
+            let found: Vec<(String, String, String)> =
+                r.all(&follows, params![viewer, viewer, end, end, most])?;
+            dids.extend(found.into_iter().map(|(did, _, _)| did));
+        }
+    }
+    let mut once = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for did in dids {
+        if did == viewer || !once.insert(did.clone()) {
+            continue;
+        }
+        let shown: bool = r.db.query_row(&shown_sql(), [&did], |x| x.get(0))?;
+        let (reason, oldest) = availability::reason(r, viewer, &did)?;
+        if !shown || reason.is_some() {
+            continue;
+        }
+        let convo = match oldest {
+            Some(space) if shows(r, viewer, &space)? => Some(space),
+            _ => None,
+        };
+        out.push((did, convo));
+    }
+    Ok(out)
+}
+
+/// Whether the account `?1` shows.
+fn shown_sql() -> String {
+    format!("SELECT {}", shown("?1"))
+}
+
+/// Whether the conversation `space` shows to `viewer`, as [`convo_view`]
+/// answers it.
+fn shows(r: &Reader, viewer: &str, space: &str) -> rusqlite::Result<bool> {
+    let found: Vec<(String, String, bool)> = r.all(&convo_sql(), [space, viewer])?;
+    Ok(!found.is_empty())
 }
 
 /// The account whose story `uri` is, by its URI: its space's authority,
@@ -383,7 +519,7 @@ fn message_views(
         }
     }
     let mut stories: HashMap<String, Option<Value>> = HashMap::new();
-    for uri in rows.iter().filter_map(|m| replied(m.embed.as_deref())) {
+    for (uri, _) in rows.iter().filter_map(|m| replied(m.embed.as_deref())) {
         if let Entry::Vacant(slot) = stories.entry(uri) {
             let view = replied_view(r, viewer, slot.key())?;
             slot.insert(view);
@@ -410,11 +546,14 @@ fn message_views(
                     embed["gallery"] = gallery.clone();
                 }
                 view["embed"] = embed;
-            } else if let Some(uri) = replied(m.embed.as_deref()) {
+            } else if let Some((uri, shared)) = replied(m.embed.as_deref()) {
                 let mut embed =
                     json!({"$type": "social.grain.chat.defs#storyEmbedView", "uri": uri});
                 if let Some(Some(story)) = stories.get(&uri) {
                     embed["story"] = story.clone();
+                }
+                if shared {
+                    embed["shared"] = true.into();
                 }
                 view["embed"] = embed;
             }
@@ -557,9 +696,14 @@ pub fn pushes(db: &Connection, uri: &str) -> rusqlite::Result<Vec<(String, Messa
     let name: Option<String> = db.query_row(NAME_SQL, [&at.author], |r| r.get(0))?;
     let story = replied(embed.as_deref());
     let said = grain::lexicon::cut(&text, PUSHED_GRAPHEMES);
-    // A reply to a story says so: to its author as theirs.
+    // A reply to a story says so: to its author as theirs. A story or a
+    // gallery shared with no word says it was shared.
     let body = |recipient: &str| match &story {
-        Some(uri) => {
+        Some((_, true)) => match text.is_empty() {
+            true => "Shared a story".to_string(),
+            false => said.to_string(),
+        },
+        Some((uri, false)) => {
             let whose = match story_author(uri).as_deref() == Some(recipient) {
                 true => "your story",
                 false => "a story",
@@ -608,6 +752,7 @@ pub fn queries() -> Vec<String> {
         MEMBERS_SQL.to_string(),
         RECENT_SQL.to_string(),
         NAME_SQL.to_string(),
+        shown_sql(),
     ]
 }
 
@@ -652,6 +797,21 @@ pub mod availability {
         viewer: &str,
         member: &str,
     ) -> rusqlite::Result<(Option<&'static str>, Option<Value>)> {
+        let (reason, oldest) = reason(r, viewer, member)?;
+        let convo = match &oldest {
+            Some(space) => convo_view(r, viewer, space)?,
+            None => None,
+        };
+        Ok((reason, convo))
+    }
+
+    /// [`standing`], its conversation by its space alone, as it may not
+    /// show to `viewer`.
+    pub fn reason(
+        r: &Reader,
+        viewer: &str,
+        member: &str,
+    ) -> rusqlite::Result<(Option<&'static str>, Option<String>)> {
         if viewer == member {
             return Ok((Some("self"), None));
         }
@@ -661,21 +821,17 @@ pub mod availability {
             .filter(|(_, _, accounts)| *accounts == 2)
             .min_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)))
             .map(|(space, _, _)| space);
-        let convo = match &oldest {
-            Some(space) => convo_view(r, viewer, space)?,
-            None => None,
-        };
         let blocked: bool =
             r.db.query_row(&blocked_sql(), [viewer, member], |x| x.get(0))?;
         if blocked {
-            return Ok((Some("blocked"), convo));
+            return Ok((Some("blocked"), oldest));
         }
         let space = oldest.as_deref().unwrap_or_default();
         let accepted: bool =
             r.db.query_row(&accepted_sql(), [viewer, member, space], |x| x.get(0))?;
         if !accepted {
-            return Ok((Some("notAccepted"), convo));
+            return Ok((Some("notAccepted"), oldest));
         }
-        Ok((None, convo))
+        Ok((None, oldest))
     }
 }

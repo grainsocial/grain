@@ -57,6 +57,59 @@
 					}
 				}
 			}
+		},
+		"send": {
+			"description": "Share on a public gallery: signed in, a sheet of the people to send it to in a message, with its link to copy or share; signed out, its page shared as #share",
+			"layout": {
+				"component": "Stack",
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"when": {
+								"$root": "me"
+							}
+						},
+						"children": [
+							{
+								"component": "Link",
+								"props": {
+									"label": {
+										"$w": "galleryView.share.label"
+									},
+									"icon": "send",
+									"style": "icon",
+									"open": {
+										"query": "social.grain.chat.getShareTargets",
+										"params": {
+											"subject": {
+												"$": "response.gallery.uri"
+											}
+										},
+										"sheet": true
+									}
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"unless": {
+								"$root": "me"
+							}
+						},
+						"children": [
+							{
+								"component": "Use",
+								"props": {
+									"part": "#share"
+								}
+							}
+						]
+					}
+				]
+			}
 		}
 	},
 	"query": {
@@ -1309,7 +1362,7 @@
 														{
 															"component": "Use",
 															"props": {
-																"part": "#share"
+																"part": "#send"
 															}
 														}
 													]

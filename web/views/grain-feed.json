@@ -96,6 +96,57 @@
 					}
 				}
 			}
+		},
+		"send": {
+			"description": "A card's Share on a public gallery, signed in: a sheet of the people to send it to in a message, with its link to copy or share",
+			"layout": {
+				"component": "Stack",
+				"props": {
+					"when": {
+						"$root": "me"
+					}
+				},
+				"children": [
+					{
+						"component": "Link",
+						"props": {
+							"label": {
+								"$w": "feed.share.label"
+							},
+							"icon": "send",
+							"style": "icon",
+							"open": {
+								"query": "social.grain.chat.getShareTargets",
+								"params": {
+									"subject": {
+										"$": "uri"
+									}
+								},
+								"sheet": true
+							}
+						}
+					}
+				]
+			}
+		},
+		"shareSignedOut": {
+			"description": "A card's Share on a public gallery, signed out: its page shared as #share",
+			"layout": {
+				"component": "Stack",
+				"props": {
+					"unless": {
+						"$root": "me"
+					}
+				},
+				"children": [
+					{
+						"component": "Use",
+						"props": {
+							"part": "#share"
+						}
+					}
+				]
+			}
 		}
 	},
 	"query": {
@@ -3395,7 +3446,13 @@
 																						{
 																							"component": "Use",
 																							"props": {
-																								"part": "#share"
+																								"part": "#send"
+																							}
+																						},
+																						{
+																							"component": "Use",
+																							"props": {
+																								"part": "#shareSignedOut"
 																							}
 																						}
 																					]

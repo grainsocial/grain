@@ -1127,7 +1127,7 @@
 			}
 		},
 		"chatMessage": {
-			"description": "A message in its bubble: the story it replies to, opening it (or Story unavailable), its text, its links and mentions opening, and the gallery it shares, opening it",
+			"description": "A message in its bubble: the story it replies to or shares, opening it (or Story unavailable), its text, its links and mentions opening, and the gallery it shares, its first photo and title opening it",
 			"layout": {
 				"component": "Stack",
 				"props": {
@@ -1144,37 +1144,90 @@
 							{
 								"component": "Stack",
 								"props": {
-									"mine": "embed.story.creator.did"
+									"unless": "embed.shared"
 								},
 								"children": [
 									{
-										"component": "Text",
+										"component": "Stack",
 										"props": {
-											"value": {
-												"$w": "parts.chatMessage.repliedToYourStory"
-											},
-											"style": "muted"
-										}
+											"mine": "embed.story.creator.did"
+										},
+										"children": [
+											{
+												"component": "Text",
+												"props": {
+													"value": {
+														"$w": "parts.chatMessage.repliedToYourStory"
+													},
+													"style": "muted"
+												}
+											}
+										]
+									},
+									{
+										"component": "Stack",
+										"props": {
+											"others": "embed.story.creator.did"
+										},
+										"children": [
+											{
+												"component": "Text",
+												"props": {
+													"value": {
+														"$w": "parts.chatMessage.repliedToTheirStory",
+														"name": {
+															"$": ["embed.story.creator.displayName", "embed.story.creator.handle"]
+														}
+													},
+													"style": "muted"
+												}
+											}
+										]
 									}
 								]
 							},
 							{
 								"component": "Stack",
 								"props": {
-									"others": "embed.story.creator.did"
+									"when": "embed.shared"
 								},
 								"children": [
 									{
-										"component": "Text",
+										"component": "Stack",
 										"props": {
-											"value": {
-												"$w": "parts.chatMessage.repliedToTheirStory",
-												"name": {
-													"$": ["embed.story.creator.displayName", "embed.story.creator.handle"]
+											"mine": "embed.story.creator.did"
+										},
+										"children": [
+											{
+												"component": "Text",
+												"props": {
+													"value": {
+														"$w": "parts.chatMessage.yourStory"
+													},
+													"style": "muted"
 												}
-											},
-											"style": "muted"
-										}
+											}
+										]
+									},
+									{
+										"component": "Stack",
+										"props": {
+											"others": "embed.story.creator.did"
+										},
+										"children": [
+											{
+												"component": "Text",
+												"props": {
+													"value": {
+														"$w": "parts.chatMessage.theirStory",
+														"name": {
+															"$": ["embed.story.creator.displayName", "embed.story.creator.handle"]
+														}
+													},
+													"style": "muted"
+												}
+											}
+										]
 									}
 								]
 							},
@@ -1239,9 +1292,38 @@
 					{
 						"component": "Stack",
 						"props": {
-							"when": "embed.gallery"
+							"when": "embed.gallery",
+							"gap": "xs"
 						},
 						"children": [
+							{
+								"component": "ContentWarning",
+								"props": {
+									"labels": {
+										"$": "embed.gallery.labels"
+									}
+								},
+								"children": [
+									{
+										"component": "Image",
+										"props": {
+											"size": "story",
+											"src": {
+												"$": "embed.gallery.items.0.thumb"
+											},
+											"alt": {
+												"$": "embed.gallery.items.0.alt"
+											},
+											"aspectRatio": {
+												"$": "embed.gallery.items.0.aspectRatio"
+											},
+											"href": {
+												"$": "embed.uri"
+											}
+										}
+									}
+								]
+							},
 							{
 								"component": "Link",
 								"props": {

@@ -88,7 +88,7 @@
     },
     "storyEmbedView": {
       "type": "object",
-      "description": "A story a message replies to.",
+      "description": "A story a message replies to, or shares (shared).",
       "required": ["uri"],
       "properties": {
         "uri": {
@@ -99,6 +99,10 @@
           "type": "ref",
           "ref": "social.grain.story.defs#storyView",
           "description": "The story, where the viewer may still see it: as getStory answers it to them (a private account's to the followers it approved, a close friends' to those on its list), and, but to its author, within its 24 hours. Absent where it expired, was deleted or taken down, or does not show to the viewer: a reader says the story is unavailable."
+        },
+        "shared": {
+          "type": "boolean",
+          "description": "Whether the message shares the story rather than replying to it, as its record says (social.grain.chat.message#story's shared)."
         }
       }
     },

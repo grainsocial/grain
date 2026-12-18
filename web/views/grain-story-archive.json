@@ -19,6 +19,33 @@
 		}
 	],
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"parts": {
+		"share": {
+			"description": "Share, the story's public page: a story in no private account's space",
+			"layout": {
+				"component": "Link",
+				"props": {
+					"label": {
+						"$w": "storyArchive.share.label"
+					},
+					"icon": "send",
+					"style": "icon",
+					"share": {
+						"$join": [
+							"https://grain.social/profile/",
+							{
+								"$": ["creator.handle", "creator.did"]
+							},
+							"/story/",
+							{
+								"$rkey": "uri"
+							}
+						]
+					}
+				}
+			}
+		}
+	},
 	"query": {
 		"items": "stories",
 		"summary": {
@@ -262,26 +289,74 @@
 							},
 							"children": [
 								{
-									"component": "Link",
+									"component": "Stack",
 									"props": {
-										"label": {
-											"$w": "storyArchive.share.label"
+										"when": {
+											"$root": "me"
 										},
-										"icon": "send",
-										"style": "icon",
-										"share": {
-											"$join": [
-												"https://grain.social/profile/",
-												{
-													"$": ["creator.handle", "creator.did"]
+										"unless": "expired"
+									},
+									"children": [
+										{
+											"component": "Link",
+											"props": {
+												"label": {
+													"$w": "storyArchive.share.label"
 												},
-												"/story/",
+												"icon": "send",
+												"style": "icon",
+												"open": {
+													"query": "social.grain.chat.getShareTargets",
+													"params": {
+														"subject": {
+															"$": "uri"
+														}
+													},
+													"sheet": true
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"when": {
+											"$root": "me"
+										}
+									},
+									"children": [
+										{
+											"component": "Stack",
+											"props": {
+												"when": "expired"
+											},
+											"children": [
 												{
-													"$rkey": "uri"
+													"component": "Use",
+													"props": {
+														"part": "#share"
+													}
 												}
 											]
 										}
-									}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"unless": {
+											"$root": "me"
+										}
+									},
+									"children": [
+										{
+											"component": "Use",
+											"props": {
+												"part": "#share"
+											}
+										}
+									]
 								}
 							]
 						}

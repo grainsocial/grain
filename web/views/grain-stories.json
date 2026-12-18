@@ -959,26 +959,65 @@
 							},
 							"children": [
 								{
-									"component": "Link",
+									"component": "Stack",
 									"props": {
-										"label": {
-											"$w": "stories.share.label"
-										},
-										"icon": "send",
-										"style": "icon",
-										"share": {
-											"$join": [
-												"https://grain.social/profile/",
-												{
-													"$": ["creator.handle", "creator.did"]
-												},
-												"/story/",
-												{
-													"$rkey": "uri"
-												}
-											]
+										"when": {
+											"$root": "me"
 										}
-									}
+									},
+									"children": [
+										{
+											"component": "Link",
+											"props": {
+												"label": {
+													"$w": "stories.share.label"
+												},
+												"icon": "send",
+												"style": "icon",
+												"open": {
+													"query": "social.grain.chat.getShareTargets",
+													"params": {
+														"subject": {
+															"$": "uri"
+														}
+													},
+													"sheet": true
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"unless": {
+											"$root": "me"
+										}
+									},
+									"children": [
+										{
+											"component": "Link",
+											"props": {
+												"label": {
+													"$w": "stories.share.label"
+												},
+												"icon": "send",
+												"style": "icon",
+												"share": {
+													"$join": [
+														"https://grain.social/profile/",
+														{
+															"$": ["creator.handle", "creator.did"]
+														},
+														"/story/",
+														{
+															"$rkey": "uri"
+														}
+													]
+												}
+											}
+										}
+									]
 								}
 							]
 						}

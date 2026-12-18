@@ -322,21 +322,34 @@ pub fn close_friends_sql() -> String {
 /// How many accounts a search of `getCloseFriends` finds to add.
 const MATCHES: i64 = 25;
 
-/// The accounts the viewer `?1` may put on its close friends list whose
-/// profile's words match `?2`, best first, `?3` of them: shown, not the
-/// viewer, neither blocking the other, behind the `closeFriends` flag.
-pub fn matches_sql() -> String {
+/// The accounts `?1` may find whose profile's words match `?2`, best
+/// first, `?3` of them: shown, not `?1`, no group, neither blocking the
+/// other, and where `gate` holds.
+fn matching(gate: &str) -> String {
     format!(
         "SELECT p.did FROM profile_search JOIN search_doc d ON d.id = profile_search.rowid
          JOIN profile p ON p.uri = d.uri
          WHERE profile_search MATCH ?2 AND p.did <> ?1
            AND NOT EXISTS (SELECT 1 FROM group_view g WHERE g.did = p.did)
-           AND {} AND {} AND {}
+           AND {gate} AND {} AND {}
          ORDER BY profile_search.rank, p.did LIMIT ?3",
-        crate::flags::gate(crate::flags::CLOSE_FRIENDS, "?1"),
         shown("p.did"),
         unblocked("p.did", "?1"),
     )
+}
+
+/// The accounts the viewer `?1` may put on its close friends list whose
+/// profile's words match `?2`, best first, `?3` of them ([`matching`]),
+/// behind the `closeFriends` flag.
+pub fn matches_sql() -> String {
+    matching(&crate::flags::gate(crate::flags::CLOSE_FRIENDS, "?1"))
+}
+
+/// The accounts the viewer `?1` finds whose profile's words match `?2`,
+/// best first, `?3` of them ([`matching`]), as Share finds whom to send
+/// to (`social.grain.chat.getShareTargets`).
+pub fn found_sql() -> String {
+    matching("1")
 }
 
 /// `social.grain.graph.getCloseFriends`: the viewer's close friends, as
@@ -444,5 +457,6 @@ pub fn queries() -> Vec<String> {
         friends_among_sql(),
         close_friends_sql(),
         matches_sql(),
+        found_sql(),
     ]
 }

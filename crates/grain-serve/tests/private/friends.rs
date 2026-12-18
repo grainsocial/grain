@@ -920,3 +920,66 @@ async fn a_reply_to_a_story_shows_it_to_whom_it_still_shows() {
     assert_eq!(replied(&w, &bob, &theirs).await, all([false, true, false]));
     assert_eq!(replying(&w, &bob, &friends_only).await, None);
 }
+
+const SHARE: &str = "/xrpc/social.grain.chat.getShareTargets";
+
+/// A message sharing the story `uri`, as Share sends it.
+fn share(uri: &str) -> Value {
+    let cid = atproto::Cid::of_cbor(uri.as_bytes()).to_string();
+    let embed =
+        json!({"$type": "social.grain.chat.message#story", "uri": uri, "cid": cid, "shared": true});
+    json!({"$type": MESSAGE, "text": "", "embed": embed, "createdAt": grain::keys::now_iso()})
+}
+
+#[tokio::test]
+async fn a_shared_story_reads_as_shared_while_it_stands() {
+    let w = world().await;
+    let (alice, bob, carol) = (w.person().await, w.person().await, w.person().await);
+    w.takes(&carol, "all").await;
+    let space = befriend(&w, &alice, &[&bob]).await;
+    let media = w.upload(&alice, png(), "image/png").await;
+    let friends_only = private_story(&w, &alice, &space, &media, 60 * 60).await;
+    let public = public_story(&w, &alice, 60 * 60);
+    let expired = public_story(&w, &alice, 2 * 24 * 60 * 60);
+
+    // What bob may share: alice's public story that stands, as a message
+    // carries it, and its page; never one expired, nor her close friends'.
+    let out = w.ok(&bob, &format!("{SHARE}?subject={}", q(&public))).await;
+    let cid = atproto::Cid::of_cbor(public.as_bytes()).to_string();
+    let embed = json!({"$type": "social.grain.chat.message#story", "uri": public, "cid": cid, "shared": true});
+    assert_eq!(out["embed"], embed);
+    let rkey = public.rsplit('/').next().unwrap();
+    let path = out["path"].as_str().unwrap();
+    assert!(
+        path.starts_with("profile/") && path.ends_with(&format!("/story/{rkey}")),
+        "{path}"
+    );
+    assert!(!path.contains("did:"), "{path}");
+    let (status, out) = w
+        .get(&bob, &format!("{SHARE}?subject={}", q(&expired)))
+        .await;
+    assert_eq!((status, &out["error"]), (400, &json!("SubjectNotFound")));
+    let (status, _) = w
+        .get(&bob, &format!("{SHARE}?subject={}", q(&friends_only)))
+        .await;
+    assert_eq!(status, 400);
+
+    // bob shares both with carol: both read the one that stands as shared,
+    // and neither the one expired; it pushes as shared, not as a reply.
+    let theirs = w.start(&bob, &carol).await;
+    w.say(&bob, &theirs, "look").await;
+    let sent = w.put(&bob, &theirs, share(&public)).await;
+    w.put(&bob, &theirs, share(&expired)).await;
+    for who in [&bob, &carol] {
+        assert_eq!(
+            replied(&w, who, &theirs).await,
+            [(expired.clone(), false), (public.clone(), true)]
+        );
+        let out = w.ok(who, &format!("{MESSAGES}?convo={}", q(&theirs))).await;
+        assert_eq!(out["messages"][1]["embed"]["shared"], true, "{out}");
+    }
+    let pushes = w.pushed(&sent);
+    let to: Vec<&str> = pushes.iter().map(|p| p.0.as_str()).collect();
+    assert_eq!(to, [carol.did.as_str()]);
+    assert_eq!(pushes[0].1.body, "Shared a story");
+}

@@ -180,7 +180,8 @@ is Grain's to decide:
 A message has `text`, plain, up to 1000 graphemes, its optional `facets`
 (`app.bsky.richtext.facet`: links, @mentions by DID and #tags, by their
 UTF-8 bytes in the text), and an optional `embed` sharing a public gallery
-(`#gallery`, a strong ref). As Bluesky's DMs have them, the sender's client
+(`#gallery`, a strong ref), or a story it replies to or shares (`#story`,
+below). As Bluesky's DMs have them, the sender's client
 finds the facets as it sends (HUD's `Messages` `send`, `{"$facets":
 "text"}`), there is no bold or italics, and a reader draws a message
 without facets by finding its links and mentions in its text; grain-serve
@@ -217,6 +218,43 @@ rules (a close friends' story never reaches anyone off the list), and, but
 to its author, within its 24 hours; otherwise its `story` is absent, and
 the bubble says "Story unavailable". Its push says "Replied to your story"
 to the story's author.
+
+### Sharing a gallery or a story
+
+As Instagram's Share sheet, a public gallery and a public story offer
+Share: a sheet of people, each with Send, and the page's link to copy or
+share elsewhere. It opens `social.grain.chat.getShareTargets` with the
+subject's at:// URI. It answers the subject as a message carries it
+(`embed`): a gallery as `social.grain.chat.message#gallery`, its strong
+ref; a story as `#story`, its `uri` and `cid`, with `shared` true. It
+answers the subject's page (`path`, `profile/<handle>/gallery/<rkey>` or
+`profile/<handle>/story/<rkey>`, after `https://grain.social/`), and
+Grain's moderation account (`moderation`), as availability does. A
+subject that is no public gallery shown to the viewer, no public story
+within its 24 hours shown to them, or one of an account either blocks, is
+refused (`SubjectNotFound`): a gallery in a pool or a private account's
+space, and a close friends' story, are not shared so.
+
+Where the viewer's PDS serves no spaces, `canChat` is false (`noSpaces`)
+and no one is offered. Otherwise `targets` lists, up to `limit` (24 by
+default, at most 50), the other accounts of the viewer's latest one-to-one
+conversations, as `listConvos` shows them, then the accounts they follow,
+the latest followed first; with `q`, the accounts whose names match, as
+`getCloseFriends` finds them. Each account is listed once, shown, not the
+viewer, and one availability says the viewer can message: neither
+blocking the other, taking messages from them, and their PDS serving
+spaces. One whose PDS is not found is left out. grain-serve reads each
+source from its own index, as many again as asked, and asks at most eight
+PDSes at once. Each target has its `actor` (`profileView`) and, where they
+have one, their conversation (`convo`, the oldest of one to one, as
+availability answers it). Send writes the message into that conversation,
+or starts one with its first message, as a profile's Message does.
+
+A shared story reads and pushes as shared, not as a reply:
+`#storyEmbedView` has `shared` true, and its push says "Shared a story"
+where the message has no text, as a gallery shared so says "Shared a
+gallery". Who sees the story is as for a reply: by `getStory`'s rules,
+and, but to its author, within its 24 hours.
 
 ## Moderation
 
@@ -289,10 +327,11 @@ Both tables are among what the appview cannot rebuild (AGENTS.md).
 ## What grain-serve serves
 
 - `social.grain.chat.listConvos`, `getMessages`, `getConvoAvailability`,
-  `getUnreadCount`; `updateRead`, read state kept in the index for the viewer
-  alone, not as records. A message Grain holds new marks the conversation
-  read by its author up to it, as writing answers what came before.
-  `leaveConvo`, `muteConvo` and `unmuteConvo`, above.
+  `getStoryReply`, `getShareTargets`, `getUnreadCount`; `updateRead`, read
+  state kept in the index for the viewer alone, not as records. A message
+  Grain holds new marks the conversation read by its author up to it, as
+  writing answers what came before. `leaveConvo`, `muteConvo` and
+  `unmuteConvo`, above.
 - What changed in the viewer's conversations, in their account's log,
   `social.grain.getLog` (docs/log.md): a message sent or unsent, a
   conversation read, left or muted, its members, and what hides or shows

@@ -2379,6 +2379,14 @@
 		"text": "Story unavailable",
 		"note": "In a message's bubble, in place of the story it replied to, once that story expired, was deleted or no longer shows to the reader."
 	},
+	"parts.chatMessage.theirStory": {
+		"text": "{name}'s story",
+		"note": "In a message's bubble, over the story it shares, sent from Share on someone else's story. {name}: the story's author, their name or handle."
+	},
+	"parts.chatMessage.yourStory": {
+		"text": "Your story",
+		"note": "In a message's bubble, over the story it shares, when the reader posted that story."
+	},
 	"parts.comment.deleteComment.confirm": {
 		"text": "Delete this comment?",
 		"note": "A question asked before acting, with the matching .answer as its yes."
@@ -2981,6 +2989,46 @@
 	"settings.youvePinnedNoFeeds.empty": {
 		"text": "You've pinned no feeds",
 		"note": "Shown where a list has nothing in it."
+	},
+	"share.copyLink.label": {
+		"text": "Copy link",
+		"note": "A button in the Share sheet that copies the gallery's or story's link."
+	},
+	"share.head.title": {
+		"text": "Share on Grain",
+		"note": "The Share sheet's page title, as a browser tab shows it."
+	},
+	"share.noSpaces.value": {
+		"text": "Sending it in a message needs your account's server to keep permissioned spaces, and yours doesn't yet. You can still copy or share its link.",
+		"note": "In the Share sheet, in place of the people to send to, when the account's server can't keep a conversation."
+	},
+	"share.people.empty": {
+		"text": "No one to send it to",
+		"note": "In the Share sheet, where no account the person can message was found."
+	},
+	"share.search.placeholder": {
+		"text": "Search",
+		"note": "The Share sheet's search field, which finds people to send to."
+	},
+	"share.send.done": {
+		"text": "Sent",
+		"note": "Under a person in the Share sheet, once the gallery or story was sent to them in a message."
+	},
+	"share.send.label": {
+		"text": "Send",
+		"note": "Under a person in the Share sheet: sends them the gallery or story in a message."
+	},
+	"share.shareTo.label": {
+		"text": "Share to…",
+		"note": "A button in the Share sheet that opens the system's share sheet, to share the link in another app."
+	},
+	"share.signIn": {
+		"text": "Sign in to send it in a message",
+		"note": "Shown to someone signed out in place of the Share sheet, with a sign-in button."
+	},
+	"share.title": {
+		"text": "Share",
+		"note": "The Share sheet's title, over the people to send a gallery or story to."
 	},
 	"shell.account.settings.label": {
 		"text": "Settings",

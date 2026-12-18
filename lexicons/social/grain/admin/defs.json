@@ -133,7 +133,7 @@
         "embed": {
           "type": "union",
           "refs": ["social.grain.chat.message#gallery", "social.grain.chat.message#story"],
-          "description": "What it shared, or the story it replied to, as its record had it."
+          "description": "What it shared, a gallery or a story (#story's shared), or the story it replied to, as its record had it."
         },
         "sentAt": { "type": "string", "format": "datetime" },
         "reported": {

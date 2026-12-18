@@ -21,6 +21,10 @@
 //!   story's author, with the story where the viewer may reply to it
 //!   ([`read::reply_story`]), for the client to attach to what it sends
 //!   there (`social.grain.chat.message#story`);
+//! - [`SHARE_TARGETS`], `social.grain.chat.getShareTargets`: whom the
+//!   viewer may send a public gallery or story to, each one availability
+//!   says they can message, with the subject as a message's embed
+//!   ([`read::share_subject`], [`read::share_candidates`]);
 //! - [`UPDATE_READ`], `social.grain.chat.updateRead`: a conversation marked
 //!   read by the viewer, up to now, kept for them alone;
 //! - [`LEAVE`], `social.grain.chat.leaveConvo`: a conversation left by the
@@ -40,7 +44,7 @@ use crate::App;
 use crate::xrpc::Failure;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{HeaderMap, Uri};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -52,6 +56,7 @@ pub const KIND: &str = "social.grain.chat.convo";
 
 pub const AVAILABILITY: &str = "social.grain.chat.getConvoAvailability";
 pub const STORY_REPLY: &str = "social.grain.chat.getStoryReply";
+pub const SHARE_TARGETS: &str = "social.grain.chat.getShareTargets";
 pub const UPDATE_READ: &str = "social.grain.chat.updateRead";
 pub const LEAVE: &str = "social.grain.chat.leaveConvo";
 pub const MUTE: &str = "social.grain.chat.muteConvo";
@@ -60,8 +65,12 @@ pub const UNMUTE: &str = "social.grain.chat.unmuteConvo";
 /// The longest `convo` the procedures take, as their lexicons bound it.
 const MOST_CONVO_BYTES: usize = 2048;
 
-/// `router` with `getConvoAvailability`, `getStoryReply` and the
-/// procedures.
+/// How many of Share's accounts are asked at once whether their PDSes
+/// serve spaces.
+const SHARE_AT_ONCE: usize = 8;
+
+/// `router` with `getConvoAvailability`, `getStoryReply`,
+/// `getShareTargets` and the procedures.
 pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
     router
         .route(
@@ -69,6 +78,7 @@ pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
             get(get_convo_availability),
         )
         .route(&format!("/xrpc/{STORY_REPLY}"), get(get_story_reply))
+        .route(&format!("/xrpc/{SHARE_TARGETS}"), get(get_share_targets))
         .route(&format!("/xrpc/{UPDATE_READ}"), post(update_read))
         .route(&format!("/xrpc/{LEAVE}"), post(leave_convo))
         .route(&format!("/xrpc/{MUTE}"), post(mute_convo))
@@ -171,6 +181,76 @@ pub async fn get_story_reply(
     if let Some(story) = story {
         out["story"] = story;
     }
+    Ok(Json(out))
+}
+
+/// `social.grain.chat.getShareTargets`: the subject as a message shares
+/// it ([`read::share_subject`]), refused where it is none the viewer may
+/// share; and, where the viewer's PDS serves spaces, the accounts Share
+/// offers ([`read::share_candidates`]), each whose PDS serves spaces too,
+/// up to `limit`. One whose PDS is not found is left out.
+pub async fn get_share_targets(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Result<Json<Value>, Failure> {
+    use futures::StreamExt;
+    let viewer = signed_in(&app, &headers, SHARE_TARGETS).await?;
+    let params = crate::read::checked(SHARE_TARGETS, &uri)?;
+    let subject = params.required("subject")?;
+    let limit = params.limit();
+    let found =
+        index(&app)?.read(|db| read::share_subject(&reader(&app, db, &viewer), &viewer, subject));
+    let Some((embed, path)) = found? else {
+        let why = "subject is no public gallery or story to share";
+        return Err(Failure::new(
+            StatusCode::BAD_REQUEST,
+            "SubjectNotFound",
+            why,
+        ));
+    };
+    let mut out = json!({"embed": embed, "path": path, "canChat": true, "targets": []});
+    if let Some(moderation) = &app.moderation {
+        out["moderation"] = moderation.as_str().into();
+    }
+    if !serves_spaces(&app, &viewer).await? {
+        out["canChat"] = false.into();
+        out["reason"] = "noSpaces".into();
+        return Ok(Json(out));
+    }
+    // Of each source, as many again as asked, for those left out after.
+    let q = params.get("q");
+    let candidates = index(&app)?
+        .read(|db| read::share_candidates(&reader(&app, db, &viewer), &viewer, q, 2 * limit))?;
+    let app = &app;
+    let mut reachable = futures::stream::iter(candidates)
+        .map(|(did, convo)| async move {
+            let serves = serves_spaces(app, &did).await.unwrap_or(false);
+            serves.then_some((did, convo))
+        })
+        .buffered(SHARE_AT_ONCE);
+    let mut targets = Vec::with_capacity(limit);
+    while targets.len() < limit {
+        match reachable.next().await {
+            Some(Some(target)) => targets.push(target),
+            Some(None) => {}
+            None => break,
+        }
+    }
+    drop(reachable);
+    let dids: Vec<&str> = targets.iter().map(|(did, _)| did.as_str()).collect();
+    let mut profiles = index(app)?.read(|db| reader(app, db, &viewer).profiles(&dids))?;
+    let targets: Vec<Value> = targets
+        .iter()
+        .filter_map(|(did, convo)| {
+            let mut target = json!({"actor": profiles.remove(did)?});
+            if let Some(convo) = convo {
+                target["convo"] = convo.as_str().into();
+            }
+            Some(target)
+        })
+        .collect();
+    out["targets"] = targets.into();
     Ok(Json(out))
 }
 

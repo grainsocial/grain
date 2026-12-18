@@ -117,6 +117,7 @@
             "social.grain.actor.setPreference",
             "social.grain.chat.getConvoAvailability",
             "social.grain.chat.getMessages",
+            "social.grain.chat.getShareTargets",
             "social.grain.chat.getStoryReply",
             "social.grain.chat.getUnreadCount",
             "social.grain.chat.leaveConvo",

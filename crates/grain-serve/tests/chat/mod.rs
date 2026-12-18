@@ -1334,3 +1334,188 @@ async fn muting_and_leaving_are_each_accounts_own() {
         (0, 0)
     );
 }
+
+const SHARE: &str = "/xrpc/social.grain.chat.getShareTargets";
+
+/// Whom Share offers `who` to send `subject` to, `more` its other
+/// parameters: each one's DID and their conversation.
+async fn targets(
+    w: &World,
+    who: &Person,
+    subject: &str,
+    more: &str,
+) -> Vec<(String, Option<String>)> {
+    let out = w
+        .ok(who, &format!("{SHARE}?subject={}{more}", q(subject)))
+        .await;
+    assert_eq!(out["canChat"], true, "{out}");
+    let targets = out["targets"].as_array().unwrap().iter();
+    targets
+        .map(|t| {
+            let did = t["actor"]["did"].as_str().unwrap().to_string();
+            (did, t["convo"].as_str().map(String::from))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn share_offers_whom_the_viewer_may_message() {
+    let w = world().await;
+    let alice = w.person().await;
+    let (bob, carol, dave, erin, frank) = (
+        w.person().await,
+        w.person().await,
+        w.person().await,
+        w.person().await,
+        w.person().await,
+    );
+    for taking in [&bob, &carol, &erin, &frank] {
+        w.takes(taking, "all").await;
+    }
+    w.takes(&dave, "none").await;
+    let cid = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm";
+
+    // alice's gallery of one photo, as the stream would put it.
+    let rkey = grain::keys::tid();
+    let gallery = format!("at://{}/social.grain.gallery/{rkey}", alice.did);
+    let photo = format!("at://{}/social.grain.photo/{rkey}", alice.did);
+    let blob = json!({"$type": "blob", "ref": {"$link": "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy"}, "mimeType": "image/jpeg", "size": 1000});
+    let now = grain::keys::now_iso();
+    for (uri, record) in [
+        (
+            &gallery,
+            json!({"$type": "social.grain.gallery", "title": "Rides", "createdAt": now}),
+        ),
+        (
+            &photo,
+            json!({"$type": "social.grain.photo", "photo": blob, "alt": "", "aspectRatio": {"width": 3, "height": 2}, "createdAt": now}),
+        ),
+        (
+            &format!("at://{}/social.grain.gallery.item/{rkey}", alice.did),
+            json!({"$type": "social.grain.gallery.item", "gallery": gallery, "item": photo, "position": 0, "createdAt": now}),
+        ),
+    ] {
+        w.index.put(uri, cid, &record).unwrap();
+    }
+
+    // Her conversation with bob, the latest she has; then whom she
+    // follows, the latest first: frank, erin, dave, carol, bob again, and
+    // an account no PDS serves.
+    let space = w.start(&alice, &bob).await;
+    w.say(&alice, &space, "hi").await;
+    for followed in [&bob.did, &carol.did, &dave.did, &erin.did, &frank.did] {
+        w.graph(&alice, "social.grain.graph.follow", followed);
+    }
+    // One no PDS serves follows her, so would take her messages.
+    let nowhere = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+    w.graph(&alice, "social.grain.graph.follow", nowhere);
+    let back = format!(
+        "at://{nowhere}/social.grain.graph.follow/{}",
+        grain::keys::tid()
+    );
+    let follow =
+        json!({"$type": "social.grain.graph.follow", "subject": alice.did, "createdAt": now});
+    w.index.put(&back, cid, &follow).unwrap();
+    w.graph(&erin, "social.grain.graph.block", &alice.did);
+
+    // Share answers the gallery as a message carries it, and its page; bob
+    // first, with their conversation, then frank and carol: never dave,
+    // who takes nothing from her, erin, who blocks her, nor one whose PDS
+    // is not found.
+    let out = w
+        .ok(&alice, &format!("{SHARE}?subject={}", q(&gallery)))
+        .await;
+    let embed = json!({"$type": "social.grain.chat.message#gallery", "gallery": {"uri": gallery, "cid": cid}});
+    assert_eq!(out["embed"], embed);
+    let handle: String = w
+        .index
+        .read(|db| {
+            db.query_row(
+                "SELECT handle FROM repo WHERE did = ?1",
+                [&alice.did],
+                |r| r.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(out["path"], format!("profile/{handle}/gallery/{rkey}"));
+    assert!(out["targets"][0]["actor"]["handle"].is_string(), "{out}");
+    let at = |did: &str, convo: Option<&str>| (did.to_string(), convo.map(String::from));
+    assert_eq!(
+        targets(&w, &alice, &gallery, "").await,
+        [
+            at(&bob.did, Some(&space)),
+            at(&frank.did, None),
+            at(&carol.did, None)
+        ]
+    );
+    assert_eq!(
+        targets(&w, &alice, &gallery, "&limit=2").await,
+        [at(&bob.did, Some(&space)), at(&frank.did, None)]
+    );
+
+    // With words, those whose names they match, of those she may message.
+    for (who, name) in [(&frank, "Frank Zappa"), (&dave, "Dave Zappa")] {
+        let uri = format!("at://{}/social.grain.actor.profile/self", who.did);
+        let profile =
+            json!({"$type": "social.grain.actor.profile", "displayName": name, "createdAt": now});
+        w.index.put(&uri, cid, &profile).unwrap();
+    }
+    assert_eq!(
+        targets(&w, &alice, &gallery, "&q=zappa").await,
+        [at(&frank.did, None)]
+    );
+    assert!(targets(&w, &alice, &gallery, "&q=%21%21").await.is_empty());
+    // An empty search asks for none: her conversations and follows.
+    assert_eq!(
+        targets(&w, &alice, &gallery, "&q=&limit=1").await,
+        [at(&bob.did, Some(&space))]
+    );
+
+    // bob sends it to frank, as Share does: frank reads it with its photos.
+    let theirs = w.start(&bob, &frank).await;
+    let message =
+        json!({"$type": MESSAGE, "text": "", "embed": embed, "createdAt": grain::keys::now_iso()});
+    let sent = w.put(&bob, &theirs, message).await;
+    let read = w
+        .ok(&frank, &format!("{MESSAGES}?convo={}", q(&theirs)))
+        .await;
+    let shared = &read["messages"][0]["embed"]["gallery"];
+    assert_eq!(shared["uri"], gallery.as_str());
+    assert!(shared["items"][0]["thumb"].as_str().is_some(), "{shared}");
+    assert_eq!(w.pushed(&sent)[0].1.body, "Shared a gallery");
+
+    // What is no public gallery or story she may share is refused, and
+    // asking signed out.
+    for wrong in [
+        format!("at://{}/social.grain.gallery/gone", alice.did),
+        photo.clone(),
+    ] {
+        let (status, out) = w
+            .get(&alice, &format!("{SHARE}?subject={}", q(&wrong)))
+            .await;
+        assert_eq!(
+            (status, &out["error"]),
+            (400, &json!("SubjectNotFound")),
+            "{wrong}"
+        );
+    }
+    let (status, _) = w.anyone(&format!("{SHARE}?subject={}", q(&gallery))).await;
+    assert_eq!(status, 401);
+
+    // A PDS found to serve no spaces: she can message no one.
+    let pds = net::net().pds.trim_end_matches('/').to_string();
+    let none = grain_serve::spaces::Support {
+        supported: false,
+        pds,
+        checked_at: grain::keys::now_iso(),
+        missing: vec!["com.atproto.space.createRecord".into()],
+    };
+    w.index.keep_space_support(&none).unwrap();
+    let out = w
+        .ok(&alice, &format!("{SHARE}?subject={}", q(&gallery)))
+        .await;
+    assert_eq!(
+        (&out["canChat"], &out["reason"], &out["targets"]),
+        (&json!(false), &json!("noSpaces"), &json!([]))
+    );
+}
