@@ -223,7 +223,7 @@ unavailable". Its push says "Replied to your story" to the story's author.
 ### Sharing a gallery or a story
 
 As Instagram's Share sheet, a public gallery and a public story offer
-Share: a sheet of people, each with Send, and the page's link to copy or
+Share: a sheet of faces to pick, a line to write and Send, and the page's link to copy or
 share elsewhere, to those the app file's `shareSheet` flag is on for, signed
 in; to anyone else Share shares the page's link alone. It opens
 `social.grain.chat.getShareTargets` with the
@@ -251,8 +251,10 @@ source from its own index, as many again as asked, each account's PDS from
 its document as the resolver keeps it (a fresh read of each took seconds),
 and asks at most sixteen at once. Each target has its `actor` (`profileView`) and, where they
 have one, their conversation (`convo`, the oldest of one to one, as
-availability answers it). Send writes the message into that conversation,
-or starts one with its first message, as a profile's Message does.
+availability answers it). The sheet is HUD's `Share` (`grain-share.json`):
+Send writes one message to each person picked, the line written as its
+text, into their conversation, or starts one with it, as a profile's
+Message does.
 
 A shared story reads and pushes as shared, not as a reply:
 `#storyEmbedView` has `shared` true, and its push says "Shared a story"

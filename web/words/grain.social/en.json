@@ -2990,25 +2990,9 @@
 		"text": "Share on Grain",
 		"note": "The Share sheet's page title, as a browser tab shows it."
 	},
-	"share.noSpaces.value": {
-		"text": "Sending it in a message needs your account's server to keep permissioned spaces, and yours doesn't yet. You can still copy or share its link.",
-		"note": "In the Share sheet, in place of the people to send to, when the account's server can't keep a conversation."
-	},
-	"share.people.empty": {
-		"text": "No one to send it to",
-		"note": "In the Share sheet, where no account the person can message was found."
-	},
 	"share.search.placeholder": {
 		"text": "Search",
 		"note": "The Share sheet's search field, which finds people to send to."
-	},
-	"share.send.done": {
-		"text": "Sent",
-		"note": "Under a person in the Share sheet, once the gallery or story was sent to them in a message."
-	},
-	"share.send.label": {
-		"text": "Send",
-		"note": "Under a person in the Share sheet: sends them the gallery or story in a message."
 	},
 	"share.shareTo.label": {
 		"text": "Share to…",

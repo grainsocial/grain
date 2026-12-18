@@ -12,200 +12,116 @@
 	"query": {
 		"fresh": true,
 		"layout": {
-			"component": "Stack",
+			"component": "Share",
 			"props": {
-				"gap": "md"
+				"items": {
+					"$": "response.targets"
+				},
+				"label": {
+					"$w": "share.title"
+				},
+				"src": {
+					"$": ["actor.avatarThumb", "actor.avatar"]
+				},
+				"name": {
+					"$": "actor.displayName"
+				},
+				"handle": {
+					"$": "actor.handle"
+				},
+				"send": {
+					"collection": "social.grain.chat.message",
+					"record": {
+						"text": {
+							"$text": true
+						},
+						"embed": {
+							"$root": "response.embed"
+						},
+						"createdAt": {
+							"$now": true
+						}
+					},
+					"space": {
+						"type": "social.grain.chat.convo",
+						"at": {
+							"$": "convo"
+						}
+					},
+					"members": [
+						{
+							"did": {
+								"$": "actor.did"
+							},
+							"read": true,
+							"write": true
+						},
+						{
+							"did": "did:web:grain.social",
+							"read": true,
+							"write": false
+						},
+						{
+							"did": {
+								"$root": "response.moderation"
+							},
+							"read": false,
+							"write": true,
+							"optional": true
+						}
+					]
+				}
 			},
 			"children": [
 				{
-					"component": "Bar",
+					"component": "Search",
 					"props": {
-						"title": [
-							{
-								"$w": "share.title"
+						"placeholder": {
+							"$w": "share.search.placeholder"
+						},
+						"param": "q",
+						"open": {
+							"query": "social.grain.chat.getShareTargets",
+							"params": {
+								"subject": {
+									"$root": "params.subject"
+								}
 							}
-						]
+						},
+						"value": {
+							"$": "params.q"
+						}
 					}
 				},
 				{
-					"component": "Row",
+					"component": "Link",
 					"props": {
-						"style": "buttons"
-					},
-					"children": [
-						{
-							"component": "Link",
-							"props": {
-								"label": {
-									"$w": "share.copyLink.label"
-								},
-								"icon": "link",
-								"style": "secondary",
-								"copy": "https://grain.social/",
-								"href": {
-									"$": "response.path"
-								}
-							}
+						"label": {
+							"$w": "share.copyLink.label"
 						},
-						{
-							"component": "Link",
-							"props": {
-								"label": {
-									"$w": "share.shareTo.label"
-								},
-								"icon": "send",
-								"style": "secondary",
-								"share": "https://grain.social/",
-								"href": {
-									"$": "response.path"
-								}
-							}
-						}
-					]
+						"icon": "link",
+						"href": {
+							"$": "response.path"
+						},
+						"copy": "https://grain.social/"
+					}
 				},
 				{
-					"component": "Stack",
+					"component": "Link",
 					"props": {
-						"unless": "response.canChat"
-					},
-					"children": [
-						{
-							"component": "Text",
-							"props": {
-								"value": {
-									"$w": "share.noSpaces.value"
-								},
-								"style": "muted"
-							}
-						}
-					]
-				},
-				{
-					"component": "Stack",
-					"props": {
-						"gap": "md",
-						"when": "response.canChat"
-					},
-					"children": [
-						{
-							"component": "Search",
-							"props": {
-								"open": {
-									"query": "social.grain.chat.getShareTargets",
-									"params": {
-										"subject": {
-											"$": "params.subject"
-										}
-									}
-								},
-								"param": "q",
-								"placeholder": {
-									"$w": "share.search.placeholder"
-								},
-								"value": {
-									"$": "params.q"
-								}
-							}
+						"label": {
+							"$w": "share.shareTo.label"
 						},
-						{
-							"component": "List",
-							"props": {
-								"items": {
-									"$": "response.targets"
-								},
-								"style": "grid",
-								"min": "sm",
-								"columns": 4,
-								"open": false,
-								"empty": {
-									"$w": "share.people.empty"
-								}
-							},
-							"children": [
+						"icon": "share",
+						"share": {
+							"$join": [
+								"https://grain.social/",
 								{
-									"component": "Stack",
-									"props": {
-										"gap": "xs"
-									},
-									"children": [
-										{
-											"component": "Image",
-											"props": {
-												"src": {
-													"$": ["actor.avatarThumb", "actor.avatar"]
-												},
-												"alt": {
-													"$": "actor.handle"
-												},
-												"size": "large"
-											}
-										},
-										{
-											"component": "Text",
-											"props": {
-												"value": {
-													"$": ["actor.displayName", "actor.handle"]
-												},
-												"clamp": 1
-											}
-										},
-										{
-											"component": "Action",
-											"props": {
-												"label": {
-													"$w": "share.send.label"
-												},
-												"done": {
-													"$w": "share.send.done"
-												},
-												"style": "button",
-												"create": {
-													"collection": "social.grain.chat.message",
-													"record": {
-														"text": "",
-														"embed": {
-															"$root": "response.embed"
-														},
-														"createdAt": {
-															"$now": true
-														}
-													},
-													"space": {
-														"type": "social.grain.chat.convo",
-														"at": {
-															"$": "convo"
-														}
-													},
-													"members": [
-														{
-															"did": {
-																"$": "actor.did"
-															},
-															"read": true,
-															"write": true
-														},
-														{
-															"did": "did:web:grain.social",
-															"read": true,
-															"write": false
-														},
-														{
-															"did": {
-																"$root": "response.moderation"
-															},
-															"read": false,
-															"write": true,
-															"optional": true
-														}
-													]
-												}
-											}
-										}
-									]
+									"$": "response.path"
 								}
 							]
 						}
-					]
+					}
 				}
 			]
 		},
