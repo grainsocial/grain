@@ -49,6 +49,7 @@
 use crate::App;
 use crate::edge::Timing;
 use crate::index::Index;
+use crate::index::queues::StreamFailure;
 use crate::index::video::{Change, Found};
 use anyhow::{Context, bail};
 use atproto::blob::BlobRef;
@@ -224,11 +225,13 @@ impl Keeper {
         match change {
             Change::Upload(uri) => {
                 if let Err(e) = self.upload(index, bunny, &uri).await {
+                    index.counts.stream_failed(StreamFailure::Upload);
                     tracing::warn!(%uri, error = %format!("{e:#}"), "video: giving Bunny a clip");
                 }
             }
             Change::Finished(guid) => {
                 if let Err(e) = rendered(index, bunny, &guid).await {
+                    index.counts.stream_failed(StreamFailure::Read);
                     tracing::warn!(%guid, error = %format!("{e:#}"), "video: reading what Bunny made");
                 }
             }
@@ -245,6 +248,7 @@ impl Keeper {
             match bunny.delete(&guid).await {
                 Ok(()) => index.video_deleted(&guid)?,
                 Err(e) => {
+                    index.counts.stream_failed(StreamFailure::Delete);
                     let wait = self.timing.retry.saturating_mul(1 << tries.min(20));
                     let wait = wait.min(LONGEST_WAIT);
                     tracing::warn!(%guid, tries = tries + 1, ?wait, error = %format!("{e:#}"), "video: deleting at Bunny, to try again");

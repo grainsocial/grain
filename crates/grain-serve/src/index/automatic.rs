@@ -83,7 +83,7 @@ pub mod kind {
 }
 
 /// How each rule's reason starts.
-const THRESHOLD_REASON: &str = "report-threshold";
+pub(super) const THRESHOLD_REASON: &str = "report-threshold";
 const REPEAT_REASON: &str = "repeat-offender";
 const BRIDGED_REASON: &str = "bridged";
 

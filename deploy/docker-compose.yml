@@ -92,10 +92,14 @@ services:
       # values taken. Empty, none.
       - --labelers
       - ${GRAIN_LABELERS:-}
-      # /metrics and PUT /log, inside the container alone: read them with
-      # docker exec (docs/observability.md).
+      # /metrics and PUT /log, on every address of the container, so that
+      # ops-probe on the host scrapes /metrics at the container's address
+      # on its docker network each minute (docs/observability.md). Never
+      # published (no `ports:`): only the host and the container networks
+      # reach it, not the internet, as PUT /log changes what is logged and
+      # the numbers are the operator's. Caddy proxies only --listen's port.
       - --metrics
-      - 127.0.0.1:9464
+      - 0.0.0.0:9464
       # Push, once serve.env names the key files.
       - --apns-key-id
       - ${GRAIN_APNS_KEY_ID:-}

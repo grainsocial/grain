@@ -261,7 +261,7 @@ impl Standing {
 /// The seconds since 1970 of a UTC datetime, `2026-01-01T00:00:00.000Z`,
 /// to the second: days from its date as Howard Hinnant's `days_from_civil`
 /// counts them.
-fn utc_secs(at: &str) -> Option<i64> {
+pub(crate) fn utc_secs(at: &str) -> Option<i64> {
     let n = |from: usize, to: usize| at.get(from..to)?.parse::<i64>().ok();
     let (y, m, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
     let secs = n(11, 13)? * 3_600 + n(14, 16)? * 60 + n(17, 19)?;

@@ -233,7 +233,7 @@ fn private_record(db: &Connection, uri: &str) -> rusqlite::Result<Option<(String
 /// close friends'. An image where an image is, a video where its clip is;
 /// none for a record
 /// it does not hold, or of another collection.
-fn blobs_of(db: &Connection, uri: &str) -> rusqlite::Result<Vec<Blob>> {
+pub(super) fn blobs_of(db: &Connection, uri: &str) -> rusqlite::Result<Vec<Blob>> {
     let (collection, did, value) = match crate::private::moderation::named(uri) {
         Some((_, at)) => {
             let collection = at.collection.clone();
@@ -694,11 +694,11 @@ impl Index {
     }
 
     /// Notes that the check `name` is to pass the clip `cid` before it is
-    /// served, unless it said something of it already.
+    /// served, waiting from now, unless it said something of it already.
     pub fn clip_waits(&self, cid: &str, name: &str) -> rusqlite::Result<()> {
         let db = self.db.lock().unwrap();
-        let sql = "INSERT OR IGNORE INTO clip_check (cid, name) VALUES (?1, ?2)";
-        db.execute(sql, [cid, name])?;
+        let sql = "INSERT OR IGNORE INTO clip_check (cid, name, waited_at) VALUES (?1, ?2, ?3)";
+        db.execute(sql, [cid, name, &grain::keys::now_iso()])?;
         Ok(())
     }
 
@@ -755,18 +755,20 @@ impl Index {
         Ok(true)
     }
 
-    /// Keeps that the check `name` holds the clip `cid`: it is not served,
-    /// whatever it said before.
-    pub fn clip_held(&self, cid: &str, name: &str) -> rusqlite::Result<()> {
+    /// Keeps that the check `name` holds the clip `cid`, from `now`: it is
+    /// not served, whatever it said before. Whether it held it anew, as
+    /// `/metrics` counts holds ([`super::queues::Counts::clip_held`]).
+    pub fn clip_held(&self, cid: &str, name: &str, now: &str) -> rusqlite::Result<bool> {
         let db = self.db.lock().unwrap();
-        db.execute(
-            "INSERT INTO clip_check (cid, name) VALUES (?1, ?2)
-             ON CONFLICT (cid, name) DO UPDATE SET passed_at = NULL",
-            [cid, name],
-        )?;
+        let held = db.execute(
+            "INSERT INTO clip_check (cid, name, held_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (cid, name) DO UPDATE SET passed_at = NULL, held_at = excluded.held_at
+               WHERE held_at IS NULL OR passed_at IS NOT NULL",
+            [cid, name, now],
+        )? > 0;
         drop(db);
         self.clip_checked();
-        Ok(())
+        Ok(held)
     }
 
     /// Whether every check of [`crate::clip::CHECKS`] passed the clip
@@ -819,7 +821,12 @@ impl Index {
         };
         match settled {
             Some(false) => self.clip_passed(cid, check, now),
-            Some(true) => self.clip_held(cid, check).map(|()| false),
+            Some(true) => {
+                if self.clip_held(cid, check, now)? {
+                    self.counts.clip_held();
+                }
+                Ok(false)
+            }
             None => Ok(false),
         }
     }
@@ -1046,10 +1053,14 @@ mod tests {
         assert_eq!(format!("{upload:?}"), format!("Upload({story:?})"));
         assert!(!index.clip_answered(CLIP, NOW).unwrap());
         assert!(told.try_recv().is_err());
-        // Checked again, a part now matching: held, whatever it said.
+        // Checked again, a part now matching: held, whatever it said, and
+        // counted once however often it is answered so.
+        assert_eq!(index.counts.clips_held(), 0);
         index.scanned(&due[1], Some("S"), LATER, LATER).unwrap();
         assert!(!index.clip_answered(CLIP, LATER).unwrap());
         assert!(!index.clip_cleared(CLIP).unwrap());
+        assert!(!index.clip_answered(CLIP, LATER).unwrap());
+        assert_eq!(index.counts.clips_held(), 1);
         // Refused: never passed, nor waiting again.
         index.clip_refused(OVERLAY, check, NOW).unwrap();
         index.clip_waits(OVERLAY, check).unwrap();

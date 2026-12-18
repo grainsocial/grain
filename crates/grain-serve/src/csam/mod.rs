@@ -96,6 +96,7 @@ use crate::App;
 use crate::clip::frames::{self, Refused};
 use crate::index::Index;
 use crate::index::csam::{Blob, Due, FIRST, SWEPT};
+use crate::index::queues::ClipFailure;
 use bytes::Bytes;
 use futures::StreamExt;
 use std::sync::Arc;
@@ -357,7 +358,10 @@ impl Scanner {
             Ok(found) => found.expect("found").1,
             Err(e) => match e.downcast_ref::<Refused>() {
                 Some(refused) => return self.refuse(blob, refused).map(|()| false),
-                None => return Err(e),
+                None => {
+                    index.counts.clip_check_failed(ClipFailure::Frames);
+                    return Err(e);
+                }
             },
         };
         let count = frames.len();
@@ -378,6 +382,7 @@ impl Scanner {
         match sent {
             Ok(()) => tracing::info!(frames = count, read, ms, "csam: a story's clip checked"),
             Err(e) => {
+                index.counts.clip_check_failed(ClipFailure::Service);
                 let error = format!("{e:#}");
                 tracing::warn!(frames = count, read, %error, "csam: a story's clip waits, to be sent again");
             }
@@ -388,7 +393,9 @@ impl Scanner {
     /// Refuses the clip `blob`, as `why` says.
     fn refuse(&self, blob: &Blob, why: &Refused) -> anyhow::Result<()> {
         let now = grain::keys::now_iso();
-        self.index().clip_refused(&blob.cid, CHECK, &now)?;
+        let index = self.index();
+        index.clip_refused(&blob.cid, CHECK, &now)?;
+        index.counts.clip_check_failed(ClipFailure::Unreadable);
         let Blob { did, cid, .. } = blob;
         tracing::warn!(%did, %cid, %why, "csam: a story's clip refused, never to be served");
         Ok(())

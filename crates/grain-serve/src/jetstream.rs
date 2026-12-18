@@ -137,6 +137,9 @@ impl Follower<Event> for Feed {
     fn event(&mut self, event: Event, cursor: Option<i64>) {
         self.cursor = cursor;
         self.index.feeds.heard(NAME, event.seq);
+        if let Some(made) = &event.time {
+            self.index.feeds.lagged(NAME, made);
+        }
         logged(apply_with(&self.index, event, self.deletions.as_ref()));
         if self.saved.is_none_or(|at| at.elapsed() >= self.save) {
             logged(self.save());

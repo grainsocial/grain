@@ -47,6 +47,46 @@ given there hold here.
   and `http_client_request_duration_seconds` by host called and outcome,
   OpenTelemetry's metric names; `grain_build_info` and
   `process_start_time_seconds`. Counted in two maps under a mutex.
+- **What waits, and what failed**, at `/metrics` too, for ops-probe to
+  scrape and alert on (`crates/grain-serve/src/index/queues.rs`). Queues
+  are gauges read from the index as it is scraped, each an indexed read
+  of the few rows waiting: `<x>_waiting` and `<x>_oldest_seconds`, the
+  age of the oldest, 0 for none. Failures are counters since the start,
+  kept in memory, by a `reason` of a fixed few. Counts and ages alone: no
+  label names an account, a record, a blob or what it says, and child
+  safety is a number and no more.
+  - `grain_clips_waiting`, `grain_clips_oldest_seconds`: stories' clips a
+    check of `clip::CHECKS` has taken up and not yet passed, refused or
+    held, that a story the index holds still carries, from when the
+    first check took each up (`clip_check.waited_at`).
+  - `grain_clip_checks_failures_total{reason}`: a check of a clip that
+    failed rather than said anything: `frames` (its copy not made, or
+    ffmpeg not run; read again later), `unreadable` (ffmpeg could not
+    read it within its limits, or found no frame: refused for good),
+    `service` (the service of known CSAM did not answer as the clip was
+    checked; its hashes are sent again). A match is not a failure.
+  - `grain_clips_held_total`: clips a check held anew, as a frame matched.
+  - `grain_stream_videos_waiting`, `grain_stream_videos_oldest_seconds`:
+    clips given to Bunny Stream that it has not yet said play, less those
+    it said failed, from when each was given.
+  - `grain_stream_failures_total{reason}`: `upload` (making or uploading
+    a video), `encode` (Bunny said it failed, status 5), `read` (reading
+    what it made of a finished video), `delete` (deleting a video there,
+    tried again later).
+  - `grain_reports_open{kind}`, `grain_reports_oldest_seconds{kind}`: the
+    reports open, as `listReports` tells their kinds apart: `report` (a
+    person's), `appeal`, `hold` (a known-CSAM match's).
+  - `grain_child_safety_open`: the reports open about the safety of a
+    child, holds among them: the count only.
+  - `grain_hidden_pending_review`, `grain_hidden_oldest_seconds`: records
+    a threshold of reports hid (`!hide`) whose label stands, with a report
+    of them open: a person is yet to decide them. From when each was hid.
+  - `grain_feed_connected{feed}`, `grain_feed_events_total{feed}`,
+    `grain_feed_lag_seconds{feed}`: Jetstream (`feed="jetstream"`), as
+    knotless names its feeds': connected or not, the events it brought,
+    and how far behind now its last event was, by when Jetstream saw it,
+    to the second. The labelers' feeds are not among them, as each is
+    named by its labeler's DID.
 - **A summary each minute**: `summary: requests` and `summary: outgoing`
   (by host), with `count`, `failed`, `slow`, `mean_ms` and `max_ms`, for
   what saw any.
@@ -58,9 +98,12 @@ given there hold here.
   `stopped`, and `grain-serve failed` with `error` when it cannot start.
 
 `/metrics` and `/log` are answered only on `--metrics <addr>`, a port of
-their own, which a compose file binds to the container's own loopback
-(`127.0.0.1:9464`): nothing outside the container reaches it, the proxy
-included; `docker exec` does. Without `--metrics`, nowhere.
+their own, which the compose file binds on every address of the container
+(`0.0.0.0:9464`) and never publishes: ops-probe on the host scrapes
+`/metrics` at the container's address on its docker network each minute,
+and nothing beyond the host and the container networks reaches it; the
+proxy forwards only the port `--listen` names. Without `--metrics`,
+nowhere.
 
 None of it logs a query string, a header, a cookie, a token or a body.
 DIDs are logged; handles only as a path names them; client IPs never.
@@ -112,4 +155,4 @@ spans for each call inside a request, sampling, and a log store. jq over
 the host's journal answers what one operator asks of one host.
 
 knotless's lines that grain-serve has no part for are not here: git
-commands, caches' hits and misses, and its feeds' connection and lag.
+commands, and caches' hits and misses.

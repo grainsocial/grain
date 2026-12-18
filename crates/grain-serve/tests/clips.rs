@@ -378,11 +378,11 @@ async fn a_clip_no_check_passed_is_not_served() {
     let path = w.url("s1", &cid);
     // Held by a check: 404, and not fetched.
     let check = grain_serve::csam::CHECK;
-    w.index.clip_held(&cid, check).unwrap();
+    let now = grain::keys::now_iso();
+    assert!(w.index.clip_held(&cid, check, &now).unwrap());
     assert_eq!(w.ask(&path, None).await.0, 404);
     assert_eq!(w.pds.asked(&cid), 0);
     // Passed again: served.
-    let now = grain::keys::now_iso();
     w.index.clip_passed(&cid, check, &now).unwrap();
     assert_eq!(w.ask(&path, None).await.0, 200);
 }

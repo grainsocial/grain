@@ -71,7 +71,7 @@ async fn run(settings: grain_serve::Settings) -> anyhow::Result<()> {
         ..Default::default()
     };
     telemetry::note(telemetry::Level::INFO, "listening", &f);
-    grain_serve::telemetry::serve_admin(settings.metrics.as_deref()).await?;
+    grain_serve::telemetry::serve_admin(settings.metrics.as_deref(), app.clone()).await?;
     tokio::spawn(grain_serve::telemetry::summaries(
         grain_serve::telemetry::SUMMARY,
     ));

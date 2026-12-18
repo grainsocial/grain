@@ -136,9 +136,10 @@
 //! that carry it, and how far the sweep of the index's images has come
 //! ([`crate::index::csam`]), which hashing every image again would
 //! make. Nor is `clip_check`, whether each check of a story's clip passed
-//! it, refused it or waits ([`crate::clip::CHECKS`]), which checking each
-//! clip again would make: lose it and clips are their stories' covers
-//! until the sweep has checked them again.
+//! it, refused it, held it or waits, and since when
+//! ([`crate::clip::CHECKS`]), which checking each clip again would make:
+//! lose it and clips are their stories' covers until the sweep has checked
+//! them again.
 //!
 //! A migration may drop and remake a record table, which backfill refills;
 //! these it only alters in place.
@@ -187,7 +188,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46, V47, V48,
+    V41, V42, V43, V44, V45, V46, V47, V48, V49,
 ];
 
 const V1: &str = "
@@ -1470,4 +1471,26 @@ CREATE INDEX profile_created ON profile (created_at);
 CREATE INDEX favorite_created ON favorite (created_at);
 CREATE INDEX comment_created ON comment (created_at);
 CREATE INDEX follow_created ON follow (created_at);
+";
+
+/// What waits, for `/metrics` to gauge ([`super::queues`]): when each check
+/// of a story's clip began to wait on it (`clip_check.waited_at`) and when
+/// one held it, as a frame matched (`held_at`), so that a clip waiting is
+/// told from one held; and the partial indexes that pick out those waiting
+/// (`clip_check_waiting`) and the videos Bunny Stream has yet to make
+/// playable, less those it failed (`story_video_waiting`). A clip waiting
+/// as this version runs is said to wait from then; one a check held, by a
+/// match kept in `csam_scan`, is held from then.
+const V49: &str = "
+ALTER TABLE clip_check ADD COLUMN waited_at TEXT;
+ALTER TABLE clip_check ADD COLUMN held_at TEXT;
+UPDATE clip_check SET held_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE passed_at IS NULL AND refused_at IS NULL
+    AND EXISTS (SELECT 1 FROM csam_scan s WHERE s.cid = clip_check.cid AND s.matched_by IS NOT NULL);
+UPDATE clip_check SET waited_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE passed_at IS NULL AND refused_at IS NULL AND held_at IS NULL;
+CREATE INDEX clip_check_waiting ON clip_check (waited_at)
+  WHERE passed_at IS NULL AND refused_at IS NULL AND held_at IS NULL;
+CREATE INDEX story_video_waiting ON story_video (created_at)
+  WHERE playable = 0 AND status IS NOT 5;
 ";

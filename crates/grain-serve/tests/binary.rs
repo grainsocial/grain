@@ -47,6 +47,8 @@ async fn serves_until_interrupted() {
         numbers.contains("http_route=\"/xrpc/_health\""),
         "{numbers}"
     );
+    // And what waits, from its index: nothing yet.
+    assert!(numbers.contains("\ngrain_clips_waiting 0\n"), "{numbers}");
     let set = reqwest::Client::new()
         .put(format!("http://{metrics}/log"))
         .body("info,grain::request=debug")

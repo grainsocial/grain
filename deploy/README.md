@@ -137,7 +137,8 @@ Each names its project and service (`COM_DOCKER_COMPOSE_PROJECT=grain-serve`,
 `COM_DOCKER_COMPOSE_SERVICE`). deploy.sh and rollout.sh add a line with
 the time for each step of a deploy to `/var/log/grain-serve-deploy.log`.
 What serve logs, and `/metrics` and `PUT /log` on `--metrics`
-(`127.0.0.1:9464`, inside the container), is in
+(`0.0.0.0:9464`, unpublished: the container's address on its docker
+network, where ops-probe on the host scrapes it), is in
 [docs/observability.md](../docs/observability.md).
 
 ```sh

@@ -32,6 +32,7 @@ pub mod plans;
 pub mod preferences;
 pub mod private;
 pub mod push;
+pub mod queues;
 pub mod records;
 pub mod schema;
 pub mod spaces;
@@ -95,6 +96,9 @@ pub struct Index {
     path: Option<std::path::PathBuf>,
     /// The feeds that keep it current, as `/_status` tells of them.
     pub feeds: crate::status::Feeds,
+    /// What failed, and the clips held, as `/metrics` counts them
+    /// ([`queues::Counts`]).
+    pub counts: queues::Counts,
     /// How Grain was used since it was last written ([`Index::flush_usage`]).
     usage: Mutex<usage::Pending>,
 }
@@ -344,6 +348,7 @@ impl Index {
             declared: tokio::sync::Notify::new(),
             path: None,
             feeds: crate::status::Feeds::default(),
+            counts: queues::Counts::default(),
             usage: Mutex::default(),
         })
     }

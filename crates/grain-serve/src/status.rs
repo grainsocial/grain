@@ -161,6 +161,9 @@ struct Followed {
     last: Option<Instant>,
     events: u64,
     seq: Option<i64>,
+    /// How far behind now its last event was, by when it was made, for a
+    /// feed whose events say ([`Feeds::lagged`]).
+    lag: Option<Duration>,
 }
 
 impl Feeds {
@@ -173,6 +176,7 @@ impl Feeds {
             last: None,
             events: 0,
             seq: None,
+            lag: None,
         };
         self.0.lock().unwrap().insert(name.to_string(), followed);
     }
@@ -194,6 +198,29 @@ impl Feeds {
             feed.events += 1;
             feed.seq = seq.or(feed.seq);
         });
+    }
+
+    /// That the last event the feed `name` brought was made at `made`, a
+    /// UTC datetime (`2026-01-01T00:00:00Z`), so it is that far behind
+    /// now, to the second.
+    pub fn lagged(&self, name: &str, made: &str) {
+        let Some(made) = crate::admission::utc_secs(made) else {
+            return;
+        };
+        let behind = (grain::keys::now_secs() as i64).saturating_sub(made).max(0);
+        let mut feeds = self.0.lock().unwrap();
+        feeds.get_mut(name).into_iter().for_each(|feed| {
+            feed.lag = Some(Duration::from_secs(behind as u64));
+        });
+    }
+
+    /// Each feed's name, whether it is connected, the events it brought
+    /// and how far behind now its last was, where its events say: as
+    /// `/metrics` gauges them.
+    pub fn gauged(&self) -> Vec<(String, bool, u64, Option<Duration>)> {
+        let feeds = self.0.lock().unwrap();
+        let feed = |(name, f): (&String, &Followed)| (name.clone(), f.connected, f.events, f.lag);
+        feeds.iter().map(feed).collect()
     }
 
     /// The feeds, as `/_status` tells of them, each dead once silent past
@@ -319,6 +346,13 @@ mod tests {
         let f = &s.feeds[0];
         assert_eq!((f.events, f.seq, f.connected), (2, Some(7), true));
         assert_eq!(f.url, "wss://jetstream.test");
+        // How far behind its last event was: none for a time it cannot
+        // read, nor for a feed not followed; none ahead of now.
+        feeds.lagged("jetstream", "not a time");
+        feeds.lagged("elsewhere", "2026-01-01T00:00:00Z");
+        assert_eq!(feeds.gauged()[0], ("jetstream".into(), true, 2, None));
+        feeds.lagged("jetstream", "2999-01-01T00:00:00Z");
+        assert_eq!(feeds.gauged()[0].3, Some(Duration::ZERO));
 
         // Connected, but silent past the threshold: stale.
         std::thread::sleep(Duration::from_millis(5));

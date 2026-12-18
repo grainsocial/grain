@@ -317,19 +317,20 @@ impl Index {
     /// Keeps what Bunny said of the video `guid`: its `status` as of `at`,
     /// unless it said something since; and that it plays, from the first
     /// status 3 (finished) or 4 (a resolution finished) on, in whatever
-    /// order they came. Said again, nothing changes. Whether the index
-    /// holds the video.
+    /// order they came. Said again, nothing changes. A failure (status 5)
+    /// kept is counted for `/metrics` ([`super::queues::Counts`]). Whether
+    /// the index holds the video.
     pub fn video_said(&self, guid: &str, status: i64, at: &str) -> rusqlite::Result<bool> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
         let held = tx
             .prepare_cached("SELECT 1 FROM story_video WHERE guid = ?1")?
             .exists([guid])?;
-        tx.execute(
+        let kept = tx.execute(
             "UPDATE story_video SET status = ?2, status_at = ?3
              WHERE guid = ?1 AND (status_at IS NULL OR status_at < ?3)",
             params![guid, status, at],
-        )?;
+        )? > 0;
         if matches!(status, 3 | 4) {
             let sql = "UPDATE story_video SET playable = 1 WHERE guid = ?1";
             tx.execute(sql, [guid])?;
@@ -337,6 +338,10 @@ impl Index {
         tx.commit()?;
         if matches!(status, 3 | 4) {
             self.clips.notify_one();
+        }
+        if kept && status == 5 {
+            self.counts
+                .stream_failed(super::queues::StreamFailure::Encode);
         }
         Ok(held)
     }
