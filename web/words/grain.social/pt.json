@@ -753,8 +753,6 @@
 	"parts.chatMessage.repliedToTheirStory": "Respondeu ao story de {name}",
 	"parts.chatMessage.repliedToYourStory": "Respondeu ao seu story",
 	"parts.chatMessage.storyUnavailable": "Story indisponível",
-	"parts.chatMessage.theirStory": "Story de {name}",
-	"parts.chatMessage.yourStory": "Seu story",
 	"parts.comment.deleteComment.confirm": "Excluir este comentário?",
 	"parts.comment.deleteComment.label": "Excluir comentário",
 	"parts.comment.favorite.done": "Favoritado",

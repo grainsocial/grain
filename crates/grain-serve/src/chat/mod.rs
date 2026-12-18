@@ -67,7 +67,7 @@ const MOST_CONVO_BYTES: usize = 2048;
 
 /// How many of Share's accounts are asked at once whether their PDSes
 /// serve spaces.
-const SHARE_AT_ONCE: usize = 8;
+const SHARE_AT_ONCE: usize = 16;
 
 /// `router` with `getConvoAvailability`, `getStoryReply`,
 /// `getShareTargets` and the procedures.
@@ -111,6 +111,15 @@ pub(crate) fn reader<'a>(
 /// Whether `did`'s PDS serves spaces, as last found.
 async fn serves_spaces(app: &App, did: &str) -> Result<bool, Failure> {
     let pds = grain::identity::resolve_pds(&app.ctx, did).await;
+    let pds = pds.map_err(|e| crate::spaces::upstream(format!("finding {did}'s PDS: {e:#}")))?;
+    Ok(crate::spaces::support(app, &pds, false).await?.supported)
+}
+
+/// Whether `did`'s PDS serves spaces, as last found, its document as the
+/// resolver keeps it: Share asks so of every account it offers at once,
+/// where a fresh read of each document took seconds.
+async fn kept_serves_spaces(app: &App, did: &str) -> Result<bool, Failure> {
+    let pds = grain::identity::kept_pds(&app.ctx, did).await;
     let pds = pds.map_err(|e| crate::spaces::upstream(format!("finding {did}'s PDS: {e:#}")))?;
     Ok(crate::spaces::support(app, &pds, false).await?.supported)
 }
@@ -213,7 +222,7 @@ pub async fn get_share_targets(
     if let Some(moderation) = &app.moderation {
         out["moderation"] = moderation.as_str().into();
     }
-    if !serves_spaces(&app, &viewer).await? {
+    if !kept_serves_spaces(&app, &viewer).await? {
         out["canChat"] = false.into();
         out["reason"] = "noSpaces".into();
         return Ok(Json(out));
@@ -225,7 +234,7 @@ pub async fn get_share_targets(
     let app = &app;
     let mut reachable = futures::stream::iter(candidates)
         .map(|(did, convo)| async move {
-            let serves = serves_spaces(app, &did).await.unwrap_or(false);
+            let serves = kept_serves_spaces(app, &did).await.unwrap_or(false);
             serves.then_some((did, convo))
         })
         .buffered(SHARE_AT_ONCE);

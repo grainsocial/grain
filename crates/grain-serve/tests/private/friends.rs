@@ -877,8 +877,8 @@ async fn a_reply_to_a_story_shows_it_to_whom_it_still_shows() {
         assert_eq!(w.get(&bob, &path).await.0, 400, "{wrong}");
     }
 
-    // bob replies to each, in his conversation with alice: both see the
-    // stories that stand, and only alice the one expired, hers.
+    // bob replies to each, in his conversation with alice: both see each
+    // story that shows to them, the one expired too, as its archive shows it.
     let theirs = w.start(&bob, &alice).await;
     w.say(&bob, &theirs, "hi").await;
     assert_eq!(reply_to(&w, &bob, &public).await["convo"]["convo"], theirs);
@@ -889,7 +889,7 @@ async fn a_reply_to_a_story_shows_it_to_whom_it_still_shows() {
         let uris = [&expired, &public, &friends_only].map(|u| u.to_string());
         uris.into_iter().zip(shown).collect::<Vec<_>>()
     };
-    assert_eq!(replied(&w, &bob, &theirs).await, all([false, true, true]));
+    assert_eq!(replied(&w, &bob, &theirs).await, all([true, true, true]));
     assert_eq!(replied(&w, &alice, &theirs).await, all([true, true, true]));
     let pushes = w.pushed(&to_friends);
     let to: Vec<&str> = pushes.iter().map(|p| p.0.as_str()).collect();
@@ -917,7 +917,7 @@ async fn a_reply_to_a_story_shows_it_to_whom_it_still_shows() {
 
     // Off her list, bob no longer sees it in what he said of it.
     unfriend(&w, &alice, &space, &bob).await;
-    assert_eq!(replied(&w, &bob, &theirs).await, all([false, true, false]));
+    assert_eq!(replied(&w, &bob, &theirs).await, all([true, true, false]));
     assert_eq!(replying(&w, &bob, &friends_only).await, None);
 }
 
@@ -932,7 +932,7 @@ fn share(uri: &str) -> Value {
 }
 
 #[tokio::test]
-async fn a_shared_story_reads_as_shared_while_it_stands() {
+async fn a_shared_story_reads_as_shared() {
     let w = world().await;
     let (alice, bob, carol) = (w.person().await, w.person().await, w.person().await);
     w.takes(&carol, "all").await;
@@ -964,8 +964,8 @@ async fn a_shared_story_reads_as_shared_while_it_stands() {
         .await;
     assert_eq!(status, 400);
 
-    // bob shares both with carol: both read the one that stands as shared,
-    // and neither the one expired; it pushes as shared, not as a reply.
+    // bob shares both with carol: both read each as shared, the one expired
+    // too, as its archive shows it; it pushes as shared, not as a reply.
     let theirs = w.start(&bob, &carol).await;
     w.say(&bob, &theirs, "look").await;
     let sent = w.put(&bob, &theirs, share(&public)).await;
@@ -973,7 +973,7 @@ async fn a_shared_story_reads_as_shared_while_it_stands() {
     for who in [&bob, &carol] {
         assert_eq!(
             replied(&w, who, &theirs).await,
-            [(expired.clone(), false), (public.clone(), true)]
+            [(expired.clone(), true), (public.clone(), true)]
         );
         let out = w.ok(who, &format!("{MESSAGES}?convo={}", q(&theirs))).await;
         assert_eq!(out["messages"][1]["embed"]["shared"], true, "{out}");

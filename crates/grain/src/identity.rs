@@ -55,6 +55,14 @@ pub async fn resolve_pds(ctx: &Ctx, did: &str) -> Result<String> {
     Ok(atproto_client::identity::pds(did, &doc, ctx.env.guard())?)
 }
 
+/// The PDS `did`'s document names, as the resolver keeps it where it holds
+/// one (read now where it does not), if it may be asked: for a read of
+/// many accounts at once, where a move since is found by what is sent.
+pub async fn kept_pds(ctx: &Ctx, did: &str) -> Result<String> {
+    let doc = ctx.resolver.document(did).await?;
+    Ok(atproto_client::identity::pds(did, &doc, ctx.env.guard())?)
+}
+
 /// What PDSes said of accounts they no longer have, heard by
 /// [`crate::telemetry::Telemetry`] of every refusal this process is
 /// answered: [`Ctx::resolver`] reads a document naming one of them again.

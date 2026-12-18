@@ -325,14 +325,13 @@ fn replied(embed: Option<&str>) -> Option<(String, bool)> {
     Some((uri, embed["shared"] == true))
 }
 
-/// The story at `uri` a message replies to, as `viewer` may still see it
-/// there: as `getStory` answers it to them, the same rules deciding who
-/// sees a private account's or a close friends' story, and, but to its
-/// author, within its 24 hours, as Instagram drops a reply's story once it
-/// expires.
-fn replied_view(r: &Reader, viewer: &str, uri: &str) -> rusqlite::Result<Option<Value>> {
-    let story = crate::read::story::story_view(r, &r.did_uri(uri)?)?;
-    Ok(story.filter(|s| s["expired"] != true || s["creator"]["did"] == viewer))
+/// The story at `uri` a message replies to or shares, as the reader may
+/// still see it there: as `getStory` answers it to them, the same rules
+/// deciding who sees a private account's or a close friends' story, its 24
+/// hours past too, as `getArchive` shows an expired story to anyone it
+/// shows the account's stories to.
+fn replied_view(r: &Reader, uri: &str) -> rusqlite::Result<Option<Value>> {
+    crate::read::story::story_view(r, &r.did_uri(uri)?)
 }
 
 /// The story at `uri` the viewer replies to, as
@@ -521,7 +520,7 @@ fn message_views(
     let mut stories: HashMap<String, Option<Value>> = HashMap::new();
     for (uri, _) in rows.iter().filter_map(|m| replied(m.embed.as_deref())) {
         if let Entry::Vacant(slot) = stories.entry(uri) {
-            let view = replied_view(r, viewer, slot.key())?;
+            let view = replied_view(r, slot.key())?;
             slot.insert(view);
         }
     }

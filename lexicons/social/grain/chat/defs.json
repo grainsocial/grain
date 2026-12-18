@@ -98,7 +98,7 @@
         "story": {
           "type": "ref",
           "ref": "social.grain.story.defs#storyView",
-          "description": "The story, where the viewer may still see it: as getStory answers it to them (a private account's to the followers it approved, a close friends' to those on its list), and, but to its author, within its 24 hours. Absent where it expired, was deleted or taken down, or does not show to the viewer: a reader says the story is unavailable."
+          "description": "The story, where the viewer may see it: as getStory answers it to them (a private account's to the followers it approved, a close friends' to those on its list), its 24 hours past too, as getArchive shows it. Absent where it was deleted or taken down, or does not show to the viewer: a reader says the story is unavailable."
         },
         "shared": {
           "type": "boolean",

@@ -734,8 +734,6 @@
 	"parts.chatMessage.repliedToTheirStory": "Hat auf die Story von {name} geantwortet",
 	"parts.chatMessage.repliedToYourStory": "Hat auf deine Story geantwortet",
 	"parts.chatMessage.storyUnavailable": "Story nicht verfügbar",
-	"parts.chatMessage.theirStory": "Story von {name}",
-	"parts.chatMessage.yourStory": "Deine Story",
 	"parts.comment.deleteComment.confirm": "Diesen Kommentar löschen?",
 	"parts.comment.deleteComment.label": "Kommentar löschen",
 	"parts.comment.favorite.done": "Favorisiert",

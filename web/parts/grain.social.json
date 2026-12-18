@@ -1127,7 +1127,7 @@
 			}
 		},
 		"chatMessage": {
-			"description": "A message in its bubble: the story it replies to or shares, opening it (or Story unavailable), its text, its links and mentions opening, and the gallery it shares, its first photo and title opening it",
+			"description": "A message in its bubble: the story it replies to or shares, or Story unavailable; the gallery it shares as a card (author, first photo, title); its text, links and mentions opening",
 			"layout": {
 				"component": "Stack",
 				"props": {
@@ -1193,38 +1193,32 @@
 								},
 								"children": [
 									{
-										"component": "Stack",
+										"component": "Row",
 										"props": {
-											"mine": "embed.story.creator.did"
+											"gap": "xs",
+											"align": "center",
+											"wrap": "cut"
 										},
 										"children": [
 											{
-												"component": "Text",
+												"component": "Image",
 												"props": {
-													"value": {
-														"$w": "parts.chatMessage.yourStory"
+													"size": "mini",
+													"src": {
+														"$": ["embed.story.creator.avatarThumb", "embed.story.creator.avatar"]
 													},
-													"style": "muted"
+													"alt": {
+														"$": "embed.story.creator.handle"
+													}
 												}
-											}
-										]
-									},
-									{
-										"component": "Stack",
-										"props": {
-											"others": "embed.story.creator.did"
-										},
-										"children": [
+											},
 											{
 												"component": "Text",
 												"props": {
 													"value": {
-														"$w": "parts.chatMessage.theirStory",
-														"name": {
-															"$": ["embed.story.creator.displayName", "embed.story.creator.handle"]
-														}
+														"$": ["embed.story.creator.displayName", "embed.story.creator.handle"]
 													},
-													"style": "muted"
+													"style": "strong"
 												}
 											}
 										]
@@ -1278,24 +1272,43 @@
 						]
 					},
 					{
-						"component": "RichText",
-						"props": {
-							"value": {
-								"$": "text"
-							},
-							"format": "facets",
-							"facets": {
-								"$": "facets"
-							}
-						}
-					},
-					{
 						"component": "Stack",
 						"props": {
 							"when": "embed.gallery",
-							"gap": "xs"
+							"gap": "sm"
 						},
 						"children": [
+							{
+								"component": "Row",
+								"props": {
+									"gap": "xs",
+									"align": "center",
+									"wrap": "cut"
+								},
+								"children": [
+									{
+										"component": "Image",
+										"props": {
+											"size": "mini",
+											"src": {
+												"$": ["embed.gallery.creator.avatarThumb", "embed.gallery.creator.avatar"]
+											},
+											"alt": {
+												"$": "embed.gallery.creator.handle"
+											}
+										}
+									},
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$": ["embed.gallery.creator.displayName", "embed.gallery.creator.handle"]
+											},
+											"style": "strong"
+										}
+									}
+								]
+							},
 							{
 								"component": "ContentWarning",
 								"props": {
@@ -1307,9 +1320,8 @@
 									{
 										"component": "Image",
 										"props": {
-											"size": "story",
 											"src": {
-												"$": "embed.gallery.items.0.thumb"
+												"$": ["embed.gallery.items.0.small", "embed.gallery.items.0.thumb"]
 											},
 											"alt": {
 												"$": "embed.gallery.items.0.alt"
@@ -1325,18 +1337,27 @@
 								]
 							},
 							{
-								"component": "Link",
+								"component": "Text",
 								"props": {
-									"label": {
+									"value": {
 										"$": "embed.gallery.title"
 									},
-									"icon": "photo",
-									"href": {
-										"$": "embed.uri"
-									}
+									"clamp": 2
 								}
 							}
 						]
+					},
+					{
+						"component": "RichText",
+						"props": {
+							"value": {
+								"$": "text"
+							},
+							"format": "facets",
+							"facets": {
+								"$": "facets"
+							}
+						}
 					}
 				]
 			}

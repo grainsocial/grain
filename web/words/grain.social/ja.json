@@ -715,8 +715,6 @@
 	"parts.chatMessage.repliedToTheirStory": "{name}さんのストーリーに返信しました",
 	"parts.chatMessage.repliedToYourStory": "あなたのストーリーに返信しました",
 	"parts.chatMessage.storyUnavailable": "ストーリーは表示できません",
-	"parts.chatMessage.theirStory": "{name}さんのストーリー",
-	"parts.chatMessage.yourStory": "あなたのストーリー",
 	"parts.comment.deleteComment.confirm": "このコメントを削除しますか？",
 	"parts.comment.deleteComment.label": "コメントを削除",
 	"parts.comment.favorite.done": "お気に入り済み",

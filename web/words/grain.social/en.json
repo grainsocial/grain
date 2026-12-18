@@ -2379,14 +2379,6 @@
 		"text": "Story unavailable",
 		"note": "In a message's bubble, in place of the story it replied to, once that story expired, was deleted or no longer shows to the reader."
 	},
-	"parts.chatMessage.theirStory": {
-		"text": "{name}'s story",
-		"note": "In a message's bubble, over the story it shares, sent from Share on someone else's story. {name}: the story's author, their name or handle."
-	},
-	"parts.chatMessage.yourStory": {
-		"text": "Your story",
-		"note": "In a message's bubble, over the story it shares, when the reader posted that story."
-	},
 	"parts.comment.deleteComment.confirm": {
 		"text": "Delete this comment?",
 		"note": "A question asked before acting, with the matching .answer as its yes."

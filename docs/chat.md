@@ -214,10 +214,11 @@ its record names, so a box cannot attach the story only sometimes.
 
 grain-serve draws the story in `messageView.embed`
 (`#storyEmbedView`) only to a reader who may still see it, by `getStory`'s
-rules (a close friends' story never reaches anyone off the list), and, but
-to its author, within its 24 hours; otherwise its `story` is absent, and
-the bubble says "Story unavailable". Its push says "Replied to your story"
-to the story's author.
+rules (a close friends' story never reaches anyone off the list), its 24
+hours past too, as `getArchive` shows an account's expired stories to
+anyone it shows its stories to; where it was deleted, taken down or does
+not show to the reader, its `story` is absent, and the bubble says "Story
+unavailable". Its push says "Replied to your story" to the story's author.
 
 ### Sharing a gallery or a story
 
@@ -246,8 +247,9 @@ the latest followed first; with `q`, the accounts whose names match, as
 viewer, and one availability says the viewer can message: neither
 blocking the other, taking messages from them, and their PDS serving
 spaces. One whose PDS is not found is left out. grain-serve reads each
-source from its own index, as many again as asked, and asks at most eight
-PDSes at once. Each target has its `actor` (`profileView`) and, where they
+source from its own index, as many again as asked, each account's PDS from
+its document as the resolver keeps it (a fresh read of each took seconds),
+and asks at most sixteen at once. Each target has its `actor` (`profileView`) and, where they
 have one, their conversation (`convo`, the oldest of one to one, as
 availability answers it). Send writes the message into that conversation,
 or starts one with its first message, as a profile's Message does.
@@ -255,8 +257,8 @@ or starts one with its first message, as a profile's Message does.
 A shared story reads and pushes as shared, not as a reply:
 `#storyEmbedView` has `shared` true, and its push says "Shared a story"
 where the message has no text, as a gallery shared so says "Shared a
-gallery". Who sees the story is as for a reply: by `getStory`'s rules,
-and, but to its author, within its 24 hours.
+gallery". Who sees the story is as for a reply: by `getStory`'s rules, its
+24 hours past too.
 
 ## Moderation
 
