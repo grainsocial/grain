@@ -95,7 +95,7 @@
 										}
 									},
 									{
-										"component": "Stack",
+										"component": "Box",
 										"props": { "unless": "closeFriendsSpace" },
 										"children": [
 											{
