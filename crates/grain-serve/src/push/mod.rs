@@ -132,8 +132,8 @@ pub struct Message {
 pub enum Outcome {
     Sent,
     /// The service says no device answers to the token any more: it is
-    /// forgotten.
-    Gone,
+    /// forgotten, and why it says so.
+    Gone(String),
     /// It may go if tried again, and why it did not.
     Retry(String),
     /// It will not go, and why.

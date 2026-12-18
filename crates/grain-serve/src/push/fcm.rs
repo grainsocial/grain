@@ -211,7 +211,7 @@ impl Fcm {
         let why = format!("FCM {status}");
         match status {
             200..=299 => Outcome::Sent,
-            _ if body.contains("UNREGISTERED") => Outcome::Gone,
+            _ if body.contains("UNREGISTERED") => Outcome::Gone(format!("{why} UNREGISTERED")),
             401 | 403 => {
                 *self.access.lock().await = None;
                 Outcome::Retry(why)

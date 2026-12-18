@@ -192,12 +192,16 @@ async fn apns_answers_say_what_became_of_a_push() {
     let m = message();
     let send = || apns.send("ab12", &m);
     fake.answer(410, r#"{"reason":"Unregistered"}"#);
-    assert_eq!(send().await, Outcome::Gone);
+    assert_eq!(send().await, Outcome::Gone("APNs 410 Unregistered".into()));
+    // A token of another environment, as a development build's is, is
+    // gone too; any other 400 is not.
     fake.answer(400, r#"{"reason":"BadDeviceToken"}"#);
     assert_eq!(
         send().await,
-        Outcome::Failed("APNs 400 BadDeviceToken".into())
+        Outcome::Gone("APNs 400 BadDeviceToken".into())
     );
+    fake.answer(400, r#"{"reason":"BadTopic"}"#);
+    assert_eq!(send().await, Outcome::Failed("APNs 400 BadTopic".into()));
     fake.answer(429, r#"{"reason":"TooManyRequests"}"#);
     assert_eq!(
         send().await,
@@ -209,7 +213,7 @@ async fn apns_answers_say_what_became_of_a_push() {
     let seen = fake.seen();
     assert_eq!(
         seen[0].headers["authorization"],
-        seen[3].headers["authorization"]
+        seen[4].headers["authorization"]
     );
     assert!(apns.jwt.lock().unwrap().is_some());
     fake.answer(403, r#"{"reason":"ExpiredProviderToken"}"#);
@@ -231,7 +235,7 @@ async fn apns_answers_say_what_became_of_a_push() {
         let failed = Outcome::Failed("not an APNs device token".into());
         assert_eq!(apns.send(wrong, &message()).await, failed);
     }
-    assert_eq!(fake.seen().len(), 6);
+    assert_eq!(fake.seen().len(), 7);
 
     // One that cannot be reached is tried again.
     let (gone, _) = apns_at(dir.path(), "http://127.0.0.1:1");
@@ -372,7 +376,7 @@ async fn fcm_answers_say_what_became_of_a_push() {
     let unregistered = r#"{"error":{"code":404,"status":"NOT_FOUND",
       "details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}"#;
     fcm.answer(404, unregistered);
-    assert_eq!(send().await, Outcome::Gone);
+    assert_eq!(send().await, Outcome::Gone("FCM 404 UNREGISTERED".into()));
     // A 404 that does not say the token is unregistered is not taken as
     // gone: a project named wrong answers so for every token.
     fcm.answer(404, r#"{"error":{"status":"NOT_FOUND"}}"#);
@@ -1116,6 +1120,51 @@ async fn what_arrives_is_pushed_to_each_device() {
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert_eq!(google.seen().len(), 6);
     assert_eq!(apple.seen().len(), 3);
+}
+
+#[tokio::test]
+async fn a_token_apns_calls_bad_is_forgotten() {
+    let dir = tempfile::tempdir().unwrap();
+    let (index, gallery) = world();
+    let index = Arc::new(index);
+    let now = "2026-01-01T00:00:00.000Z";
+    index.register_push(ALICE, "aa01", "ios", now).unwrap();
+    let (apple, _) = sender(&index, dir.path()).await;
+
+    // Another 400 leaves the token be.
+    apple.answer(400, r#"{"reason":"BadTopic"}"#);
+    let fav = put(
+        &index,
+        BOB,
+        "social.grain.favorite",
+        "f1",
+        json!({"subject": gallery}),
+    );
+    index.arrived(&fav);
+    sent(&apple, 1).await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(apple.seen().len(), 1, "not tried again");
+    assert_eq!(index.push_tokens(ALICE).unwrap().len(), 1);
+
+    // A sandbox token sent to production is forgotten.
+    apple.answer(400, r#"{"reason":"BadDeviceToken"}"#);
+    let fav = put(
+        &index,
+        CAROL,
+        "social.grain.favorite",
+        "f2",
+        json!({"subject": gallery}),
+    );
+    index.arrived(&fav);
+    sent(&apple, 2).await;
+    for _ in 0..500 {
+        if index.push_tokens(ALICE).unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(index.push_tokens(ALICE).unwrap().is_empty());
+    assert_eq!(apple.seen().len(), 2, "not tried again");
 }
 
 #[test]

@@ -154,11 +154,11 @@ async fn deliver(
                 tracing::info!(%did, platform, "push: sent");
                 return;
             }
-            Outcome::Gone => {
+            Outcome::Gone(why) => {
                 if let Err(e) = index.drop_push_token(&device.token) {
                     tracing::error!(%did, error = %e, "push: the index failed");
                 }
-                tracing::info!(%did, platform, "push: the device is gone, and forgotten");
+                tracing::info!(%did, platform, %why, "push: the device is gone, and forgotten");
                 return;
             }
             Outcome::Failed(why) => {

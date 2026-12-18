@@ -7,8 +7,12 @@
 //! and the badge, and the notification's own fields sit beside it, where
 //! the app reads where a tap goes ([`Message::data`]).
 //!
-//! APNs answers 410 for a token no device answers to any more, which is
-//! [`Outcome::Gone`]. A 403 for the JWT (`ExpiredProviderToken`,
+//! APNs answers 410 for a token no device answers to any more, and 400
+//! `BadDeviceToken` for one that is not a device's of this environment
+//! (a sandbox token from a development build, sent to production): both
+//! are [`Outcome::Gone`], and the token is forgotten, the reason logged
+//! with it, as a wrong `--apns-url` or `--apns-topic` would answer so for
+//! every token. Any other 400 is not. A 403 for the JWT (`ExpiredProviderToken`,
 //! `InvalidProviderToken`) makes a new one for the next try, and 429s,
 //! 5xx and failures to reach it are tried again; any other answer is
 //! not.
@@ -173,7 +177,8 @@ impl Apns {
         let why = format!("APNs {status} {reason}");
         match status {
             200 => Outcome::Sent,
-            410 => Outcome::Gone,
+            410 => Outcome::Gone(why),
+            400 if reason == "BadDeviceToken" => Outcome::Gone(why),
             403 if reason.ends_with("ProviderToken") => {
                 *self.jwt.lock().unwrap() = None;
                 Outcome::Retry(why)
