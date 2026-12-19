@@ -28,7 +28,8 @@ async fn world(admin: &str) -> World {
     let dir = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let index = Arc::new(Index::memory().unwrap());
+    // A file, as the index is read by SQL on a connection of its own.
+    let index = Arc::new(Index::open(&dir.path().join("index.db")).unwrap());
     let mut app = App::bare(net::ctx(&dir.path().join("serve"), &[]));
     app.index = Some(index.clone());
     app.did = Some(AUD.into());
@@ -328,6 +329,32 @@ async fn an_account_reports_and_an_admin_moderates() {
         serde_json::from_str(&ok(&theirs, &["admin", "stats", "--json"]).await).unwrap();
     assert_eq!(json["days"].as_array().unwrap().len(), 14);
 
+    // The index, by SQL: a row a line, or as JSON; nothing withheld.
+    let why = failed(&mine, &["admin", "query", "SELECT 1"]).await;
+    assert!(
+        why.contains(&format!("{} is not an admin of this server", someone.did)),
+        "{why}"
+    );
+    let sql = "SELECT handle, NULL AS none, 1 AS n FROM repo WHERE did = 'did:plc:bob'";
+    let said = ok(&theirs, &["admin", "query", sql]).await;
+    assert_eq!(said, "handle\tnone\tn\nbob.test\t\t1\n");
+    let said = ok(&theirs, &["admin", "query", sql, "--json"]).await;
+    let found: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(found["columns"][0]["name"], "handle");
+    assert_eq!(found["truncated"], false);
+    let sql = "WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 2000)
+        SELECT i FROM s";
+    let said = ok(&theirs, &["admin", "query", sql]).await;
+    assert!(
+        said.ends_with("\n1000\n(there are more rows than one answer holds)\n"),
+        "{said}"
+    );
+    let why = failed(&theirs, &["admin", "query", "SELECT jwk FROM oauth_key"]).await;
+    assert!(
+        why.contains("oauth_key is not a table a query may read"),
+        "{why}"
+    );
+
     // An account's moderation whole.
     let account: Value =
         serde_json::from_str(&ok(&theirs, &["admin", "account", BOB]).await).unwrap();
@@ -361,6 +388,11 @@ async fn an_account_reports_and_an_admin_moderates() {
         (&["admin", "resolve", "one"], "a report's id is a number"),
         (&["admin", "stats", "--days", "many"], "days is a number"),
         (&["admin", "stats", "--nope"], "unexpected --nope"),
+        (&["admin", "query"], "missing <sql>"),
+        (
+            &["admin", "query", "SELECT 1", "--nope"],
+            "unexpected --nope",
+        ),
         (&["admin", "takedown", BOB, "--nope"], "unexpected --nope"),
         (&["admin", "status", BOB, "more"], "unexpected more"),
         (

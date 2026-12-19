@@ -146,6 +146,37 @@ with the account. No address, header or query is kept. So a week's or a
 month's active accounts reach back 30 days at most, and a funnel counts
 an account by when it made its profile.
 
+## The index, by SQL
+
+`grain admin query <sql>` (`--json`), or the MCP tool `query` in
+`grain-mcp`, reads the index for the admins, from
+`social.grain.admin.queryIndex`: one statement that reads, on a read-only
+connection of its own, so a slow one holds up no request; stopped after 5
+seconds, and answered with at most 1000 rows and half a megabyte.
+
+It reads the tables `READABLE` names in
+`crates/grain-serve/src/index/query.rs`, and refuses any other, a new one
+among them until it is named there: keys, tokens and sessions, messages,
+what private accounts, close friends and members-only pools share, who
+asked to join a group or follow a private account, and reports, labels,
+takedowns and the classifiers' scores, as what is about the safety of a
+child is shown to no model.
+
+Some tables are read only through views of the same name, which `filters`
+there makes on the connection, leaving rows out: what the accounts a
+child-safety report or label is about wrote (galleries, photos, profiles,
+stories, comments, and comments on theirs), secret groups' faces, rules,
+members and galleries, and who watched a story in a space. A statement
+cannot reach those tables but through the views, under any name: SQLite's
+authorizer lets them be read only by a view named with a secret the
+connection makes. For any of this, query the file on the host (AGENTS.md,
+"Querying the index"). Each statement is logged as `index queried`, with
+the admin's `did`, its SQL (`db.query.text`), its `rows` and `duration_ms`.
+
+`social.grain.authFull` grants both admin reads to every account, so that
+an admin's MCP client on HUD may ask them; grain-serve answers the admins
+alone.
+
 ## What was left out, and why
 
 As knotless leaves them out: the OpenTelemetry SDK and OTLP export (no

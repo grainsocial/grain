@@ -312,6 +312,22 @@ async fn calls_are_counted_by_route_and_account() {
     assert_eq!(usage["days"][0]["requests"], 5);
 }
 
+#[tokio::test]
+async fn an_index_held_in_memory_is_not_read_by_sql() {
+    let w = world().await;
+    let path = "/xrpc/social.grain.admin.queryIndex";
+    let (status, out) = w.get(&w.admin, &format!("{path}?sql=SELECT%201")).await;
+    assert_eq!(
+        (status, out["error"].as_str()),
+        (501, Some("MethodNotImplemented"))
+    );
+    let (status, out) = w.get(&w.admin, path).await;
+    assert_eq!(
+        (status, out["error"].as_str()),
+        (400, Some("InvalidRequest"))
+    );
+}
+
 /// Each flag Grain declares, as HUD might say them: moderationInbox on
 /// for Carol, or for all.
 fn declared(all: bool) -> Vec<(&'static str, State)> {

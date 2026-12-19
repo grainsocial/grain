@@ -1,0 +1,60 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.admin.queryIndex",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Read the index by SQL, for its admins: one SQLite statement that reads, stopped after five seconds. It reads public records and how Grain is used; keys, tokens, messages, what private accounts, close friends and members-only pools share, reports and labels are refused by their table. sqlite_master lists the tables. Requires an admin session.",
+      "parameters": {
+        "type": "params",
+        "required": ["sql"],
+        "properties": {
+          "sql": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000,
+            "description": "The statement, as a SELECT."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["columns", "rows", "truncated"],
+          "properties": {
+            "columns": {
+              "type": "array",
+              "description": "The answer's columns, in order.",
+              "items": { "type": "ref", "ref": "#column" }
+            },
+            "rows": {
+              "type": "array",
+              "description": "The answer's rows, at most 1000.",
+              "items": { "type": "ref", "ref": "#row" }
+            },
+            "truncated": {
+              "type": "boolean",
+              "description": "Whether there were more rows than are answered."
+            }
+          }
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Its name, with a number after it where another has the same."
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "description": "A value for each column, by its name: an integer, text or null. A real is text, and a blob its size in words.",
+      "properties": {}
+    }
+  }
+}

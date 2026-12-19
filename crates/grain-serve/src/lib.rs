@@ -45,6 +45,7 @@ pub mod og;
 pub mod preferences;
 pub mod private;
 pub mod push;
+pub mod query;
 pub mod read;
 pub mod spaces;
 pub mod status;
@@ -682,7 +683,7 @@ pub fn check_index(path: &std::path::Path) -> anyhow::Result<String> {
 /// The routes the server answers; anything else is not found.
 pub fn router(app: Arc<App>) -> Router {
     let routes = spaces::routes(moderation::routes(og::routes(read::routes(Router::new()))));
-    let routes = usage::routes(chat::routes(routes));
+    let routes = query::routes(usage::routes(chat::routes(routes)));
     groups::routes(routes, &app)
         .route("/healthz", get(status::healthz))
         .route("/_status", get(status::status))

@@ -42,7 +42,8 @@ async fn world(admin: &str) -> World {
     let dir = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let index = Arc::new(Index::memory().unwrap());
+    // A file, as the index is read by SQL on a connection of its own.
+    let index = Arc::new(Index::open(&dir.path().join("index.db")).unwrap());
     let mut app = App::bare(net::ctx(&dir.path().join("serve"), &[]));
     app.index = Some(index.clone());
     app.did = Some(AUD.into());
@@ -316,6 +317,19 @@ async fn an_admin_moderates_and_never_sees_what_child_safety_is_about() {
     let stats = c.json("stats", json!({"days": 3})).await;
     assert_eq!(stats["days"].as_array().unwrap().len(), 3);
     assert!(stats["network"]["accounts"].is_i64(), "{stats}");
+    // Every gallery, but those of the accounts a child-safety report or
+    // label is about, which SECRETS holds: they never reach the client.
+    let sql = "SELECT title FROM gallery ORDER BY title";
+    let found = c.json("query", json!({"sql": sql})).await;
+    assert_eq!(found["rows"], json!([{"title": "Carol's rocks"}]));
+    for table in ["report", "label", "oauth_key"] {
+        let args = json!({"sql": format!("SELECT * FROM {table}")});
+        let why = c.refused("query", args).await;
+        assert!(
+            why.contains("is not a table a query may read"),
+            "{table}: {why}"
+        );
+    }
 
     // Nothing a child-safety report or label is about was ever said.
     let seen = c.seen.lock().unwrap().join("\n") + &theirs.seen.lock().unwrap().join("\n");

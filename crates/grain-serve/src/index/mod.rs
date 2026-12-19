@@ -32,6 +32,7 @@ pub mod plans;
 pub mod preferences;
 pub mod private;
 pub mod push;
+pub mod query;
 pub mod queues;
 pub mod records;
 pub mod schema;

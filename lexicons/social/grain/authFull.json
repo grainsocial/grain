@@ -116,6 +116,8 @@
             "social.grain.actor.searchActors",
             "social.grain.actor.searchActorsTypeahead",
             "social.grain.actor.setPreference",
+            "social.grain.admin.getUsage",
+            "social.grain.admin.queryIndex",
             "social.grain.chat.getConvoAvailability",
             "social.grain.chat.getMessages",
             "social.grain.chat.getShareTargets",

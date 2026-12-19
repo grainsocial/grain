@@ -56,6 +56,10 @@ as an admin, an account grain's appview names in GRAIN_ADMIN_DIDS:
                                         network, requests by route, feature
                                         flags and funnels, over the last 14
                                         days unless --days says otherwise
+  admin query <sql> [--json]           read the appview's index by SQL, one
+                                        statement: its public records and how
+                                        grain is used, not its secrets,
+                                        messages, private records or reports
 
 GRAIN_APPVIEW names the appview, https://grain.social unless it is set.";
 
@@ -182,7 +186,7 @@ pub async fn run(
 
 async fn admin(ctx: &Ctx, args: &mut Args<'_>, out: &mut dyn Write) -> Result<()> {
     let what = args.next(
-        "reports, resolve, dismiss, report, takedown, status, label, account, labels, stats, add-repos or resync",
+        "reports, resolve, dismiss, report, takedown, status, label, account, labels, stats, query, add-repos or resync",
     )?;
     let appview = Appview::new(ctx).await?;
     match what {
@@ -300,6 +304,20 @@ async fn admin(ctx: &Ctx, args: &mut Args<'_>, out: &mut dyn Write) -> Result<()
                 write_usage(&found, out)?;
             }
         }
+        "query" => {
+            let sql = args.next("<sql>")?;
+            let json = match args.rest.next().map(String::as_str) {
+                Some("--json") => true,
+                Some(other) => bail!("unexpected {other}"),
+                None => false,
+            };
+            let found = appview.query_index(sql).await?;
+            if json {
+                writeln!(out, "{}", serde_json::to_string_pretty(&found)?)?;
+            } else {
+                write_rows(&found, out)?;
+            }
+        }
         verb @ ("add-repos" | "resync") => {
             let accounts: Vec<&str> = args.rest.by_ref().map(String::as_str).collect();
             if accounts.is_empty() {
@@ -378,6 +396,27 @@ fn write_usage(found: &Value, out: &mut dyn Write) -> Result<()> {
         writeln!(out, "funnel\t{name}\t{started} started, {reached} reached")?;
     }
     writeln!(out, "internal\t{} accounts left out", found["internal"])?;
+    Ok(())
+}
+
+/// `found`, a `social.grain.admin.queryIndex` answer: its columns' names,
+/// then a row a line, tab-separated, a null empty.
+fn write_rows(found: &Value, out: &mut dyn Write) -> Result<()> {
+    let columns = found["columns"].as_array().into_iter().flatten();
+    let columns: Vec<&str> = columns.map(|c| text(&c["name"])).collect();
+    writeln!(out, "{}", columns.join("\t"))?;
+    for row in found["rows"].as_array().into_iter().flatten() {
+        let cell = |name: &&str| match &row[*name] {
+            Value::Null => String::new(),
+            Value::String(s) => s.replace(['\n', '\t'], " "),
+            other => other.to_string(),
+        };
+        let cells: Vec<String> = columns.iter().map(cell).collect();
+        writeln!(out, "{}", cells.join("\t"))?;
+    }
+    if found["truncated"] == true {
+        writeln!(out, "(there are more rows than one answer holds)")?;
+    }
     Ok(())
 }
 

@@ -41,7 +41,7 @@ reqwest = { version = "0.12", default-features = false, features = [
   "gzip",
 ] }
 resvg = { version = "0.48.1", default-features = false, features = ["text", "raster-images"] }
-rusqlite = { version = "0.40", features = ["bundled", "trace"] }
+rusqlite = { version = "0.40", features = ["bundled", "hooks", "limits", "trace"] }
 rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

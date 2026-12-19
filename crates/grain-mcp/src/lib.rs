@@ -302,6 +302,12 @@ pub struct Stats {
     pub days: Option<u32>,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct Query {
+    /// One SQLite statement that reads, as a SELECT.
+    pub sql: String,
+}
+
 /// Whether grain's appview says the account `did` is not child safety;
 /// not, when it cannot say.
 async fn clear(appview: &Appview, did: &str) -> bool {
@@ -527,6 +533,13 @@ impl Server {
     }
 
     #[tool(
+        description = "As an admin, read grain's index by SQL: one SQLite statement that reads, stopped after 5 seconds, answered with at most 1000 rows (truncated says there were more). A table a collection (gallery, photo, gallery_item, favorite, comment, follow, story, profile), who and what is read (repo, preference, mute, story_view, usage_account, usage_call), and more: list them with SELECT name, sql FROM sqlite_master. Times are ISO text in UTC. Keys, tokens, messages, what private accounts, close friends and members-only pools share, reports and labels are never read: a query naming their tables is refused, so do not look for another way to them. Some tables answer without some rows: what accounts a child-safety report or label is about wrote, secret groups, and views of stories in spaces; counts of them are short by those."
+    )]
+    async fn query(&self, Parameters(p): Parameters<Query>) -> Result<CallToolResult, McpError> {
+        answer(async { self.appview().await?.query_index(&p.sql).await }.await)
+    }
+
+    #[tool(
         description = "The labels standing on subjects (bare DIDs or at:// URIs) or on prefixes ending in *. Anyone may ask."
     )]
     async fn query_labels(
@@ -545,7 +558,7 @@ impl Server {
 
 #[tool_handler(
     name = "grain",
-    instructions = "Moderation of grain, a photo sharing app on atproto. Report an account or record with report. An admin of grain's appview (an account its GRAIN_ADMIN_DIDS names) reads reports with list_reports, how grain is used with stats, and an account's moderation with account, closes reports with resolve_report, takes accounts and records down or puts them back with takedown (see moderation_status), and gives out or negates labels with label (see list_label_definitions and query_labels). grain also acts of its own, at once and reversibly: its classifiers label porn, sexual and nudity; a gallery, story, photo or comment reported by enough established accounts within a day is hidden (!hide) pending review; an account whose records it labelled porn or sexual often in a week is labelled sexual. list_automatic_actions reads every such action, and the holds of known-CSAM matches, newest first, by kind and time, each standing, negated or confirmed; label with negate true undoes one for good, and resolve_report with its report confirms it. What waits on a person is the open reports (list_reports, appeals among them with kind appeal) and the standing actions. Anything about the safety of a child (a child-safety report, a known-CSAM hold, or the csae label) is never shown here: such a report, action or account is answered by its ids and dates alone, and acting on it is refused, for a person to handle with the grain command line (`grain admin reports --label csae`, `grain admin account <did>`). Do not try to work around this: tell the user it needs them."
+    instructions = "Moderation of grain, a photo sharing app on atproto. Report an account or record with report. An admin of grain's appview (an account its GRAIN_ADMIN_DIDS names) reads reports with list_reports, how grain is used with stats, its index by SQL with query, and an account's moderation with account, closes reports with resolve_report, takes accounts and records down or puts them back with takedown (see moderation_status), and gives out or negates labels with label (see list_label_definitions and query_labels). grain also acts of its own, at once and reversibly: its classifiers label porn, sexual and nudity; a gallery, story, photo or comment reported by enough established accounts within a day is hidden (!hide) pending review; an account whose records it labelled porn or sexual often in a week is labelled sexual. list_automatic_actions reads every such action, and the holds of known-CSAM matches, newest first, by kind and time, each standing, negated or confirmed; label with negate true undoes one for good, and resolve_report with its report confirms it. What waits on a person is the open reports (list_reports, appeals among them with kind appeal) and the standing actions. Anything about the safety of a child (a child-safety report, a known-CSAM hold, or the csae label) is never shown here: such a report, action or account is answered by its ids and dates alone, and acting on it is refused, for a person to handle with the grain command line (`grain admin reports --label csae`, `grain admin account <did>`). Do not try to work around this: tell the user it needs them."
 )]
 impl ServerHandler for Server {}
 

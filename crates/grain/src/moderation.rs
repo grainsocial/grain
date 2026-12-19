@@ -34,6 +34,7 @@ pub const ADD_REPOS: &str = "social.grain.admin.addRepos";
 pub const RESYNC_REPOS: &str = "social.grain.admin.resyncRepos";
 pub const LIST_ACTIONS: &str = "social.grain.admin.listAutomaticActions";
 pub const GET_USAGE: &str = "social.grain.admin.getUsage";
+pub const QUERY_INDEX: &str = "social.grain.admin.queryIndex";
 
 /// The methods the command line and MCP call with a service token, which
 /// an OAuth login asks to be let call ([`crate::oauth::loopback_scope`]).
@@ -51,6 +52,7 @@ pub const CALLED: &[&str] = &[
     GET_SUBJECT,
     ADD_REPOS,
     RESYNC_REPOS,
+    QUERY_INDEX,
     GET_USAGE,
 ];
 
@@ -342,6 +344,11 @@ impl Appview {
         let days = days.map(|d| d.to_string());
         let params: Vec<(&str, &str)> = days.iter().map(|d| ("days", d.as_str())).collect();
         self.query(GET_USAGE, &params).await
+    }
+
+    /// The appview's index read by `sql`, one statement that reads.
+    pub async fn query_index(&self, sql: &str) -> Result<Value> {
+        self.query(QUERY_INDEX, &[("sql", sql)]).await
     }
 
     /// What the moderation of `account`, a handle or DID, stands at.
