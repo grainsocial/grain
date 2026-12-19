@@ -40,8 +40,8 @@ with their papers and type. The first is Skate, after old skateboarding
 magazines: photocopy, cut, sideways, run-off, insets, tilted, paper and strip.
 One style varies by its paper, by flipping left and right, and by which photo
 is large. Shuffle draws many zines, scores them and gives one of the best,
-keeping the photos in the order they were taken and any spread the person
-kept. Nobody places anything by hand.
+keeping the photos in the order they were taken. Pages the person taps are
+the only ones it changes. Nobody places anything by hand.
 
 ## What a zine may draw
 
@@ -84,9 +84,6 @@ draws or makes one is gated on the viewer in the views.
 
 ## Not yet
 
-- The iOS and Android apps' own drawing: their kits draw no `Zine` or
-  `ZineMaker`, so a zine's screens are bare there. Leave the flag off for
-  anyone who uses them until they do.
 - Making one from photos picked across galleries, rather than one gallery's.
 - Favorites and comments. Their records take any subject already; counting
   them on a zine is not done.
