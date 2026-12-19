@@ -2909,6 +2909,36 @@
 																						{
 																							"component": "Stack",
 																							"props": {
+																								"when": {
+																									"$flag": "zines"
+																								},
+																								"unless": "space"
+																							},
+																							"children": [
+																								{
+																									"component": "Link",
+																									"props": {
+																										"label": {
+																											"$w": "galleryView.makeZine.label"
+																										},
+																										"open": {
+																											"query": "social.grain.zine.getZines",
+																											"params": {
+																												"actor": {
+																													"$": "creator.did"
+																												}
+																											},
+																											"at": {
+																												"$": "uri"
+																											}
+																										}
+																									}
+																								}
+																							]
+																						},
+																						{
+																							"component": "Stack",
+																							"props": {
 																								"unless": "crossPost"
 																							},
 																							"children": [
