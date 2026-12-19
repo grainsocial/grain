@@ -53,6 +53,16 @@
 		}
 	},
 	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"interactions": {
+		"feed": {
+			"$": "params.feed"
+		},
+		"item": "uri",
+		"to": {
+			"method": "social.grain.feed.sendInteractions",
+			"service": "did:web:grain.social#grain_appview"
+		}
+	},
 	"measureWhen": [
 		{
 			"when": "params.camera",

@@ -8512,5 +8512,21 @@
     "call": "GET /xrpc/social.grain.chat.getShareTargets?subject=at://did:plc:alice/social.grain.story/s1&q=bob",
     "from": "next: Share on a story, its sheet searched (views/grain-share.json's Search, param q, opened from views/grain-stories.json); here Bob, whom the words match, has no PDS to ask whether it serves spaces",
     "status": 200
+  },
+  {
+    "answer": {},
+    "as": "app",
+    "call": "POST /xrpc/social.grain.feed.sendInteractions",
+    "from": "next: galleries seen in a feed, as HUD's shell batches them (views/grain-feed.json's interactions.to)",
+    "input": {
+      "feed": "at://{service}/social.grain.feed.generator/foryou",
+      "interactions": [
+        {
+          "event": "app.bsky.feed.defs#interactionSeen",
+          "item": "at://did:plc:alice/social.grain.gallery/fog"
+        }
+      ]
+    },
+    "status": 200
   }
 ]
