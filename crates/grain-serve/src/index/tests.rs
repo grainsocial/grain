@@ -526,6 +526,119 @@ fn migrations() {
 }
 
 #[test]
+fn pins_saved_with_recent_first_by_default_start_with_for_you() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("index.db");
+    let before = &schema::MIGRATIONS[..schema::MIGRATIONS.len() - 1];
+    drop(Index::with(Connection::open(&path).unwrap(), before).unwrap());
+    let pin = |id: &str| format!(r#"{{"id":"{id}","label":"{id}","type":"feed"}}"#);
+    let pins = |ids: &[&str]| {
+        format!(
+            "[{}]",
+            ids.iter().map(|i| pin(i)).collect::<Vec<_>>().join(",")
+        )
+    };
+    let saved = [
+        (
+            "did:plc:a",
+            pins(&[
+                "recent",
+                "following",
+                "foryou",
+                "camera:GR",
+                "hashtag:analog",
+            ]),
+        ),
+        ("did:plc:b", pins(&["recent", "foryou", "following"])),
+        // Chosen: For You unpinned, a camera before the feeds, Following first.
+        ("did:plc:c", pins(&["recent", "following"])),
+        (
+            "did:plc:d",
+            pins(&["recent", "camera:GR", "following", "foryou"]),
+        ),
+        ("did:plc:e", pins(&["following", "recent", "foryou"])),
+    ];
+    let db = Connection::open(&path).unwrap();
+    for (did, value) in &saved {
+        db.execute(
+            "INSERT INTO preference (did, key, value, updated_at) VALUES (?1, 'pinnedFeeds', ?2, 'then')",
+            rusqlite::params![did, value],
+        )
+        .unwrap();
+    }
+    db.execute(
+        "INSERT INTO preference (did, key, value, updated_at) VALUES ('did:plc:a', 'theme', '\"dark\"', 'then')",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    drop(Index::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let now = |did: &str, key: &str| -> (Vec<String>, String) {
+        let (value, at): (String, String) = db
+            .query_row(
+                "SELECT value, updated_at FROM preference WHERE did = ?1 AND key = ?2",
+                [did, key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&value).unwrap();
+        let ids = match value.as_array() {
+            Some(pins) => pins
+                .iter()
+                .map(|p| p["id"].as_str().unwrap().to_string())
+                .collect(),
+            None => vec![value.to_string()],
+        };
+        (ids, at)
+    };
+    let (a, at) = now("did:plc:a", "pinnedFeeds");
+    assert_eq!(
+        a,
+        [
+            "foryou",
+            "following",
+            "recent",
+            "camera:GR",
+            "hashtag:analog"
+        ]
+    );
+    assert_ne!(at, "then");
+    assert_eq!(
+        now("did:plc:b", "pinnedFeeds").0,
+        ["foryou", "following", "recent"]
+    );
+    for (did, ids) in [
+        ("did:plc:c", &["recent", "following"][..]),
+        ("did:plc:d", &["recent", "camera:GR", "following", "foryou"]),
+        ("did:plc:e", &["following", "recent", "foryou"]),
+    ] {
+        assert_eq!(
+            now(did, "pinnedFeeds"),
+            (ids.iter().map(|i| i.to_string()).collect(), "then".into()),
+            "{did}"
+        );
+    }
+    assert_eq!(
+        now("did:plc:a", "theme"),
+        (vec!["\"dark\"".to_string()], "then".into())
+    );
+    // Each pin is kept whole: its label and type as saved.
+    let value: String = db
+        .query_row(
+            "SELECT value FROM preference WHERE did = 'did:plc:a' AND key = 'pinnedFeeds'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let first: serde_json::Value = serde_json::from_str(&value).unwrap();
+    assert_eq!(
+        first[0],
+        serde_json::from_str::<serde_json::Value>(&pin("foryou")).unwrap()
+    );
+}
+
+#[test]
 fn the_queries_still_to_port_read_by_index() {
     let index = Index::memory().unwrap();
     // The feeds' and the views' own queries are checked where they are

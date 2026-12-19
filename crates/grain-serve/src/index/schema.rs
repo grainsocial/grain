@@ -188,7 +188,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51,
+    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52,
 ];
 
 const V1: &str = "
@@ -1516,4 +1516,25 @@ CREATE TABLE zine (
   title TEXT NOT NULL, cover TEXT NOT NULL, spreads TEXT NOT NULL, labels TEXT,
   created_at TEXT NOT NULL);
 CREATE INDEX zine_did ON zine (did, created_at);
+";
+
+/// Home opens on For You: the pins saved before it with the defaults of
+/// then first, Recent, Following and For You in either order as pinning a
+/// first feed saved them, start For You, Following, Recent, what was
+/// pinned after them as it was. Pins put in another order stay as chosen.
+const V52: &str = "
+UPDATE preference
+SET value = (
+    SELECT json_group_array(json(j.value) ORDER BY
+      CASE WHEN j.key >= 3 THEN j.key
+        ELSE CASE json_extract(j.value, '$.id') WHEN 'foryou' THEN 0 WHEN 'following' THEN 1
+          ELSE 2 END END)
+    FROM json_each(preference.value) j),
+  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE key = 'pinnedFeeds'
+  AND json_extract(value, '$[0].id') = 'recent'
+  AND ((json_extract(value, '$[1].id') = 'following' AND json_extract(value, '$[2].id') = 'foryou')
+    OR (json_extract(value, '$[1].id') = 'foryou' AND json_extract(value, '$[2].id') = 'following'))
+  -- scans: preference, as this version reorders it once
+  ;
 ";
