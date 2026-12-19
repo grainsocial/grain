@@ -127,6 +127,39 @@ test.describe("a gallery's life", () => {
 		await phone.context().close();
 	});
 
+	// Home's feed tab drawn now, chosen again, takes the feed back to its top,
+	// as a feed app's tab does. Beside the navigation, the strip is one row
+	// with the bar, stuck to the top, so it is there to choose once scrolled:
+	// a window too short for the feed, so Home scrolls.
+	test("Home's tab chosen again scrolls back to the top", async ({ browser }) => {
+		const short = await browse(browser, 'alice', { viewport: { width: 1440, height: 480 } });
+		await go(short, '/');
+		const tab = short
+			.getByRole('main')
+			.locator('[aria-current="page"]')
+			.filter({ visible: true })
+			.first();
+		await expect(tab).toHaveText(/^for you$/i);
+		// What scrolls under the tab, as HUD's renderer finds it: its level, or the page.
+		const scrolling = (to) =>
+			tab.evaluate((el, to) => {
+				let at = el.parentElement?.parentElement;
+				for (; at; at = at.parentElement) {
+					const { overflowY } = getComputedStyle(at);
+					if (overflowY === 'auto' || overflowY === 'scroll') break;
+				}
+				const scroller = at ?? document.scrollingElement;
+				if (to !== undefined) scroller.scrollTop = to;
+				return scroller.scrollTop;
+			}, to);
+		await expect.poll(() => scrolling(100_000)).toBeGreaterThan(100);
+		await expect(tab).toBeInViewport();
+		await tab.click();
+		await expect.poll(() => scrolling()).toBe(0);
+		await expect(tab).toHaveAttribute('aria-current', 'page');
+		await short.context().close();
+	});
+
 	test("a gallery's page opens with its handle written with an @", async () => {
 		await go(bob, `/profile/@alice.test/gallery/${rkey}`);
 		await expect(heading(bob, TITLE)).toBeVisible();
