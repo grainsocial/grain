@@ -12,7 +12,7 @@
 //!   and `created_at`, so a clock set ahead cannot pin one to the top;
 //! - the fields, under their names in snake case.
 //!
-//! `self_label` holds the self-labels a gallery or story carries in
+//! `self_label` holds the self-labels a gallery, story or zine carries in
 //! `labels`, a row each, for feeds to leave out the ones that hide.
 //!
 //! # Accounts
@@ -188,7 +188,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50,
+    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51,
 ];
 
 const V1: &str = "
@@ -1505,4 +1505,15 @@ CREATE TABLE chat_reaction (
   message TEXT NOT NULL, value TEXT NOT NULL, held_at TEXT NOT NULL,
   PRIMARY KEY (space, author, rkey)) WITHOUT ROWID;
 CREATE INDEX chat_reaction_message ON chat_reaction (space, message);
+";
+
+/// Zines ([`super::records::Zine`]), re-derivable as every record is: the
+/// cover and spreads as their record has them, read by their author, the
+/// latest first.
+const V51: &str = "
+CREATE TABLE zine (
+  uri TEXT PRIMARY KEY, cid TEXT NOT NULL, did TEXT NOT NULL, indexed_at TEXT NOT NULL,
+  title TEXT NOT NULL, cover TEXT NOT NULL, spreads TEXT NOT NULL, labels TEXT,
+  created_at TEXT NOT NULL);
+CREATE INDEX zine_did ON zine (did, created_at);
 ";

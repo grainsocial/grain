@@ -1,0 +1,189 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.54.0/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.zine.getZines",
+	"app": "Grain",
+	"measure": "wide",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "An account's Grain zines, small magazines of its photos, by their covers (params: { actor: a DID or handle }); at one of its own galleries, the maker that lays that gallery's photos out as a new zine",
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"query": {
+		"items": "zines",
+		"cursor": "cursor",
+		"join": [
+			{
+				"as": "gallery",
+				"when": "at",
+				"query": "social.grain.gallery.getGallery",
+				"params": {
+					"gallery": {
+						"$": "at"
+					}
+				}
+			}
+		],
+		"summary": {
+			"noun": [
+				{
+					"$w": "zines.summary.noun.one"
+				},
+				{
+					"$w": "zines.summary.noun.other"
+				}
+			],
+			"label": {
+				"$": "title"
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Stack",
+					"props": {
+						"unless": "at"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									{
+										"$w": "zines.title"
+									}
+								]
+							}
+						},
+						{
+							"component": "List",
+							"props": {
+								"style": "grid",
+								"items": {
+									"$": "response.zines"
+								},
+								"empty": {
+									"$w": "zines.empty"
+								},
+								"open": false
+							},
+							"children": [
+								{
+									"component": "Zine",
+									"props": {
+										"style": "cover",
+										"zine": {
+											"$": "."
+										},
+										"src": {
+											"$": "thumb"
+										},
+										"alt": {
+											"$": "alt"
+										},
+										"aspectRatio": {
+											"$": "aspectRatio"
+										},
+										"open": {
+											"$": "uri"
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"when": "at"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									{
+										"$w": "zines.make.title"
+									}
+								]
+							}
+						},
+						{
+							"component": "Stack",
+							"props": {
+								"when": {
+									"$flag": "zines"
+								}
+							},
+							"children": [
+								{
+									"component": "Stack",
+									"props": {
+										"mine": "joins.gallery.gallery.creator.did",
+										"unless": "joins.gallery.gallery.space"
+									},
+									"children": [
+										{
+											"component": "ZineMaker",
+											"props": {
+												"items": {
+													"$": "joins.gallery.gallery.items"
+												},
+												"src": {
+													"$": "fullsize"
+												},
+												"srcset": [
+													{
+														"src": {
+															"$": "thumb"
+														},
+														"width": 1000
+													},
+													{
+														"src": {
+															"$": "fullsize"
+														},
+														"width": 2000
+													}
+												],
+												"alt": {
+													"$": "alt"
+												},
+												"aspectRatio": {
+													"$": "aspectRatio"
+												},
+												"title": {
+													"$": "joins.gallery.gallery.title"
+												},
+												"place": {
+													"$": "joins.gallery.gallery.locationDisplay"
+												},
+												"create": {
+													"collection": "social.grain.zine",
+													"record": {
+														"createdAt": {
+															"$now": true
+														}
+													}
+												}
+											}
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": {
+				"$w": "zines.head.title"
+			},
+			"noindex": true
+		}
+	}
+}

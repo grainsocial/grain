@@ -22,7 +22,8 @@
             "social.grain.group.submission",
             "social.grain.photo",
             "social.grain.photo.exif",
-            "social.grain.story"
+            "social.grain.story",
+            "social.grain.zine"
           ]
         },
         {
@@ -211,7 +212,9 @@
             "social.grain.unspecced.searchActorsTypeahead",
             "social.grain.unspecced.searchGalleries",
             "social.grain.unspecced.searchProfiles",
-            "social.grain.unspecced.shareYearInReview"
+            "social.grain.unspecced.shareYearInReview",
+            "social.grain.zine.getZine",
+            "social.grain.zine.getZines"
           ]
         }
       ]

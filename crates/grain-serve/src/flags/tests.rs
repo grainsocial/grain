@@ -58,7 +58,8 @@ fn hud_says_each_flags_state() {
             ("gridOpensFeed", everyone),
             (MODERATION_INBOX, alice_and_bob),
             (PRIVATE_ACCOUNTS, bob),
-            (CLOSE_FRIENDS, State::default())
+            (CLOSE_FRIENDS, State::default()),
+            (ZINES, State::default())
         ])
     );
     // One HUD does not declare is off: another app's is not Grain's.
@@ -67,6 +68,7 @@ fn hud_says_each_flags_state() {
         (MODERATION_INBOX, State::default()),
         (PRIVATE_ACCOUNTS, State::default()),
         (CLOSE_FRIENDS, State::default()),
+        (ZINES, State::default()),
     ];
     assert_eq!(undeclared, named(&off));
     let all = read(&answer(&[("grain.social", MODERATION_INBOX, true, &[])])).unwrap();

@@ -14,6 +14,7 @@ use crate::cdn::{
     AVATAR, AVATAR_THUMBNAIL, Cdn, FULLSIZE, LARGE, PANORAMA, SMALL, STORY_OVERLAY, THUMBNAIL,
     is_panorama,
 };
+use crate::flags::{ZINES, gate};
 use crate::index::Row;
 use crate::index::records::{
     Comment, Gallery, GalleryItem, Json, Photo, PhotoExif, Profile, Story,
@@ -291,7 +292,7 @@ impl Reader<'_> {
     /// [`Reader::labels`] on records, with the self-labels their authors
     /// gave them after: of `(uri, did, indexed_at)`, each one's author
     /// its `src`, and when the index first held it its `cts`.
-    fn record_labels(
+    pub(super) fn record_labels(
         &self,
         records: &[(&str, &str, &str)],
     ) -> rusqlite::Result<HashMap<String, Vec<Value>>> {
@@ -517,11 +518,11 @@ impl Reader<'_> {
 
     /// The links of each of `rows` the viewer may follow, as `linkView`s,
     /// by the story's URI ([`story_links`]): an account's by its DID and
-    /// `@handle`, a gallery's by its URI and title, a place's by its page
-    /// on [`SITE`] and its name, a hashtag's by its page there and `#tag`.
-    /// One the viewer may not follow is left out: to a gallery deleted or
-    /// taken down, an account taken down, blocking or blocked by the viewer
-    /// or muted by them, or one with no handle here.
+    /// `@handle`, a gallery's or a zine's by its URI and title, a place's
+    /// by its page on [`SITE`] and its name, a hashtag's by its page there
+    /// and `#tag`. One the viewer may not follow is left out: to a gallery
+    /// or a zine deleted or taken down, an account taken down, blocking or
+    /// blocked by the viewer or muted by them, or one with no handle here.
     fn link_views(&self, rows: &[Row<Story>]) -> rusqlite::Result<HashMap<String, Vec<Value>>> {
         let parsed: Vec<(&str, Vec<(Value, Linked)>)> = rows
             .iter()
@@ -535,7 +536,7 @@ impl Reader<'_> {
         for (_, link) in parsed.iter().flat_map(|(_, links)| links) {
             match link {
                 Linked::Account(did) => dids.push(*did),
-                Linked::Gallery(uri) => uris.push(*uri),
+                Linked::Record(uri) => uris.push(*uri),
                 Linked::Place(..) | Linked::Tag(_) => {}
             }
         }
@@ -543,10 +544,10 @@ impl Reader<'_> {
             .all(&linked_accounts_sql(), params![list(&dids), self.viewer])?
             .into_iter()
             .collect();
-        let galleries: HashMap<String, String> = self
-            .all(&linked_galleries_sql(), params![list(&uris), self.viewer])?
-            .into_iter()
-            .collect();
+        let mut titles: HashMap<String, String> = HashMap::new();
+        for sql in [linked_galleries_sql(), linked_zines_sql()] {
+            titles.extend(self.all::<(String, String)>(&sql, params![list(&uris), self.viewer])?);
+        }
         Ok(parsed
             .into_iter()
             .map(|(uri, links)| {
@@ -559,9 +560,9 @@ impl Reader<'_> {
                                 let handle = handle.filter(|h| lexicon::valid_handle(h))?;
                                 (did.to_string(), format!("@{handle}"), "did", did.into())
                             }
-                            Linked::Gallery(gallery) => {
-                                let title = galleries.get(gallery)?.clone();
-                                (gallery.to_string(), title, "uri", gallery.into())
+                            Linked::Record(record) => {
+                                let title = titles.get(record)?.clone();
+                                (record.to_string(), title, "uri", record.into())
                             }
                             Linked::Place(cell, name) => {
                                 let name = name.map(str::trim).filter(|n| !n.is_empty())?;
@@ -1068,10 +1069,26 @@ fn linked_galleries_sql() -> String {
     )
 }
 
+/// The zines of `?1` a story's links may open for the viewer `?2`, with
+/// their titles: as [`linked_galleries_sql`]'s galleries are, of accounts
+/// their flag is on for.
+fn linked_zines_sql() -> String {
+    format!(
+        "SELECT z.uri, z.title FROM zine z WHERE z.uri IN (SELECT value FROM json_each(?1))
+           AND {} AND {} AND {} AND {} AND {}",
+        shown("z.did"),
+        not_taken_down("z.uri"),
+        unblocked("z.did", "?2"),
+        unmuted("z.did", "?2"),
+        gate(ZINES, "z.did")
+    )
+}
+
 /// What a story's link opens, as its record says.
 enum Linked<'a> {
     Account(&'a str),
-    Gallery(&'a str),
+    /// A gallery or a zine, by its URI.
+    Record(&'a str),
     /// A place: its H3 cell and its name.
     Place(&'a str, Option<&'a str>),
     /// A hashtag, without its `#`.
@@ -1100,7 +1117,7 @@ fn story_links(links: Option<&Json>) -> Vec<(Value, Linked<'_>)> {
             let tag = link["tag"].as_str();
             let linked = match (link["did"].as_str(), link["uri"].as_str(), place, tag) {
                 (Some(did), None, None, None) => Linked::Account(did),
-                (None, Some(uri), None, None) => Linked::Gallery(uri),
+                (None, Some(uri), None, None) => Linked::Record(uri),
                 (None, None, Some(place), None) => {
                     Linked::Place(place["value"].as_str()?, place["name"].as_str())
                 }
@@ -1222,6 +1239,7 @@ pub fn queries() -> Vec<String> {
         facepile_sql(),
         linked_accounts_sql(),
         linked_galleries_sql(),
+        linked_zines_sql(),
         private_labels_sql(),
     ]);
     for kind in Kind::ALL {

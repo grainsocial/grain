@@ -395,6 +395,10 @@
 		"text": " on Grain",
 		"note": "Joined straight onto \"Your {year}\" (app.your.label) once the year is over. Keep its space at the start."
 	},
+	"app.zines.title": {
+		"text": "Zines",
+		"note": "The heading over the row of an account's zines (small magazines of their photos) on their profile, above its galleries."
+	},
 	"blocks.blockedUsers.title": {
 		"text": "Blocked accounts",
 		"note": "A screen's title."
@@ -1607,6 +1611,10 @@
 	"galleryView.locked.signedOut": {
 		"text": "Sign in and turn on adult content to see this.",
 		"note": "Inside a cover over adult content, to someone signed out."
+	},
+	"galleryView.makeZine.label": {
+		"text": "Make a zine",
+		"note": "A menu item on one's own gallery: lays its photos out as a zine, a small magazine."
 	},
 	"galleryView.more.label": {
 		"text": "More",
@@ -3620,5 +3628,85 @@
 	"wrapped.summary.noun.other": {
 		"text": "slides",
 		"note": "The plural of what this screen lists, after its count in its summary, as \"1 gallery\" or \"3 galleries\"."
+	},
+	"zine.delete.confirm": {
+		"text": "Delete this zine? This can't be undone. Its photos stay in their galleries.",
+		"note": "A question asked before a zine is deleted."
+	},
+	"zine.delete.label": {
+		"text": "Delete zine",
+		"note": "A menu item on one's own zine."
+	},
+	"zine.head.description": {
+		"text": "A zine of photos by {displayName} on Grain.",
+		"note": "The page's description, in search results and link previews. {displayName}: an account's display name, else its handle."
+	},
+	"zine.head.title": {
+		"text": "{title} by {displayName} on Grain",
+		"note": "The page's title, in a browser's tab and in search results. {displayName}: an account's display name, else its handle. {title}: a zine's title."
+	},
+	"zine.more.label": {
+		"text": "More",
+		"note": "A menu's button."
+	},
+	"zine.notFound.head": {
+		"text": "Zine no longer available on Grain",
+		"note": "The page title, as a browser tab shows it, of a zine that was deleted or no longer shows."
+	},
+	"zine.notFound.text": {
+		"text": "It may have been deleted, or its author's account is gone.",
+		"note": "Under the title, where a zine's link leads to one that was deleted or no longer shows."
+	},
+	"zine.notFound.title": {
+		"text": "Zine no longer available",
+		"note": "In place of a zine that was deleted or no longer shows."
+	},
+	"zine.records.activity.noun.one": {
+		"text": "zine",
+		"note": "The singular of what an activity line counts, as \"1 zine\"."
+	},
+	"zine.records.activity.noun.other": {
+		"text": "zines",
+		"note": "The plural of what an activity line counts, as \"3 zines\"."
+	},
+	"zine.records.activity.verb": {
+		"text": "Posted",
+		"note": "What a zine's author did, in its activity line, as \"Posted 3 zines\"."
+	},
+	"zine.share.label": {
+		"text": "Share",
+		"note": "A menu item: shares the zine's link."
+	},
+	"zine.summary.noun.one": {
+		"text": "zine",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 zine\"."
+	},
+	"zine.summary.noun.other": {
+		"text": "zines",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"3 zines\"."
+	},
+	"zines.empty": {
+		"text": "No zines yet",
+		"note": "Where an account has no zines."
+	},
+	"zines.head.title": {
+		"text": "Zines on Grain",
+		"note": "The page's title, in a browser's tab, of an account's zines, or of making one."
+	},
+	"zines.make.title": {
+		"text": "New zine",
+		"note": "The title of the screen that lays a gallery's photos out as a zine."
+	},
+	"zines.summary.noun.one": {
+		"text": "zine",
+		"note": "The singular of what this screen lists, after its count in its summary, as \"1 zine\"."
+	},
+	"zines.summary.noun.other": {
+		"text": "zines",
+		"note": "The plural of what this screen lists, after its count in its summary, as \"3 zines\"."
+	},
+	"zines.title": {
+		"text": "Zines",
+		"note": "The title of the screen of an account's zines."
 	}
 }

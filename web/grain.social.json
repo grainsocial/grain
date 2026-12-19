@@ -1,6 +1,6 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.54.0/schemas/json/app.json",
-	"hud": ">=0.55.0-main.20261219030121.fbc3f8dc9048",
+	"hud": ">=0.55.0-main.20261219165515.b7dab8e68353",
 	"domain": "grain.social",
 	"name": "Grain",
 	"images": {
@@ -818,6 +818,44 @@
 			}
 		},
 		{
+			"path": "/profile/{actor}/gallery/{rkey}/zine",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.zine.getZines",
+					"params": { "actor": "{actor}" },
+					"at": "at://{actor}/social.grain.gallery/{rkey}"
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/zines",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.zine.getZines",
+					"params": { "actor": "{actor}" }
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/zine/{rkey}",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.zine.getZine",
+					"params": { "zine": "at://{actor}/social.grain.zine/{rkey}" }
+				}
+			}
+		},
+		{
+			"path": "/profile/{actor}/zine/{rkey}",
+			"call": {
+				"name": "get_record",
+				"args": { "uri": "at://{actor}/social.grain.zine/{rkey}" }
+			}
+		},
+		{
 			"path": "/profile/{actor}/stories",
 			"pager": true,
 			"under": "/profile/{actor}",
@@ -1127,6 +1165,9 @@
 		},
 		"videoStories": {
 			"description": "Video stories: the story camera's shutter, held, records a clip of up to 15 seconds as a story (a clip posted plays for everyone)"
+		},
+		"zines": {
+			"description": "Zines: photos already posted, laid out as a small magazine, its cover on their author's profile and shared to their story"
 		}
 	},
 	"labels": {

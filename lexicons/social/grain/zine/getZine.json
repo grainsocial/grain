@@ -1,0 +1,33 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.zine.getZine",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Get a single zine by AT URI.",
+      "parameters": {
+        "type": "params",
+        "required": ["zine"],
+        "properties": {
+          "zine": { "type": "string", "format": "at-uri", "description": "The zine's AT URI." }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["zine"],
+          "properties": {
+            "zine": { "type": "ref", "ref": "social.grain.zine.defs#zineView" }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "NotFound",
+          "description": "No zine by that URI, or none of an account shown."
+        }
+      ]
+    }
+  }
+}

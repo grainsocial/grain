@@ -84,6 +84,11 @@
           "description": "Groups connected to Grain that this account is in: all of one's own, only those shared with the viewer on anyone else's.",
           "items": { "type": "ref", "ref": "social.grain.group.defs#groupViewBasic" }
         },
+        "zines": {
+          "type": "array",
+          "description": "The covers of the account's latest 20 zines, the latest first, less any with a label. Absent where there is none.",
+          "items": { "type": "ref", "ref": "social.grain.zine.defs#zineViewBasic" }
+        },
         "viewer": { "type": "ref", "ref": "#viewerState" },
         "visibility": {
           "type": "string",

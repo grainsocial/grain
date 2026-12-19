@@ -209,6 +209,16 @@ records! {
         video: Option<Json> = "video",
     }
 
+    /// A zine: its author's photos laid out over a cover and spreads, each
+    /// kept as its record has it.
+    Zine: "social.grain.zine" => "zine" {
+        title: String = "title",
+        cover: Json = "cover",
+        spreads: Json = "spreads",
+        labels: Option<Json> = "labels",
+        created_at: String = "createdAt",
+    }
+
     /// A member putting one of their public galleries in a group's public
     /// pool, in the member's repo.
     GroupSubmission: "social.grain.group.submission" => "group_submission" {

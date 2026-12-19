@@ -42,8 +42,12 @@ pub const PRIVATE_ACCOUNTS: &str = "privateAccounts";
 /// its list answered, only where it is on for it.
 pub const CLOSE_FRIENDS: &str = "closeFriends";
 
+/// The flag zines are behind ([`crate::read::zine`]): an account's zines
+/// are shown only where it is on for it.
+pub const ZINES: &str = "zines";
+
 /// The flags grain-serve gates on.
-pub const GATED: [&str; 3] = [MODERATION_INBOX, PRIVATE_ACCOUNTS, CLOSE_FRIENDS];
+pub const GATED: [&str; 4] = [MODERATION_INBOX, PRIVATE_ACCOUNTS, CLOSE_FRIENDS, ZINES];
 
 /// The app whose flags grain-serve reads: Grain's, as its app file is
 /// named (`web/grain.social.json`).

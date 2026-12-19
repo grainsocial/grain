@@ -5255,6 +5255,25 @@
   },
   {
     "answer": {
+      "error": "NotFound",
+      "message": "Zine not found"
+    },
+    "as": "anyone",
+    "call": "GET /xrpc/social.grain.zine.getZine?zine=at://did:plc:alice/social.grain.zine/none",
+    "from": "web: /profile/{actor}/zine/{rkey} (views/grain-zine.json), one deleted",
+    "status": 400
+  },
+  {
+    "answer": {
+      "zines": []
+    },
+    "as": "anyone",
+    "call": "GET /xrpc/social.grain.zine.getZines?actor=did:plc:alice",
+    "from": "web: /profile/{actor}/zines (views/grain-zines.json), of an account with none",
+    "status": 200
+  },
+  {
+    "answer": {
       "items": [
         {
           "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",

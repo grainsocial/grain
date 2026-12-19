@@ -34,6 +34,7 @@ pub mod sitemap;
 pub mod story;
 pub mod views;
 pub mod wrapped;
+pub mod zine;
 
 use crate::App;
 use crate::cdn::Cdn;
@@ -167,6 +168,8 @@ pub const METHODS: &[(&str, Method)] = &[
         "social.grain.unspecced.getYearInReview",
         wrapped::get_year_in_review,
     ),
+    ("social.grain.zine.getZine", zine::get_zine),
+    ("social.grain.zine.getZines", zine::get_zines),
 ];
 
 /// `router` with each of [`METHODS`] at `/xrpc/<nsid>`, typeahead, which
@@ -289,6 +292,8 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/story/getStories.json"),
     include_str!("../../../../lexicons/social/grain/story/getStory.json"),
     include_str!("../../../../lexicons/social/grain/unspecced/getYearInReview.json"),
+    include_str!("../../../../lexicons/social/grain/zine/getZine.json"),
+    include_str!("../../../../lexicons/social/grain/zine/getZines.json"),
 ];
 
 /// What holds each of [`QUERIES`]' parameters to its lexicon.

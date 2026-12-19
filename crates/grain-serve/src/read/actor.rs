@@ -108,8 +108,9 @@ static RELATION: LazyLock<[(&str, String); 5]> = LazyLock::new(|| {
 /// as its host gives them, over any Grain profile it has, to those who
 /// see its face, and none to anyone else, and its pool's galleries
 /// counted; a person's names the groups they are in
-/// ([`Reader::groups_of`]), and their year on Grain on offer now
-/// ([`Reader::year_offered`]).
+/// ([`Reader::groups_of`]), their year on Grain on offer now
+/// ([`Reader::year_offered`]), and the covers of their zines
+/// ([`Reader::zine_covers`]).
 pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let did = r.actor(p)?;
     withheld(r, &did)?;
@@ -199,6 +200,7 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
         let today = grain::keys::now_iso();
         put(&mut view, "yearInReview", r.year_offered(&did, &today)?);
         put(&mut view, "groups", (!groups.is_empty()).then_some(groups));
+        put(&mut view, "zines", r.zine_covers(&did)?);
         // To themselves, their galleries in groups' members-only pools
         // count too, as their own profile shows them.
         if r.viewer == Some(did.as_str()) {

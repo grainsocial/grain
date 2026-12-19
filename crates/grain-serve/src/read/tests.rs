@@ -11,6 +11,7 @@ fn the_reads_read_by_index() {
     queries.extend(comment::queries());
     queries.extend(graph::queries());
     queries.extend(story::queries());
+    queries.extend(zine::queries());
     queries.extend(feed::queries());
     queries.extend(views::queries());
     queries.extend(group::queries());

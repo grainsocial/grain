@@ -2248,9 +2248,58 @@
 						{
 							"component": "Stack",
 							"props": {
-								"unless": "joins.profile.group"
+								"unless": "joins.profile.group",
+								"gap": "lg"
 							},
 							"children": [
+								{
+									"component": "Stack",
+									"props": {
+										"gap": "sm",
+										"when": {
+											"$flag": "zines"
+										}
+									},
+									"children": [
+										{
+											"component": "List",
+											"props": {
+												"style": "shelf",
+												"bare": true,
+												"title": {
+													"$w": "app.zines.title"
+												},
+												"items": {
+													"$": "joins.profile.zines"
+												},
+												"open": false
+											},
+											"children": [
+												{
+													"component": "Zine",
+													"props": {
+														"style": "cover",
+														"zine": {
+															"$": "."
+														},
+														"src": {
+															"$": "thumb"
+														},
+														"alt": {
+															"$": "alt"
+														},
+														"aspectRatio": {
+															"$": "aspectRatio"
+														},
+														"open": {
+															"$": "uri"
+														}
+													}
+												}
+											]
+										}
+									]
+								},
 								{
 									"component": "Panes",
 									"children": [

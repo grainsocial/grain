@@ -1,0 +1,162 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.zine",
+  "defs": {
+    "main": {
+      "description": "A zine: photos its author already posted, laid out over a cover and spreads. Every page is kept as it was laid out, so it reads the same however the styles that made it change.",
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["title", "cover", "spreads", "createdAt"],
+        "properties": {
+          "title": { "type": "string", "maxLength": 1000, "maxGraphemes": 100 },
+          "cover": {
+            "type": "ref",
+            "ref": "#sheet",
+            "description": "The front cover: one page, three wide to four tall."
+          },
+          "spreads": {
+            "type": "array",
+            "description": "The spreads in reading order, each two facing pages, three wide to two tall.",
+            "minLength": 1,
+            "maxLength": 20,
+            "items": { "type": "ref", "ref": "#sheet" }
+          },
+          "labels": {
+            "type": "union",
+            "description": "Self-label values for this zine. Effectively content warnings.",
+            "refs": ["com.atproto.label.defs#selfLabels"]
+          },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    },
+    "sheet": {
+      "type": "object",
+      "description": "A cover or a spread as it was laid out: its paper, and what is on it.",
+      "required": ["items"],
+      "properties": {
+        "paper": {
+          "type": "string",
+          "maxLength": 7,
+          "description": "The paper's color, as #rrggbb; white where there is none."
+        },
+        "items": {
+          "type": "array",
+          "description": "What is on the paper, each drawn over those before it. A reader leaves out one it does not know, and a photo that is gone, showing the paper there.",
+          "maxLength": 30,
+          "items": { "type": "union", "refs": ["#photo", "#words"] }
+        },
+        "madeWith": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "The look and style that laid it out, as skate/paper, for an app to offer more like it. Never needed to draw it."
+        }
+      }
+    },
+    "photo": {
+      "type": "object",
+      "description": "A photo of the author's, filling its box.",
+      "required": ["photo", "box"],
+      "properties": {
+        "photo": {
+          "type": "ref",
+          "ref": "com.atproto.repo.strongRef",
+          "description": "The social.grain.photo record, the author's own. Another account's is not drawn."
+        },
+        "box": { "type": "ref", "ref": "#box" },
+        "focus": {
+          "type": "ref",
+          "ref": "#point",
+          "description": "The point of the photo kept in view where its box crops it; its middle where there is none."
+        },
+        "rotation": {
+          "type": "integer",
+          "minimum": -180,
+          "maximum": 180,
+          "description": "Degrees the box is turned clockwise about its middle."
+        },
+        "effect": {
+          "type": "string",
+          "maxLength": 64,
+          "knownValues": ["blackAndWhite", "photocopy"],
+          "description": "How the photo is printed. One a reader does not know is drawn as the photo is."
+        },
+        "blend": {
+          "type": "string",
+          "maxLength": 64,
+          "knownValues": ["multiply"],
+          "description": "How the photo meets what is under it: multiply lets the paper's color through its light parts. Laid over it where there is none."
+        },
+        "border": { "type": "ref", "ref": "#border" }
+      }
+    },
+    "words": {
+      "type": "object",
+      "description": "A line of words, not wrapped.",
+      "required": ["text", "at", "size"],
+      "properties": {
+        "text": { "type": "string", "maxLength": 1000, "maxGraphemes": 100 },
+        "at": {
+          "type": "ref",
+          "ref": "#point",
+          "description": "Where the words' top left corner is, in ten-thousandths of the sheet's width and height."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "description": "The size of the type, in ten-thousandths of the sheet's width."
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 7,
+          "description": "As #rrggbb; black where there is none."
+        },
+        "vertical": {
+          "type": "boolean",
+          "description": "Whether the words run down the sheet, turned a quarter clockwise."
+        }
+      }
+    },
+    "box": {
+      "type": "object",
+      "description": "A rectangle in ten-thousandths of the sheet's width and height from its top left corner. It may run off the edge, which cuts it.",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "integer", "minimum": -10000, "maximum": 10000 },
+        "y": { "type": "integer", "minimum": -10000, "maximum": 10000 },
+        "width": { "type": "integer", "minimum": 1, "maximum": 20000 },
+        "height": { "type": "integer", "minimum": 1, "maximum": 20000 }
+      }
+    },
+    "point": {
+      "type": "object",
+      "description": "A point in ten-thousandths of a width and height from the top left corner.",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "y": { "type": "integer", "minimum": 0, "maximum": 10000 }
+      }
+    },
+    "border": {
+      "type": "object",
+      "description": "A line around a photo, drawn inside its box.",
+      "required": ["width"],
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "In ten-thousandths of the sheet's width."
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 7,
+          "description": "As #rrggbb; black where there is none."
+        }
+      }
+    }
+  }
+}

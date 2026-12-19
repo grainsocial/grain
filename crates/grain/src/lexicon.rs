@@ -41,6 +41,7 @@ const BUILT_IN: &[&str] = &[
     include_str!("../../../lexicons/social/grain/photo/exif.json"),
     include_str!("../../../lexicons/social/grain/photo/photo.json"),
     include_str!("../../../lexicons/social/grain/story/story.json"),
+    include_str!("../../../lexicons/social/grain/zine/zine.json"),
 ];
 
 /// The built-in lexicons, as JSON.

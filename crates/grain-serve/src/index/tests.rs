@@ -76,6 +76,16 @@ fn every_record() -> Vec<(&'static str, Value)> {
             ]}),
         ),
         (
+            "social.grain.zine",
+            json!({"createdAt": NOW, "title": "Last day in Lisbon",
+            "cover": {"paper": "#93352a", "items": [
+                {"$type": "social.grain.zine#photo", "photo": {"uri": photo_uri, "cid": CID},
+                 "box": {"x": 0, "y": 0, "width": 10000, "height": 6200}, "effect": "photocopy", "blend": "multiply"},
+                {"$type": "social.grain.zine#words", "text": "Last day", "at": {"x": 670, "y": 6600}, "size": 1244},
+            ]},
+            "spreads": [{"items": [], "madeWith": "skate/copy"}]}),
+        ),
+        (
             "social.grain.group.submission",
             json!({"createdAt": NOW, "gallery": gallery_uri, "group": "did:plc:group"}),
         ),
@@ -257,6 +267,11 @@ fn records_that_do_not_fit_are_refused() {
         index.get::<Story>(&uri("social.grain.story")).unwrap(),
         None
     );
+    // A zine's positions are whole.
+    let half = json!({"$type": "social.grain.zine", "createdAt": NOW, "title": "Fog",
+        "cover": {"items": [{"$type": "social.grain.zine#words", "text": "Fog", "at": {"x": 0.5, "y": 0}, "size": 900}]},
+        "spreads": [{"items": []}]});
+    refusal(index.put(&uri("social.grain.zine"), CID, &half));
     // A database that fails says so.
     index.read(|db| db.execute_batch("DROP TABLE gallery").unwrap());
     let failed = index.put(&at, CID, &gallery("Fog")).unwrap_err();
@@ -317,6 +332,9 @@ fn every_collection_has_a_row() {
         mentioned,
         [("did:plc:bob".to_string(), uri("social.grain.story"))]
     );
+    let zine = held::<Zine>(&index);
+    assert_eq!(zine.cover.0["items"][0]["photo"]["cid"], CID);
+    assert_eq!(zine.spreads.0[0]["madeWith"], "skate/copy");
     assert_eq!(held::<GroupSubmission>(&index).group_did, "did:plc:group");
     assert_eq!(held::<GroupDeclaration>(&index).created_at, None);
     assert!(

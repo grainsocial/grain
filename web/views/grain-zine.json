@@ -1,0 +1,280 @@
+{
+	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.54.0/schemas/json/view.json",
+	"$type": "place.hud.view",
+	"method": "social.grain.zine.getZine",
+	"app": "Grain",
+	"measure": "wide",
+	"service": "did:web:grain.social#grain_appview",
+	"description": "One Grain zine, photos laid out as a small magazine: its pages to turn, who made it, and for them, sharing it to their story (params: { zine: its at-uri })",
+	"records": [
+		{
+			"collection": "social.grain.zine",
+			"params": {
+				"zine": {
+					"$": "uri"
+				}
+			},
+			"activity": {
+				"verb": {
+					"$w": "zine.records.activity.verb"
+				},
+				"noun": [
+					{
+						"$w": "zine.records.activity.noun.one"
+					},
+					{
+						"$w": "zine.records.activity.noun.other"
+					}
+				],
+				"label": {
+					"$": "value.title"
+				}
+			}
+		}
+	],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
+	"query": {
+		"summary": {
+			"noun": [
+				{
+					"$w": "zine.summary.noun.one"
+				},
+				{
+					"$w": "zine.summary.noun.other"
+				}
+			],
+			"label": {
+				"$": "response.zine.title"
+			},
+			"by": {
+				"$": "response.zine.creator.handle"
+			}
+		},
+		"errors": {
+			"NotFound": {
+				"head": {
+					"title": {
+						"$w": "zine.notFound.head"
+					}
+				},
+				"layout": {
+					"component": "Empty",
+					"props": {
+						"icon": "photo",
+						"title": {
+							"$w": "zine.notFound.title"
+						},
+						"text": {
+							"$w": "zine.notFound.text"
+						}
+					}
+				}
+			}
+		},
+		"layout": {
+			"component": "Stack",
+			"props": {
+				"gap": "md"
+			},
+			"children": [
+				{
+					"component": "Bar",
+					"props": {
+						"title": [
+							{
+								"$": "response.zine.title"
+							}
+						]
+					}
+				},
+				{
+					"component": "Row",
+					"props": {
+						"gap": "sm",
+						"align": "center"
+					},
+					"children": [
+						{
+							"component": "Image",
+							"props": {
+								"src": {
+									"$": ["response.zine.creator.avatarThumb", "response.zine.creator.avatar"]
+								},
+								"alt": {
+									"$": "response.zine.creator.handle"
+								},
+								"size": "face",
+								"href": {
+									"$": "response.zine.creator.did"
+								}
+							}
+						},
+						{
+							"component": "Use",
+							"props": {
+								"part": "grain.social#galleryByline",
+								"scope": "response.zine"
+							}
+						},
+						{
+							"component": "Menu",
+							"props": {
+								"label": {
+									"$w": "zine.more.label"
+								}
+							},
+							"children": [
+								{
+									"component": "Link",
+									"props": {
+										"label": {
+											"$w": "zine.share.label"
+										},
+										"icon": "send",
+										"share": {
+											"$join": [
+												"https://grain.social/profile/",
+												{
+													"$": ["response.zine.creator.handle", "response.zine.creator.did"]
+												},
+												"/zine/",
+												{
+													"$rkey": "response.zine.uri"
+												}
+											]
+										}
+									}
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"mine": "response.zine.creator.did"
+									},
+									"children": [
+										{
+											"component": "Action",
+											"props": {
+												"label": {
+													"$w": "zine.delete.label"
+												},
+												"tone": "danger",
+												"leave": true,
+												"confirm": {
+													"$w": "zine.delete.confirm"
+												},
+												"delete": {
+													"uri": {
+														"$": "response.zine.uri"
+													}
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"others": "response.zine.creator.did",
+										"when": "me"
+									},
+									"children": [
+										{
+											"component": "Use",
+											"props": {
+												"part": "grain.social#galleryReport",
+												"scope": "response.zine"
+											}
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				{
+					"component": "ContentWarning",
+					"props": {
+						"labels": {
+							"$": "response.zine.labels"
+						}
+					},
+					"children": [
+						{
+							"component": "Zine",
+							"props": {
+								"zine": {
+									"$": "response.zine"
+								},
+								"src": {
+									"$": "fullsize"
+								},
+								"srcset": [
+									{
+										"src": {
+											"$": "thumb"
+										},
+										"width": 1000
+									},
+									{
+										"src": {
+											"$": "fullsize"
+										},
+										"width": 2000
+									}
+								],
+								"alt": {
+									"$": "alt"
+								},
+								"aspectRatio": {
+									"$": "aspectRatio"
+								},
+								"mine": "response.zine.creator.did",
+								"story": {
+									"collection": "social.grain.story",
+									"record": {
+										"createdAt": {
+											"$now": true
+										}
+									}
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		"head": {
+			"title": {
+				"$w": "zine.head.title",
+				"title": {
+					"$": "response.zine.title"
+				},
+				"displayName": {
+					"$": ["response.zine.creator.displayName", "response.zine.creator.handle"]
+				}
+			},
+			"description": {
+				"$w": "zine.head.description",
+				"displayName": {
+					"$": ["response.zine.creator.displayName", "response.zine.creator.handle"]
+				}
+			},
+			"type": "article",
+			"canonical": {
+				"$join": [
+					"/profile/",
+					{
+						"$": "response.zine.creator.handle"
+					},
+					"/zine/",
+					{
+						"$rkey": "response.zine.uri"
+					}
+				]
+			},
+			"noindex": {
+				"$": "response.zine.labels"
+			}
+		}
+	}
+}

@@ -47,6 +47,7 @@ mod stories;
 mod story_nsfw;
 mod usage;
 mod videos;
+mod zines;
 
 /// Every file of tests/ is a module above: cargo builds this target
 /// alone (`autotests = false`), so a file left out would never run.
