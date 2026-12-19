@@ -306,17 +306,28 @@ type Author = (String, i64, String, Option<String>, i64);
 /// whether the viewer watched it.
 type Spaced = (String, String, bool);
 
-/// Each account with stories since `?1` that a list shows the viewer
-/// `?2`, the latest first: how many, the latest, and of those the viewer
-/// watched, the latest, and how many they did not.
+/// SQL that holds where the tray of `viewer` takes in `account`: one they
+/// follow, or themselves; signed out, following no one, every account.
+fn in_tray(account: &str, viewer: &str) -> String {
+    format!(
+        "({viewer} IS NULL OR {account} = {viewer} OR EXISTS
+           (SELECT 1 FROM follow f WHERE f.did = {viewer} AND f.subject = {account}))"
+    )
+}
+
+/// Each account in the tray of the viewer `?2` ([`in_tray`]) with stories
+/// since `?1` that a list shows them, the latest first: how many, the
+/// latest, and of those the viewer watched, the latest, and how many they
+/// did not.
 pub fn authors_sql() -> String {
     format!(
         "SELECT s.did, count(*), max(s.created_at) AS latest,
                 max(CASE WHEN v.subject IS NOT NULL THEN s.created_at END),
                 sum(CASE WHEN v.subject IS NULL THEN 1 ELSE 0 END)
          FROM story s LEFT JOIN story_view v ON v.did = ?2 AND v.subject = s.uri
-         WHERE s.created_at > ?1 AND {} AND {} AND {} AND {} AND {}
+         WHERE s.created_at > ?1 AND {} AND {} AND {} AND {} AND {} AND {}
          GROUP BY s.did ORDER BY latest DESC, s.did",
+        in_tray("s.did", "?2"),
         listed(),
         unblocked("s.did", "?2"),
         unmuted("s.did", "?2"),
@@ -326,8 +337,9 @@ pub fn authors_sql() -> String {
 }
 
 /// The stories since `?1` in the spaces of `kind` the viewer `?2` sees,
-/// of accounts they did not mute: each one's account, when it was made,
-/// and whether the viewer watched it.
+/// of accounts in their tray ([`in_tray`]) that they did not mute: each
+/// one's account, when it was made, and whether the viewer watched it. So
+/// no one gets into a stranger's tray by naming them a close friend.
 pub fn private_authors_sql(kind: Kind) -> String {
     format!(
         "SELECT r.account, r.created_at, v.subject IS NOT NULL
@@ -335,8 +347,9 @@ pub fn private_authors_sql(kind: Kind) -> String {
          JOIN {t}_record r ON r.account = m.account AND r.did = m.account
            AND r.collection = '{STORY}' AND r.created_at > ?1
          LEFT JOIN story_view v ON v.did = ?2 AND v.subject = {}
-         WHERE m.did = ?2 AND {} AND {} AND {} AND {}",
+         WHERE m.did = ?2 AND {} AND {} AND {} AND {} AND {}",
         kind.record_uri("r"),
+        in_tray("m.account", "?2"),
         kind.sees("m.account", "?2"),
         kind.shown("r"),
         unmuted("m.account", "?2"),
@@ -378,7 +391,8 @@ fn ringed(author: &Author, friends: &[Spaced]) -> bool {
     theirs.any(|(_, _, viewed)| caught_up || !*viewed)
 }
 
-/// `social.grain.story.getAuthors`.
+/// `social.grain.story.getAuthors`: the story tray, those the viewer
+/// follows and the viewer, or signed out, everyone.
 pub fn get_authors(r: &Reader, _: &Params) -> Result<Value, Failure> {
     let since = ago(STORY_MICROS);
     let public: Vec<Author> = r.all(&authors_sql(), params![since, r.viewer])?;

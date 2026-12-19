@@ -101,7 +101,10 @@ As on Instagram:
   following account has Add, or Remove where it is on the list.
 - The story composer: Close friends beside Your story, posting into the
   space.
-- The story tray: an author's ring green where a story the viewer has not
+- The story tray holds only accounts the viewer follows, so a friend who
+  does not follow the account finds its close friends stories on its
+  profile, not in the tray. An author's ring is green where a story the
+  viewer has not
   watched is for close friends.
 - A close friends story: a green Close friends badge.
 - Its Favorite and comments write into the space.

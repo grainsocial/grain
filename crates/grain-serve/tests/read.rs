@@ -1059,6 +1059,16 @@ async fn stories_stand_a_day() {
         (alice["storyCount"].as_i64(), alice.get("unviewedCount")),
         (Some(2), None)
     );
+    // Signed in, only those the viewer follows, less whom they muted.
+    let (_, body) = w.get_as("/xrpc/social.grain.story.getAuthors").await;
+    assert_eq!(body["authors"], json!([]));
+    w.follow(&me, ALICE, "w1");
+    w.follow(&me, CAROL, "w2");
+    // Bob following the viewer puts him in no tray of theirs.
+    w.follow(BOB, &me, "w3");
+    let (_, body) = w.get_as("/xrpc/social.grain.story.getAuthors").await;
+    assert_eq!(authors(&body), [ALICE]);
+    w.follow(&me, BOB, "w4");
     let (_, body) = w.get_as("/xrpc/social.grain.story.getAuthors").await;
     assert_eq!(authors(&body), [BOB, ALICE]);
     let alice = &body["authors"][1];

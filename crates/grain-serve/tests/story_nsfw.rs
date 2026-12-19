@@ -140,6 +140,18 @@ impl World {
         uris(&self.served.get(&format!("{ARCHIVE}?actor={did}")).await.1)
     }
 
+    /// The viewer follows `did`, so that their tray may hold it.
+    fn follow(&self, did: &str) {
+        let uri = format!("at://{}/social.grain.graph.follow/w1", self.me.did);
+        let record = json!({
+            "$type": "social.grain.graph.follow",
+            "subject": did,
+            "createdAt": grain::keys::now_iso(),
+        });
+        let cid = atproto::Cid::of_cbor(uri.as_bytes()).to_string();
+        self.index.put(&uri, &cid, &record).unwrap();
+    }
+
     /// The viewer turns adult content on.
     fn adult_content(&self) {
         let me = self.me.did.clone();
@@ -199,6 +211,7 @@ async fn a_story_past_the_threshold_is_labeled_hidden_and_reported() {
     let w = world().await;
     w.fake.scores(0.1);
     w.fake.score("sexual", 0.9);
+    w.follow(ALICE);
     let story = w.story(ALICE, "s1");
     w.until("scored", |w| w.scored(&story)).await;
 

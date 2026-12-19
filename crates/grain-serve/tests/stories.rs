@@ -170,6 +170,11 @@ async fn what_the_viewer_watched_follows_them() {
     let first = w.story(ALICE, "s1", 120);
     let second = w.story(ALICE, "s2", 60);
     let gone = format!("at://{ALICE}/social.grain.story/s9");
+    // The tray holds whom the viewer follows.
+    let follow = format!("at://{}/social.grain.graph.follow/w1", w.me.did);
+    let record =
+        json!({"$type": "social.grain.graph.follow", "subject": ALICE, "createdAt": ago(180)});
+    w.index.put(&follow, &cid(&follow), &record).unwrap();
 
     let (_, body) = w.get_as(AUTHORS).await;
     assert_eq!(body["authors"][0]["unviewedCount"], 2);

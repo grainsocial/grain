@@ -171,7 +171,7 @@ async fn a_list_is_its_accounts_alone_and_its_stories_show_to_those_on_it() {
     // followers, is told nothing, nor is bob of her, whom he follows.
     follow(&w, &bob, &alice).await;
     follow(&w, &carol, &alice).await;
-    follow(&w, &dave, &alice).await;
+    let daves = follow(&w, &dave, &alice).await;
     let listed = followers(&w, &alice, &alice).await;
     assert!(listed.contains(&on_list(&bob, Some(true))), "{listed:?}");
     assert!(listed.contains(&on_list(&dave, Some(true))), "{listed:?}");
@@ -233,6 +233,13 @@ async fn a_list_is_its_accounts_alone_and_its_stories_show_to_those_on_it() {
     assert!(hers.get("closeFriends").is_none(), "{hers}");
     let anyone = author(&w, None, &alice).await.expect("alice");
     assert!(anyone.get("closeFriends").is_none(), "{anyone}");
+    // On her list but not following her, dave has her in no tray, though
+    // her stories still open to him.
+    w.index.delete(&daves).unwrap();
+    assert!(author(&w, Some(&dave), &alice).await.is_none());
+    assert_eq!(stories(&w, Some(&dave), &alice).await, both);
+    follow(&w, &dave, &alice).await;
+    assert!(author(&w, Some(&dave), &alice).await.is_some());
     let (status, out) = w.post(&bob, MARK, json!({"stories": [mid]})).await;
     assert_eq!(status, 200, "{out}");
     let theirs = author(&w, Some(&bob), &alice).await.unwrap();
