@@ -640,6 +640,72 @@ fn pins_saved_with_recent_first_by_default_start_with_for_you() {
 }
 
 #[test]
+fn recent_is_unpinned_where_the_pins_move_put_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("index.db");
+    // The index as V53 left it: V54 is the step that unpins Recent.
+    drop(Index::with(Connection::open(&path).unwrap(), &schema::MIGRATIONS[..53]).unwrap());
+    let pins = |ids: &[&str]| {
+        let pins: Vec<String> = ids
+            .iter()
+            .map(|id| format!(r#"{{"id":"{id}","label":"{id}","type":"feed"}}"#))
+            .collect();
+        format!("[{}]", pins.join(","))
+    };
+    const MOVED: &str = "2026-12-19T21:51:30.679Z";
+    let saved = [
+        // Moved by V52, and kept so since.
+        (
+            "did:plc:a",
+            pins(&["foryou", "following", "recent", "camera:GR"]),
+            MOVED,
+        ),
+        ("did:plc:b", pins(&["foryou", "following", "recent"]), MOVED),
+        // Chosen: that order before V52, and an order changed at its time.
+        (
+            "did:plc:c",
+            pins(&["foryou", "following", "recent"]),
+            "2026-12-04T15:08:12.000Z",
+        ),
+        ("did:plc:d", pins(&["foryou", "recent", "following"]), MOVED),
+    ];
+    let db = Connection::open(&path).unwrap();
+    for (did, value, at) in &saved {
+        db.execute(
+            "INSERT INTO preference (did, key, value, updated_at) VALUES (?1, 'pinnedFeeds', ?2, ?3)",
+            rusqlite::params![did, value, at],
+        )
+        .unwrap();
+    }
+    drop(db);
+    drop(Index::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    for (did, want, kept) in [
+        (
+            "did:plc:a",
+            pins(&["foryou", "following", "camera:GR"]),
+            false,
+        ),
+        ("did:plc:b", pins(&["foryou", "following"]), false),
+        ("did:plc:c", saved[2].1.clone(), true),
+        ("did:plc:d", saved[3].1.clone(), true),
+    ] {
+        let (value, at): (String, String) = db
+            .query_row(
+                "SELECT value, updated_at FROM preference WHERE did = ?1 AND key = 'pinnedFeeds'",
+                [did],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&value).unwrap();
+        let want: serde_json::Value = serde_json::from_str(&want).unwrap();
+        assert_eq!(value, want, "{did}");
+        let was = saved.iter().find(|s| s.0 == did).unwrap().2;
+        assert_eq!(at == was, kept, "{did}: {at}");
+    }
+}
+
+#[test]
 fn the_queries_still_to_port_read_by_index() {
     let index = Index::memory().unwrap();
     // The feeds' and the views' own queries are checked where they are

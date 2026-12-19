@@ -191,7 +191,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53,
+    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54,
 ];
 
 const V1: &str = "
@@ -1551,4 +1551,21 @@ CREATE TABLE gallery_seen (
   did TEXT NOT NULL, subject TEXT NOT NULL, created_at TEXT NOT NULL,
   PRIMARY KEY (did, subject, created_at)) WITHOUT ROWID;
 CREATE INDEX gallery_seen_created ON gallery_seen (created_at);
+";
+
+/// Recent unpinned where V52 put it third: Home's tabs for those accounts
+/// are For You and Following, as a new account's are, and what they pinned
+/// after, and Recent is pinned again from My feeds. The rows are those V52
+/// moved on grain.social, by the time it wrote, as no row since says it was
+/// changed; pins any of them changed since, and For You, Following, Recent
+/// as others chose it, stay.
+const V54: &str = "
+UPDATE preference
+SET value = json_remove(value, '$[2]'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+WHERE key = 'pinnedFeeds' AND updated_at = '2026-12-19T21:51:30.679Z'
+  AND json_extract(value, '$[0].id') = 'foryou'
+  AND json_extract(value, '$[1].id') = 'following'
+  AND json_extract(value, '$[2].id') = 'recent'
+  -- scans: preference, as this version unpins it once
+  ;
 ";
