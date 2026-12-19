@@ -65,41 +65,53 @@
 							"icon": "up",
 							"reload": true,
 							"call": {
-								"method": "social.grain.actor.setPreference",
+								"method": "social.grain.actor.editPinnedFeeds",
 								"service": "did:web:grain.social#grain_appview",
 								"input": {
-									"preference": {
-										"$type": "social.grain.actor.defs#pinnedFeedsPref",
-										"items": {
-											"$move": [
-												{
-													"$first": [
-														{
-															"$root": "response.preferences.@pinnedFeedsPref.items"
-														},
-														[
-															{
-																"id": "foryou",
-																"label": "For You",
-																"type": "feed",
-																"path": "/feeds/for-you"
-															},
-															{
-																"id": "following",
-																"label": "Following",
-																"type": "feed",
-																"path": "/feeds/following"
-															}
-														]
-													]
-												},
-												"id",
-												{
-													"$": "id"
-												},
-												-1
-											]
-										}
+									"op": {
+										"$unless": [
+											{
+												"$unless": [
+													{
+														"edited": {
+															"$move": [
+																{
+																	"$first": [
+																		{
+																			"$root": "response.preferences.@pinnedFeedsPref.items"
+																		},
+																		[
+																			{
+																				"id": "foryou",
+																				"label": "For You",
+																				"type": "feed",
+																				"path": "/feeds/for-you"
+																			},
+																			{
+																				"id": "following",
+																				"label": "Following",
+																				"type": "feed",
+																				"path": "/feeds/following"
+																			}
+																		]
+																	]
+																},
+																"id",
+																{
+																	"$": "id"
+																},
+																-1
+															]
+														}
+													},
+													"unchanged"
+												]
+											},
+											"moveUp"
+										]
+									},
+									"id": {
+										"$": "id"
 									}
 								}
 							}
@@ -114,41 +126,53 @@
 							"icon": "down",
 							"reload": true,
 							"call": {
-								"method": "social.grain.actor.setPreference",
+								"method": "social.grain.actor.editPinnedFeeds",
 								"service": "did:web:grain.social#grain_appview",
 								"input": {
-									"preference": {
-										"$type": "social.grain.actor.defs#pinnedFeedsPref",
-										"items": {
-											"$move": [
-												{
-													"$first": [
-														{
-															"$root": "response.preferences.@pinnedFeedsPref.items"
-														},
-														[
-															{
-																"id": "foryou",
-																"label": "For You",
-																"type": "feed",
-																"path": "/feeds/for-you"
-															},
-															{
-																"id": "following",
-																"label": "Following",
-																"type": "feed",
-																"path": "/feeds/following"
-															}
-														]
-													]
-												},
-												"id",
-												{
-													"$": "id"
-												},
-												1
-											]
-										}
+									"op": {
+										"$unless": [
+											{
+												"$unless": [
+													{
+														"edited": {
+															"$move": [
+																{
+																	"$first": [
+																		{
+																			"$root": "response.preferences.@pinnedFeedsPref.items"
+																		},
+																		[
+																			{
+																				"id": "foryou",
+																				"label": "For You",
+																				"type": "feed",
+																				"path": "/feeds/for-you"
+																			},
+																			{
+																				"id": "following",
+																				"label": "Following",
+																				"type": "feed",
+																				"path": "/feeds/following"
+																			}
+																		]
+																	]
+																},
+																"id",
+																{
+																	"$": "id"
+																},
+																1
+															]
+														}
+													},
+													"unchanged"
+												]
+											},
+											"moveDown"
+										]
+									},
+									"id": {
+										"$": "id"
 									}
 								}
 							}
@@ -162,40 +186,52 @@
 							},
 							"reload": true,
 							"call": {
-								"method": "social.grain.actor.setPreference",
+								"method": "social.grain.actor.editPinnedFeeds",
 								"service": "did:web:grain.social#grain_appview",
 								"input": {
-									"preference": {
-										"$type": "social.grain.actor.defs#pinnedFeedsPref",
-										"items": {
-											"$without": [
-												{
-													"$first": [
-														{
-															"$root": "response.preferences.@pinnedFeedsPref.items"
-														},
-														[
-															{
-																"id": "foryou",
-																"label": "For You",
-																"type": "feed",
-																"path": "/feeds/for-you"
-															},
-															{
-																"id": "following",
-																"label": "Following",
-																"type": "feed",
-																"path": "/feeds/following"
-															}
-														]
-													]
-												},
-												"id",
-												{
-													"$": "id"
-												}
-											]
-										}
+									"op": {
+										"$unless": [
+											{
+												"$unless": [
+													{
+														"edited": {
+															"$without": [
+																{
+																	"$first": [
+																		{
+																			"$root": "response.preferences.@pinnedFeedsPref.items"
+																		},
+																		[
+																			{
+																				"id": "foryou",
+																				"label": "For You",
+																				"type": "feed",
+																				"path": "/feeds/for-you"
+																			},
+																			{
+																				"id": "following",
+																				"label": "Following",
+																				"type": "feed",
+																				"path": "/feeds/following"
+																			}
+																		]
+																	]
+																},
+																"id",
+																{
+																	"$": "id"
+																}
+															]
+														}
+													},
+													"unchanged"
+												]
+											},
+											"remove"
+										]
+									},
+									"id": {
+										"$": "id"
 									}
 								}
 							}
@@ -560,32 +596,55 @@
 														"icon": "pin",
 														"reload": true,
 														"call": {
-															"method": "social.grain.actor.setPreference",
+															"method": "social.grain.actor.editPinnedFeeds",
 															"service": "did:web:grain.social#grain_appview",
 															"input": {
-																"preference": {
-																	"$type": "social.grain.actor.defs#pinnedFeedsPref",
-																	"items": {
-																		"$with": [
-																			{
-																				"$root": "response.preferences.@pinnedFeedsPref.items"
-																			},
-																			"id",
-																			{
-																				"id": {
-																					"$": "id"
+																"op": {
+																	"$unless": [
+																		{
+																			"$unless": [
+																				{
+																					"edited": {
+																						"$with": [
+																							{
+																								"$root": "response.preferences.@pinnedFeedsPref.items"
+																							},
+																							"id",
+																							{
+																								"id": {
+																									"$": "id"
+																								},
+																								"label": {
+																									"$": "label"
+																								},
+																								"type": {
+																									"$": "type"
+																								},
+																								"path": {
+																									"$": "path"
+																								}
+																							}
+																						]
+																					}
 																				},
-																				"label": {
-																					"$": "label"
-																				},
-																				"type": {
-																					"$": "type"
-																				},
-																				"path": {
-																					"$": "path"
-																				}
-																			}
-																		]
+																				"unchanged"
+																			]
+																		},
+																		"add"
+																	]
+																},
+																"item": {
+																	"id": {
+																		"$": "id"
+																	},
+																	"label": {
+																		"$": "label"
+																	},
+																	"type": {
+																		"$": "type"
+																	},
+																	"path": {
+																		"$": "path"
 																	}
 																}
 															}
@@ -704,50 +763,73 @@
 														"icon": "pin",
 														"reload": true,
 														"call": {
-															"method": "social.grain.actor.setPreference",
+															"method": "social.grain.actor.editPinnedFeeds",
 															"service": "did:web:grain.social#grain_appview",
 															"input": {
-																"preference": {
-																	"$type": "social.grain.actor.defs#pinnedFeedsPref",
-																	"items": {
-																		"$with": [
-																			{
-																				"$first": [
-																					{
-																						"$root": "response.preferences.@pinnedFeedsPref.items"
-																					},
-																					[
-																						{
-																							"id": "foryou",
-																							"label": "For You",
-																							"type": "feed",
-																							"path": "/feeds/for-you"
-																						},
-																						{
-																							"id": "following",
-																							"label": "Following",
-																							"type": "feed",
-																							"path": "/feeds/following"
-																						}
-																					]
-																				]
-																			},
-																			"id",
-																			{
-																				"id": {
-																					"$": "id"
+																"op": {
+																	"$unless": [
+																		{
+																			"$unless": [
+																				{
+																					"edited": {
+																						"$with": [
+																							{
+																								"$first": [
+																									{
+																										"$root": "response.preferences.@pinnedFeedsPref.items"
+																									},
+																									[
+																										{
+																											"id": "foryou",
+																											"label": "For You",
+																											"type": "feed",
+																											"path": "/feeds/for-you"
+																										},
+																										{
+																											"id": "following",
+																											"label": "Following",
+																											"type": "feed",
+																											"path": "/feeds/following"
+																										}
+																									]
+																								]
+																							},
+																							"id",
+																							{
+																								"id": {
+																									"$": "id"
+																								},
+																								"label": {
+																									"$": "label"
+																								},
+																								"type": {
+																									"$": "type"
+																								},
+																								"path": {
+																									"$": "path"
+																								}
+																							}
+																						]
+																					}
 																				},
-																				"label": {
-																					"$": "label"
-																				},
-																				"type": {
-																					"$": "type"
-																				},
-																				"path": {
-																					"$": "path"
-																				}
-																			}
-																		]
+																				"unchanged"
+																			]
+																		},
+																		"add"
+																	]
+																},
+																"item": {
+																	"id": {
+																		"$": "id"
+																	},
+																	"label": {
+																		"$": "label"
+																	},
+																	"type": {
+																		"$": "type"
+																	},
+																	"path": {
+																		"$": "path"
 																	}
 																}
 															}

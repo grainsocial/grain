@@ -854,6 +854,111 @@ async fn a_preference_set_alone_leaves_the_others() {
 }
 
 #[tokio::test]
+async fn pins_are_edited_against_what_is_saved_not_a_pages_copy() {
+    let w = world().await;
+    w.fixture();
+    let get = "/xrpc/social.grain.actor.getPreferences";
+    let put = "/xrpc/social.grain.actor.putPreferences";
+    let set = "/xrpc/social.grain.actor.setPreference";
+    let edit = "/xrpc/social.grain.actor.editPinnedFeeds";
+    let defs = "social.grain.actor.defs";
+    let dark = json!({ "$type": format!("{defs}#themePref"), "theme": "dark" });
+    let pin = |id: &str, label: &str, kind: &str, path: &str| json!({ "id": id, "label": label, "type": kind, "path": path });
+    let for_you = pin("foryou", "For You", "feed", "/feeds/for-you");
+    let following = pin("following", "Following", "feed", "/feeds/following");
+    let camera = pin("camera:X100V", "X100V", "camera", "/camera/X100V");
+    let hashtag = pin("hashtag:fog", "fog", "hashtag", "/hashtags/fog");
+    let feeds =
+        |items: &[&Value]| json!({ "$type": format!("{defs}#pinnedFeedsPref"), "items": items });
+    let (status, _) = w.post_as(put, &json!({ "preferences": [dark] })).await;
+    assert_eq!(status, 200);
+
+    // Nothing saved: the edit starts from the defaults the client names,
+    // in its reader's language, and the other kinds stay.
+    let de_for_you = pin("foryou", "Für dich", "feed", "/feeds/for-you");
+    let de_following = pin("following", "Gefolgt", "feed", "/feeds/following");
+    let input = json!({ "op": "add", "item": camera, "defaults": [de_for_you, de_following] });
+    let (status, said) = w.post_as(edit, &input).await;
+    let after = json!({ "preferences": [feeds(&[&de_for_you, &de_following, &camera]), dark] });
+    assert_eq!((status, said), (200, after.clone()));
+    assert_eq!(w.get_as(get).await, (200, after));
+    // Or, naming none, from For You and Following.
+    let (status, _) = w.post_as(put, &json!({ "preferences": [dark] })).await;
+    assert_eq!(status, 200);
+    let input = json!({ "op": "remove", "id": "following" });
+    let (status, said) = w.post_as(edit, &input).await;
+    let after = json!({ "preferences": [feeds(&[&for_you]), dark] });
+    assert_eq!((status, said), (200, after));
+
+    // Another tab saved these since the page was drawn: the page's edit
+    // keeps them. Recent, taken out where it is not, stays out, and a
+    // hashtag added brings nothing back with it.
+    let now = feeds(&[&for_you, &following, &camera]);
+    let (status, _) = w.post_as(set, &json!({ "preference": now })).await;
+    assert_eq!(status, 200);
+    let input = json!({ "op": "remove", "id": "recent" });
+    let (status, said) = w.post_as(edit, &input).await;
+    assert_eq!((status, said), (200, json!({ "preferences": [now, dark] })));
+    let (status, said) = w
+        .post_as(edit, &json!({ "op": "add", "item": hashtag }))
+        .await;
+    let after = json!({ "preferences": [feeds(&[&for_you, &following, &camera, &hashtag]), dark] });
+    assert_eq!((status, said), (200, after.clone()));
+    // A feed pinned already is not pinned twice.
+    let (status, said) = w
+        .post_as(edit, &json!({ "op": "add", "item": camera }))
+        .await;
+    assert_eq!((status, said), (200, after.clone()));
+
+    // Moves past an end change nothing; the rest move one place.
+    for (op, id) in [
+        ("moveUp", "foryou"),
+        ("moveDown", "hashtag:fog"),
+        ("moveUp", "recent"),
+    ] {
+        let (status, said) = w.post_as(edit, &json!({ "op": op, "id": id })).await;
+        assert_eq!((status, said), (200, after.clone()), "{op} {id}");
+    }
+    let (status, _) = w
+        .post_as(edit, &json!({ "op": "moveUp", "id": "hashtag:fog" }))
+        .await;
+    assert_eq!(status, 200);
+    let (status, said) = w
+        .post_as(edit, &json!({ "op": "moveDown", "id": "foryou" }))
+        .await;
+    let moved = feeds(&[&following, &for_you, &hashtag, &camera]);
+    let after = json!({ "preferences": [moved, dark] });
+    assert_eq!((status, said), (200, after.clone()));
+    assert_eq!(w.get_as(get).await, (200, after.clone()));
+
+    for wrong in [
+        json!({}),
+        json!({ "op": "pin", "id": "foryou" }),
+        json!({ "op": "add" }),
+        json!({ "op": "add", "item": { "id": "", "label": "", "type": "feed", "path": "/" } }),
+        json!({ "op": "remove" }),
+        json!({ "op": "moveUp", "id": "" }),
+    ] {
+        let (status, said) = w.post_as(edit, &wrong).await;
+        assert_eq!(
+            (status, said["error"].as_str()),
+            (400, Some("InvalidRequest")),
+            "{wrong}"
+        );
+        assert!(said["message"].is_string(), "{said}");
+    }
+    assert_eq!(w.get_as(get).await, (200, after));
+    let input = json!({ "op": "remove", "id": "foryou" });
+    let (status, said) = w.served.post(edit, &input).await;
+    assert_eq!(
+        (status, said["error"].as_str()),
+        (401, Some("AuthenticationRequired"))
+    );
+    let bare = common::served().await;
+    assert_eq!(bare.post(edit, &input).await.0, 501);
+}
+
+#[tokio::test]
 async fn pages_run_on_from_the_cursor() {
     let w = world().await;
     w.fixture();

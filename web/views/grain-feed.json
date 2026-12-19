@@ -1092,64 +1092,113 @@
 										"icon": "pin",
 										"reload": true,
 										"call": {
-											"method": "social.grain.actor.setPreference",
+											"method": "social.grain.actor.editPinnedFeeds",
 											"service": "did:web:grain.social#grain_appview",
 											"input": {
-												"preference": {
-													"$type": "social.grain.actor.defs#pinnedFeedsPref",
-													"items": {
-														"$with": [
-															{
-																"$first": [
-																	{
-																		"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
-																	},
-																	[
-																		{
-																			"id": "foryou",
-																			"label": {
-																				"$w": "feed.tabs.items.forYou.label"
+												"op": {
+													"$unless": [
+														{
+															"$unless": [
+																{
+																	"edited": {
+																		"$with": [
+																			{
+																				"$first": [
+																					{
+																						"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
+																					},
+																					[
+																						{
+																							"id": "foryou",
+																							"label": {
+																								"$w": "feed.tabs.items.forYou.label"
+																							},
+																							"type": "feed",
+																							"path": "/feeds/for-you"
+																						},
+																						{
+																							"id": "following",
+																							"label": {
+																								"$w": "feed.tabs.items.following.label"
+																							},
+																							"type": "feed",
+																							"path": "/feeds/following"
+																						}
+																					]
+																				]
 																			},
-																			"type": "feed",
-																			"path": "/feeds/for-you"
-																		},
-																		{
-																			"id": "following",
-																			"label": {
-																				"$w": "feed.tabs.items.following.label"
-																			},
-																			"type": "feed",
-																			"path": "/feeds/following"
-																		}
-																	]
-																]
-															},
-															"id",
+																			"id",
+																			{
+																				"id": {
+																					"$join": [
+																						"camera:",
+																						{
+																							"$": "params.camera"
+																						}
+																					]
+																				},
+																				"label": {
+																					"$": "params.camera"
+																				},
+																				"type": "camera",
+																				"path": {
+																					"$join": [
+																						"/camera/",
+																						{
+																							"$": "params.camera"
+																						}
+																					]
+																				}
+																			}
+																		]
+																	}
+																},
+																"unchanged"
+															]
+														},
+														"add"
+													]
+												},
+												"item": {
+													"id": {
+														"$join": [
+															"camera:",
 															{
-																"id": {
-																	"$join": [
-																		"camera:",
-																		{
-																			"$": "params.camera"
-																		}
-																	]
-																},
-																"label": {
-																	"$": "params.camera"
-																},
-																"type": "camera",
-																"path": {
-																	"$join": [
-																		"/camera/",
-																		{
-																			"$": "params.camera"
-																		}
-																	]
-																}
+																"$": "params.camera"
+															}
+														]
+													},
+													"label": {
+														"$": "params.camera"
+													},
+													"type": "camera",
+													"path": {
+														"$join": [
+															"/camera/",
+															{
+																"$": "params.camera"
 															}
 														]
 													}
-												}
+												},
+												"defaults": [
+													{
+														"id": "foryou",
+														"label": {
+															"$w": "feed.tabs.items.forYou.label"
+														},
+														"type": "feed",
+														"path": "/feeds/for-you"
+													},
+													{
+														"id": "following",
+														"label": {
+															"$w": "feed.tabs.items.following.label"
+														},
+														"type": "feed",
+														"path": "/feeds/following"
+													}
+												]
 											}
 										}
 									}
@@ -1163,27 +1212,44 @@
 										"icon": "pinned",
 										"reload": true,
 										"call": {
-											"method": "social.grain.actor.setPreference",
+											"method": "social.grain.actor.editPinnedFeeds",
 											"service": "did:web:grain.social#grain_appview",
 											"input": {
-												"preference": {
-													"$type": "social.grain.actor.defs#pinnedFeedsPref",
-													"items": {
-														"$without": [
-															{
-																"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
-															},
-															"id",
-															{
-																"$join": [
-																	"camera:",
-																	{
-																		"$": "params.camera"
+												"op": {
+													"$unless": [
+														{
+															"$unless": [
+																{
+																	"edited": {
+																		"$without": [
+																			{
+																				"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
+																			},
+																			"id",
+																			{
+																				"$join": [
+																					"camera:",
+																					{
+																						"$": "params.camera"
+																					}
+																				]
+																			}
+																		]
 																	}
-																]
-															}
-														]
-													}
+																},
+																"unchanged"
+															]
+														},
+														"remove"
+													]
+												},
+												"id": {
+													"$join": [
+														"camera:",
+														{
+															"$": "params.camera"
+														}
+													]
 												}
 											}
 										}
@@ -1230,71 +1296,127 @@
 										"icon": "pin",
 										"reload": true,
 										"call": {
-											"method": "social.grain.actor.setPreference",
+											"method": "social.grain.actor.editPinnedFeeds",
 											"service": "did:web:grain.social#grain_appview",
 											"input": {
-												"preference": {
-													"$type": "social.grain.actor.defs#pinnedFeedsPref",
-													"items": {
-														"$with": [
+												"op": {
+													"$unless": [
+														{
+															"$unless": [
+																{
+																	"edited": {
+																		"$with": [
+																			{
+																				"$first": [
+																					{
+																						"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
+																					},
+																					[
+																						{
+																							"id": "foryou",
+																							"label": {
+																								"$w": "feed.tabs.items.forYou.label"
+																							},
+																							"type": "feed",
+																							"path": "/feeds/for-you"
+																						},
+																						{
+																							"id": "following",
+																							"label": {
+																								"$w": "feed.tabs.items.following.label"
+																							},
+																							"type": "feed",
+																							"path": "/feeds/following"
+																						}
+																					]
+																				]
+																			},
+																			"id",
+																			{
+																				"id": {
+																					"$join": [
+																						"location:",
+																						{
+																							"$": "params.location"
+																						}
+																					]
+																				},
+																				"label": {
+																					"$first": [
+																						{
+																							"$": "params.name"
+																						},
+																						{
+																							"$": "params.location"
+																						}
+																					]
+																				},
+																				"type": "location",
+																				"path": {
+																					"$join": [
+																						"/location/",
+																						{
+																							"$": "params.location"
+																						}
+																					]
+																				}
+																			}
+																		]
+																	}
+																},
+																"unchanged"
+															]
+														},
+														"add"
+													]
+												},
+												"item": {
+													"id": {
+														"$join": [
+															"location:",
 															{
-																"$first": [
-																	{
-																		"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
-																	},
-																	[
-																		{
-																			"id": "foryou",
-																			"label": {
-																				"$w": "feed.tabs.items.forYou.label"
-																			},
-																			"type": "feed",
-																			"path": "/feeds/for-you"
-																		},
-																		{
-																			"id": "following",
-																			"label": {
-																				"$w": "feed.tabs.items.following.label"
-																			},
-																			"type": "feed",
-																			"path": "/feeds/following"
-																		}
-																	]
-																]
+																"$": "params.location"
+															}
+														]
+													},
+													"label": {
+														"$first": [
+															{
+																"$": "params.name"
 															},
-															"id",
 															{
-																"id": {
-																	"$join": [
-																		"location:",
-																		{
-																			"$": "params.location"
-																		}
-																	]
-																},
-																"label": {
-																	"$first": [
-																		{
-																			"$": "params.name"
-																		},
-																		{
-																			"$": "params.location"
-																		}
-																	]
-																},
-																"type": "location",
-																"path": {
-																	"$join": [
-																		"/location/",
-																		{
-																			"$": "params.location"
-																		}
-																	]
-																}
+																"$": "params.location"
+															}
+														]
+													},
+													"type": "location",
+													"path": {
+														"$join": [
+															"/location/",
+															{
+																"$": "params.location"
 															}
 														]
 													}
-												}
+												},
+												"defaults": [
+													{
+														"id": "foryou",
+														"label": {
+															"$w": "feed.tabs.items.forYou.label"
+														},
+														"type": "feed",
+														"path": "/feeds/for-you"
+													},
+													{
+														"id": "following",
+														"label": {
+															"$w": "feed.tabs.items.following.label"
+														},
+														"type": "feed",
+														"path": "/feeds/following"
+													}
+												]
 											}
 										}
 									}
@@ -1308,27 +1430,44 @@
 										"icon": "pinned",
 										"reload": true,
 										"call": {
-											"method": "social.grain.actor.setPreference",
+											"method": "social.grain.actor.editPinnedFeeds",
 											"service": "did:web:grain.social#grain_appview",
 											"input": {
-												"preference": {
-													"$type": "social.grain.actor.defs#pinnedFeedsPref",
-													"items": {
-														"$without": [
-															{
-																"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
-															},
-															"id",
-															{
-																"$join": [
-																	"location:",
-																	{
-																		"$": "params.location"
+												"op": {
+													"$unless": [
+														{
+															"$unless": [
+																{
+																	"edited": {
+																		"$without": [
+																			{
+																				"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
+																			},
+																			"id",
+																			{
+																				"$join": [
+																					"location:",
+																					{
+																						"$": "params.location"
+																					}
+																				]
+																			}
+																		]
 																	}
-																]
-															}
-														]
-													}
+																},
+																"unchanged"
+															]
+														},
+														"remove"
+													]
+												},
+												"id": {
+													"$join": [
+														"location:",
+														{
+															"$": "params.location"
+														}
+													]
 												}
 											}
 										}
@@ -1376,64 +1515,113 @@
 										"icon": "pin",
 										"reload": true,
 										"call": {
-											"method": "social.grain.actor.setPreference",
+											"method": "social.grain.actor.editPinnedFeeds",
 											"service": "did:web:grain.social#grain_appview",
 											"input": {
-												"preference": {
-													"$type": "social.grain.actor.defs#pinnedFeedsPref",
-													"items": {
-														"$with": [
-															{
-																"$first": [
-																	{
-																		"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
-																	},
-																	[
-																		{
-																			"id": "foryou",
-																			"label": {
-																				"$w": "feed.tabs.items.forYou.label"
+												"op": {
+													"$unless": [
+														{
+															"$unless": [
+																{
+																	"edited": {
+																		"$with": [
+																			{
+																				"$first": [
+																					{
+																						"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
+																					},
+																					[
+																						{
+																							"id": "foryou",
+																							"label": {
+																								"$w": "feed.tabs.items.forYou.label"
+																							},
+																							"type": "feed",
+																							"path": "/feeds/for-you"
+																						},
+																						{
+																							"id": "following",
+																							"label": {
+																								"$w": "feed.tabs.items.following.label"
+																							},
+																							"type": "feed",
+																							"path": "/feeds/following"
+																						}
+																					]
+																				]
 																			},
-																			"type": "feed",
-																			"path": "/feeds/for-you"
-																		},
-																		{
-																			"id": "following",
-																			"label": {
-																				"$w": "feed.tabs.items.following.label"
-																			},
-																			"type": "feed",
-																			"path": "/feeds/following"
-																		}
-																	]
-																]
-															},
-															"id",
+																			"id",
+																			{
+																				"id": {
+																					"$join": [
+																						"hashtag:",
+																						{
+																							"$": "params.tag"
+																						}
+																					]
+																				},
+																				"label": {
+																					"$": "params.tag"
+																				},
+																				"type": "hashtag",
+																				"path": {
+																					"$join": [
+																						"/hashtags/",
+																						{
+																							"$": "params.tag"
+																						}
+																					]
+																				}
+																			}
+																		]
+																	}
+																},
+																"unchanged"
+															]
+														},
+														"add"
+													]
+												},
+												"item": {
+													"id": {
+														"$join": [
+															"hashtag:",
 															{
-																"id": {
-																	"$join": [
-																		"hashtag:",
-																		{
-																			"$": "params.tag"
-																		}
-																	]
-																},
-																"label": {
-																	"$": "params.tag"
-																},
-																"type": "hashtag",
-																"path": {
-																	"$join": [
-																		"/hashtags/",
-																		{
-																			"$": "params.tag"
-																		}
-																	]
-																}
+																"$": "params.tag"
+															}
+														]
+													},
+													"label": {
+														"$": "params.tag"
+													},
+													"type": "hashtag",
+													"path": {
+														"$join": [
+															"/hashtags/",
+															{
+																"$": "params.tag"
 															}
 														]
 													}
-												}
+												},
+												"defaults": [
+													{
+														"id": "foryou",
+														"label": {
+															"$w": "feed.tabs.items.forYou.label"
+														},
+														"type": "feed",
+														"path": "/feeds/for-you"
+													},
+													{
+														"id": "following",
+														"label": {
+															"$w": "feed.tabs.items.following.label"
+														},
+														"type": "feed",
+														"path": "/feeds/following"
+													}
+												]
 											}
 										}
 									}
@@ -1447,27 +1635,44 @@
 										"icon": "pinned",
 										"reload": true,
 										"call": {
-											"method": "social.grain.actor.setPreference",
+											"method": "social.grain.actor.editPinnedFeeds",
 											"service": "did:web:grain.social#grain_appview",
 											"input": {
-												"preference": {
-													"$type": "social.grain.actor.defs#pinnedFeedsPref",
-													"items": {
-														"$without": [
-															{
-																"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
-															},
-															"id",
-															{
-																"$join": [
-																	"hashtag:",
-																	{
-																		"$": "params.tag"
+												"op": {
+													"$unless": [
+														{
+															"$unless": [
+																{
+																	"edited": {
+																		"$without": [
+																			{
+																				"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
+																			},
+																			"id",
+																			{
+																				"$join": [
+																					"hashtag:",
+																					{
+																						"$": "params.tag"
+																					}
+																				]
+																			}
+																		]
 																	}
-																]
-															}
-														]
-													}
+																},
+																"unchanged"
+															]
+														},
+														"remove"
+													]
+												},
+												"id": {
+													"$join": [
+														"hashtag:",
+														{
+															"$": "params.tag"
+														}
+													]
 												}
 											}
 										}
@@ -1515,59 +1720,103 @@
 										"icon": "pin",
 										"reload": true,
 										"call": {
-											"method": "social.grain.actor.setPreference",
+											"method": "social.grain.actor.editPinnedFeeds",
 											"service": "did:web:grain.social#grain_appview",
 											"input": {
-												"preference": {
-													"$type": "social.grain.actor.defs#pinnedFeedsPref",
-													"items": {
-														"$with": [
-															{
-																"$first": [
-																	{
-																		"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
-																	},
-																	[
-																		{
-																			"id": "foryou",
-																			"label": {
-																				"$w": "feed.tabs.items.forYou.label"
+												"op": {
+													"$unless": [
+														{
+															"$unless": [
+																{
+																	"edited": {
+																		"$with": [
+																			{
+																				"$first": [
+																					{
+																						"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
+																					},
+																					[
+																						{
+																							"id": "foryou",
+																							"label": {
+																								"$w": "feed.tabs.items.forYou.label"
+																							},
+																							"type": "feed",
+																							"path": "/feeds/for-you"
+																						},
+																						{
+																							"id": "following",
+																							"label": {
+																								"$w": "feed.tabs.items.following.label"
+																							},
+																							"type": "feed",
+																							"path": "/feeds/following"
+																						}
+																					]
+																				]
 																			},
-																			"type": "feed",
-																			"path": "/feeds/for-you"
-																		},
-																		{
-																			"id": "following",
-																			"label": {
-																				"$w": "feed.tabs.items.following.label"
-																			},
-																			"type": "feed",
-																			"path": "/feeds/following"
-																		}
-																	]
-																]
-															},
-															"id",
+																			"id",
+																			{
+																				"id": {
+																					"$": "response.feed.name"
+																				},
+																				"label": {
+																					"$": "response.feed.label"
+																				},
+																				"type": "feed",
+																				"path": {
+																					"$join": [
+																						"/feeds/",
+																						{
+																							"$": "response.feed.name"
+																						}
+																					]
+																				}
+																			}
+																		]
+																	}
+																},
+																"unchanged"
+															]
+														},
+														"add"
+													]
+												},
+												"item": {
+													"id": {
+														"$": "response.feed.name"
+													},
+													"label": {
+														"$": "response.feed.label"
+													},
+													"type": "feed",
+													"path": {
+														"$join": [
+															"/feeds/",
 															{
-																"id": {
-																	"$": "response.feed.name"
-																},
-																"label": {
-																	"$": "response.feed.label"
-																},
-																"type": "feed",
-																"path": {
-																	"$join": [
-																		"/feeds/",
-																		{
-																			"$": "response.feed.name"
-																		}
-																	]
-																}
+																"$": "response.feed.name"
 															}
 														]
 													}
-												}
+												},
+												"defaults": [
+													{
+														"id": "foryou",
+														"label": {
+															"$w": "feed.tabs.items.forYou.label"
+														},
+														"type": "feed",
+														"path": "/feeds/for-you"
+													},
+													{
+														"id": "following",
+														"label": {
+															"$w": "feed.tabs.items.following.label"
+														},
+														"type": "feed",
+														"path": "/feeds/following"
+													}
+												]
 											}
 										}
 									}
@@ -1581,22 +1830,34 @@
 										"icon": "pinned",
 										"reload": true,
 										"call": {
-											"method": "social.grain.actor.setPreference",
+											"method": "social.grain.actor.editPinnedFeeds",
 											"service": "did:web:grain.social#grain_appview",
 											"input": {
-												"preference": {
-													"$type": "social.grain.actor.defs#pinnedFeedsPref",
-													"items": {
-														"$without": [
-															{
-																"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
-															},
-															"id",
-															{
-																"$": "response.feed.name"
-															}
-														]
-													}
+												"op": {
+													"$unless": [
+														{
+															"$unless": [
+																{
+																	"edited": {
+																		"$without": [
+																			{
+																				"$": "joins.prefs.preferences.@pinnedFeedsPref.items"
+																			},
+																			"id",
+																			{
+																				"$": "response.feed.name"
+																			}
+																		]
+																	}
+																},
+																"unchanged"
+															]
+														},
+														"remove"
+													]
+												},
+												"id": {
+													"$": "response.feed.name"
 												}
 											}
 										}

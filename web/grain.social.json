@@ -190,7 +190,7 @@
 				},
 				"at": "preferences.@pinnedFeedsPref.items",
 				"path": "path",
-				"after": "social.grain.actor.setPreference"
+				"after": "social.grain.actor.editPinnedFeeds"
 			}
 		},
 		{

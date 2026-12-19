@@ -2,8 +2,10 @@
 //! and `putPreferences`, the whole set at once, as Bluesky's
 //! `app.bsky.actor.getPreferences` and `putPreferences` take them, each of
 //! `social.grain.actor.defs#preferences`' kinds at most once;
-//! `setPreference`, one kind of them, the others left as they are; and
-//! `social.grain.group.dismissInvite`, one group added to the invites
+//! `setPreference`, one kind of them, the others left as they are;
+//! `editPinnedFeeds`, one feed of the pinned added, taken out or moved, as
+//! the index holds them as it is called rather than as a page drew them;
+//! and `social.grain.group.dismissInvite`, one group added to the invites
 //! dismissed.
 //!
 //! The index keeps them as [`crate::index::preferences`] does: the pinned
@@ -33,6 +35,7 @@ use std::sync::Arc;
 pub const GET: &str = "social.grain.actor.getPreferences";
 pub const PUT: &str = "social.grain.actor.putPreferences";
 pub const SET: &str = "social.grain.actor.setPreference";
+pub const EDIT_PINS: &str = "social.grain.actor.editPinnedFeeds";
 pub const DISMISS_INVITE: &str = "social.grain.group.dismissInvite";
 
 /// The `preference` keys these methods set, every one of them.
@@ -145,6 +148,87 @@ struct PinnedFeed {
     #[serde(rename = "type")]
     kind: String,
     path: String,
+}
+
+impl PinnedFeed {
+    fn feed(id: &str, label: &str, path: &str) -> PinnedFeed {
+        PinnedFeed {
+            id: id.into(),
+            label: label.into(),
+            kind: "feed".into(),
+            path: path.into(),
+        }
+    }
+
+    /// Why it is not a pinned feed, as `pinnedFeed` bounds one, if it is
+    /// not: an id empty, or a field past its `maxLength`.
+    fn odd(&self) -> Option<String> {
+        if self.id.is_empty() {
+            return Some("a pinned feed has an id".into());
+        }
+        let bounds = [
+            ("id", &self.id, ID_LEN),
+            ("label", &self.label, 640),
+            ("path", &self.path, 2048),
+        ];
+        let over = bounds.into_iter().find(|(_, v, most)| v.len() > *most);
+        over.map(|(name, _, most)| format!("a pinned feed's {name} is at most {most} bytes"))
+    }
+}
+
+/// The longest id of a pinned feed, as its lexicon bounds it.
+const ID_LEN: usize = 2048;
+
+/// The most feeds an `editPinnedFeeds`' `defaults` holds.
+const MOST_DEFAULTS: usize = 20;
+
+/// The pinned feeds of an account that saved none, as the views draw
+/// them: For You and Following, named in English, where a client sends no
+/// `defaults` naming them in its reader's language.
+fn default_pins() -> Vec<PinnedFeed> {
+    vec![
+        PinnedFeed::feed("foryou", "For You", "/feeds/for-you"),
+        PinnedFeed::feed("following", "Following", "/feeds/following"),
+    ]
+}
+
+/// One edit of the pinned feeds.
+#[derive(Debug, PartialEq)]
+enum PinEdit {
+    /// The feed at the end, where it is not pinned.
+    Add(PinnedFeed),
+    /// The feed of this id taken out.
+    Remove(String),
+    /// The feed of this id moved `by` places, -1 one earlier.
+    Move(String, isize),
+}
+
+impl PinEdit {
+    /// `pins` edited, or none where it would change nothing: a feed pinned
+    /// already, none of the id to take out or move, a move past an end.
+    fn apply(&self, mut pins: Vec<PinnedFeed>) -> Option<Vec<PinnedFeed>> {
+        match self {
+            PinEdit::Add(item) => {
+                if pins.iter().any(|p| p.id == item.id) {
+                    return None;
+                }
+                pins.push(item.clone());
+            }
+            PinEdit::Remove(id) => {
+                let before = pins.len();
+                pins.retain(|p| &p.id != id);
+                if pins.len() == before {
+                    return None;
+                }
+            }
+            PinEdit::Move(id, by) => {
+                let at = pins.iter().position(|p| &p.id == id)?;
+                let to = at.checked_add_signed(*by).filter(|&to| to < pins.len())?;
+                pins.swap(at, to);
+            }
+        }
+        Some(pins)
+    }
 }
 
 /// How a kind of notification reaches the account.
@@ -409,6 +493,83 @@ pub async fn set_preference(
     Ok(Json(json!({ "preferences": read(after) })))
 }
 
+/// `editPinnedFeeds`' input.
+#[derive(Deserialize)]
+struct Editing {
+    op: String,
+    item: Option<PinnedFeed>,
+    id: Option<String>,
+    defaults: Option<Vec<PinnedFeed>>,
+}
+
+impl Editing {
+    /// The edit it asks for and the pins to start from where none are
+    /// saved (its `defaults`, else [`default_pins`]), or why it is no edit.
+    fn parse(self) -> Result<(PinEdit, Vec<PinnedFeed>), Failure> {
+        let Editing {
+            op,
+            item,
+            id,
+            defaults,
+        } = self;
+        let defaults = defaults.unwrap_or_else(default_pins);
+        if defaults.len() > MOST_DEFAULTS {
+            let why = format!("at most {MOST_DEFAULTS} feeds are defaults");
+            return Err(Failure::invalid(why));
+        }
+        if let Some(why) = defaults.iter().find_map(PinnedFeed::odd) {
+            return Err(Failure::invalid(why));
+        }
+        let id = || match id {
+            Some(id) if !id.is_empty() && id.len() <= ID_LEN => Ok(id),
+            _ => Err(Failure::invalid(format!(
+                "{op} takes the id of a pinned feed"
+            ))),
+        };
+        let edit = match op.as_str() {
+            "add" => {
+                let item = item.ok_or_else(|| Failure::invalid("add takes the item to pin"))?;
+                if let Some(why) = item.odd() {
+                    return Err(Failure::invalid(why));
+                }
+                PinEdit::Add(item)
+            }
+            "remove" => PinEdit::Remove(id()?),
+            "moveUp" => PinEdit::Move(id()?, -1),
+            "moveDown" => PinEdit::Move(id()?, 1),
+            op => {
+                let why = format!("op is add, remove, moveUp or moveDown, not {op}");
+                return Err(Failure::invalid(why));
+            }
+        };
+        Ok((edit, defaults))
+    }
+}
+
+/// `social.grain.actor.editPinnedFeeds`: one feed of the caller's pinned
+/// added, taken out or moved, as the index holds them now, so that a page
+/// drawn before another edit never writes back what it drew; where the
+/// caller saved none, from the defaults. An edit that changes nothing
+/// writes nothing. Answers the whole set after, as `setPreference` does.
+pub async fn edit_pinned_feeds(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, Failure> {
+    let index = index(&app)?;
+    let did = crate::viewer::writer(&app, &headers, EDIT_PINS).await?;
+    let input: Editing = serde_json::from_slice(&body)
+        .map_err(|e| Failure::invalid(format!("the input is not {{op, item, id}}: {e}")))?;
+    let (edit, defaults) = input.parse()?;
+    let now = grain::keys::now_iso();
+    let after = index.edit_preference(&did, "pinnedFeeds", KEYS, &now, |kept| {
+        let saved = kept.and_then(|v| serde_json::from_str::<Vec<PinnedFeed>>(v).ok());
+        edit.apply(saved.unwrap_or(defaults))
+            .map(|pins| json(&pins))
+    })?;
+    Ok(Json(json!({ "preferences": read(after) })))
+}
+
 #[derive(Deserialize)]
 struct Dismissing {
     group: String,
@@ -591,5 +752,92 @@ mod tests {
             "nudity": "show",
         }]));
         assert_eq!(kept(odd).unwrap_err().error, "InvalidRequest");
+    }
+
+    fn pins(ids: &[&str]) -> Vec<PinnedFeed> {
+        let pin = |id: &&str| PinnedFeed::feed(id, id, &format!("/feeds/{id}"));
+        ids.iter().map(pin).collect()
+    }
+
+    fn ids(pins: Option<Vec<PinnedFeed>>) -> Option<Vec<String>> {
+        pins.map(|p| p.into_iter().map(|p| p.id).collect())
+    }
+
+    #[test]
+    fn a_pin_edit_changes_one_feed_or_nothing() {
+        let now = || pins(&["foryou", "following", "camera:X"]);
+        let add = PinEdit::Add(pins(&["hashtag:Y"]).remove(0));
+        assert_eq!(
+            ids(add.apply(now())),
+            Some(vec![
+                "foryou".into(),
+                "following".into(),
+                "camera:X".into(),
+                "hashtag:Y".into()
+            ])
+        );
+        let again = PinEdit::Add(pins(&["camera:X"]).remove(0));
+        assert_eq!(again.apply(now()), None, "pinned already");
+        let take = PinEdit::Remove("following".into());
+        assert_eq!(
+            ids(take.apply(now())),
+            Some(vec!["foryou".into(), "camera:X".into()])
+        );
+        assert_eq!(PinEdit::Remove("recent".into()).apply(now()), None);
+        let up = PinEdit::Move("camera:X".into(), -1);
+        assert_eq!(
+            ids(up.apply(now())),
+            Some(vec!["foryou".into(), "camera:X".into(), "following".into()])
+        );
+        let down = PinEdit::Move("foryou".into(), 1);
+        assert_eq!(
+            ids(down.apply(now())),
+            Some(vec!["following".into(), "foryou".into(), "camera:X".into()])
+        );
+        // Past an end, or a feed not pinned: nothing.
+        assert_eq!(PinEdit::Move("foryou".into(), -1).apply(now()), None);
+        assert_eq!(PinEdit::Move("camera:X".into(), 1).apply(now()), None);
+        assert_eq!(PinEdit::Move("recent".into(), 1).apply(now()), None);
+        assert_eq!(PinEdit::Move("x".into(), 1).apply(Vec::new()), None);
+    }
+
+    #[test]
+    fn a_pin_edit_reads_its_input_or_says_why_not() {
+        let parse = |v: Value| serde_json::from_value::<Editing>(v).unwrap().parse();
+        let item =
+            json!({ "id": "hashtag:Y", "label": "Y", "type": "hashtag", "path": "/hashtags/Y" });
+        let (edit, defaults) = parse(json!({ "op": "add", "item": item })).unwrap();
+        assert!(matches!(&edit, PinEdit::Add(p) if p.id == "hashtag:Y"));
+        assert_eq!(defaults, default_pins());
+        let given = json!([{ "id": "foryou", "label": "Für dich", "type": "feed", "path": "/feeds/for-you" }]);
+        let (edit, defaults) =
+            parse(json!({ "op": "moveDown", "id": "foryou", "defaults": given })).unwrap();
+        assert_eq!(edit, PinEdit::Move("foryou".into(), 1));
+        assert_eq!(defaults[0].label, "Für dich");
+        assert_eq!(
+            parse(json!({ "op": "moveUp", "id": "a" })).unwrap().0,
+            PinEdit::Move("a".into(), -1)
+        );
+        assert_eq!(
+            parse(json!({ "op": "remove", "id": "a" })).unwrap().0,
+            PinEdit::Remove("a".into())
+        );
+        let long = "x".repeat(ID_LEN + 1);
+        let unnamed = json!({ "id": "", "label": "Y", "type": "hashtag", "path": "/" });
+        let over = json!({ "id": "a", "label": "l".repeat(641), "type": "feed", "path": "/" });
+        for wrong in [
+            json!({ "op": "pin", "id": "a" }),
+            json!({ "op": "add" }),
+            json!({ "op": "add", "item": unnamed }),
+            json!({ "op": "add", "item": over }),
+            json!({ "op": "remove" }),
+            json!({ "op": "moveUp", "id": "" }),
+            json!({ "op": "moveDown", "id": long }),
+            json!({ "op": "remove", "id": "a", "defaults": vec![item.clone(); MOST_DEFAULTS + 1] }),
+            json!({ "op": "remove", "id": "a", "defaults": [unnamed] }),
+        ] {
+            let failed = parse(wrong.clone()).unwrap_err();
+            assert_eq!(failed.error, "InvalidRequest", "{wrong}");
+        }
     }
 }

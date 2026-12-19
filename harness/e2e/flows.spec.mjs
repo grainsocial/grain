@@ -7,8 +7,8 @@
 // writes what the next reads, as accounts whose writes no other reads:
 // alice's gallery, which bob favorites and comments on; bob following
 // alice; erin's profile; carol's year; alice starting a group; kim's
-// adult gallery, which lee turns adult content on to see; dave signing
-// out.
+// adult gallery, which lee turns adult content on to see; nell's pins,
+// edited from two tabs; dave signing out.
 
 import { expect } from '@playwright/test';
 import { BLUESKY_PROFILES } from './setup.mjs';
@@ -1182,6 +1182,48 @@ test('adult content is shown only to those who turn it on', async ({ browser }) 
 	await sees(lee, true);
 	await sees(out, false);
 	for (const page of [kim, out, lee]) await page.context().close();
+});
+
+// My feeds edits one pin at a time against what is saved, not the list the
+// tab drew: nell pins Recent in one tab, then unpins Following in another
+// drawn before it, and Recent stays pinned.
+test('a tab drawn before a pin keeps it when it unpins another', async ({ browser }) => {
+	const nell = await signedInAs(browser, 'nell');
+	const stale = await nell.context().newPage();
+	const main = (page) => page.getByRole('main');
+	const buttons = (page, name) => main(page).getByRole('button', { name, exact: true });
+	const edited = (page) =>
+		page.waitForResponse((r) =>
+			r.request().postData()?.includes('social.grain.actor.editPinnedFeeds')
+		);
+	for (const page of [nell, stale]) {
+		await go(page, '/feeds');
+		// Nothing pinned: For You and Following, the first with no Move up,
+		// the last with no Move down, and Recent to pin.
+		await expect(buttons(page, 'Unpin')).toHaveCount(2);
+		await expect(buttons(page, 'Move up')).toHaveCount(1);
+		await expect(buttons(page, 'Move down')).toHaveCount(1);
+		await expect(buttons(page, 'Pin')).toHaveCount(1);
+	}
+	let done = edited(nell);
+	await buttons(nell, 'Pin').click();
+	expect((await done).ok()).toBe(true);
+	// For You, Following and Recent pinned; Grain's six others to pin.
+	await anew(nell, async (expect) => {
+		await expect(buttons(nell, 'Unpin')).toHaveCount(3);
+		await expect(buttons(nell, 'Pin')).toHaveCount(6);
+	});
+	// The other tab still draws For You and Following alone: its Unpin of
+	// Following leaves Recent, which it never drew.
+	done = edited(stale);
+	await buttons(stale, 'Unpin').nth(1).click();
+	expect((await done).ok()).toBe(true);
+	await anew(stale, async (expect) => {
+		await expect(buttons(stale, 'Unpin')).toHaveCount(2);
+		await expect(buttons(stale, 'Pin')).toHaveCount(7);
+		await expect(main(stale).getByText('Recent', { exact: true }).first()).toBeVisible();
+	});
+	await nell.context().close();
 });
 
 // Signing out revokes the session at HUD: the cookie the browser held,

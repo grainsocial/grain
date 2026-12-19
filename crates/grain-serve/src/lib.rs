@@ -754,6 +754,10 @@ pub fn router(app: Arc<App>) -> Router {
             post(preferences::set_preference),
         )
         .route(
+            &format!("/xrpc/{}", preferences::EDIT_PINS),
+            post(preferences::edit_pinned_feeds),
+        )
+        .route(
             &format!("/xrpc/{}", preferences::DISMISS_INVITE),
             post(preferences::dismiss_invite),
         )

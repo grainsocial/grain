@@ -98,6 +98,40 @@ impl Index {
         Ok(after)
     }
 
+    /// Edits `did`'s preference of `key` as of `now`: `edit` is given what
+    /// is kept there (none where nothing is) and answers the value to keep
+    /// in its place, or none to leave it as it is. Answers `did`'s
+    /// preferences of `all` after. Read, written and read again in one
+    /// transaction, so an edit made at once beside it is never lost.
+    pub fn edit_preference(
+        &self,
+        did: &str,
+        key: &str,
+        all: &[&str],
+        now: &str,
+        edit: impl FnOnce(Option<&str>) -> Option<String>,
+    ) -> rusqlite::Result<Preferences> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let kept: Option<String> = tx
+            .query_row(
+                "SELECT value FROM preference WHERE did = ?1 AND key = ?2",
+                params![did, key],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(value) = edit(kept.as_deref()) {
+            tx.execute(
+                "INSERT INTO preference (did, key, value, updated_at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (did, key) DO UPDATE SET value = ?3, updated_at = ?4",
+                params![did, key, value, now],
+            )?;
+        }
+        let after = read(&tx, did, all)?;
+        tx.commit()?;
+        Ok(after)
+    }
+
     /// Adds `group` to `did`'s invites dismissed, where it is not there
     /// already, as of `now`, read and written at once.
     pub fn dismiss_invite(&self, did: &str, group: &str, now: &str) -> rusqlite::Result<()> {

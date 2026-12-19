@@ -1,0 +1,50 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.actor.editPinnedFeeds",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Edit the viewer's pinned feeds one feed at a time, against those the server holds as it is called: add one at the end, take one out, or move one a place earlier or later. Where the viewer has saved none, it starts from the defaults. An edit that would change nothing (a feed pinned already, one not pinned to take out or move, a move past an end) leaves them as they are. Every other kind of preference is left as it is. Answers the whole set after. Requires auth.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["op"],
+          "properties": {
+            "op": {
+              "type": "string",
+              "knownValues": ["add", "remove", "moveUp", "moveDown"],
+              "description": "add puts item at the end; remove takes out the feed of id; moveUp and moveDown move the feed of id one place earlier or later."
+            },
+            "item": {
+              "type": "ref",
+              "ref": "social.grain.actor.defs#pinnedFeed",
+              "description": "The feed to add, for add."
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 2048,
+              "description": "The id of the pinned feed to remove or move, for remove, moveUp and moveDown."
+            },
+            "defaults": {
+              "type": "array",
+              "maxLength": 20,
+              "items": { "type": "ref", "ref": "social.grain.actor.defs#pinnedFeed" },
+              "description": "The feeds to start from where the viewer has saved none, as the client names them in its reader's language. Without it, For You and Following."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["preferences"],
+          "properties": {
+            "preferences": { "type": "ref", "ref": "social.grain.actor.defs#preferences" }
+          }
+        }
+      }
+    }
+  }
+}

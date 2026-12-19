@@ -108,6 +108,7 @@
           "resource": "rpc",
           "inheritAud": true,
           "lxm": [
+            "social.grain.actor.editPinnedFeeds",
             "social.grain.actor.getFavorites",
             "social.grain.actor.getPreferences",
             "social.grain.actor.getProfile",

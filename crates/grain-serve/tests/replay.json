@@ -7631,7 +7631,7 @@
     },
     "as": "app",
     "call": "POST /xrpc/social.grain.actor.setPreference",
-    "from": "next: a feed pinned (views/grain-feed.json)",
+    "from": "a whole pinnedFeedsPref, as grain.social's views sent it before social.grain.actor.editPinnedFeeds and other clients still may",
     "input": {
       "preference": {
         "$type": "social.grain.actor.defs#pinnedFeedsPref",
@@ -8526,6 +8526,461 @@
           "item": "at://did:plc:alice/social.grain.gallery/fog"
         }
       ]
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "preferences": [
+        {
+          "$type": "social.grain.actor.defs#pinnedFeedsPref",
+          "items": [
+            {
+              "id": "recent",
+              "label": "Recent",
+              "path": "/feeds/recent",
+              "type": "feed"
+            },
+            {
+              "id": "camera:Fuji X100V",
+              "label": "Fuji X100V",
+              "path": "/camera/Fuji X100V",
+              "type": "camera"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#themePref",
+          "theme": "light"
+        },
+        {
+          "$type": "social.grain.actor.defs#dismissedInvitesPref",
+          "items": [
+            {
+              "group": "did:plc:group"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#chatPref",
+          "allowIncoming": "all"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.actor.editPinnedFeeds",
+    "from": "next: Pin feed on a camera's feed, the feed added at the end of those saved as they are now, or of the defaults it names in the reader's language where none are (views/grain-feed.json; a place's and a hashtag's alike)",
+    "input": {
+      "defaults": [
+        {
+          "id": "foryou",
+          "label": "For you",
+          "path": "/feeds/for-you",
+          "type": "feed"
+        },
+        {
+          "id": "following",
+          "label": "Following",
+          "path": "/feeds/following",
+          "type": "feed"
+        }
+      ],
+      "item": {
+        "id": "camera:Fuji X100V",
+        "label": "Fuji X100V",
+        "path": "/camera/Fuji X100V",
+        "type": "camera"
+      },
+      "op": "add"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "preferences": [
+        {
+          "$type": "social.grain.actor.defs#pinnedFeedsPref",
+          "items": [
+            {
+              "id": "recent",
+              "label": "Recent",
+              "path": "/feeds/recent",
+              "type": "feed"
+            },
+            {
+              "id": "camera:Fuji X100V",
+              "label": "Fuji X100V",
+              "path": "/camera/Fuji X100V",
+              "type": "camera"
+            },
+            {
+              "id": "hashtag:film",
+              "label": "film",
+              "path": "/hashtags/film",
+              "type": "hashtag"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#themePref",
+          "theme": "light"
+        },
+        {
+          "$type": "social.grain.actor.defs#dismissedInvitesPref",
+          "items": [
+            {
+              "group": "did:plc:group"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#chatPref",
+          "allowIncoming": "all"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.actor.editPinnedFeeds",
+    "from": "next: Pin feed on a hashtag's feed (views/grain-feed.json)",
+    "input": {
+      "defaults": [
+        {
+          "id": "foryou",
+          "label": "For you",
+          "path": "/feeds/for-you",
+          "type": "feed"
+        },
+        {
+          "id": "following",
+          "label": "Following",
+          "path": "/feeds/following",
+          "type": "feed"
+        }
+      ],
+      "item": {
+        "id": "hashtag:film",
+        "label": "film",
+        "path": "/hashtags/film",
+        "type": "hashtag"
+      },
+      "op": "add"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "preferences": [
+        {
+          "$type": "social.grain.actor.defs#pinnedFeedsPref",
+          "items": [
+            {
+              "id": "recent",
+              "label": "Recent",
+              "path": "/feeds/recent",
+              "type": "feed"
+            },
+            {
+              "id": "hashtag:film",
+              "label": "film",
+              "path": "/hashtags/film",
+              "type": "hashtag"
+            },
+            {
+              "id": "camera:Fuji X100V",
+              "label": "Fuji X100V",
+              "path": "/camera/Fuji X100V",
+              "type": "camera"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#themePref",
+          "theme": "light"
+        },
+        {
+          "$type": "social.grain.actor.defs#dismissedInvitesPref",
+          "items": [
+            {
+              "group": "did:plc:group"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#chatPref",
+          "allowIncoming": "all"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.actor.editPinnedFeeds",
+    "from": "next: Move up in My feeds (views/grain-settings.json)",
+    "input": {
+      "id": "hashtag:film",
+      "op": "moveUp"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "preferences": [
+        {
+          "$type": "social.grain.actor.defs#pinnedFeedsPref",
+          "items": [
+            {
+              "id": "hashtag:film",
+              "label": "film",
+              "path": "/hashtags/film",
+              "type": "hashtag"
+            },
+            {
+              "id": "recent",
+              "label": "Recent",
+              "path": "/feeds/recent",
+              "type": "feed"
+            },
+            {
+              "id": "camera:Fuji X100V",
+              "label": "Fuji X100V",
+              "path": "/camera/Fuji X100V",
+              "type": "camera"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#themePref",
+          "theme": "light"
+        },
+        {
+          "$type": "social.grain.actor.defs#dismissedInvitesPref",
+          "items": [
+            {
+              "group": "did:plc:group"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#chatPref",
+          "allowIncoming": "all"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.actor.editPinnedFeeds",
+    "from": "next: Move down in My feeds (views/grain-settings.json)",
+    "input": {
+      "id": "recent",
+      "op": "moveDown"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "preferences": [
+        {
+          "$type": "social.grain.actor.defs#pinnedFeedsPref",
+          "items": [
+            {
+              "id": "hashtag:film",
+              "label": "film",
+              "path": "/hashtags/film",
+              "type": "hashtag"
+            },
+            {
+              "id": "recent",
+              "label": "Recent",
+              "path": "/feeds/recent",
+              "type": "feed"
+            },
+            {
+              "id": "camera:Fuji X100V",
+              "label": "Fuji X100V",
+              "path": "/camera/Fuji X100V",
+              "type": "camera"
+            },
+            {
+              "id": "street",
+              "label": "Street",
+              "path": "/feeds/street",
+              "type": "feed"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#themePref",
+          "theme": "light"
+        },
+        {
+          "$type": "social.grain.actor.defs#dismissedInvitesPref",
+          "items": [
+            {
+              "group": "did:plc:group"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#chatPref",
+          "allowIncoming": "all"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.actor.editPinnedFeeds",
+    "from": "next: Pin on one of Grain's feeds in My feeds (views/grain-settings.json)",
+    "input": {
+      "item": {
+        "id": "street",
+        "label": "Street",
+        "path": "/feeds/street",
+        "type": "feed"
+      },
+      "op": "add"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "preferences": [
+        {
+          "$type": "social.grain.actor.defs#pinnedFeedsPref",
+          "items": [
+            {
+              "id": "hashtag:film",
+              "label": "film",
+              "path": "/hashtags/film",
+              "type": "hashtag"
+            },
+            {
+              "id": "recent",
+              "label": "Recent",
+              "path": "/feeds/recent",
+              "type": "feed"
+            },
+            {
+              "id": "camera:Fuji X100V",
+              "label": "Fuji X100V",
+              "path": "/camera/Fuji X100V",
+              "type": "camera"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#themePref",
+          "theme": "light"
+        },
+        {
+          "$type": "social.grain.actor.defs#dismissedInvitesPref",
+          "items": [
+            {
+              "group": "did:plc:group"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#chatPref",
+          "allowIncoming": "all"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.actor.editPinnedFeeds",
+    "from": "next: Unpin in My feeds (views/grain-settings.json)",
+    "input": {
+      "id": "street",
+      "op": "remove"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "preferences": [
+        {
+          "$type": "social.grain.actor.defs#pinnedFeedsPref",
+          "items": [
+            {
+              "id": "hashtag:film",
+              "label": "film",
+              "path": "/hashtags/film",
+              "type": "hashtag"
+            },
+            {
+              "id": "recent",
+              "label": "Recent",
+              "path": "/feeds/recent",
+              "type": "feed"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#themePref",
+          "theme": "light"
+        },
+        {
+          "$type": "social.grain.actor.defs#dismissedInvitesPref",
+          "items": [
+            {
+              "group": "did:plc:group"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#chatPref",
+          "allowIncoming": "all"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.actor.editPinnedFeeds",
+    "from": "next: Unpin feed on a camera's feed (views/grain-feed.json; a place's, a hashtag's and Grain's feeds' alike)",
+    "input": {
+      "id": "camera:Fuji X100V",
+      "op": "remove"
+    },
+    "status": 200
+  },
+  {
+    "answer": {
+      "preferences": [
+        {
+          "$type": "social.grain.actor.defs#pinnedFeedsPref",
+          "items": [
+            {
+              "id": "hashtag:film",
+              "label": "film",
+              "path": "/hashtags/film",
+              "type": "hashtag"
+            },
+            {
+              "id": "recent",
+              "label": "Recent",
+              "path": "/feeds/recent",
+              "type": "feed"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#themePref",
+          "theme": "light"
+        },
+        {
+          "$type": "social.grain.actor.defs#dismissedInvitesPref",
+          "items": [
+            {
+              "group": "did:plc:group"
+            }
+          ]
+        },
+        {
+          "$type": "social.grain.actor.defs#chatPref",
+          "allowIncoming": "all"
+        }
+      ]
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.actor.editPinnedFeeds",
+    "from": "next: Unpin feed on a camera's feed in a tab drawn before it was unpinned, which changes nothing (views/grain-feed.json)",
+    "input": {
+      "id": "camera:Fuji X100V",
+      "op": "remove"
     },
     "status": 200
   }
