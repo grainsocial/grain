@@ -439,16 +439,16 @@ pub fn reached_sql() -> String {
 }
 
 /// `?1`'s galleries in its space made since `?2`, if the viewer `?3` sees
-/// it: each its URI, its score ([`super::foryou::cold_score`]), by what
-/// they saw before `?4`, and when it was made.
+/// it: each its URI, how many times they saw it before `?4`, its score
+/// ([`super::foryou::cold_score`]), and when it was made.
 pub fn cold_sql() -> String {
-    let sighted = super::foryou::sighted(&record_uri("r"), "?3", "?4");
     format!(
-        "SELECT {}, {}, r.created_at FROM private_record r
+        "SELECT {}, ({}), {}, r.created_at FROM private_record r
          WHERE r.account = ?1 AND r.collection = '{GALLERY}' AND r.did = ?1
            AND r.created_at > ?2 AND {} AND {}",
         record_uri("r"),
-        super::foryou::cold_score(&favorited("r"), "r.created_at", &sighted),
+        super::foryou::sighted(&record_uri("r"), "?3", "?4"),
+        super::foryou::cold_score(&favorited("r"), "r.created_at"),
         shown("r"),
         sees("?1", "?3"),
     )
@@ -541,14 +541,14 @@ pub(super) fn reached(
 
 /// For You's cold start in spaces: the galleries made since `since` in
 /// the spaces of the accounts but the viewer's own that they see and did
-/// not mute, each with its score, by how many favorited it there and what
-/// the viewer saw before `before`, and when it was made.
+/// not mute, each with how many times the viewer saw it before `before`,
+/// its score by how many favorited it there, and when it was made.
 pub(super) fn cold(
     r: &Reader,
     viewer: &str,
     since: &str,
     before: &str,
-) -> rusqlite::Result<Vec<(String, f64, String)>> {
+) -> rusqlite::Result<Vec<super::foryou::Cold>> {
     let seen: Vec<(String,)> = r.all(&seen_sql(false), [viewer])?;
     let mut rows = Vec::new();
     for (account,) in seen {

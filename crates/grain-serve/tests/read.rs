@@ -1882,7 +1882,8 @@ async fn for_you_follows_who_favorited_what_the_viewer_did() {
     let one_path = w.lately(ALICE, "g2", 3600);
     let two_paths = w.lately(ALICE, "g3", 3600);
     let own = w.lately(&me, "g4", 3600);
-    let late = w.lately(ALICE, "g5", 3600);
+    // Older than the month, so that the cold start mixes in nothing.
+    let late = w.lately(ALICE, "g5", 40 * 24 * 3600);
     w.favorite(&me, "f1", &seed, &before(30));
     // Bob and Carol got to the seed first; Erin, two days after.
     w.favorite(BOB, "f1", &seed, &before(10));
@@ -1974,7 +1975,7 @@ async fn for_you_starts_cold_with_the_new_over_the_long_favorited() {
 }
 
 #[tokio::test]
-async fn for_you_keeps_its_ranking_a_minute_but_not_past_a_block() {
+async fn for_you_keeps_a_visits_ranking_a_minute_but_not_past_a_block() {
     let w = world().await;
     let me = w.did.clone();
     let seed = w.lately(ALICE, "g1", 3600);
@@ -1984,23 +1985,29 @@ async fn for_you_keeps_its_ranking_a_minute_but_not_past_a_block() {
     w.favorite(BOB, "f1", &seed, &before(10));
     w.favorite(BOB, "f2", &alices, &before(11));
     w.favorite(BOB, "f3", &carols, &before(12));
-    has(&w.feed_as("foryou", "").await, &[&alices, &carols]);
+    let first = w.feed_as("foryou", "limit=1").await;
+    has(&first, &[&alices]);
+    let (_, visit) = first["cursor"].as_str().unwrap().split_once('.').unwrap();
 
-    // A path made since waits for the ranking to be made again.
+    // A path made since waits for the next visit: this one's pages read
+    // its ranking as it was made.
     let newest = w.lately(ERIN, "g4", 60);
     w.favorite(BOB, "f4", &newest, &before(13));
-    has(&w.feed_as("foryou", "").await, &[&alices, &carols]);
+    let again = format!("cursor=0.{visit}");
+    has(&w.feed_as("foryou", &again).await, &[&alices, &carols]);
 
-    // A block stands at once.
+    // A block stands at once, on its pages too.
     w.put(
         &me,
         "social.grain.graph.block",
         "b1",
         json!({"subject": ALICE, "createdAt": NOW}),
     );
-    let body = w.feed_as("foryou", "").await;
+    let body = w.feed_as("foryou", &again).await;
     has(&body, &[&carols]);
     assert!(body.get("cursor").is_none());
+    // The next visit, no cursor named, ranks anew.
+    has(&w.feed_as("foryou", "").await, &[&newest, &carols]);
 }
 
 const INTERACTIONS: &str = "/xrpc/social.grain.feed.sendInteractions";
@@ -2077,6 +2084,145 @@ async fn for_you_ranks_what_was_seen_below_the_rest() {
         .mark_seen(&me, &[alices.as_str()], yesterday)
         .unwrap();
     has(&w.feed_as("foryou", "").await, &[&carols, &alices]);
+}
+
+#[tokio::test]
+async fn for_you_mixes_what_is_new_into_what_favorites_rank() {
+    let w = world().await;
+    let me = w.did.clone();
+    let seed = w.lately(ALICE, "g0", 3600);
+    w.favorite(&me, "f1", &seed, &before(30));
+    w.favorite(BOB, "f0", &seed, &before(10));
+    // Six that Bob leads to, the newer first; each in the cold start
+    // too, above the fresh, by Bob's favorite.
+    let ranked: Vec<String> = (1..=6)
+        .map(|i| {
+            let uri = w.lately(ALICE, &format!("g{i}"), 3600 + 60 * i);
+            w.favorite(BOB, &format!("f{i}"), &uri, &before(10 + i as u32));
+            uri
+        })
+        .collect();
+    // No one favorited these: the first just posted, the second an hour
+    // before.
+    let fresh = w.lately(CAROL, "c1", 60);
+    let older = w.lately(CAROL, "c2", 7200);
+    let r: Vec<&str> = ranked.iter().map(String::as_str).collect();
+    // Fifth, and once the ranking runs out, after it; each once.
+    let want = [
+        r[0],
+        r[1],
+        r[2],
+        r[3],
+        fresh.as_str(),
+        r[4],
+        r[5],
+        older.as_str(),
+    ];
+    has(&w.feed_as("foryou", "").await, &want);
+    let mut got = Vec::new();
+    let mut cursor = String::new();
+    loop {
+        let body = w.feed_as("foryou", &format!("limit=3{cursor}")).await;
+        got.extend(uris(&body));
+        match body["cursor"].as_str() {
+            Some(c) => cursor = format!("&cursor={c}"),
+            None => break,
+        }
+    }
+    assert_eq!(got, want);
+}
+
+#[tokio::test]
+async fn for_you_puts_all_it_ranks_or_mixes_in_that_was_seen_below_the_rest() {
+    let w = world().await;
+    let me = w.did.clone();
+    let seed = w.lately(ALICE, "g0", 3600);
+    w.favorite(&me, "f1", &seed, &before(30));
+    w.favorite(BOB, "f0", &seed, &before(10));
+    // Bob leads to two just posted, far above two of a day ago by their
+    // scores; no one favorited the two Carol posted.
+    let ages = [60, 120, 24 * 3600, 24 * 3600 + 60];
+    let mut r = Vec::new();
+    for (i, age) in ages.into_iter().enumerate() {
+        let uri = w.lately(ALICE, &format!("g{}", i + 1), age);
+        w.favorite(BOB, &format!("f{}", i + 1), &uri, &before(11 + i as u32));
+        r.push(uri);
+    }
+    let c1 = w.lately(CAROL, "c1", 3600);
+    let c2 = w.lately(CAROL, "c2", 7200);
+    // Seen in earlier visits, the older told first, as one told after a
+    // later is taken for that visit's: the first two ranked, the first
+    // twice, and the second of Carol's.
+    let day = 24 * 3600 * 1_000_000;
+    let now = grain::keys::now_micros();
+    w.index
+        .mark_seen(&me, &[r[0].as_str()], now - 2 * day)
+        .unwrap();
+    let earlier = [r[0].as_str(), r[1].as_str(), c2.as_str()];
+    w.index.mark_seen(&me, &earlier, now - day).unwrap();
+
+    // Every one unseen first, those ranked and those mixed in; then those
+    // seen once, then twice.
+    let want = [&r[2], &r[3], &c1, &r[1], &c2, &r[0]].map(String::as_str);
+    let first = w.feed_as("foryou", "limit=2").await;
+    has(&first, &want[..2]);
+    // Its first page seen, the visit goes on in its order, each once.
+    let saw = interactions("interactionSeen", &want[..2]);
+    assert_eq!(w.interact(&saw).await, (200, json!({})));
+    let mut got = uris(&first);
+    let mut cursor = first["cursor"].as_str().map(str::to_string);
+    while let Some(at) = cursor {
+        let body = w.feed_as("foryou", &format!("limit=2&cursor={at}")).await;
+        got.extend(uris(&body));
+        cursor = body["cursor"].as_str().map(str::to_string);
+    }
+    assert_eq!(got, want);
+
+    // A refresh begins a visit, ranked anew: what was just seen is below
+    // at once. A few milliseconds on, as sightings are timed in them.
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    let want = [&c1, &r[1], &r[2], &r[3], &c2, &r[0]].map(String::as_str);
+    has(&w.feed_as("foryou", "").await, &want);
+}
+
+#[tokio::test]
+async fn for_you_mixes_in_what_is_new_below_what_it_ranks_and_favorited() {
+    let w = world().await;
+    let me = w.did.clone();
+    // Ten seeds and sixty that Bob leads to, each favorited, so above
+    // the fresh in the cold start: more than its places and a page.
+    for i in 1..=10 {
+        let seed = w.lately(ALICE, &format!("s{i}"), 3600);
+        w.favorite(&me, &format!("s{i}"), &seed, &before(30));
+        w.favorite(BOB, &format!("s{i}"), &seed, &before(10));
+    }
+    let ranked: Vec<String> = (1..=60)
+        .map(|i| {
+            let uri = w.lately(ALICE, &format!("g{i}"), 3600 + 60 * i);
+            w.favorite(BOB, &format!("f{i}"), &uri, NOW);
+            uri
+        })
+        .collect();
+    let fresh = w.lately(CAROL, "c1", 60);
+    let older = w.lately(CAROL, "c2", 7200);
+    let r: Vec<&str> = ranked.iter().map(String::as_str).collect();
+    let mut want: Vec<&str> = r[..4].to_vec();
+    want.push(&fresh);
+    want.extend(&r[4..8]);
+    want.push(&older);
+    want.extend(&r[8..]);
+    has(&w.feed_as("foryou", "limit=5").await, &want[..5]);
+    let mut got = Vec::new();
+    let mut cursor = String::new();
+    loop {
+        let body = w.feed_as("foryou", &format!("limit=20{cursor}")).await;
+        got.extend(uris(&body));
+        match body["cursor"].as_str() {
+            Some(c) => cursor = format!("&cursor={c}"),
+            None => break,
+        }
+    }
+    assert_eq!(got, want);
 }
 
 #[tokio::test]

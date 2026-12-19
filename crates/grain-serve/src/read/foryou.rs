@@ -5,6 +5,12 @@
 //! anyone else has, or those who did favorited nothing more, the month's
 //! galleries by their favorites and how new they are ([`cold_score`]).
 //!
+//! A gallery reaches the ranking only once someone favorited it, so every
+//! [`FRESH_EVERY`]th place of it is the cold start's next gallery instead,
+//! one not ranked already nor favorited by the viewer ([`mixed`]): what
+//! was just posted shows to those who favorite too, and gets the
+//! favorites that rank it. Where either runs out, the other goes on.
+//!
 //! The viewer's own galleries are in neither, but the first page opens
 //! with the newest for an hour after they post it ([`own`]), so that they
 //! see it go up.
@@ -17,17 +23,21 @@
 //! favorites there its popularity. Only those the account approved can
 //! favorite it, so its favorites are its followers' alone.
 //!
-//! A gallery the viewer saw before goes down both, further each time they
-//! saw it, and never out ([`sighted`], [`crate::index::seen`]). What
-//! counts is what they saw before this visit began, at its first page,
-//! which the cursor names: so the pages after it stand in one order while
-//! what they see on the way is told.
+//! A gallery the viewer saw before goes below every one they did not, in
+//! both and in their mix, those seen fewest times first, and never out
+//! ([`sighted`], [`crate::index::seen`]): a score halved for each time
+//! seen left a well ranked one they saw above the rest. What counts is
+//! what they saw before this visit began, at its first page, which the
+//! cursor names: so the pages after it stand in one order while what they
+//! see on the way is told, and the next visit has it below.
 //!
 //! A ranking reads every favorite of up to a thousand co-favoriters, so it
-//! is kept a minute ([`Rankings`]): the pages after the first, and a page
-//! asked for again, read it rather than rank anew. Each page is held to
-//! what the viewer may see as it is read, so a block, a mute, a label, or
-//! a private account's follower removed stands at once.
+//! is kept a minute for its visit ([`Rankings`]): the pages after the
+//! first, and a page asked for again, read it rather than rank anew. A
+//! page with no cursor begins a visit and ranks anew, so what was just
+//! seen goes down at once. Each page is held to what the viewer may see
+//! as it is read, so a block, a mute, a label, or a private account's
+//! follower removed stands at once.
 
 use super::feed::seen;
 use super::private;
@@ -39,8 +49,10 @@ use rusqlite::params;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::iter::Peekable;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use std::vec::IntoIter;
 
 /// How many hours a gallery's score takes to halve: twice spacecowboy17's,
 /// as galleries come slower than posts. Replayed over Grain's favorites,
@@ -56,8 +68,6 @@ const SMOOTHING: f64 = 0.5;
 const POPULARITY_PENALTY: f64 = 0.3;
 /// A co-favoriter's favorite counts for one over their favorites to this.
 const DIVISOR_POWER: f64 = 1.0;
-/// How many times a gallery's score halves each time the viewer saw it.
-const SIGHTED_HALVES: i64 = 2;
 /// How long, in days, after the viewer a co-favoriter may have favorited
 /// a gallery and still count as having got there first.
 const TIME_SHIFT_DAYS: f64 = 1.0;
@@ -67,6 +77,10 @@ const SEEDS: i64 = 500;
 const COLIKERS: usize = 1000;
 /// The most a page holds.
 const PAGE: usize = 50;
+/// Every how many places of the ranking is the cold start's next.
+const FRESH_EVERY: usize = 5;
+/// The most of the cold start a ranking reads to mix in.
+const FRESH_MOST: usize = 5000;
 /// How long the cold start looks back.
 const MONTH_MICROS: u64 = 30 * 24 * 60 * 60 * 1_000_000;
 /// How long the viewer's newest gallery opens the first page.
@@ -123,14 +137,9 @@ pub fn shown_sql() -> String {
 /// how many) and one, over its age in days (since `at`) and one. So one
 /// posted today that no one favorited yet stands with one of nine days ago
 /// that nine did, and what is new shows without a favorite to its name.
-/// Halved [`SIGHTED_HALVES`] times for each of `sighted`, how many times
-/// the viewer saw it.
-pub(super) fn cold_score(favorited: &str, at: &str, sighted: &str) -> String {
+pub(super) fn cold_score(favorited: &str, at: &str) -> String {
     let days = format!("julianday('now') - julianday({at})");
-    format!(
-        "(({favorited}) + 1.0) / (1.0 + max(coalesce({days}, 0), 0))
-           / (1 << min({SIGHTED_HALVES} * ({sighted}), 30))"
-    )
+    format!("(({favorited}) + 1.0) / (1.0 + max(coalesce({days}, 0), 0))")
 }
 
 /// SQL of how many times `viewer` saw the gallery `uri` before `before`.
@@ -141,25 +150,29 @@ pub(super) fn sighted(uri: &str, viewer: &str, before: &str) -> String {
     )
 }
 
-/// The galleries since `?2` that the viewer `?1` did not post, the best
-/// [`cold_score`] first, the latest first among those that score the same:
-/// each with its score, by what they saw before `?3`, and when it was
-/// posted.
+/// The galleries since `?2` that the viewer `?1` did not post, those they
+/// saw fewest times before `?3` first, then the best [`cold_score`], then
+/// the latest: each with how many times they saw it, its score, and when
+/// it was posted ([`Cold`]).
 pub fn cold_sql() -> String {
     format!(
-        "SELECT g.uri, {} AS cold_score, g.sort_at
+        "SELECT g.uri, ({}) AS sighted, {} AS cold_score, g.sort_at
          FROM gallery g
          WHERE g.did != ?1 AND g.sort_at > ?2 AND {}
-         ORDER BY cold_score DESC, g.sort_at DESC, g.uri LIMIT ?4 OFFSET ?5
-         -- sorts: gallery, those since ?2, a window of days, by how many favorited each and its age",
+         ORDER BY sighted, cold_score DESC, g.sort_at DESC, g.uri LIMIT ?4 OFFSET ?5
+         -- sorts: gallery, those since ?2, a window of days, by how often the viewer saw each, how many favorited it and its age",
+        sighted("g.uri", "?1", "?3"),
         cold_score(
             "SELECT count(*) FROM favorite f WHERE f.subject = g.uri",
             "g.sort_at",
-            &sighted("g.uri", "?1", "?3"),
         ),
         seen("g")
     )
 }
+
+/// A gallery of the cold start: its URI, how many times the viewer saw it,
+/// its [`cold_score`], and when it was posted.
+pub(super) type Cold = (String, i64, f64, String);
 
 /// When the viewer `?1` posted their newest gallery since `?2`, and which.
 pub fn own_sql() -> String {
@@ -174,22 +187,20 @@ pub fn own_sql() -> String {
 /// for began, in microseconds.
 type Made = (Instant, u64, Arc<[String]>);
 
-/// Each viewer's ranking made lately, kept [`KEPT`]; past [`KEEP`] the
-/// oldest is dropped.
+/// Each viewer's ranking made lately for a visit, kept [`KEPT`] for the
+/// visit's later pages; past [`KEEP`] the oldest is dropped.
 #[derive(Default)]
 pub struct Rankings {
     kept: Mutex<HashMap<String, Made>>,
 }
 
 impl Rankings {
-    /// `viewer`'s ranking, and when its visit began, if one was made less
-    /// than [`KEPT`] before `now`: for the visit that began at `visit`,
-    /// where one is named.
-    fn get(&self, viewer: &str, visit: Option<u64>, now: Instant) -> Option<(u64, Arc<[String]>)> {
+    /// `viewer`'s ranking for the visit that began at `visit`, if one was
+    /// made less than [`KEPT`] before `now`.
+    fn get(&self, viewer: &str, visit: u64, now: Instant) -> Option<Arc<[String]>> {
         let kept = self.kept.lock().unwrap();
         let (at, began, ranked) = kept.get(viewer)?;
-        let same = visit.is_none_or(|v| v == *began);
-        (same && now.duration_since(*at) < KEPT).then(|| (*began, ranked.clone()))
+        (*began == visit && now.duration_since(*at) < KEPT).then(|| ranked.clone())
     }
 
     /// Keeps `ranked` as `viewer`'s, made at `now` for the visit that began
@@ -235,15 +246,19 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let malformed = || Failure::invalid("malformed cursor");
     let (offset, visit) = placed(p.get("cursor")).ok_or_else(malformed)?;
     let now = Instant::now();
-    let (visit, ranked) = match r.rankings.get(viewer, visit, now) {
-        Some((visit, ranked)) => (visit, Some(ranked)),
+    // A visit named is kept; none named begins one, ranked anew.
+    let (visit, kept) = match visit {
+        Some(visit) => (visit, r.rankings.get(viewer, visit, now)),
+        None => (now_micros(), None),
+    };
+    let ranked = match kept {
+        Some(ranked) => Some(ranked),
         None => {
-            let visit = visit.unwrap_or_else(now_micros);
             let ranked = ranked(r, viewer, &iso(visit))?.map(Arc::<[String]>::from);
             if let Some(ranked) = &ranked {
                 r.rankings.put(viewer, visit, ranked.clone(), now);
             }
-            (visit, ranked)
+            ranked
         }
     };
     let (uris, more): (Vec<String>, bool) = match ranked {
@@ -260,7 +275,10 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
             let page = page.into_iter().filter(|u| shown.contains_key(*u));
             (page.map(str::to_string).collect(), more)
         }
-        None => cold(r, viewer, &iso(visit), limit, offset)?,
+        None => {
+            let (rows, more) = cold(r, viewer, &iso(visit), limit, offset)?;
+            (rows.into_iter().map(|(uri, _, _, _)| uri).collect(), more)
+        }
     };
     let uris: Vec<&str> = mine.iter().chain(&uris).map(String::as_str).collect();
     let mut answer = json!({"items": r.galleries_anywhere_at(&uris)?});
@@ -296,39 +314,38 @@ fn visible(r: &Reader, viewer: &str, uris: &[&str]) -> rusqlite::Result<HashMap<
 }
 
 /// The cold start's page from `offset`, and whether there is more: the
-/// month's galleries by their [`cold_score`], by what the viewer saw before
-/// `before`, those in the spaces of the private accounts they see among
-/// them.
+/// month's galleries, those the viewer saw fewest times before `before`
+/// first, then by their [`cold_score`], those in the spaces of the private
+/// accounts they see among them. A ranking mixes in its first ([`mixed`]).
 fn cold(
     r: &Reader,
     viewer: &str,
     before: &str,
     limit: usize,
     offset: usize,
-) -> rusqlite::Result<(Vec<String>, bool)> {
+) -> rusqlite::Result<(Vec<Cold>, bool)> {
     let since = ago(MONTH_MICROS);
     let theirs = private::cold(r, viewer, &since, before)?;
-    let rows: Vec<(String, f64, String)> = if theirs.is_empty() {
+    let mut rows: Vec<Cold> = if theirs.is_empty() {
         let bound = params![viewer, since, before, (limit + 1) as i64, offset as i64];
         r.all(&cold_sql(), bound)?
     } else {
-        // Ranked with the public ones up to the page's end, as the SQL
-        // ranks those.
+        // Ordered with the public ones up to the page's end, as the SQL
+        // orders those.
         let bound = params![viewer, since, before, (offset + limit + 1) as i64, 0];
-        let mut rows: Vec<(String, f64, String)> = r.all(&cold_sql(), bound)?;
+        let mut rows: Vec<Cold> = r.all(&cold_sql(), bound)?;
         rows.extend(theirs);
         rows.sort_by(|a, b| {
-            (b.1.total_cmp(&a.1))
-                .then_with(|| b.2.cmp(&a.2))
+            (a.1.cmp(&b.1))
+                .then_with(|| b.2.total_cmp(&a.2))
+                .then_with(|| b.3.cmp(&a.3))
                 .then_with(|| a.0.cmp(&b.0))
         });
         rows.into_iter().skip(offset).take(limit + 1).collect()
     };
     let more = rows.len() > limit;
-    Ok((
-        rows.into_iter().take(limit).map(|(u, _, _)| u).collect(),
-        more,
-    ))
+    rows.truncate(limit);
+    Ok((rows, more))
 }
 
 /// Of two times as Julian days, the later first, one unknown last.
@@ -337,9 +354,10 @@ fn latest_first(a: Option<f64>, b: Option<f64>) -> Ordering {
     at(b).total_cmp(&at(a))
 }
 
-/// What there is to show the viewer, best first; none where no one else
-/// favorited what they did before them, or those who did lead to nothing
-/// the viewer may see. What they saw before `before` goes down it.
+/// What there is to show the viewer, best first, the cold start mixed in
+/// ([`mixed`]); none where no one else favorited what they did before
+/// them, or those who did lead to nothing the viewer may see. What they
+/// saw before `before` goes down it.
 fn ranked(r: &Reader, viewer: &str, before: &str) -> rusqlite::Result<Option<Vec<String>>> {
     let mut seeds: Vec<(String, Option<f64>)> = r.all(SEEDS_SQL, params![viewer, SEEDS])?;
     // And theirs in the spaces they see, the latest of both.
@@ -424,27 +442,39 @@ fn ranked(r: &Reader, viewer: &str, before: &str) -> rusqlite::Result<Option<Vec
         entry.0 += 1.0 / total.powf(DIVISOR_POWER);
         entry.1 += 1.0;
     }
-    let mut scored: Vec<(&str, f64)> = order
+    let mut scored: Vec<(&str, i64, f64)> = order
         .into_iter()
         .map(|uri| {
             let (score, paths) = scores[uri];
             let (age, popularity) = (shown[uri].0, shown[uri].1);
             let decay = 0.5f64.powf(age.unwrap_or(f64::INFINITY) / HALF_LIFE_HOURS);
-            let halves = SIGHTED_HALVES * sighted.get(uri).copied().unwrap_or_default();
             let score = score * paths.powf(SMOOTHING) * decay
-                / (popularity.max(1) as f64).powf(POPULARITY_PENALTY)
-                / (halves as f64).exp2();
-            (uri, score)
+                / (popularity.max(1) as f64).powf(POPULARITY_PENALTY);
+            (uri, sighted.get(uri).copied().unwrap_or_default(), score)
         })
         .collect();
     if scored.is_empty() {
         return Ok(None);
     }
-    scored.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let by = scored
-        .into_iter()
-        .map(|(uri, _)| (uri, shown[uri].2.as_str()));
-    Ok(Some(spread(by.collect())))
+    // Those seen fewest times first, then the best, each count of
+    // sightings spread by who posted it.
+    scored.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| b.2.total_cmp(&a.2)));
+    let mut ranked: Vec<Sighted> = Vec::with_capacity(scored.len());
+    for seen in scored.chunk_by(|a, b| a.1 == b.1) {
+        let by = seen
+            .iter()
+            .map(|(uri, _, _)| (*uri, shown[*uri].2.as_str()));
+        let times = seen[0].1;
+        ranked.extend(spread(by.collect()).into_iter().map(|uri| (uri, times)));
+    }
+    // Enough of the cold start for its places in the whole ranking and a
+    // page after it, past those it skips: the ranked and the seeds, which
+    // as favorited and recent may fill its top.
+    let fresh = ranked.len() / (FRESH_EVERY - 1) + PAGE;
+    let read = (ranked.len() + subjects.len() + fresh).min(FRESH_MOST);
+    let (fresh, _) = cold(r, viewer, before, read, 0)?;
+    let fresh = fresh.into_iter().map(|(uri, seen, _, _)| (uri, seen));
+    Ok(Some(mixed(ranked, fresh.collect(), &subjects)))
 }
 
 /// `ranked`, each gallery beside who posted it, best first, in rounds:
@@ -466,6 +496,55 @@ fn spread(mut ranked: Vec<(&str, &str)>) -> Vec<String> {
         });
     }
     out
+}
+
+/// A gallery and how many times the viewer saw it.
+type Sighted = (String, i64);
+
+/// `ranked` with the next of `fresh` at every [`FRESH_EVERY`]th place,
+/// counted from one, those of `fresh` in `ranked` or `skipped` left out,
+/// so none is there twice; where either runs out, the other goes on. Each
+/// is ordered by how many times the viewer saw its galleries, fewest
+/// first, and so is the mix: those seen as many times are mixed so, then
+/// those seen once more, never one before another seen fewer times.
+fn mixed(ranked: Vec<Sighted>, fresh: Vec<Sighted>, skipped: &[&str]) -> Vec<String> {
+    let taken: HashSet<&str> = ranked
+        .iter()
+        .map(|(uri, _)| uri.as_str())
+        .chain(skipped.iter().copied())
+        .collect();
+    let fresh: Vec<Sighted> = fresh
+        .into_iter()
+        .filter(|(uri, _)| !taken.contains(uri.as_str()))
+        .collect();
+    let mut out = Vec::with_capacity(ranked.len() + fresh.len());
+    let mut ranked = ranked.into_iter().peekable();
+    let mut fresh = fresh.into_iter().peekable();
+    loop {
+        // The fewest times either next was seen: those seen so, mixed.
+        let fewest = [ranked.peek(), fresh.peek()]
+            .into_iter()
+            .flatten()
+            .map(|(_, times)| *times)
+            .min();
+        let Some(times) = fewest else {
+            return out;
+        };
+        let take = |list: &mut Peekable<IntoIter<Sighted>>| {
+            list.next_if(|(_, seen)| *seen == times).map(|(uri, _)| uri)
+        };
+        for place in 1.. {
+            let next = if place % FRESH_EVERY == 0 {
+                take(&mut fresh).or_else(|| take(&mut ranked))
+            } else {
+                take(&mut ranked).or_else(|| take(&mut fresh))
+            };
+            let Some(next) = next else {
+                break;
+            };
+            out.push(next);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -490,9 +569,9 @@ mod tests {
         Arc::from(vec![uri.to_string()])
     }
 
-    /// `viewer`'s ranking kept at `now`, whatever its visit.
+    /// `viewer`'s ranking kept at `now` for the visit that began at 0.
     fn kept(rankings: &Rankings, viewer: &str, now: Instant) -> Option<Arc<[String]>> {
-        rankings.get(viewer, None, now).map(|(_, ranked)| ranked)
+        rankings.get(viewer, 0, now)
     }
 
     #[test]
@@ -512,9 +591,8 @@ mod tests {
         let rankings = Rankings::default();
         let at = Instant::now();
         rankings.put("did:plc:a", 7, ranking("at://g/1"), at);
-        assert_eq!(rankings.get("did:plc:a", None, at).unwrap().0, 7);
-        assert!(rankings.get("did:plc:a", Some(7), at).is_some());
-        assert!(rankings.get("did:plc:a", Some(8), at).is_none());
+        assert!(rankings.get("did:plc:a", 7, at).is_some());
+        assert!(rankings.get("did:plc:a", 8, at).is_none());
     }
 
     #[test]
@@ -555,5 +633,47 @@ mod tests {
         let gone = at + KEPT + Duration::from_millis(500);
         rankings.put("did:plc:last", 0, ranking("at://g/4"), gone);
         assert_eq!(rankings.kept.lock().unwrap().len(), 3);
+    }
+
+    /// `n` galleries named `prefix` and a number from one, none seen.
+    fn named(prefix: &str, n: usize) -> Vec<Sighted> {
+        (1..=n).map(|i| (format!("{prefix}{i}"), 0)).collect()
+    }
+
+    #[test]
+    fn the_cold_start_takes_every_fifth_place_once() {
+        assert_eq!(FRESH_EVERY, 5);
+        // r2 is in both, s a seed: neither is mixed in.
+        let fresh = ["r2", "s", "c1", "c2", "c3"].map(|u| (u.to_string(), 0));
+        let got = mixed(named("r", 9), fresh.to_vec(), &["s"]);
+        let want = [
+            "r1", "r2", "r3", "r4", "c1", "r5", "r6", "r7", "r8", "c2", "r9", "c3",
+        ];
+        assert_eq!(got, want);
+        // The cold start run out, the ranking goes on alone, and the other
+        // way round.
+        assert_eq!(
+            mixed(named("r", 6), named("c", 1), &[]),
+            ["r1", "r2", "r3", "r4", "c1", "r5", "r6"]
+        );
+        assert_eq!(
+            mixed(named("r", 2), named("c", 2), &[]),
+            ["r1", "r2", "c1", "c2"]
+        );
+        assert!(mixed(Vec::new(), Vec::new(), &[]).is_empty());
+    }
+
+    #[test]
+    fn what_was_seen_is_mixed_below_all_that_was_not() {
+        let seen = |u: &str, n: i64| (u.to_string(), n);
+        let mut ranked = named("r", 5);
+        ranked.extend([seen("r6", 1), seen("r7", 1), seen("r8", 2)]);
+        let mut fresh = named("c", 1);
+        fresh.extend([seen("c2", 1), seen("c3", 3)]);
+        // Each count of sightings its own mix, the places counted anew.
+        let want = [
+            "r1", "r2", "r3", "r4", "c1", "r5", "r6", "r7", "c2", "r8", "c3",
+        ];
+        assert_eq!(mixed(ranked, fresh, &[]), want);
     }
 }
