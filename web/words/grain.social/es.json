@@ -104,6 +104,7 @@
 	"app.muteGroup.done": "Silenciado",
 	"app.muteGroup.label": "Silenciar grupo",
 	"app.newGallery.label": "Nueva galería",
+	"app.newZine.label": "Nuevo zine",
 	"app.noGalleriesYet.text": "Aquí aparecen las galerías que añadan los miembros.",
 	"app.noGalleriesYet.title": "Aún no hay galerías",
 	"app.openGroupHost.label": "Abrir en el servidor del grupo",

@@ -287,6 +287,10 @@
 		"text": "New gallery",
 		"note": "A button on a group's page opening the form to post a gallery to it."
 	},
+	"app.newZine.label": {
+		"text": "New zine",
+		"note": "A link beside the heading over one's own zines, on one's profile: picks photos from any gallery to lay out as a new zine, a small magazine."
+	},
 	"app.noGalleriesYet.text": "Galleries members add show up here.",
 	"app.noGalleriesYet.title": "No galleries yet",
 	"app.openGroupHost.label": "Open on group host",
@@ -3695,7 +3699,7 @@
 	},
 	"zines.make.title": {
 		"text": "New zine",
-		"note": "The title of the screen that lays a gallery's photos out as a zine."
+		"note": "The title of the screen that picks one's photos and lays them out as a zine."
 	},
 	"zines.summary.noun.one": {
 		"text": "zine",

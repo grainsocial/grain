@@ -92,6 +92,7 @@
 	"app.muteGroup.done": "ミュート中",
 	"app.muteGroup.label": "グループをミュート",
 	"app.newGallery.label": "新規ギャラリー",
+	"app.newZine.label": "新しいZine",
 	"app.noGalleriesYet.text": "メンバーが追加したギャラリーがここに表示されます。",
 	"app.noGalleriesYet.title": "ギャラリーはまだありません",
 	"app.openGroupHost.label": "グループホストで開く",

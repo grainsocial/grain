@@ -80,10 +80,12 @@ draws or makes one is gated on the viewer in the views.
   one's own gallery's menu, opening the maker at
   `/profile/{actor}/gallery/{rkey}/zine`. That screen is `grain-zines.json`,
   `getZines`' view: at a gallery it makes a zine of it, and at none it lists
-  the account's zines, at `/profile/{actor}/zines`.
+  the account's zines, at `/profile/{actor}/zines`. At `new`
+  (`/profile/{actor}/zines/new`, New zine beside the covers on one's own
+  profile) it offers every gallery's photos to pick from. Photos kept in a
+  space are not offered, as a zine is public.
 
 ## Not yet
 
-- Making one from photos picked across galleries, rather than one gallery's.
 - Favorites and comments. Their records take any subject already; counting
   them on a zine is not done.

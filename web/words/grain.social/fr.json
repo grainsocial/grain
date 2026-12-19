@@ -104,6 +104,7 @@
 	"app.muteGroup.done": "Masqué",
 	"app.muteGroup.label": "Masquer le groupe",
 	"app.newGallery.label": "Nouvelle galerie",
+	"app.newZine.label": "Nouveau zine",
 	"app.noGalleriesYet.text": "Les galeries ajoutées par les membres apparaîtront ici.",
 	"app.noGalleriesYet.title": "Aucune galerie pour l’instant",
 	"app.openGroupHost.label": "Ouvrir sur l’hébergeur du groupe",

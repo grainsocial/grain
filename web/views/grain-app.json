@@ -2262,13 +2262,78 @@
 									},
 									"children": [
 										{
+											"component": "Stack",
+											"props": {
+												"mine": "actor.did"
+											},
+											"children": [
+												{
+													"component": "Row",
+													"props": {
+														"align": "center"
+													},
+													"children": [
+														{
+															"component": "Stack",
+															"props": {
+																"gap": "xs"
+															},
+															"children": [
+																{
+																	"component": "Text",
+																	"props": {
+																		"value": {
+																			"$w": "app.zines.title"
+																		},
+																		"style": "heading"
+																	}
+																}
+															]
+														},
+														{
+															"component": "Link",
+															"props": {
+																"label": {
+																	"$w": "app.newZine.label"
+																},
+																"open": {
+																	"query": "social.grain.zine.getZines",
+																	"params": {
+																		"actor": {
+																			"$": "actor.did"
+																		}
+																	},
+																	"at": "new"
+																}
+															}
+														}
+													]
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"others": "actor.did",
+												"when": "joins.profile.zines"
+											},
+											"children": [
+												{
+													"component": "Text",
+													"props": {
+														"value": {
+															"$w": "app.zines.title"
+														},
+														"style": "heading"
+													}
+												}
+											]
+										},
+										{
 											"component": "List",
 											"props": {
 												"style": "shelf",
 												"bare": true,
-												"title": {
-													"$w": "app.zines.title"
-												},
 												"items": {
 													"$": "joins.profile.zines"
 												},
