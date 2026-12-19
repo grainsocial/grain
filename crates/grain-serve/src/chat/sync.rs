@@ -36,7 +36,7 @@
 //! conversation whole and so registers again, the whole writer set listed.
 
 use crate::App;
-use crate::index::chat::{MESSAGE, Messages};
+use crate::index::chat::{MESSAGE, Messages, REACTION, Reactions};
 use crate::spaces::member::{Read, Reading, accounts, cid_of, unchanged};
 #[cfg(doc)]
 use crate::spaces::sync::{BACKSTOP, EVERY, REFUSED_FOR};
@@ -47,7 +47,7 @@ use atproto_client::sender::BoxFuture;
 use std::sync::Arc;
 
 /// The collections a conversation's writers' repos are read for.
-const READ: &[&str] = &[MESSAGE];
+const READ: &[&str] = &[MESSAGE, REACTION];
 
 /// Reads every conversation the index holds now and every [`BACKSTOP`],
 /// and every [`EVERY`] those to read anew, on the runtime this is called
@@ -239,8 +239,8 @@ async fn read(app: &App, space: &SpaceRef) -> Result<()> {
     Ok(())
 }
 
-/// `repo`'s messages in the conversation `r` reads, read again
-/// ([`Reading::repo`]) and kept.
+/// `repo`'s messages in the conversation `r` reads, and its reactions to
+/// messages there, read again ([`Reading::repo`]) and kept.
 async fn read_repo(
     app: &App,
     r: &Reading<'_>,
@@ -255,15 +255,33 @@ async fn read_repo(
         let message = index.chat_message(rkey, cid, value);
         message.inspect_err(|e| tracing::info!(space = %named, %repo, %rkey, error = %e, "a message passed over")).ok()
     };
+    let reaction = |rkey: &str, cid: &str, value: &serde_json::Value| {
+        let reaction = index.chat_reaction(&named, rkey, cid, value);
+        reaction.inspect_err(|e| tracing::info!(space = %named, %repo, %rkey, error = %e, "a reaction passed over")).ok()
+    };
     match read {
         Read::Whole { records, at } => {
-            let messages = records.iter();
+            let reactions = records.iter().filter(|r| r.collection == REACTION);
+            let reactions =
+                reactions.filter_map(|r| reaction(&r.rkey, &r.cid.to_string(), &r.value));
+            let reactions = Reactions::Whole(reactions.collect());
+            index.keep_chat_reactions(&named, repo, reactions)?;
+            let messages = records.iter().filter(|r| r.collection == MESSAGE);
             let messages = messages.filter_map(|m| message(&m.rkey, &m.cid.to_string(), &m.value));
             let messages = Messages::Whole(messages.collect());
             index.keep_chat_repo(&named, repo, at.as_ref(), messages)?;
         }
         Read::Changes { changes, at } => {
-            let changed = changes.into_iter().map(|c| {
+            let (reacted, sent): (Vec<_>, Vec<_>) =
+                changes.into_iter().partition(|c| c.collection == REACTION);
+            let reacted = reacted.into_iter().map(|c| {
+                let cid = c.value.as_ref().map(cid_of).unwrap_or_default();
+                let now = c.value.as_ref().and_then(|v| reaction(&c.rkey, &cid, v));
+                (c.rkey, now)
+            });
+            let reactions = Reactions::Changed(reacted.collect());
+            index.keep_chat_reactions(&named, repo, reactions)?;
+            let changed = sent.into_iter().map(|c| {
                 let cid = c.value.as_ref().map(cid_of).unwrap_or_default();
                 let now = c.value.as_ref().and_then(|v| message(&c.rkey, &cid, v));
                 (c.rkey, now)

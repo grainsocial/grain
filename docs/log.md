@@ -24,6 +24,7 @@ Its conversations (`social.grain.chat.defs`, docs/chat.md):
 
 - `#logMessage`: a message sent or unsent (its `author`, and `deleted` for
   one unsent). Only one that counts, once for each read that finds any.
+- `#logReaction`: a reaction to a message was made or taken back.
 - `#logRead`: the account marked the conversation read (`updateRead`), to
   it alone.
 - `#logMembers`: the conversation began, or who is in it changed.

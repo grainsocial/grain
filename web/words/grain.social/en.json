@@ -2487,6 +2487,30 @@
 		"note": "The button that sends this form."
 	},
 	"parts.galleryReportToGrain.reportGrain.title": "Report to Grain",
+	"parts.messageReactions.angry.label": {
+		"text": "Angry",
+		"note": "Read aloud only: the name of an emoji to react to a message with."
+	},
+	"parts.messageReactions.haha.label": {
+		"text": "Haha",
+		"note": "Read aloud only: the name of an emoji to react to a message with."
+	},
+	"parts.messageReactions.like.label": {
+		"text": "Like",
+		"note": "Read aloud only: the name of an emoji to react to a message with."
+	},
+	"parts.messageReactions.love.label": {
+		"text": "Love",
+		"note": "Read aloud only: the name of an emoji to react to a message with."
+	},
+	"parts.messageReactions.sad.label": {
+		"text": "Sad",
+		"note": "Read aloud only: the name of an emoji to react to a message with."
+	},
+	"parts.messageReactions.wow.label": {
+		"text": "Wow",
+		"note": "Read aloud only: the name of an emoji to react to a message with."
+	},
 	"parts.messageReport.report.label": {
 		"text": "Report",
 		"note": "A button opening a form, or a part of that form."

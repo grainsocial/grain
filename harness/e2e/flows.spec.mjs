@@ -377,6 +377,60 @@ test.describe('following', () => {
 		await phone.context().close();
 	});
 
+	// A reaction (docs/chat.md, "Reacting to a message"), on the bubble for
+	// both, picked from the row of emoji over the message.
+	test("bob reacts to alice's message, changes it, and takes it back", async ({ browser }) => {
+		const given = (page, emoji) =>
+			page
+				.getByRole('main')
+				.getByRole('listitem')
+				.filter({ hasText: AGAIN, visible: true })
+				.first()
+				.getByRole('button', { name: `Reactions: ${emoji}`, exact: true });
+		const choice = (page, name) =>
+			page
+				.getByRole('group', { name: 'React', exact: true })
+				.getByRole('button', { name, exact: true });
+		// Read anew: his report left the message's menu open, which More closes.
+		await go(bob, bob.url());
+		await menuOf(bob, AGAIN);
+		await shot(bob, 'chat-reaction-menu-desktop-light');
+		await choice(bob, 'Love').click();
+		await expect(given(bob, '❤️')).toBeVisible();
+		await shot(bob, 'chat-reacted-desktop-light');
+		// alice's open conversation shows it without a reload.
+		await expect(given(alice, '❤️')).toBeVisible({ timeout: 20_000 });
+		await shot(alice, 'chat-reaction-desktop-light');
+		const phone = await browse(browser, 'bob', {
+			viewport: { width: 390, height: 844 },
+			colorScheme: 'dark',
+			hasTouch: true,
+			isMobile: true
+		});
+		await go(phone, bob.url());
+		await expect(given(phone, '❤️')).toBeVisible();
+		await shot(phone, 'chat-reaction-phone-dark');
+		// A tap on it opens the row of emoji, his own marked.
+		await given(phone, '❤️').tap();
+		await expect(choice(phone, 'Love')).toHaveAttribute('aria-pressed', 'true');
+		await shot(phone, 'chat-reaction-strip-phone-dark');
+		await phone.context().close();
+		// Another takes its place, for both.
+		await menuOf(bob, AGAIN);
+		await choice(bob, 'Haha').click();
+		await expect(given(bob, '😂')).toBeVisible();
+		await expect(given(alice, '😂')).toBeVisible({ timeout: 20_000 });
+		// Read anew, the one before is gone; picked again, his own is taken back.
+		await anew(bob, (expect) => expect(given(bob, '😂')).toBeVisible());
+		await menuOf(bob, AGAIN);
+		await choice(bob, 'Haha').click();
+		await expect(bob.getByRole('button', { name: /^Reactions: / })).toHaveCount(0);
+		await expect(given(alice, '😂')).toHaveCount(0, { timeout: 20_000 });
+		// Nothing older comes back.
+		await anew(bob, (expect) => expect(saidIn(bob, AGAIN)).toBeVisible());
+		await expect(bob.getByRole('button', { name: /^Reactions: / })).toHaveCount(0);
+	});
+
 	test('alice unsends her message, and it is gone for bob', async () => {
 		await send(alice, OOPS);
 		await anew(bob, (expect) => expect(saidIn(bob, OOPS)).toBeVisible());

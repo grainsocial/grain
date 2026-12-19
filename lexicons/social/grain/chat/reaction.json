@@ -1,0 +1,33 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.chat.reaction",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "description": "A reaction to a message in a conversation, in the repo in the conversation's space (social.grain.chat.convo) of the account reacting. An account has one reaction to a message: where it wrote several, the latest counts.",
+      "record": {
+        "type": "object",
+        "required": ["message", "value", "createdAt"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "The message's record, as an at:space/ URI in the same space (a messageView's uri)."
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "maxGraphemes": 1,
+            "description": "The reaction: one emoji."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

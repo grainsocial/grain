@@ -1335,6 +1335,70 @@ async fn muting_and_leaving_are_each_accounts_own() {
     );
 }
 
+const REACTION: &str = "social.grain.chat.reaction";
+
+#[tokio::test]
+async fn a_message_shows_each_accounts_latest_reaction() {
+    let w = world().await;
+    let (alice, bob) = (w.person().await, w.person().await);
+    w.takes(&bob, "all").await;
+    let space = w.start(&alice, &bob).await;
+    let hi = w.say(&alice, &space, "hi").await;
+    let path = format!("{MESSAGES}?convo={}", q(&space));
+    let message = async |who: &Person| w.ok(who, &path).await["messages"][0].clone();
+    let plain = message(&alice).await;
+    assert!(plain.get("reactions").is_none() && plain.get("viewer").is_none());
+    assert_eq!(plain["convo"], space, "where a reaction to it is written");
+    let mut at_alice = w.ok(&alice, LOG).await["cursor"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // bob reacts in his own repo in the space, as the clients write it.
+    let react = async |value: &str| -> String {
+        let record = json!({"$type": REACTION, "message": hi, "value": value, "createdAt": grain::keys::now_iso()});
+        let input =
+            json!({"space": space, "repo": bob.did, "collection": REACTION, "record": record});
+        let made = w
+            .at_pds(&bob, "com.atproto.space.createRecord", input)
+            .await;
+        let uri = made["uri"].as_str().unwrap().to_string();
+        let (status, out) = w.post(&bob, REFRESH, json!({"uris": [uri]})).await;
+        assert_eq!(status, 200, "{out}");
+        eventually("bob's reaction", async || {
+            message(&bob).await["viewer"]["reaction"] == uri.as_str()
+        })
+        .await;
+        uri
+    };
+    let loved = react("❤️").await;
+    let theirs = |uri: &str, value: &str| json!([{"uri": uri, "value": value, "author": bob.did}]);
+    let seen = message(&alice).await;
+    assert_eq!(seen["reactions"], theirs(&loved, "❤️"));
+    assert!(seen.get("viewer").is_none(), "not hers: {seen}");
+    // It is no message: nothing unread, nothing more in the conversation.
+    assert_eq!(w.ok(&alice, UNREAD).await, json!({"count": 0}));
+    assert_eq!(w.texts(&alice, &space).await, ["hi"]);
+    let logged = json!({"$type": "social.grain.chat.defs#logReaction", "convo": space});
+    assert!(w.told(&alice, &mut at_alice).await.contains(&logged));
+
+    // Another of his to the same message takes its place.
+    let laughed = react("😂").await;
+    assert_eq!(message(&alice).await["reactions"], theirs(&laughed, "😂"));
+
+    // Both taken back, it has none.
+    for uri in [&loved, &laughed] {
+        let rkey = uri.rsplit('/').next().unwrap();
+        let gone = json!({"space": space, "repo": bob.did, "collection": REACTION, "rkey": rkey});
+        w.at_pds(&bob, "com.atproto.space.deleteRecord", gone).await;
+        w.post(&bob, REFRESH, json!({"uris": [uri]})).await;
+    }
+    eventually("bob's reactions taken back", async || {
+        message(&alice).await.get("reactions").is_none()
+    })
+    .await;
+}
+
 const SHARE: &str = "/xrpc/social.grain.chat.getShareTargets";
 
 /// Whom Share offers `who` to send `subject` to, `more` its other

@@ -4,8 +4,8 @@
 //! An entry is a hint, never content: the client reads what it names
 //! through the methods it already calls, which keep their own rules.
 //!
-//! - Its conversations ([`super::chat`]): a message sent or unsent, the
-//!   conversation marked read, who is in it, what hides it or shows it
+//! - Its conversations ([`super::chat`]): a message sent or unsent, a
+//!   reaction made or taken back, the conversation marked read, who is in it, what hides it or shows it
 //!   again, to each account it showed to before or shows to after.
 //! - Its notifications ([`notified`]): a record that notifies it, as
 //!   `listNotifications` counts one, as the record is held, or a group's
@@ -39,6 +39,8 @@ pub const KEPT: &str = "-7 days";
 pub enum Kind {
     /// A message sent, or unsent, in a conversation.
     Message,
+    /// A reaction to a message made, or taken back, in a conversation.
+    Reaction,
     /// The account marked a conversation read.
     Read,
     /// Who is in a conversation changed, or it began.
@@ -61,8 +63,9 @@ pub enum Kind {
 }
 
 impl Kind {
-    const ALL: [Kind; 10] = [
+    const ALL: [Kind; 11] = [
         Kind::Message,
+        Kind::Reaction,
         Kind::Read,
         Kind::Members,
         Kind::Hidden,
@@ -78,6 +81,7 @@ impl Kind {
     pub fn def(self) -> &'static str {
         match self {
             Kind::Message => "social.grain.chat.defs#logMessage",
+            Kind::Reaction => "social.grain.chat.defs#logReaction",
             Kind::Read => "social.grain.chat.defs#logRead",
             Kind::Members => "social.grain.chat.defs#logMembers",
             Kind::Hidden => "social.grain.chat.defs#logHidden",

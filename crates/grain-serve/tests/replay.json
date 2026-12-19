@@ -7564,6 +7564,7 @@
         {
           "author": "did:plc:alice",
           "cid": "bafyreiavhajk4x7kbnz2aen7fc6xz2utmrcdpq76gjqlpmwx4hrpt5dl3y",
+          "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a",
           "sentAt": "{recent}",
           "text": "next week again?",
           "uri": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a/did:plc:alice/social.grain.chat.message/m3"
@@ -7571,6 +7572,7 @@
         {
           "author": "did:plc:alice",
           "cid": "bafyreigkbxzmswvbita5b7zp6pepsz75yhpj54geciftojsbm4a3kgowde",
+          "convo": "at:space/did:plc:alice/social.grain.chat.convo/3jzfcijpj2z2a",
           "facets": [
             {
               "features": [
@@ -7740,6 +7742,7 @@
         {
           "author": "{viewer}",
           "cid": "{cid}",
+          "convo": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b",
           "sentAt": "{recent}",
           "text": "love the garden",
           "uri": "at:space/{viewer}/social.grain.chat.convo/3jzfcijpj2z2b/{viewer}/social.grain.chat.message/m4"

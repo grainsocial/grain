@@ -197,6 +197,26 @@ hears: Unsend, in a message's menu on one's own, does so in Grain's views
 (HUD's Action `delete` of an `at:space/` URI, then `refreshRecords`), so it
 is gone for both.
 
+### Reacting to a message
+
+A reaction is a record of its own, `social.grain.chat.reaction`: the
+message's `at:space/` URI (`message`) and one emoji (`value`), in the
+reacting account's repo in the space, as its messages are. grain-serve
+keeps it only where its message is one of the same conversation
+(`chat_reaction`), and answers it in `messageView.reactions` by the rules a
+message counts by, the latest alone of each account's to one message, with
+the viewer's own in `viewer.reaction`. Deleting the record takes it back.
+
+It is no message: it marks nothing read, counts as nothing unread, moves no
+conversation up the list and pushes nothing. `#logReaction` tells open
+screens to read the conversation again.
+
+Grain's views offer six, HUD's `Reactions` (`grain.social#messageReactions`):
+a row of emoji over the message while its menu is open, and a double tap on
+a phone for the first. Another picked writes its record, then deletes the
+one before; the viewer's own picked again deletes it. Any one emoji another
+client writes is shown.
+
 ### Replying to a story
 
 As Instagram's replies to a story, a story offers Reply to anyone but its
@@ -362,8 +382,8 @@ Both tables are among what the appview cannot rebuild (AGENTS.md).
 
 ## Not yet
 
-Group conversations, photos uploaded into a message, reactions, links and
-mentions, a push setting of messages' own (`notificationsPref`), deleting
+Group conversations, photos uploaded into a message, push of a reaction,
+links and mentions, a push setting of messages' own (`notificationsPref`), deleting
 a conversation, writing Grain's `!takedown` labels
 into a conversation ("Moderation"), and deleting one's conversations with
 one's account: `getAccountDeletionPlan` plans `applyWrites` deletes in the

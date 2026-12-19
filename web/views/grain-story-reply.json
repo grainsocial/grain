@@ -218,6 +218,12 @@
 							}
 						},
 						{
+							"component": "Use",
+							"props": {
+								"part": "grain.social#messageReactions"
+							}
+						},
+						{
 							"component": "Menu",
 							"props": {
 								"label": {

@@ -67,6 +67,46 @@
           "type": "string",
           "format": "datetime",
           "description": "When it was sent: its createdAt, or when Grain first held it where that is earlier, so a clock set ahead orders nothing."
+        },
+        "convo": {
+          "type": "string",
+          "description": "The space of the conversation it is in, as an at:space/ URI, for a client to write into as it answers or reacts. Answered by getMessages; absent from a convoView's lastMessage, whose convo it is."
+        },
+        "reactions": {
+          "type": "array",
+          "description": "The reactions to it, one an account, the oldest first. Absent where it has none.",
+          "items": { "type": "ref", "ref": "#reactionView" }
+        },
+        "viewer": { "type": "ref", "ref": "#messageViewerState" }
+      }
+    },
+    "reactionView": {
+      "type": "object",
+      "description": "An account's reaction to a message.",
+      "required": ["uri", "value", "author"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The reaction's record, as an at:space/ URI: its conversation's, then <author DID>/social.grain.chat.reaction/<rkey>."
+        },
+        "value": {
+          "type": "string",
+          "description": "The reaction: one emoji."
+        },
+        "author": {
+          "type": "string",
+          "format": "did",
+          "description": "Who reacted: one of the conversation's members."
+        }
+      }
+    },
+    "messageViewerState": {
+      "type": "object",
+      "description": "What the viewer did with a message. Absent where nothing.",
+      "properties": {
+        "reaction": {
+          "type": "string",
+          "description": "The viewer's own reaction to it, as a reactionView's uri: deleting that record takes it back."
         }
       }
     },
@@ -149,6 +189,15 @@
         "rev": { "type": "string", "description": "This entry's place in the log." },
         "author": { "type": "string", "format": "did", "description": "The message's author." },
         "deleted": { "type": "boolean", "description": "True where the message was unsent." }
+      }
+    },
+    "logReaction": {
+      "type": "object",
+      "description": "A reaction to a message in one of the viewer's conversations was made or taken back: an entry of social.grain.getLog, a hint to read the conversation again.",
+      "required": ["convo", "rev"],
+      "properties": {
+        "convo": { "type": "string", "description": "The conversation's space, as an at:space/ URI." },
+        "rev": { "type": "string", "description": "This entry's place in the log." }
       }
     },
     "logRead": {

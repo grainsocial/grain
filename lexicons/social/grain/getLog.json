@@ -27,6 +27,7 @@
                 "type": "union",
                 "refs": [
                   "social.grain.chat.defs#logMessage",
+                  "social.grain.chat.defs#logReaction",
                   "social.grain.chat.defs#logRead",
                   "social.grain.chat.defs#logMembers",
                   "social.grain.chat.defs#logHidden",

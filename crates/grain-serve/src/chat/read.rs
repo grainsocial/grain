@@ -23,6 +23,8 @@
 //!   a gallery a message shares shows where the viewer may see it, and a
 //!   story it replies to or shares where the viewer may still see it
 //!   ([`replied_view`]);
+//! - a reaction shows on its message where it would count were it a
+//!   message, the latest alone of each account's to one ([`reactions`]);
 //! - what each account chose of it, for itself alone: one it left
 //!   (`chat_left`, `leaveConvo`) is out of its list ([`present`]) and its
 //!   count, and it reads only the messages Grain held after
@@ -34,7 +36,7 @@
 //! muting touches what moderation reads: a report is taken from one who
 //! left ([`convo_view`] still answers it), and kept with what was said.
 
-use crate::index::chat::{MESSAGE, message_uri};
+use crate::index::chat::{MESSAGE, REACTION, message_uri, reaction_uri};
 use crate::index::preferences::ALLOW_INCOMING;
 use crate::index::records::Gallery;
 use crate::index::stories::STORY;
@@ -97,8 +99,14 @@ pub fn open(c: &str) -> String {
 /// SQL that holds where the message `m` (an alias of `chat_message`)
 /// counts.
 pub fn counted(m: &str) -> String {
+    stands(m, MESSAGE)
+}
+
+/// SQL that holds where `m`, an alias of a table of an account's records of
+/// `collection` in conversations, counts: by [`counted`]'s rules.
+fn stands(m: &str, collection: &str) -> String {
     let named =
-        format!("({m}.author, {m}.space || '/' || {m}.author || '/{MESSAGE}/' || {m}.rkey)");
+        format!("({m}.author, {m}.space || '/' || {m}.author || '/{collection}/' || {m}.rkey)");
     format!(
         "(EXISTS (SELECT 1 FROM chat_member a WHERE a.did = {m}.author AND a.space = {m}.space AND a.write = 1)
           AND {}
@@ -240,6 +248,15 @@ fn messages_sql() -> String {
              (SELECT lf.left_at FROM chat_left lf WHERE lf.did = ?6 AND lf.space = m.space), '')
          ORDER BY m.sent_at DESC, m.author DESC, m.rkey DESC LIMIT ?5",
         counted("m")
+    )
+}
+
+/// The reactions that count to each of `?2`, messages of `?1`.
+fn reactions_sql() -> String {
+    format!(
+        "SELECT x.message, x.author, x.rkey, x.value, x.held_at FROM chat_reaction x
+         WHERE x.space = ?1 AND x.message IN (SELECT value FROM json_each(?2)) AND {}",
+        stands("x", REACTION)
     )
 }
 
@@ -497,8 +514,33 @@ fn story_author(uri: &str) -> Option<String> {
     }
 }
 
+/// The reactions to each of `messages`, URIs of messages of `space`, as
+/// `reactionView`s, by message: the latest Grain held of each account's to
+/// one, the oldest first.
+fn reactions(
+    r: &Reader,
+    space: &str,
+    messages: &[String],
+) -> rusqlite::Result<HashMap<String, Vec<Value>>> {
+    let mut stmt = r.db.prepare_cached(&reactions_sql())?;
+    let found = stmt.query_map(params![space, list(messages)], |x| {
+        Ok([x.get(0)?, x.get(1)?, x.get(2)?, x.get(3)?, x.get(4)?])
+    })?;
+    let mut found = found.collect::<rusqlite::Result<Vec<[String; 5]>>>()?;
+    found.sort_by(|a, b| (&a[4], &a[2]).cmp(&(&b[4], &b[2])));
+    let mut by: HashMap<String, Vec<Value>> = HashMap::new();
+    for [message, author, rkey, value, _] in found {
+        let to = by.entry(message).or_default();
+        to.retain(|x| x["author"] != author.as_str());
+        let uri = reaction_uri(space, &author, &rkey);
+        to.push(json!({"uri": uri, "value": value, "author": author}));
+    }
+    Ok(by)
+}
+
 /// Each of `rows`, messages of `space`, as a `messageView`, as `viewer`
-/// sees the galleries they share and the stories they reply to.
+/// sees the galleries they share and the stories they reply to, with the
+/// reactions to it.
 fn message_views(
     r: &Reader,
     viewer: &str,
@@ -524,11 +566,18 @@ fn message_views(
             slot.insert(view);
         }
     }
+    let named: Vec<String> = rows
+        .iter()
+        .map(|m| message_uri(space, &m.author, &m.rkey))
+        .collect();
+    let mut reacted = reactions(r, space, &named)?;
     Ok(rows
         .iter()
-        .map(|m| {
+        .zip(named)
+        .map(|(m, uri)| {
+            let reactions = reacted.remove(&uri);
             let mut view = json!({
-                "uri": message_uri(space, &m.author, &m.rkey),
+                "uri": uri,
                 "cid": m.cid,
                 "author": m.author,
                 "text": m.text,
@@ -537,6 +586,12 @@ fn message_views(
             let facets = m.facets.as_deref().map(serde_json::from_str::<Value>);
             if let Some(Ok(facets)) = facets {
                 view["facets"] = facets;
+            }
+            if let Some(reactions) = reactions {
+                if let Some(own) = reactions.iter().find(|x| x["author"] == viewer) {
+                    view["viewer"] = json!({"reaction": own["uri"]});
+                }
+                view["reactions"] = reactions.into();
             }
             if let Some(uri) = shared(m.embed.as_deref()) {
                 let mut embed =
@@ -646,7 +701,10 @@ pub fn get_messages(r: &Reader, p: &Params) -> Result<Value, Failure> {
         .collect();
     let (_, cursor) = page(keys, limit, |(at, key)| (at.as_str(), key.as_str()));
     let shown = &rows[..rows.len().min(limit)];
-    let messages = message_views(r, viewer, space, shown)?;
+    let mut messages = message_views(r, viewer, space, shown)?;
+    for message in &mut messages {
+        message["convo"] = space.into();
+    }
     let mut out = json!({ "convo": convo, "messages": messages });
     if let Some(cursor) = cursor {
         out["cursor"] = cursor.into();
@@ -743,6 +801,7 @@ pub fn queries() -> Vec<String> {
         convo_sql(),
         unread_sql(),
         messages_sql(),
+        reactions_sql(),
         galleries_sql(),
         recipients_sql(),
         availability::pair_sql(),

@@ -1,7 +1,8 @@
 //! Conversations as grain-serve last read them ([`crate::chat::sync`]),
 //! the tables of V23 ([`super::schema`]): each conversation, the accounts
 //! in it a row each, as its published member list names them, each
-//! account's messages, the `!takedown` labels standing in it, and where
+//! account's messages and its reactions to them (`chat_reaction`, V50), the
+//! `!takedown` labels standing in it, and where
 //! each repo in it was last read. A conversation is kept repo by repo as
 //! each is read, hidden while its authority's PDS refuses Grain, and
 //! forgotten whole. What an account read of one (`updateRead`) is kept
@@ -29,6 +30,9 @@ use std::sync::LazyLock;
 
 /// The collection of a message in a conversation.
 pub const MESSAGE: &str = "social.grain.chat.message";
+
+/// The collection of a reaction to a message in a conversation.
+pub const REACTION: &str = "social.grain.chat.reaction";
 
 /// An account in a conversation, and what it may there.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,6 +81,26 @@ pub enum Messages {
     /// Those changed since the read before, by key: each as it is now, or
     /// none for one deleted.
     Changed(Vec<(String, Option<Message>)>),
+}
+
+/// A reaction to a message, as its author's repo in a conversation holds
+/// it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reaction {
+    pub rkey: String,
+    pub cid: String,
+    /// The message it is to, by its URI.
+    pub message: String,
+    /// Its emoji.
+    pub value: String,
+}
+
+/// What a read of a repo found of its reactions, as [`Messages`] of its
+/// messages.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reactions {
+    Whole(Vec<Reaction>),
+    Changed(Vec<(String, Option<Reaction>)>),
 }
 
 /// Where a repo in a conversation was read to: its revision, and its set
@@ -195,6 +219,21 @@ pub fn message_uri(space: &str, author: &str, rkey: &str) -> String {
     format!("{space}/{author}/{MESSAGE}/{rkey}")
 }
 
+/// The URI of `author`'s reaction `rkey` in `space`.
+pub fn reaction_uri(space: &str, author: &str, rkey: &str) -> String {
+    format!("{space}/{author}/{REACTION}/{rkey}")
+}
+
+/// A reaction kept: one held already, unchanged, is left as it is, and one
+/// changed keeps when it was first held.
+const REACT_SQL: &str = "INSERT INTO chat_reaction
+    (space, author, rkey, cid, message, value, held_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+  ON CONFLICT (space, author, rkey) DO UPDATE SET cid = excluded.cid,
+    message = excluded.message, value = excluded.value WHERE cid <> excluded.cid";
+const UNREACT_SQL: &str =
+    "DELETE FROM chat_reaction WHERE space = ?1 AND author = ?2 AND rkey = ?3";
+const REACTED_SQL: &str = "SELECT rkey FROM chat_reaction WHERE space = ?1 AND author = ?2";
+
 /// When a conversation was last active: its newest message's sending,
 /// else when it was first held.
 const LAST_SQL: &str = "UPDATE chat_member SET last_at = coalesce(
@@ -297,6 +336,33 @@ impl Index {
             facets: value.get("facets").map(Value::to_string),
             embed: value.get("embed").map(Value::to_string),
             created_at: value["createdAt"].as_str().unwrap_or_default().to_string(),
+        })
+    }
+
+    /// The reaction `value` says, `rkey` of `cid` in `space`: refused unless
+    /// it is a `social.grain.chat.reaction` that fits its lexicon, to a
+    /// message in `space`.
+    pub fn chat_reaction(
+        &self,
+        space: &str,
+        rkey: &str,
+        cid: &str,
+        value: &Value,
+    ) -> Result<Reaction, PutError> {
+        if value.get("$type").is_some_and(|t| t != REACTION) {
+            return Err(refused("$type", format!("must be {REACTION}")));
+        }
+        let checked = self.lexicons.validate_record(REACTION, value);
+        checked.map_err(PutError::Refused)?;
+        let to = value["message"].as_str().unwrap_or_default();
+        let to = atproto::space::SpaceRecordUri::parse(to).ok();
+        let to = to.filter(|m| m.space.to_string() == space && m.collection == MESSAGE);
+        let to = to.ok_or_else(|| refused("message", "must be a message in its conversation"))?;
+        Ok(Reaction {
+            rkey: rkey.to_string(),
+            cid: cid.to_string(),
+            message: message_uri(space, &to.author, &to.rkey),
+            value: value["value"].as_str().unwrap_or_default().to_string(),
         })
     }
 
@@ -435,6 +501,7 @@ impl Index {
             tx.execute(UNMUTE_SQL, [&gone, space])?;
         }
         tx.execute("DELETE FROM chat_message WHERE space = ?1", [space])?;
+        tx.execute("DELETE FROM chat_reaction WHERE space = ?1", [space])?;
         tx.execute("DELETE FROM chat_repo WHERE space = ?1", [space])?;
         tx.execute("DELETE FROM chat_label WHERE space = ?1", [space])?;
         let held = tx.execute("DELETE FROM chat_convo WHERE space = ?1", [space])? == 1;
@@ -636,6 +703,53 @@ impl Index {
         Ok(created)
     }
 
+    /// Keeps what a read of `author`'s repo in `space` found of their
+    /// `reactions`, before [`Index::keep_chat_repo`] keeps where it read to,
+    /// so that a read cut short between them is made again. Whether any
+    /// changed, which is logged to those the conversation shows to. One
+    /// marks nothing read, counts as nothing unread and pushes nothing.
+    pub fn keep_chat_reactions(
+        &self,
+        space: &str,
+        author: &str,
+        reactions: Reactions,
+    ) -> rusqlite::Result<bool> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let now = grain::keys::now_iso();
+        let changed = match reactions {
+            Reactions::Changed(changed) => changed,
+            Reactions::Whole(all) => {
+                let keys: Vec<String> = {
+                    let mut stmt = tx.prepare_cached(REACTED_SQL)?;
+                    let keys = stmt.query_map([space, author], |r| r.get(0))?;
+                    keys.collect::<rusqlite::Result<_>>()?
+                };
+                let gone = keys
+                    .into_iter()
+                    .filter(|k| !all.iter().any(|r| r.rkey == *k));
+                let gone: Vec<(String, Option<Reaction>)> = gone.map(|k| (k, None)).collect();
+                let kept = all.into_iter().map(|r| (r.rkey.clone(), Some(r)));
+                gone.into_iter().chain(kept).collect()
+            }
+        };
+        let mut rows = 0;
+        for (rkey, reaction) in changed {
+            rows += match reaction {
+                None => tx.execute(UNREACT_SQL, [space, author, &rkey])?,
+                Some(r) => tx.execute(
+                    REACT_SQL,
+                    params![space, author, rkey, r.cid, r.message, r.value, now],
+                )?,
+            };
+        }
+        if rows > 0 {
+            Before::of(&tx, vec![space.to_string()])?.log(&tx, Kind::Reaction, true)?;
+        }
+        tx.commit()?;
+        Ok(rows > 0)
+    }
+
     /// Marks `space` read by `did`, one of its accounts, up to now, and
     /// logs it to them: whether it is one of them.
     pub fn mark_read(&self, did: &str, space: &str) -> rusqlite::Result<bool> {
@@ -725,6 +839,9 @@ pub fn queries() -> Vec<String> {
     [
         LAST_SQL,
         PUT_SQL,
+        REACT_SQL,
+        UNREACT_SQL,
+        REACTED_SQL,
         CONVO_SQL,
         HELD_SQL,
         KEYS_SQL,
@@ -750,6 +867,7 @@ pub fn queries() -> Vec<String> {
         "SELECT host IS NOT NULL AND host <> ?2 FROM chat_convo WHERE space = ?1",
         "UPDATE chat_convo SET refused_at = coalesce(refused_at, ?2) WHERE space = ?1",
         "DELETE FROM chat_message WHERE space = ?1",
+        "DELETE FROM chat_reaction WHERE space = ?1",
         "DELETE FROM chat_repo WHERE space = ?1",
         "DELETE FROM chat_label WHERE space = ?1",
         SPACES_OF_SQL,
@@ -916,6 +1034,66 @@ mod tests {
         let broken =
             json!({"text": "x", "facets": [{"features": []}], "createdAt": "2026-01-01T00:00:00Z"});
         assert!(index.chat_message("1", "c", &broken).is_err());
+    }
+
+    #[test]
+    fn reactions_are_kept_as_each_read_finds_them() {
+        let index = Index::memory().unwrap();
+        let (a, b) = ("did:plc:a", "did:plc:b");
+        let both = [member(a), member(b)];
+        index
+            .keep_convo(SPACE, a, "https://pds.test", true, &both)
+            .unwrap();
+        let hi = message_uri(SPACE, a, "1");
+        let to = |message: &str, value: &str| json!({"$type": REACTION, "message": message, "value": value, "createdAt": "2026-01-01T00:00:00Z"});
+        let read = |record: &Value| index.chat_reaction(SPACE, "r", "c", record);
+        // One emoji, to a message in this conversation.
+        let heart = read(&to(&hi, "❤️")).unwrap();
+        assert_eq!(
+            (heart.message.as_str(), heart.value.as_str()),
+            (hi.as_str(), "❤️")
+        );
+        let elsewhere = "at:space/did:plc:a/social.grain.chat.convo/3l2fhtq5xwk2z";
+        let mut other = to(&hi, "❤️");
+        other["$type"] = MESSAGE.into();
+        for wrong in [
+            to(&hi, "❤️❤️"),
+            to(&hi, ""),
+            to(&message_uri(elsewhere, a, "1"), "❤️"),
+            to(&reaction_uri(SPACE, a, "1"), "❤️"),
+            to("hi", "❤️"),
+            other,
+        ] {
+            assert!(read(&wrong).is_err(), "{wrong}");
+        }
+        let held = || -> Vec<String> {
+            index.read(|db| {
+                let mut stmt = db.prepare(REACTED_SQL).unwrap();
+                let rows = stmt.query_map([SPACE, b], |r| r.get(0)).unwrap();
+                rows.map(Result::unwrap).collect()
+            })
+        };
+        let mut at_a = index.log(a, None, 100).unwrap().cursor;
+        let keep = |reactions| index.keep_chat_reactions(SPACE, b, reactions).unwrap();
+        // Read whole twice, it changes once, and is logged once.
+        assert!(keep(Reactions::Whole(vec![heart.clone()])));
+        assert!(!keep(Reactions::Whole(vec![heart.clone()])));
+        assert_eq!(held(), ["r"]);
+        assert_eq!(told(&index, a, &mut at_a), [(Kind::Reaction, None, false)]);
+        // One gone from a whole read goes, as does one deleted since.
+        assert!(keep(Reactions::Whole(vec![])));
+        assert!(held().is_empty());
+        assert!(keep(Reactions::Changed(vec![(
+            "r".into(),
+            Some(heart.clone())
+        )])));
+        assert!(keep(Reactions::Changed(vec![("r".into(), None)])));
+        assert!(!keep(Reactions::Changed(vec![("r".into(), None)])));
+        assert!(held().is_empty());
+        // Forgotten with its conversation.
+        assert!(keep(Reactions::Whole(vec![heart])));
+        assert!(index.forget_convo(SPACE).unwrap());
+        assert!(held().is_empty());
     }
 
     /// What `did`'s log holds past `cursor`, each entry's kind, author and

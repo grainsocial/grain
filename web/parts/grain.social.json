@@ -1362,6 +1362,78 @@
 				]
 			}
 		},
+		"messageReactions": {
+			"description": "The emoji a message was reacted to with, and those to react to it with, its bubble's last part (a messageView of getMessages' in scope)",
+			"layout": {
+				"component": "Reactions",
+				"props": {
+					"items": {
+						"$": "reactions"
+					},
+					"value": "value",
+					"from": "author",
+					"uri": "uri",
+					"choices": [
+						{
+							"label": {
+								"$w": "parts.messageReactions.love.label"
+							},
+							"value": "❤️"
+						},
+						{
+							"label": {
+								"$w": "parts.messageReactions.haha.label"
+							},
+							"value": "😂"
+						},
+						{
+							"label": {
+								"$w": "parts.messageReactions.wow.label"
+							},
+							"value": "😮"
+						},
+						{
+							"label": {
+								"$w": "parts.messageReactions.sad.label"
+							},
+							"value": "😢"
+						},
+						{
+							"label": {
+								"$w": "parts.messageReactions.angry.label"
+							},
+							"value": "😡"
+						},
+						{
+							"label": {
+								"$w": "parts.messageReactions.like.label"
+							},
+							"value": "👍"
+						}
+					],
+					"send": {
+						"collection": "social.grain.chat.reaction",
+						"record": {
+							"message": {
+								"$": "uri"
+							},
+							"value": {
+								"$text": true
+							},
+							"createdAt": {
+								"$now": true
+							}
+						},
+						"space": {
+							"type": "social.grain.chat.convo",
+							"at": {
+								"$": "convo"
+							}
+						}
+					}
+				}
+			}
+		},
 		"messageReport": {
 			"description": "Report a message in a conversation to grain.social's moderators, who see it with the messages around it (a messageView in scope)",
 			"layout": {

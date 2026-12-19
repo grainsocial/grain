@@ -188,7 +188,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46, V47, V48, V49,
+    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50,
 ];
 
 const V1: &str = "
@@ -1493,4 +1493,16 @@ CREATE INDEX clip_check_waiting ON clip_check (waited_at)
   WHERE passed_at IS NULL AND refused_at IS NULL AND held_at IS NULL;
 CREATE INDEX story_video_waiting ON story_video (created_at)
   WHERE playable = 0 AND status IS NOT 5;
+";
+
+/// Reactions to conversations' messages ([`super::chat`]), re-derivable
+/// from their spaces as `chat_message` is: each one's author and key, the
+/// message it is to by its `at:space/` URI (`message`), its emoji
+/// (`value`), and when Grain first held it.
+const V50: &str = "
+CREATE TABLE chat_reaction (
+  space TEXT NOT NULL, author TEXT NOT NULL, rkey TEXT NOT NULL, cid TEXT NOT NULL,
+  message TEXT NOT NULL, value TEXT NOT NULL, held_at TEXT NOT NULL,
+  PRIMARY KEY (space, author, rkey)) WITHOUT ROWID;
+CREATE INDEX chat_reaction_message ON chat_reaction (space, message);
 ";

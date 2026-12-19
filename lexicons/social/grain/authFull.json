@@ -45,14 +45,14 @@
           "resource": "space",
           "spaceType": "social.grain.chat.convo",
           "authority": "*",
-          "collection": ["social.grain.chat.message"],
+          "collection": ["social.grain.chat.message", "social.grain.chat.reaction"],
           "action": ["create", "update", "delete"]
         },
         {
           "type": "permission",
           "resource": "space",
           "spaceType": "social.grain.chat.convo",
-          "collection": ["social.grain.chat.message"],
+          "collection": ["social.grain.chat.message", "social.grain.chat.reaction"],
           "action": ["create", "update", "delete"],
           "manage": ["create", "update", "delete"]
         },
