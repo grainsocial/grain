@@ -422,11 +422,11 @@ fn favorited(r: &str) -> String {
 }
 
 /// Which of `?1`'s galleries keyed by one of `?2` in its space the viewer
-/// `?3` sees, not muting it: each its URI, how many hours old it is and
-/// how many favorited it.
+/// `?3` sees, not muting it: each its URI, how many hours old it is, how
+/// many favorited it and who posted it.
 pub fn reached_sql() -> String {
     format!(
-        "SELECT {}, (julianday('now') - julianday(r.created_at)) * 24, {}
+        "SELECT {}, (julianday('now') - julianday(r.created_at)) * 24, {}, r.did
          FROM private_record r
          WHERE r.account = ?1 AND r.did = ?1 AND r.collection = '{GALLERY}'
            AND r.rkey IN (SELECT value FROM json_each(?2)) AND {} AND {} AND {}",
@@ -519,13 +519,13 @@ pub(super) fn likes(
 
 /// Which of `uris`, galleries in private accounts' spaces, the viewer may
 /// see and did not post, as For You holds a public gallery to
-/// ([`super::foryou::shown_sql`]): each with how many hours old it is and
-/// how many favorited it in its space.
+/// ([`super::foryou::shown_sql`]): each with how many hours old it is, how
+/// many favorited it in its space and who posted it.
 pub(super) fn reached(
     r: &Reader,
     viewer: &str,
     uris: &[&str],
-) -> rusqlite::Result<Vec<(String, Option<f64>, i64)>> {
+) -> rusqlite::Result<Vec<super::foryou::Shown>> {
     let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (account, rkey) in uris.iter().filter_map(|u| gallery_of(u)) {
         if account != viewer {

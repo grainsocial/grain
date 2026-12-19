@@ -2080,6 +2080,29 @@ async fn for_you_ranks_what_was_seen_below_the_rest() {
 }
 
 #[tokio::test]
+async fn for_you_holds_one_account_to_two_a_round() {
+    let w = world().await;
+    let me = w.did.clone();
+    let seed = w.lately(ALICE, "g1", 3600);
+    let first = w.lately(ALICE, "g2", 3600);
+    let second = w.lately(ALICE, "g3", 7200);
+    let third = w.lately(ALICE, "g4", 10800);
+    let carols = w.lately(CAROL, "g5", 14400);
+    w.favorite(&me, "f1", &seed, &before(30));
+    w.favorite(BOB, "f1", &seed, &before(10));
+    w.favorite(BOB, "f2", &first, &before(11));
+    w.favorite(BOB, "f3", &second, &before(12));
+    w.favorite(BOB, "f4", &third, &before(13));
+    w.favorite(BOB, "f5", &carols, &before(14));
+    // Alice's third is newer than Carol's, so scores above it, but waits
+    // for the next round.
+    has(
+        &w.feed_as("foryou", "").await,
+        &[&first, &second, &carols, &third],
+    );
+}
+
+#[tokio::test]
 async fn interactions_are_the_viewers_and_held_to_their_lexicon() {
     let w = world().await;
     let one = format!("at://{ALICE}/social.grain.gallery/g1");

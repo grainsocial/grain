@@ -1,5 +1,7 @@
 //! For You: galleries favorited by those who favorited what the viewer
-//! did, ranked with spacecowboy17's weights; and where the viewer has favorited nothing
+//! did, ranked with spacecowboy17's weights, at half its speed of decay
+//! ([`HALF_LIFE_HOURS`]) and with no one's galleries more than twice in a
+//! round ([`spread`]); and where the viewer has favorited nothing
 //! anyone else has, or those who did favorited nothing more, the month's
 //! galleries by their favorites and how new they are ([`cold_score`]).
 //!
@@ -40,8 +42,14 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// How many hours a gallery's score takes to halve.
-const HALF_LIFE_HOURS: f64 = 6.0;
+/// How many hours a gallery's score takes to halve: twice spacecowboy17's,
+/// as galleries come slower than posts. Replayed over Grain's favorites,
+/// twelve found more of what the viewer went on to favorite that the
+/// newest galleries did not hold than six did.
+const HALF_LIFE_HOURS: f64 = 12.0;
+/// The most of one account's galleries in a round of the ranking
+/// ([`spread`]).
+const PER_AUTHOR: usize = 2;
 /// How much a gallery reached by more paths gains: its paths to this.
 const SMOOTHING: f64 = 0.5;
 /// How much a gallery favorited by many loses: its favorites to this.
@@ -92,13 +100,19 @@ pub const PATHS_SQL: &str = "SELECT did, subject, created_at, uri FROM favorite
 pub const SIGHTINGS_SQL: &str = "SELECT subject, count(*) FROM gallery_seen
      WHERE did = ?1 AND created_at < ?2 GROUP BY subject";
 
+/// A gallery For You may show, as [`shown_sql`] answers it: its URI, how
+/// many hours old it is, how many favorited it, and who posted it.
+pub(super) type Shown = (String, Option<f64>, i64, String);
+/// A [`Shown`] gallery but its URI, by which [`visible`] keys it.
+type Held = (Option<f64>, i64, String);
+
 /// Which of the galleries `?2` the viewer `?1` may see and did not post,
-/// each with how many hours old it is and how many favorited it: once a
-/// gallery, however many paths reach it.
+/// each with how many hours old it is, how many favorited it and who
+/// posted it: once a gallery, however many paths reach it.
 pub fn shown_sql() -> String {
     format!(
         "SELECT g.uri, (julianday('now') - julianday(g.sort_at)) * 24,
-           (SELECT count(*) FROM favorite f WHERE f.subject = g.uri)
+           (SELECT count(*) FROM favorite f WHERE f.subject = g.uri), g.did
          FROM gallery g
          WHERE g.uri IN (SELECT value FROM json_each(?2)) AND g.did != ?1 AND {}",
         seen("g")
@@ -270,19 +284,14 @@ fn own(r: &Reader, p: &Params, viewer: &str) -> Result<Option<String>, Failure> 
 }
 
 /// Which of `uris`, public galleries or in private accounts' spaces, the
-/// viewer may see and did not post, each with how many hours old it is
-/// and how many favorited it.
-fn visible(
-    r: &Reader,
-    viewer: &str,
-    uris: &[&str],
-) -> rusqlite::Result<HashMap<String, (Option<f64>, i64)>> {
-    let mut rows: Vec<(String, Option<f64>, i64)> =
-        r.all(&shown_sql(), params![viewer, list(uris)])?;
+/// viewer may see and did not post, each with how many hours old it is,
+/// how many favorited it and who posted it.
+fn visible(r: &Reader, viewer: &str, uris: &[&str]) -> rusqlite::Result<HashMap<String, Held>> {
+    let mut rows: Vec<Shown> = r.all(&shown_sql(), params![viewer, list(uris)])?;
     rows.extend(private::reached(r, viewer, uris)?);
     Ok(rows
         .into_iter()
-        .map(|(uri, age, popularity)| (uri, (age, popularity)))
+        .map(|(uri, age, popularity, author)| (uri, (age, popularity, author)))
         .collect())
 }
 
@@ -419,7 +428,7 @@ fn ranked(r: &Reader, viewer: &str, before: &str) -> rusqlite::Result<Option<Vec
         .into_iter()
         .map(|uri| {
             let (score, paths) = scores[uri];
-            let (age, popularity) = shown[uri];
+            let (age, popularity) = (shown[uri].0, shown[uri].1);
             let decay = 0.5f64.powf(age.unwrap_or(f64::INFINITY) / HALF_LIFE_HOURS);
             let halves = SIGHTED_HALVES * sighted.get(uri).copied().unwrap_or_default();
             let score = score * paths.powf(SMOOTHING) * decay
@@ -432,9 +441,31 @@ fn ranked(r: &Reader, viewer: &str, before: &str) -> rusqlite::Result<Option<Vec
         return Ok(None);
     }
     scored.sort_by(|a, b| b.1.total_cmp(&a.1));
-    Ok(Some(
-        scored.into_iter().map(|(u, _)| u.to_string()).collect(),
-    ))
+    let by = scored
+        .into_iter()
+        .map(|(uri, _)| (uri, shown[uri].2.as_str()));
+    Ok(Some(spread(by.collect())))
+}
+
+/// `ranked`, each gallery beside who posted it, best first, in rounds:
+/// each round takes, in order, those of an account it holds fewer than
+/// [`PER_AUTHOR`] of, and leaves the rest to the next. So one who posts
+/// much that the same people favorite does not fill a page.
+fn spread(mut ranked: Vec<(&str, &str)>) -> Vec<String> {
+    let mut out = Vec::with_capacity(ranked.len());
+    while !ranked.is_empty() {
+        let mut round: HashMap<&str, usize> = HashMap::new();
+        ranked.retain(|&(uri, author)| {
+            let taken = round.entry(author).or_default();
+            *taken += 1;
+            let now = *taken <= PER_AUTHOR;
+            if now {
+                out.push(uri.to_string());
+            }
+            !now
+        });
+    }
+    out
 }
 
 #[cfg(test)]
