@@ -53,7 +53,9 @@ test.describe('alice', () => {
 		const main = alice.getByRole('main');
 		await expect(main.getByText('Your story')).toBeVisible();
 		await expect(main.getByText('No galleries')).toBeVisible();
-		await expect(main.getByRole('link', { name: 'Recent' })).toBeVisible();
+		// No feeds pinned: the tabs are For You, open, and Following.
+		await expect(main.getByRole('link', { name: 'Following' })).toBeVisible();
+		await expect(main.getByRole('link', { name: 'Recent' })).toHaveCount(0);
 	});
 });
 

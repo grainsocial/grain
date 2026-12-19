@@ -94,11 +94,37 @@ test.describe("a gallery's life", () => {
 		// The photo itself, from the image CDN.
 		const picture = alice.getByRole('main').getByRole('img', { name: ALT });
 		await expect.poll(() => drawn(picture)).toBe(true);
-		// On her profile, and in the feed.
+		// On her profile, and on Home: For You opens with what she just posted.
 		await go(alice, '/profile/alice.test');
 		await anew(alice, (expect) => expect(galleryLink(alice)).toBeVisible());
 		await go(alice, '/');
 		await anew(alice, (expect) => expect(galleryLink(alice)).toBeVisible());
+	});
+
+	// Home and My feeds as alice has them, pinning nothing: desktop in the
+	// light, a phone in the dark, for a pull changing either to show.
+	test('Home and My feeds, drawn', async ({ browser }) => {
+		const phone = await browse(browser, 'alice', {
+			viewport: { width: 390, height: 844 },
+			colorScheme: 'dark',
+			hasTouch: true,
+			isMobile: true
+		});
+		const shown = (locator) => locator.filter({ visible: true }).first();
+		const main = (page) => page.getByRole('main');
+		for (const [page, look] of [
+			[alice, 'desktop-light'],
+			[phone, 'phone-dark']
+		]) {
+			await go(page, '/');
+			const gallery = main(page).locator(`a[href$="/gallery/${rkey}"]`);
+			await anew(page, (expect) => expect(shown(gallery)).toBeVisible());
+			await shot(page, `home-${look}`);
+			await go(page, '/feeds');
+			await expect(shown(main(page).getByText('Recent', { exact: true }))).toBeVisible();
+			await shot(page, `my-feeds-${look}`);
+		}
+		await phone.context().close();
 	});
 
 	test("a gallery's page opens with its handle written with an @", async () => {

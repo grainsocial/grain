@@ -5715,11 +5715,387 @@
   },
   {
     "answer": {
-      "items": []
+      "items": [
+        {
+          "cid": "{cid}",
+          "commentCount": 0,
+          "createdAt": "{now}",
+          "creator": {
+            "cid": "{cid}",
+            "did": "{viewer}",
+            "displayName": "Viewer",
+            "handle": "{viewer.handle}"
+          },
+          "description": "boats at #dawn",
+          "favCount": 0,
+          "indexedAt": "{recent}",
+          "items": [
+            {
+              "$type": "social.grain.photo.defs#photoView",
+              "alt": "",
+              "aspectRatio": {
+                "height": 2,
+                "width": 3
+              },
+              "cid": "{cid}",
+              "exif": {
+                "cid": "{cid}",
+                "createdAt": "{now}",
+                "make": "FUJIFILM",
+                "model": "X100V",
+                "photo": "at://{viewer}/social.grain.photo/{tid1}",
+                "uri": "at://{viewer}/social.grain.photo.exif/{tid2}"
+              },
+              "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/{viewer}/bafkreigsb5x72ur3pcugzuxzc35djl25demnox33cqrdpr2svvvskqqtvm@jpeg",
+              "gallery": {
+                "item": "at://{viewer}/social.grain.gallery.item/{tid4}",
+                "itemCreatedAt": "{now}",
+                "itemPosition": 0
+              },
+              "large": "https://cdn.bsky.app/img/feed_fullsize/plain/{viewer}/bafkreigsb5x72ur3pcugzuxzc35djl25demnox33cqrdpr2svvvskqqtvm@jpeg",
+              "small": "https://cdn.bsky.app/img/feed_thumbnail/plain/{viewer}/bafkreigsb5x72ur3pcugzuxzc35djl25demnox33cqrdpr2svvvskqqtvm@jpeg",
+              "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/{viewer}/bafkreigsb5x72ur3pcugzuxzc35djl25demnox33cqrdpr2svvvskqqtvm@jpeg",
+              "uri": "at://{viewer}/social.grain.photo/{tid1}"
+            }
+          ],
+          "location": {
+            "name": "Ocean Beach",
+            "value": "8a2830959c2ffff"
+          },
+          "locationDisplay": "Ocean Beach",
+          "record": {
+            "$type": "social.grain.gallery",
+            "createdAt": "{now}",
+            "description": "boats at #dawn",
+            "facets": [
+              {
+                "features": [
+                  {
+                    "$type": "app.bsky.richtext.facet#tag",
+                    "tag": "dawn"
+                  }
+                ],
+                "index": {
+                  "byteEnd": 14,
+                  "byteStart": 9
+                }
+              }
+            ],
+            "location": {
+              "name": "Ocean Beach",
+              "value": "8a2830959c2ffff"
+            },
+            "title": "Harbor"
+          },
+          "title": "Harbor",
+          "uri": "at://{viewer}/social.grain.gallery/{tid3}"
+        },
+        {
+          "address": {
+            "country": "US",
+            "locality": "San Francisco",
+            "region": "California"
+          },
+          "cid": "bafyreiewaya7ax5udpvogttfdw6rtz77nfahsvk6n7emgmlq4yqmhy7num",
+          "commentCount": 3,
+          "createdAt": "{recent}",
+          "creator": {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+            "did": "did:plc:alice",
+            "displayName": "Alice",
+            "handle": "alice.test"
+          },
+          "description": "a #Fog morning",
+          "favCount": 2,
+          "indexedAt": "{recent}",
+          "items": [
+            {
+              "$type": "social.grain.photo.defs#photoView",
+              "alt": "",
+              "aspectRatio": {
+                "height": 2,
+                "width": 3
+              },
+              "cid": "bafyreicqzbeygdlyz2if5awm6c26p5uiifrzbz6prlgyo7z4bvynglf5n4",
+              "exif": {
+                "cid": "bafyreien5ipprwl37zr7rlmn4qyguvy3hpu63hknp4tvdka2ij5nnohha4",
+                "createdAt": "{recent}",
+                "make": "RICOH IMAGING COMPANY, LTD.",
+                "model": "RICOH GR III",
+                "photo": "at://did:plc:alice/social.grain.photo/fog",
+                "uri": "at://did:plc:alice/social.grain.photo.exif/fog"
+              },
+              "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "gallery": {
+                "item": "at://did:plc:alice/social.grain.gallery.item/fog",
+                "itemCreatedAt": "{recent}",
+                "itemPosition": 0
+              },
+              "large": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "small": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "uri": "at://did:plc:alice/social.grain.photo/fog"
+            }
+          ],
+          "location": {
+            "name": "Ocean Beach",
+            "value": "8a2830959c2ffff"
+          },
+          "locationDisplay": "Ocean Beach, San Francisco, California, US",
+          "record": {
+            "$type": "social.grain.gallery",
+            "address": {
+              "country": "US",
+              "locality": "San Francisco",
+              "region": "California"
+            },
+            "createdAt": "{recent}",
+            "description": "a #Fog morning",
+            "location": {
+              "name": "Ocean Beach",
+              "value": "8a2830959c2ffff"
+            },
+            "title": "fog"
+          },
+          "title": "fog",
+          "uri": "at://did:plc:alice/social.grain.gallery/fog",
+          "viewer": {
+            "fav": "at://{viewer}/social.grain.favorite/{tid}"
+          }
+        },
+        {
+          "cid": "bafyreifri25rft3qdkarjptgx75wdmfcrgpf7mn4xcwvj7bd5lqig4jhay",
+          "commentCount": 0,
+          "createdAt": "{recent}",
+          "creator": {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:bob/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:bob/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
+            "did": "did:plc:bob",
+            "displayName": "Bob",
+            "handle": "bob.test"
+          },
+          "favCount": 1,
+          "indexedAt": "{recent}",
+          "items": [
+            {
+              "$type": "social.grain.photo.defs#photoView",
+              "alt": "",
+              "aspectRatio": {
+                "height": 2,
+                "width": 3
+              },
+              "cid": "bafyreibsx6s3fkknvwmwt3lrmtgj4d235kvwflqh2le2yh4ggpaezcjwee",
+              "exif": {
+                "cid": "bafyreietmty5gjese335tt5yqodhhfrwkpagz6hofm2fnt7psnvp5phil4",
+                "createdAt": "{recent}",
+                "make": "SONY",
+                "model": "ILCE-7M3",
+                "photo": "at://did:plc:bob/social.grain.photo/dunes",
+                "uri": "at://did:plc:bob/social.grain.photo.exif/dunes"
+              },
+              "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:bob/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "gallery": {
+                "item": "at://did:plc:bob/social.grain.gallery.item/dunes",
+                "itemCreatedAt": "{recent}",
+                "itemPosition": 0
+              },
+              "large": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:bob/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "small": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:bob/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:bob/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "uri": "at://did:plc:bob/social.grain.photo/dunes"
+            }
+          ],
+          "record": {
+            "$type": "social.grain.gallery",
+            "createdAt": "{recent}",
+            "title": "dunes"
+          },
+          "title": "dunes",
+          "uri": "at://did:plc:bob/social.grain.gallery/dunes",
+          "viewer": {
+            "fav": "at://{viewer}/social.grain.favorite/f2"
+          }
+        },
+        {
+          "cid": "bafyreib2tn22t3ht57m35gci3mr5geplegxyq27i3e25wtebb3woadoj7m",
+          "commentCount": 0,
+          "createdAt": "{recent}",
+          "creator": {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreiehcchgd7fyu4sn3jwzh4suh4z4qkczojakdab5wrey7gatk2i7pq",
+            "did": "did:plc:carol",
+            "displayName": "Carol",
+            "handle": "carol.test"
+          },
+          "favCount": 0,
+          "indexedAt": "{recent}",
+          "items": [
+            {
+              "$type": "social.grain.photo.defs#photoView",
+              "alt": "",
+              "aspectRatio": {
+                "height": 2,
+                "width": 3
+              },
+              "cid": "bafyreicxqgl6gkaj325uxvpn5pjdlugzhk6evv7jvrr7u3qcis7hpor5qu",
+              "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "gallery": {
+                "item": "at://did:plc:carol/social.grain.gallery.item/garden",
+                "itemCreatedAt": "{recent}",
+                "itemPosition": 0
+              },
+              "large": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "small": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "uri": "at://did:plc:carol/social.grain.photo/garden"
+            }
+          ],
+          "record": {
+            "$type": "social.grain.gallery",
+            "createdAt": "{recent}",
+            "title": "garden"
+          },
+          "title": "garden",
+          "uri": "at://did:plc:carol/social.grain.gallery/garden"
+        },
+        {
+          "cid": "bafyreihmh6o5uok22j3nruks2yoeoj4mshfuqkqngor6bg4zxlccxhrxja",
+          "commentCount": 0,
+          "createdAt": "{recent}",
+          "creator": {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+            "did": "did:plc:alice",
+            "displayName": "Alice",
+            "handle": "alice.test"
+          },
+          "favCount": 0,
+          "indexedAt": "{recent}",
+          "items": [
+            {
+              "$type": "social.grain.photo.defs#photoView",
+              "alt": "",
+              "aspectRatio": {
+                "height": 2,
+                "width": 3
+              },
+              "cid": "bafyreihis7bzh4r6m4ufmlj7m2qtmludd7rb7fa3krydiqzaoby2qegdoi",
+              "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "gallery": {
+                "item": "at://did:plc:alice/social.grain.gallery.item/cliffs",
+                "itemCreatedAt": "{recent}",
+                "itemPosition": 0
+              },
+              "large": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "small": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "uri": "at://did:plc:alice/social.grain.photo/cliffs"
+            }
+          ],
+          "record": {
+            "$type": "social.grain.gallery",
+            "createdAt": "{recent}",
+            "title": "cliffs"
+          },
+          "title": "cliffs",
+          "uri": "at://did:plc:alice/social.grain.gallery/cliffs"
+        },
+        {
+          "cid": "bafyreiec6saa2wrfd4sh4ps4mtoelw7e43lzdxtroaixhdqe4jzaoglh5m",
+          "commentCount": 0,
+          "createdAt": "{recent}",
+          "creator": {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+            "did": "did:plc:alice",
+            "displayName": "Alice",
+            "handle": "alice.test"
+          },
+          "favCount": 0,
+          "indexedAt": "{recent}",
+          "items": [
+            {
+              "$type": "social.grain.photo.defs#photoView",
+              "alt": "",
+              "aspectRatio": {
+                "height": 2,
+                "width": 3
+              },
+              "cid": "bafyreicjxs2u5nemppfaqtv76plicadw4632s4qh2j2v43bmrkqnnuyhr4",
+              "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "gallery": {
+                "item": "at://did:plc:alice/social.grain.gallery.item/pier",
+                "itemCreatedAt": "{recent}",
+                "itemPosition": 0
+              },
+              "large": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "small": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "uri": "at://did:plc:alice/social.grain.photo/pier"
+            }
+          ],
+          "record": {
+            "$type": "social.grain.gallery",
+            "createdAt": "{recent}",
+            "title": "pier"
+          },
+          "title": "pier",
+          "uri": "at://did:plc:alice/social.grain.gallery/pier"
+        },
+        {
+          "cid": "bafyreibwuzi35fh5446lycqffoazrktftmxq3w7k3uprqa72tartxufmgy",
+          "commentCount": 0,
+          "createdAt": "{recent}",
+          "creator": {
+            "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "avatarThumb": "https://cdn.bsky.app/img/avatar_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+            "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
+            "did": "did:plc:alice",
+            "displayName": "Alice",
+            "handle": "alice.test"
+          },
+          "favCount": 0,
+          "indexedAt": "{recent}",
+          "items": [
+            {
+              "$type": "social.grain.photo.defs#photoView",
+              "alt": "",
+              "aspectRatio": {
+                "height": 2,
+                "width": 3
+              },
+              "cid": "bafyreidbekpvbzhhdeeqz2mjwyilnufywnzl3ezlsimvvnlzzinhfkzo4q",
+              "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "gallery": {
+                "item": "at://did:plc:alice/social.grain.gallery.item/beach",
+                "itemCreatedAt": "{recent}",
+                "itemPosition": 0
+              },
+              "large": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "small": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
+              "uri": "at://did:plc:alice/social.grain.photo/beach"
+            }
+          ],
+          "record": {
+            "$type": "social.grain.gallery",
+            "createdAt": "{recent}",
+            "title": "beach"
+          },
+          "title": "beach",
+          "uri": "at://did:plc:alice/social.grain.gallery/beach"
+        }
+      ]
     },
     "as": "app",
     "call": "GET /xrpc/social.grain.feed.getFeed?feed=at://{service}/social.grain.feed.generator/foryou",
-    "from": "next: /feeds/for-you signed in",
+    "from": "next: Home and /feeds/for-you signed in (grain.social.json)",
     "status": 200
   },
   {
@@ -6300,12 +6676,86 @@
     },
     "as": "app",
     "call": "GET /xrpc/social.grain.feed.getFeed?feed=at://{service}/social.grain.feed.generator/recent",
-    "from": "next: Home signed in (grain.social.json)",
+    "from": "next: /feeds/recent signed in (grain.social.json)",
     "status": 200
   },
   {
     "answer": {
       "items": [
+        {
+          "cid": "{cid}",
+          "commentCount": 0,
+          "createdAt": "{now}",
+          "creator": {
+            "cid": "{cid}",
+            "did": "{viewer}",
+            "displayName": "Viewer",
+            "handle": "{viewer.handle}"
+          },
+          "description": "boats at #dawn",
+          "favCount": 0,
+          "indexedAt": "{recent}",
+          "items": [
+            {
+              "$type": "social.grain.photo.defs#photoView",
+              "alt": "",
+              "aspectRatio": {
+                "height": 2,
+                "width": 3
+              },
+              "cid": "{cid}",
+              "exif": {
+                "cid": "{cid}",
+                "createdAt": "{now}",
+                "make": "FUJIFILM",
+                "model": "X100V",
+                "photo": "at://{viewer}/social.grain.photo/{tid1}",
+                "uri": "at://{viewer}/social.grain.photo.exif/{tid2}"
+              },
+              "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/{viewer}/bafkreigsb5x72ur3pcugzuxzc35djl25demnox33cqrdpr2svvvskqqtvm@jpeg",
+              "gallery": {
+                "item": "at://{viewer}/social.grain.gallery.item/{tid4}",
+                "itemCreatedAt": "{now}",
+                "itemPosition": 0
+              },
+              "large": "https://cdn.bsky.app/img/feed_fullsize/plain/{viewer}/bafkreigsb5x72ur3pcugzuxzc35djl25demnox33cqrdpr2svvvskqqtvm@jpeg",
+              "small": "https://cdn.bsky.app/img/feed_thumbnail/plain/{viewer}/bafkreigsb5x72ur3pcugzuxzc35djl25demnox33cqrdpr2svvvskqqtvm@jpeg",
+              "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/{viewer}/bafkreigsb5x72ur3pcugzuxzc35djl25demnox33cqrdpr2svvvskqqtvm@jpeg",
+              "uri": "at://{viewer}/social.grain.photo/{tid1}"
+            }
+          ],
+          "location": {
+            "name": "Ocean Beach",
+            "value": "8a2830959c2ffff"
+          },
+          "locationDisplay": "Ocean Beach",
+          "record": {
+            "$type": "social.grain.gallery",
+            "createdAt": "{now}",
+            "description": "boats at #dawn",
+            "facets": [
+              {
+                "features": [
+                  {
+                    "$type": "app.bsky.richtext.facet#tag",
+                    "tag": "dawn"
+                  }
+                ],
+                "index": {
+                  "byteEnd": 14,
+                  "byteStart": 9
+                }
+              }
+            ],
+            "location": {
+              "name": "Ocean Beach",
+              "value": "8a2830959c2ffff"
+            },
+            "title": "Harbor"
+          },
+          "title": "Harbor",
+          "uri": "at://{viewer}/social.grain.gallery/{tid3}"
+        },
         {
           "cid": "bafyreihmh6o5uok22j3nruks2yoeoj4mshfuqkqngor6bg4zxlccxhrxja",
           "commentCount": 0,

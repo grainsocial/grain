@@ -1096,12 +1096,12 @@
 																	},
 																	[
 																		{
-																			"id": "recent",
+																			"id": "foryou",
 																			"label": {
-																				"$w": "feed.tabs.items.recent.label"
+																				"$w": "feed.tabs.items.forYou.label"
 																			},
 																			"type": "feed",
-																			"path": "/feeds/recent"
+																			"path": "/feeds/for-you"
 																		},
 																		{
 																			"id": "following",
@@ -1110,14 +1110,6 @@
 																			},
 																			"type": "feed",
 																			"path": "/feeds/following"
-																		},
-																		{
-																			"id": "foryou",
-																			"label": {
-																				"$w": "feed.tabs.items.forYou.label"
-																			},
-																			"type": "feed",
-																			"path": "/feeds/for-you"
 																		}
 																	]
 																]
@@ -1242,12 +1234,12 @@
 																	},
 																	[
 																		{
-																			"id": "recent",
+																			"id": "foryou",
 																			"label": {
-																				"$w": "feed.tabs.items.recent.label"
+																				"$w": "feed.tabs.items.forYou.label"
 																			},
 																			"type": "feed",
-																			"path": "/feeds/recent"
+																			"path": "/feeds/for-you"
 																		},
 																		{
 																			"id": "following",
@@ -1256,14 +1248,6 @@
 																			},
 																			"type": "feed",
 																			"path": "/feeds/following"
-																		},
-																		{
-																			"id": "foryou",
-																			"label": {
-																				"$w": "feed.tabs.items.forYou.label"
-																			},
-																			"type": "feed",
-																			"path": "/feeds/for-you"
 																		}
 																	]
 																]
@@ -1396,12 +1380,12 @@
 																	},
 																	[
 																		{
-																			"id": "recent",
+																			"id": "foryou",
 																			"label": {
-																				"$w": "feed.tabs.items.recent.label"
+																				"$w": "feed.tabs.items.forYou.label"
 																			},
 																			"type": "feed",
-																			"path": "/feeds/recent"
+																			"path": "/feeds/for-you"
 																		},
 																		{
 																			"id": "following",
@@ -1410,14 +1394,6 @@
 																			},
 																			"type": "feed",
 																			"path": "/feeds/following"
-																		},
-																		{
-																			"id": "foryou",
-																			"label": {
-																				"$w": "feed.tabs.items.forYou.label"
-																			},
-																			"type": "feed",
-																			"path": "/feeds/for-you"
 																		}
 																	]
 																]
@@ -1543,12 +1519,12 @@
 																	},
 																	[
 																		{
-																			"id": "recent",
+																			"id": "foryou",
 																			"label": {
-																				"$w": "feed.tabs.items.recent.label"
+																				"$w": "feed.tabs.items.forYou.label"
 																			},
 																			"type": "feed",
-																			"path": "/feeds/recent"
+																			"path": "/feeds/for-you"
 																		},
 																		{
 																			"id": "following",
@@ -1557,14 +1533,6 @@
 																			},
 																			"type": "feed",
 																			"path": "/feeds/following"
-																		},
-																		{
-																			"id": "foryou",
-																			"label": {
-																				"$w": "feed.tabs.items.forYou.label"
-																			},
-																			"type": "feed",
-																			"path": "/feeds/for-you"
 																		}
 																	]
 																]
@@ -1745,12 +1713,12 @@
 								"items": [
 									{
 										"label": {
-											"$w": "feed.tabs.items.recent.label"
+											"$w": "feed.tabs.items.forYou.label"
 										},
 										"open": {
 											"query": "social.grain.feed.getFeed",
 											"params": {
-												"feed": "at://did:web:grain.social/social.grain.feed.generator/recent"
+												"feed": "at://did:web:grain.social/social.grain.feed.generator/foryou"
 											}
 										}
 									},
@@ -1762,17 +1730,6 @@
 											"query": "social.grain.feed.getFeed",
 											"params": {
 												"feed": "at://did:web:grain.social/social.grain.feed.generator/following"
-											}
-										}
-									},
-									{
-										"label": {
-											"$w": "feed.tabs.items.forYou.label"
-										},
-										"open": {
-											"query": "social.grain.feed.getFeed",
-											"params": {
-												"feed": "at://did:web:grain.social/social.grain.feed.generator/foryou"
 											}
 										}
 									}

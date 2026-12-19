@@ -1592,7 +1592,7 @@ async fn adult_content_is_left_out_of_feeds_as_the_viewers_filters_say() {
 }
 
 #[tokio::test]
-async fn following_is_the_viewers_follows() {
+async fn following_is_the_viewers_follows_and_their_own() {
     let w = world().await;
     let me = w.did.clone();
     let alice = w.posted(ALICE, "g1", &before(1), json!({}));
@@ -1601,6 +1601,7 @@ async fn following_is_the_viewers_follows() {
     // Bob follows Carol, which is nothing to the viewer.
     let carol = w.posted(CAROL, "g3", &before(3), json!({}));
     w.follow(BOB, CAROL, "f2");
+    let mine = w.posted(&me, "g4", &before(4), json!({}));
 
     let path = format!(
         "/xrpc/social.grain.feed.getFeed?feed={}",
@@ -1612,11 +1613,11 @@ async fn following_is_the_viewers_follows() {
         (401, Some("AuthenticationRequired"))
     );
     let body = w.feed_as("following", "").await;
-    has(&body, &[&alice]);
+    has(&body, &[&mine, &alice]);
     assert!(!uris(&body).contains(&carol));
     // The web's home page names the viewer as `actor`, empty while it
     // has yet to learn who they are; Following reads no actor.
-    has(&w.feed_as("following", "actor=").await, &[&alice]);
+    has(&w.feed_as("following", "actor=").await, &[&mine, &alice]);
 }
 
 #[tokio::test]
@@ -1914,7 +1915,9 @@ async fn for_you_starts_cold_from_the_months_favorites() {
     let liked = w.lately(ALICE, "g1", 3600);
     let newer = w.lately(BOB, "g2", 60);
     let older = w.lately(BOB, "g3", 7200);
-    w.lately(&me, "g4", 60);
+    // The newest of the viewer's own from the last hour comes first.
+    let mine = w.lately(&me, "g4", 60);
+    w.lately(&me, "g6", 600);
     // Older than a month.
     w.lately(CAROL, "g5", 40 * 24 * 3600);
     w.favorite(BOB, "f1", &liked, NOW);
@@ -1923,12 +1926,44 @@ async fn for_you_starts_cold_from_the_months_favorites() {
     w.favorite(&me, "f1", &newer, NOW);
 
     let body = w.feed_as("foryou", "").await;
-    has(&body, &[&liked, &newer, &older]);
+    has(&body, &[&mine, &liked, &newer, &older]);
+    // It takes a place on the first page, and is on no other.
     let body = w.feed_as("foryou", "limit=2").await;
-    assert_eq!(body["cursor"], "2");
-    let body = w.feed_as("foryou", "limit=2&cursor=2").await;
-    has(&body, &[&older]);
+    has(&body, &[&mine, &liked]);
+    assert_eq!(body["cursor"], "1");
+    let body = w.feed_as("foryou", "limit=2&cursor=1").await;
+    has(&body, &[&newer, &older]);
     assert!(body.get("cursor").is_none());
+}
+
+#[tokio::test]
+async fn for_you_starts_cold_where_favorites_lead_nowhere() {
+    let w = world().await;
+    let me = w.did.clone();
+    let seed = w.lately(ALICE, "g1", 3600);
+    let other = w.lately(CAROL, "g2", 3600);
+    // Bob got to the seed first, and favorited nothing more.
+    w.favorite(BOB, "f1", &seed, &before(10));
+    w.favorite(&me, "f1", &seed, &before(30));
+    has(&w.feed_as("foryou", "").await, &[&seed, &other]);
+}
+
+#[tokio::test]
+async fn for_you_starts_cold_with_the_new_over_the_long_favorited() {
+    let w = world().await;
+    // Favorited by three, ten days ago; by one, yesterday; by no one, an
+    // hour ago.
+    let loved = w.lately(ALICE, "g1", 10 * 24 * 3600);
+    let yesterday = w.lately(BOB, "g2", 24 * 3600);
+    let fresh = w.lately(CAROL, "g3", 3600);
+    for who in [BOB, CAROL, ERIN] {
+        w.favorite(who, "f1", &loved, NOW);
+    }
+    w.favorite(ALICE, "f1", &yesterday, NOW);
+    w.favorite(ERIN, "f2", &yesterday, NOW);
+
+    let body = w.feed_as("foryou", "").await;
+    has(&body, &[&yesterday, &fresh, &loved]);
 }
 
 #[tokio::test]

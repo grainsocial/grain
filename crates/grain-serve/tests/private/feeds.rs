@@ -122,10 +122,16 @@ async fn every_feed_shows_a_private_gallery_to_its_account_and_approved_follower
     // Another camera's feed holds none of hers.
     let leica = format!("&camera={}", q("Leica Q"));
     assert!(feed(&w, Some(&bob), "camera", &leica).await.is_empty());
-    // For You: bob's cold start, the month's most favorited; never her
-    // own, as a public gallery is not its author's, nor anyone else's.
-    assert_eq!(for_you(&w, &bob).await, [rides.as_str()]);
-    for who in [&alice, &carol, &dave, &erin] {
+    // For You: bob's cold start, and hers, as she just posted it; not
+    // anyone else's. Her Following holds it too.
+    for who in [&alice, &bob] {
+        assert_eq!(for_you(&w, who).await, [rides.as_str()], "{}", who.did);
+    }
+    assert_eq!(
+        feed(&w, Some(&alice), "following", "").await,
+        [rides.as_str()]
+    );
+    for who in [&carol, &dave, &erin] {
         assert!(for_you(&w, who).await.is_empty(), "{}", who.did);
     }
 

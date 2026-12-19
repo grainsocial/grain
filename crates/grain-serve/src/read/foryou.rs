@@ -1,6 +1,11 @@
 //! For You: galleries favorited by those who favorited what the viewer
 //! did, ranked with spacecowboy17's weights; and where the viewer has favorited nothing
-//! anyone else has, the month's most favorited.
+//! anyone else has, or those who did favorited nothing more, the month's
+//! galleries by their favorites and how new they are ([`cold_score`]).
+//!
+//! The viewer's own galleries are in neither, but the first page opens
+//! with the newest for an hour after they post it ([`own`]), so that they
+//! see it go up.
 //!
 //! The galleries in the spaces of the private accounts the viewer sees
 //! are ranked with the public ones by the same weights, from their
@@ -47,6 +52,8 @@ const COLIKERS: usize = 1000;
 const PAGE: usize = 50;
 /// How long the cold start looks back.
 const MONTH_MICROS: u64 = 30 * 24 * 60 * 60 * 1_000_000;
+/// How long the viewer's newest gallery opens the first page.
+const OWN_MICROS: u64 = 60 * 60 * 1_000_000;
 /// How long a viewer's ranking is kept.
 const KEPT: Duration = Duration::from_secs(60);
 /// The most viewers' rankings kept at once, each a few thousand URIs.
@@ -85,17 +92,38 @@ pub fn shown_sql() -> String {
     )
 }
 
-/// The most favorited galleries since `?2` that the viewer `?1` did not
-/// post, the latest first among those as favorited: each with how many
-/// favorited it and when it was posted.
+/// SQL of a gallery's score in the cold start: its favorites (`favorited`,
+/// how many) and one, over its age in days (since `at`) and one. So one
+/// posted today that no one favorited yet stands with one of nine days ago
+/// that nine did, and what is new shows without a favorite to its name.
+pub(super) fn cold_score(favorited: &str, at: &str) -> String {
+    let days = format!("julianday('now') - julianday({at})");
+    format!("(({favorited}) + 1.0) / (1.0 + max(coalesce({days}, 0), 0))")
+}
+
+/// The galleries since `?2` that the viewer `?1` did not post, the best
+/// [`cold_score`] first, the latest first among those that score the same:
+/// each with its score and when it was posted.
 pub fn cold_sql() -> String {
     format!(
-        "SELECT g.uri, (SELECT count(*) FROM favorite f WHERE f.subject = g.uri) AS favorited,
-           g.sort_at
+        "SELECT g.uri, {} AS cold_score, g.sort_at
          FROM gallery g
          WHERE g.did != ?1 AND g.sort_at > ?2 AND {}
-         ORDER BY favorited DESC, g.sort_at DESC, g.uri LIMIT ?3 OFFSET ?4
-         -- sorts: gallery, those since ?2, a window of days, by how many favorited each",
+         ORDER BY cold_score DESC, g.sort_at DESC, g.uri LIMIT ?3 OFFSET ?4
+         -- sorts: gallery, those since ?2, a window of days, by how many favorited each and its age",
+        cold_score(
+            "SELECT count(*) FROM favorite f WHERE f.subject = g.uri",
+            "g.sort_at"
+        ),
+        seen("g")
+    )
+}
+
+/// When the viewer `?1` posted their newest gallery since `?2`, and which.
+pub fn own_sql() -> String {
+    format!(
+        "SELECT g.sort_at, g.uri FROM gallery g WHERE g.did = ?1 AND g.sort_at > ?2 AND {}
+         ORDER BY g.sort_at DESC LIMIT 1",
         seen("g")
     )
 }
@@ -135,7 +163,13 @@ impl Rankings {
 /// For You, for the viewer, from the offset `cursor` names.
 pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let viewer = r.signed_in()?;
-    let limit = p.limit().min(PAGE);
+    // What they just posted takes a place on the first page, and the
+    // cursor counts the rest alone.
+    let mine = match p.get("cursor") {
+        None => own(r, p, viewer)?,
+        Some(_) => None,
+    };
+    let limit = p.limit().min(PAGE).saturating_sub(mine.iter().len());
     let offset: usize = match p.get("cursor") {
         None => 0,
         Some(c) => c
@@ -169,7 +203,7 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
         }
         None => cold(r, viewer, limit, offset)?,
     };
-    let uris: Vec<&str> = uris.iter().map(String::as_str).collect();
+    let uris: Vec<&str> = mine.iter().chain(&uris).map(String::as_str).collect();
     let mut answer = json!({"items": r.galleries_anywhere_at(&uris)?});
     put(
         &mut answer,
@@ -177,6 +211,17 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
         more.then(|| (offset + limit).to_string()),
     );
     Ok(answer)
+}
+
+/// The viewer's newest gallery, public or in their own space, if they
+/// posted it in the last [`OWN_MICROS`].
+fn own(r: &Reader, p: &Params, viewer: &str) -> Result<Option<String>, Failure> {
+    let since = ago(OWN_MICROS);
+    let public: Vec<(String, String)> = r.all(&own_sql(), params![viewer, since])?;
+    let spaced = private::page(r, p, viewer, &private::Selection::all())?;
+    let spaced = spaced.into_iter().map(|(at, uri, _)| (at, uri));
+    let newest = public.into_iter().chain(spaced).max();
+    Ok(newest.filter(|(at, _)| *at > since).map(|(_, uri)| uri))
 }
 
 /// Which of `uris`, public galleries or in private accounts' spaces, the
@@ -197,8 +242,8 @@ fn visible(
 }
 
 /// The cold start's page from `offset`, and whether there is more: the
-/// month's most favorited galleries, those in the spaces of the private
-/// accounts the viewer sees among them.
+/// month's galleries by their [`cold_score`], those in the spaces of the
+/// private accounts the viewer sees among them.
 fn cold(
     r: &Reader,
     viewer: &str,
@@ -207,17 +252,17 @@ fn cold(
 ) -> rusqlite::Result<(Vec<String>, bool)> {
     let since = ago(MONTH_MICROS);
     let theirs = private::cold(r, viewer, &since)?;
-    let rows: Vec<(String, i64, String)> = if theirs.is_empty() {
+    let rows: Vec<(String, f64, String)> = if theirs.is_empty() {
         let bound = params![viewer, since, (limit + 1) as i64, offset as i64];
         r.all(&cold_sql(), bound)?
     } else {
         // Ranked with the public ones up to the page's end, as the SQL
         // ranks those.
         let bound = params![viewer, since, (offset + limit + 1) as i64, 0];
-        let mut rows: Vec<(String, i64, String)> = r.all(&cold_sql(), bound)?;
+        let mut rows: Vec<(String, f64, String)> = r.all(&cold_sql(), bound)?;
         rows.extend(theirs);
         rows.sort_by(|a, b| {
-            (b.1.cmp(&a.1))
+            (b.1.total_cmp(&a.1))
                 .then_with(|| b.2.cmp(&a.2))
                 .then_with(|| a.0.cmp(&b.0))
         });
@@ -237,7 +282,8 @@ fn latest_first(a: Option<f64>, b: Option<f64>) -> Ordering {
 }
 
 /// What there is to show the viewer, best first; none where no one else
-/// favorited what they did before them.
+/// favorited what they did before them, or those who did lead to nothing
+/// the viewer may see.
 fn ranked(r: &Reader, viewer: &str) -> rusqlite::Result<Option<Vec<String>>> {
     let mut seeds: Vec<(String, Option<f64>)> = r.all(SEEDS_SQL, params![viewer, SEEDS])?;
     // And theirs in the spaces they see, the latest of both.
@@ -330,6 +376,9 @@ fn ranked(r: &Reader, viewer: &str) -> rusqlite::Result<Option<Vec<String>>> {
             (uri, score)
         })
         .collect();
+    if scored.is_empty() {
+        return Ok(None);
+    }
     scored.sort_by(|a, b| b.1.total_cmp(&a.1));
     Ok(Some(
         scored.into_iter().map(|(u, _)| u.to_string()).collect(),
@@ -345,6 +394,7 @@ pub fn queries() -> Vec<String> {
         PATHS_SQL.into(),
         shown_sql(),
         cold_sql(),
+        own_sql(),
     ]
 }
 

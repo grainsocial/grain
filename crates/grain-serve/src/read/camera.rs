@@ -40,7 +40,7 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
         false => rows(r, p, &filtered_sql(FILTER), vec![listed_param(&raws)])?,
     };
     let select = |account: &str| super::private::shot_with(r, account, &target);
-    super::private::merged(r, p, public, true, select)
+    super::private::merged(r, p, public, select)
 }
 
 /// How many cameras `getCameras` lists.

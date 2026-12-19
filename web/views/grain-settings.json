@@ -79,22 +79,16 @@
 														},
 														[
 															{
-																"id": "recent",
-																"label": "Recent",
+																"id": "foryou",
+																"label": "For You",
 																"type": "feed",
-																"path": "/feeds/recent"
+																"path": "/feeds/for-you"
 															},
 															{
 																"id": "following",
 																"label": "Following",
 																"type": "feed",
 																"path": "/feeds/following"
-															},
-															{
-																"id": "foryou",
-																"label": "For You",
-																"type": "feed",
-																"path": "/feeds/for-you"
 															}
 														]
 													]
@@ -134,22 +128,16 @@
 														},
 														[
 															{
-																"id": "recent",
-																"label": "Recent",
+																"id": "foryou",
+																"label": "For You",
 																"type": "feed",
-																"path": "/feeds/recent"
+																"path": "/feeds/for-you"
 															},
 															{
 																"id": "following",
 																"label": "Following",
 																"type": "feed",
 																"path": "/feeds/following"
-															},
-															{
-																"id": "foryou",
-																"label": "For You",
-																"type": "feed",
-																"path": "/feeds/for-you"
 															}
 														]
 													]
@@ -188,22 +176,16 @@
 														},
 														[
 															{
-																"id": "recent",
-																"label": "Recent",
+																"id": "foryou",
+																"label": "For You",
 																"type": "feed",
-																"path": "/feeds/recent"
+																"path": "/feeds/for-you"
 															},
 															{
 																"id": "following",
 																"label": "Following",
 																"type": "feed",
 																"path": "/feeds/following"
-															},
-															{
-																"id": "foryou",
-																"label": "For You",
-																"type": "feed",
-																"path": "/feeds/for-you"
 															}
 														]
 													]
@@ -628,12 +610,12 @@
 										"style": "rows",
 										"items": [
 											{
-												"id": "recent",
+												"id": "foryou",
 												"label": {
-													"$w": "settings.list.items.recent.label"
+													"$w": "settings.list.items.forYou.label"
 												},
 												"type": "feed",
-												"path": "/feeds/recent"
+												"path": "/feeds/for-you"
 											},
 											{
 												"id": "following",
@@ -642,14 +624,6 @@
 												},
 												"type": "feed",
 												"path": "/feeds/following"
-											},
-											{
-												"id": "foryou",
-												"label": {
-													"$w": "settings.list.items.forYou.label"
-												},
-												"type": "feed",
-												"path": "/feeds/for-you"
 											}
 										]
 									},
@@ -659,6 +633,128 @@
 											"props": {
 												"part": "#pinnedFeed"
 											}
+										}
+									]
+								},
+								{
+									"component": "List",
+									"props": {
+										"title": {
+											"$w": "settings.feeds.title"
+										},
+										"style": "rows",
+										"items": [
+											{
+												"id": "recent",
+												"label": {
+													"$w": "settings.list.items.recent.label"
+												},
+												"type": "feed",
+												"path": "/feeds/recent",
+												"open": {
+													"query": "social.grain.feed.getFeed",
+													"params": {
+														"feed": "at://did:web:grain.social/social.grain.feed.generator/recent"
+													},
+													"root": true
+												}
+											}
+										]
+									},
+									"children": [
+										{
+											"component": "Row",
+											"props": {
+												"gap": "sm",
+												"align": "center"
+											},
+											"children": [
+												{
+													"component": "Stack",
+													"props": {
+														"gap": "xs"
+													},
+													"children": [
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$": "label"
+																},
+																"style": "strong"
+															}
+														},
+														{
+															"component": "Text",
+															"props": {
+																"value": {
+																	"$w": "settings.feed.value"
+																},
+																"style": "muted"
+															}
+														}
+													]
+												},
+												{
+													"component": "Action",
+													"props": {
+														"label": {
+															"$w": "settings.pin.label"
+														},
+														"icon": "pin",
+														"reload": true,
+														"call": {
+															"method": "social.grain.actor.setPreference",
+															"service": "did:web:grain.social#grain_appview",
+															"input": {
+																"preference": {
+																	"$type": "social.grain.actor.defs#pinnedFeedsPref",
+																	"items": {
+																		"$with": [
+																			{
+																				"$first": [
+																					{
+																						"$root": "response.preferences.@pinnedFeedsPref.items"
+																					},
+																					[
+																						{
+																							"id": "foryou",
+																							"label": "For You",
+																							"type": "feed",
+																							"path": "/feeds/for-you"
+																						},
+																						{
+																							"id": "following",
+																							"label": "Following",
+																							"type": "feed",
+																							"path": "/feeds/following"
+																						}
+																					]
+																				]
+																			},
+																			"id",
+																			{
+																				"id": {
+																					"$": "id"
+																				},
+																				"label": {
+																					"$": "label"
+																				},
+																				"type": {
+																					"$": "type"
+																				},
+																				"path": {
+																					"$": "path"
+																				}
+																			}
+																		]
+																	}
+																}
+															}
+														}
+													}
+												}
+											]
 										}
 									]
 								}

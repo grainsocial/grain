@@ -303,19 +303,18 @@ pub fn actor(r: &Reader, p: &Params, did: &str) -> Result<Value, Failure> {
 /// A page of a feed, the latest first, by one cursor across both:
 /// `public`, its public galleries (a [`super::feed::chronological`]
 /// page), and of each private account whose space the viewer sees and
-/// that they did not mute (their own too where `mine`), the galleries
-/// there `select` takes of it, where it takes any; none signed out, so
-/// that a page to no one is its public galleries alone.
+/// that they did not mute, their own among them, the galleries there
+/// `select` takes of it, where it takes any; none signed out, so that a
+/// page to no one is its public galleries alone.
 pub(super) fn merged(
     r: &Reader,
     p: &Params,
     public: Vec<(String, String, String)>,
-    mine: bool,
     select: impl Fn(&str) -> rusqlite::Result<Option<Selection>>,
 ) -> Result<Value, Failure> {
     let mut found = found_public(public);
     if let Some(viewer) = r.viewer {
-        let seen: Vec<(String,)> = r.all(&seen_sql(mine), [viewer])?;
+        let seen: Vec<(String,)> = r.all(&seen_sql(true), [viewer])?;
         for (account,) in seen {
             if let Some(selection) = select(&account)? {
                 found.extend(page(r, p, &account, &selection)?);
@@ -440,14 +439,15 @@ pub fn reached_sql() -> String {
 }
 
 /// `?1`'s galleries in its space made since `?2`, if the viewer `?3` sees
-/// it: each its URI, how many favorited it, and when it was made.
+/// it: each its URI, its score ([`super::foryou::cold_score`]), and when
+/// it was made.
 pub fn cold_sql() -> String {
     format!(
         "SELECT {}, {}, r.created_at FROM private_record r
          WHERE r.account = ?1 AND r.collection = '{GALLERY}' AND r.did = ?1
            AND r.created_at > ?2 AND {} AND {}",
         record_uri("r"),
-        favorited("r"),
+        super::foryou::cold_score(&favorited("r"), "r.created_at"),
         shown("r"),
         sees("?1", "?3"),
     )
@@ -540,12 +540,13 @@ pub(super) fn reached(
 
 /// For You's cold start in spaces: the galleries made since `since` in
 /// the spaces of the accounts but the viewer's own that they see and did
-/// not mute, each with how many favorited it there and when it was made.
+/// not mute, each with its score, by how many favorited it there, and when
+/// it was made.
 pub(super) fn cold(
     r: &Reader,
     viewer: &str,
     since: &str,
-) -> rusqlite::Result<Vec<(String, i64, String)>> {
+) -> rusqlite::Result<Vec<(String, f64, String)>> {
     let seen: Vec<(String,)> = r.all(&seen_sql(false), [viewer])?;
     let mut rows = Vec::new();
     for (account,) in seen {

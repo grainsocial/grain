@@ -166,11 +166,19 @@
 				"args": {
 					"method": "social.grain.feed.getFeed",
 					"params": {
+						"feed": "at://did:web:grain.social/social.grain.feed.generator/foryou"
+					}
+				}
+			},
+			"guest": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.feed.getFeed",
+					"params": {
 						"feed": "at://did:web:grain.social/social.grain.feed.generator/recent"
 					}
 				}
 			},
-			"guest": "call",
 			"first": {
 				"call": {
 					"name": "query",

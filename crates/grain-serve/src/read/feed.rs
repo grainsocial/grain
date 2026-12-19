@@ -242,7 +242,7 @@ pub fn run(
     select: impl Fn(&str) -> rusqlite::Result<Option<Selection>>,
 ) -> Result<Value, Failure> {
     let public = rows(r, p, sql, own)?;
-    super::private::merged(r, p, public, true, select)
+    super::private::merged(r, p, public, select)
 }
 
 fn text(s: impl Into<String>) -> Sql {
@@ -259,17 +259,16 @@ fn recent(r: &Reader, p: &Params) -> Result<Value, Failure> {
     run(r, p, &recent_sql(), vec![], Selection::all().each())
 }
 
-/// Following: the galleries of the accounts the viewer follows, and those
-/// in the spaces of the private accounts they see but their own
-/// ([`super::private::merged`]).
+/// Following: the galleries of the accounts the viewer follows and their
+/// own, and those in the spaces of the private accounts they see, theirs
+/// among them.
 pub fn following_sql() -> String {
-    filtered_sql("g.did IN (SELECT subject FROM follow WHERE did = ?1)")
+    filtered_sql("g.did IN (SELECT subject FROM follow WHERE did = ?1 UNION ALL SELECT ?1)")
 }
 
 fn following(r: &Reader, p: &Params) -> Result<Value, Failure> {
     r.signed_in()?;
-    let public = rows(r, p, &following_sql(), vec![])?;
-    super::private::merged(r, p, public, false, Selection::all().each())
+    run(r, p, &following_sql(), vec![], Selection::all().each())
 }
 
 /// Actor Galleries: the galleries of the account `?5`, by when it says
