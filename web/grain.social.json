@@ -1182,6 +1182,9 @@
 		"storyComposer": {
 			"description": "The new story composer: the camera, text and stickers, each photo its own story"
 		},
+		"storyVideoLibrary": {
+			"description": "Videos from the device in a story: the story composer's library, drop and paste take videos too, each trimmed to 15 seconds at most before it is added (with videoStories on too)"
+		},
 		"videoStories": {
 			"description": "Video stories: the story camera's shutter, held, records a clip of up to 15 seconds as a story (a clip posted plays for everyone)"
 		},

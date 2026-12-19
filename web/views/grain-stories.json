@@ -251,6 +251,7 @@
 														"maxSide": 2000,
 														"camera": true,
 														"video": { "maxSeconds": 15, "maxBytes": 25000000 },
+														"videoLibrary": { "$flag": "storyVideoLibrary" },
 														"exif": true,
 														"offer": {
 															"items": {
@@ -1425,6 +1426,7 @@
 												"maxSide": 2000,
 												"camera": true,
 												"video": { "maxSeconds": 15, "maxBytes": 25000000 },
+												"videoLibrary": { "$flag": "storyVideoLibrary" },
 												"exif": true,
 												"offer": {
 													"items": {
