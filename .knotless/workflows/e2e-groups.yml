@@ -12,7 +12,8 @@
 # tag or a preview's commit; each
 # is kept in /opt and built again only when its commit or version moves.
 # A flow that fails leaves its page among the check's outputs, as a
-# picture, beside what the servers said.
+# picture, beside what the servers said, with the pictures the flows take
+# for pulls to show (target/groups-e2e/shots, world.mjs's `shot`).
 image: rust:1.98
 runners: [runner.knotless.dev]
 on:
@@ -182,6 +183,9 @@ steps:
       if [ -n "${KNOTLESS_RUN_OUTPUTS:-}" ]; then
         for shot in target/groups-e2e/results/*/test-failed-*.png; do
           [ -f "$shot" ] && cp "$shot" "$KNOTLESS_RUN_OUTPUTS/$(basename "$(dirname "$shot")")-$(basename "$shot")"
+        done
+        for shot in target/groups-e2e/shots/*.png; do
+          [ -f "$shot" ] && cp "$shot" "$KNOTLESS_RUN_OUTPUTS/"
         done
       fi
       began=$(date +%s)

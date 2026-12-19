@@ -408,7 +408,9 @@ A grain change that needs a fix in HUD:
    file's `hud` and the Android shell at it, the `$schema`s and HUDKit at HUD's
    latest release, as a preview has no tag and no HUDKit. The pull's
    checks run against that preview: its binary, or one built from its
-   commit (`harness/hud-source.sh`).
+   commit (`harness/hud-source.sh`). With no checkout, push the
+   branch as `hud-version/<name>` too: its `hud-version` workflow prints
+   the recipe's diff to commit (`.knotless/workflows/hud-version.yml`).
 5. It may land on main and deploy on the preview, when the owner says a
    fix is needed fast. hud-grain runs that preview or newer first
    (hetzner-infra), else the deploy's `hud check` refuses the app and the

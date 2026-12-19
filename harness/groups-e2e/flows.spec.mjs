@@ -24,6 +24,7 @@ import {
 	posted,
 	profile,
 	reported,
+	shot,
 	until,
 	world,
 	xrpc
@@ -83,6 +84,42 @@ async function drawn(page, title) {
 		.poll(() => img.evaluate((i) => i.complete && i.naturalWidth > 0), { timeout: 30_000 })
 		.toBe(true);
 }
+
+// A person's profile, for a pull to show: carol's, who is in groups, as
+// herself and as another, at a desktop's width and a phone's, its ⋯ open
+// there; and a group's at a phone's.
+test("a person's profile: on a phone, their counts are beside their picture", async ({
+	browser
+}) => {
+	for (const who of ['carol', 'alice']) {
+		const page = await as(browser, who);
+		const counts = (p) => p.getByRole('main').getByText(/^followers?$/i);
+		await until(page, '/profile/carol.test', counts);
+		await shot(page, `profile-${who}-desktop-light`);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await until(page, '/profile/carol.test', counts);
+		await shot(page, `profile-${who}-phone-dark`);
+		const face = page.getByRole('main').getByRole('img', { name: 'carol.test' });
+		const picture = await face.filter({ visible: true }).first().boundingBox();
+		const count = await counts(page).filter({ visible: true }).first().boundingBox();
+		await more(page);
+		await expect(
+			page.getByText('Copy handle', { exact: true }).filter({ visible: true }).first()
+		).toBeVisible();
+		await shot(page, `profile-${who}-menu-phone-dark`);
+		if (who === 'alice') {
+			const riders = world.groups.find((g) => g.handle.startsWith('rainshadow-riders'));
+			await until(page, profile(riders), (p) => p.getByRole('main').getByText(/^members$/i));
+			await shot(page, 'profile-group-phone-dark');
+		}
+		// The page is the worker's, for its other flows too.
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.emulateMedia({ colorScheme: null });
+		expect(count.x).toBeGreaterThan(picture.x + picture.width);
+		expect(count.y).toBeLessThan(picture.y + picture.height + 16);
+	}
+});
 
 test("an open group, public: a member's gallery is public, on its page, and its card names it", async ({
 	browser

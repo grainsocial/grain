@@ -1,0 +1,26 @@
+# `just hud-version` where there is no checkout to run it in: it moves HUD's
+# version as the recipe does and prints the diff, for whoever asked to
+# commit to the branch. It pushes nothing and is given no secret. It runs
+# on a push to a hud-version/ branch, made from the branch to move and
+# deleted after, or where the owner asks for it:
+#
+#   knotless run rerun knotless://grain.social/grain --ref refs/heads/<branch> --workflow hud-version -e VERSION=next
+#
+# VERSION is the recipe's: next (the default), a preview or a release.
+image: node:25
+runners: [runner.knotless.dev]
+on:
+  push: { refs: [refs/heads/hud-version/*] }
+  asked: { refs: [refs/heads/*] }
+steps:
+  - name: just
+    run: npm install -g --no-audit --no-fund rust-just@1
+  # `toolchain` is set so that just does not ask rustup for it: the recipe
+  # runs no cargo.
+  - name: hud-version
+    run: just --set toolchain '' hud-version "${VERSION:-next}"
+  - name: diff
+    run: |
+      git config --global --add safe.directory "$PWD"
+      git status --short
+      git diff -U0

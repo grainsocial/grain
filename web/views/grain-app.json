@@ -280,68 +280,6 @@
 								{
 									"component": "Stack",
 									"props": {
-										"when": "joins.profile.yearInReview"
-									},
-									"children": [
-										{
-											"component": "Link",
-											"props": {
-												"label": {
-													"$w": "app.your.label",
-													"year": {
-														"$": "joins.profile.yearInReview.year"
-													},
-													"final": {
-														"$pick": [
-															{
-																"$": "joins.profile.yearInReview.final"
-															},
-															{
-																"true": {
-																	"$w": "app.your.label.final.true"
-																},
-																"false": {
-																	"$w": "app.your.label.final.false"
-																}
-															}
-														]
-													}
-												},
-												"open": {
-													"query": "social.grain.unspecced.getYearInReview",
-													"params": {
-														"actor": {
-															"$": "actor.did"
-														}
-													}
-												}
-											}
-										}
-									]
-								},
-								{
-									"component": "Stack",
-									"props": {
-										"unless": "joins.profile.group"
-									},
-									"children": [
-										{
-											"component": "Link",
-											"props": {
-												"label": {
-													"$w": "app.shareProfile.label"
-												},
-												"href": {
-													"$": "actor.handle"
-												},
-												"share": "https://grain.social/profile/"
-											}
-										}
-									]
-								},
-								{
-									"component": "Stack",
-									"props": {
 										"when": "joins.profile.group"
 									},
 									"children": [
@@ -356,76 +294,18 @@
 												},
 												"share": "https://grain.social/profile/"
 											}
-										}
-									]
-								},
-								{
-									"component": "Link",
-									"props": {
-										"label": {
-											"$w": "app.copyHandle.label"
-										},
-										"href": {
-											"$": "actor.handle"
-										},
-										"copy": "@"
-									}
-								},
-								{
-									"component": "Stack",
-									"props": {
-										"others": "actor.did"
-									},
-									"children": [
-										{
-											"component": "Stack",
-											"props": {
-												"when": "me",
-												"where": {
-													"joins.profile.messageMe.showButtonTo": {
-														"$is": "everyone"
-													}
-												}
-											},
-											"children": [
-												{
-													"component": "Link",
-													"props": {
-														"label": {
-															"$w": "app.messageGerm.label"
-														},
-														"href": {
-															"$": "joins.profile.messageMe.messageMeUrl"
-														},
-														"fragment": "actor.did"
-													}
-												}
-											]
 										},
 										{
-											"component": "Stack",
+											"component": "Link",
 											"props": {
-												"when": "joins.profile.viewer.followedBy",
-												"where": {
-													"joins.profile.messageMe.showButtonTo": {
-														"$is": "usersIFollow"
-													}
-												}
-											},
-											"children": [
-												{
-													"component": "Link",
-													"props": {
-														"label": {
-															"$w": "app.messageGerm.label"
-														},
-														"href": {
-															"$": "joins.profile.messageMe.messageMeUrl"
-														},
-														"fragment": "actor.did"
-													}
-												}
-											]
+												"label": {
+													"$w": "app.copyHandle.label"
+												},
+												"href": {
+													"$": "actor.handle"
+												},
+												"copy": "@"
+											}
 										}
 									]
 								},
@@ -463,192 +343,6 @@
 												},
 												"href": {
 													"$": "joins.profile.group.website"
-												}
-											}
-										}
-									]
-								},
-								{
-									"component": "Stack",
-									"props": {
-										"others": "actor.did",
-										"unless": "joins.profile.group"
-									},
-									"children": [
-										{
-											"component": "Stack",
-											"props": {
-												"unless": "joins.profile.viewer.muted"
-											},
-											"children": [
-												{
-													"component": "Action",
-													"props": {
-														"label": {
-															"$w": "app.mute.label"
-														},
-														"done": {
-															"$w": "app.mute.done"
-														},
-														"call": {
-															"method": "social.grain.graph.muteActor",
-															"service": "did:web:grain.social#grain_appview",
-															"input": {
-																"actor": {
-																	"$": "actor.did"
-																}
-															}
-														}
-													}
-												}
-											]
-										},
-										{
-											"component": "Stack",
-											"props": {
-												"when": "joins.profile.viewer.muted"
-											},
-											"children": [
-												{
-													"component": "Action",
-													"props": {
-														"label": {
-															"$w": "app.unmute.label"
-														},
-														"done": {
-															"$w": "app.unmute.done"
-														},
-														"call": {
-															"method": "social.grain.graph.unmuteActor",
-															"service": "did:web:grain.social#grain_appview",
-															"input": {
-																"actor": {
-																	"$": "actor.did"
-																}
-															}
-														}
-													}
-												}
-											]
-										},
-										{
-											"component": "Action",
-											"props": {
-												"label": {
-													"$w": "app.block.label"
-												},
-												"done": {
-													"$w": "app.block.done"
-												},
-												"tone": "danger",
-												"confirm": {
-													"$w": "app.block.confirm"
-												},
-												"create": {
-													"collection": "social.grain.graph.block",
-													"record": {
-														"subject": {
-															"$": "actor.did"
-														},
-														"createdAt": {
-															"$now": true
-														}
-													}
-												},
-												"existing": {
-													"$": "joins.profile.viewer.blocking"
-												}
-											}
-										},
-										{
-											"component": "Compose",
-											"props": {
-												"label": {
-													"$w": "app.report.label"
-												},
-												"title": {
-													"$w": "app.report.title"
-												},
-												"send": {
-													"$w": "app.report.send"
-												},
-												"fields": [
-													{
-														"name": "reasonType",
-														"kind": "choice",
-														"label": {
-															"$w": "common.report.why.label"
-														},
-														"required": true,
-														"options": [
-															{
-																"label": {
-																	"$w": "common.report.reason.spam"
-																},
-																"value": "com.atproto.moderation.defs#reasonSpam"
-															},
-															{
-																"label": {
-																	"$w": "common.report.reason.nudity"
-																},
-																"value": "social.grain.moderation.defs#reasonNudity"
-															},
-															{
-																"label": {
-																	"$w": "common.report.reason.sexual"
-																},
-																"value": "com.atproto.moderation.defs#reasonSexual"
-															},
-															{
-																"label": {
-																	"$w": "common.report.reason.rude"
-																},
-																"value": "com.atproto.moderation.defs#reasonRude"
-															},
-															{
-																"label": {
-																	"$w": "common.report.reason.misleading"
-																},
-																"value": "com.atproto.moderation.defs#reasonMisleading"
-															},
-															{
-																"label": {
-																	"$w": "common.report.reason.copyright"
-																},
-																"value": "social.grain.moderation.defs#reasonCopyright"
-															},
-															{
-																"label": {
-																	"$w": "common.report.reason.other"
-																},
-																"value": "com.atproto.moderation.defs#reasonOther"
-															}
-														]
-													},
-													{
-														"name": "reason",
-														"kind": "text",
-														"label": {
-															"$w": "common.report.anythingElse.label"
-														},
-														"placeholder": {
-															"$w": "common.report.anythingElse.placeholder"
-														},
-														"max": 2000
-													}
-												],
-												"call": {
-													"method": "com.atproto.moderation.createReport",
-													"service": "did:web:grain.social#grain_appview",
-													"input": {
-														"reasonType": "com.atproto.moderation.defs#reasonOther",
-														"subject": {
-															"$type": "com.atproto.admin.defs#repoRef",
-															"did": {
-																"$": "actor.did"
-															}
-														}
-													}
 												}
 											}
 										}
@@ -985,6 +679,7 @@
 							"component": "Split",
 							"props": {
 								"side": "start",
+								"beside": "first",
 								"aside": "md",
 								"main": "xl"
 							},
@@ -1204,6 +899,116 @@
 													]
 												},
 												{
+													"component": "Stack",
+													"props": {
+														"unless": "joins.profile.group"
+													},
+													"children": [
+														{
+															"component": "List",
+															"props": {
+																"style": "spread",
+																"items": [
+																	{
+																		"label": {
+																			"$w": "app.list.items.galleries.label",
+																			"n": {
+																				"$root": "joins.profile.galleryCount"
+																			}
+																		},
+																		"count": {
+																			"$root": "joins.profile.galleryCount"
+																		},
+																		"open": {
+																			"query": "social.grain.feed.getFeed",
+																			"params": {
+																				"feed": "at://did:web:grain.social/social.grain.feed.generator/actor",
+																				"actor": {
+																					"$root": "actor.did"
+																				}
+																			}
+																		}
+																	},
+																	{
+																		"label": {
+																			"$w": "app.list.items.followers.label",
+																			"n": {
+																				"$root": "joins.profile.followersCount"
+																			}
+																		},
+																		"count": {
+																			"$root": "joins.profile.followersCount"
+																		},
+																		"open": {
+																			"query": "social.grain.graph.getFollowers",
+																			"params": {
+																				"actor": {
+																					"$root": "actor.did"
+																				}
+																			}
+																		}
+																	},
+																	{
+																		"label": {
+																			"$w": "app.list.items.following.label",
+																			"n": {
+																				"$root": "joins.profile.followsCount"
+																			}
+																		},
+																		"count": {
+																			"$root": "joins.profile.followsCount"
+																		},
+																		"open": {
+																			"query": "social.grain.graph.getFollowing",
+																			"params": {
+																				"actor": {
+																					"$root": "actor.did"
+																				}
+																			}
+																		}
+																	}
+																]
+															},
+															"children": [
+																{
+																	"component": "Stack",
+																	"props": {
+																		"gap": "xs"
+																	},
+																	"children": [
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": "count"
+																				},
+																				"style": "strong"
+																			}
+																		},
+																		{
+																			"component": "Text",
+																			"props": {
+																				"value": {
+																					"$": "label"
+																				},
+																				"style": "muted"
+																			}
+																		}
+																	]
+																}
+															]
+														}
+													]
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"gap": "xs"
+											},
+											"children": [
+												{
 													"component": "RichText",
 													"props": {
 														"value": {
@@ -1405,6 +1210,7 @@
 															"component": "List",
 															"props": {
 																"style": "chips",
+																"scroll": true,
 																"items": {
 																	"$": "joins.profile.groups"
 																},
@@ -1475,108 +1281,6 @@
 													}
 												}
 											}
-										},
-										{
-											"component": "Stack",
-											"props": {
-												"unless": "joins.profile.group"
-											},
-											"children": [
-												{
-													"component": "List",
-													"props": {
-														"style": "spread",
-														"items": [
-															{
-																"label": {
-																	"$w": "app.list.items.galleries.label",
-																	"n": {
-																		"$root": "joins.profile.galleryCount"
-																	}
-																},
-																"count": {
-																	"$root": "joins.profile.galleryCount"
-																},
-																"open": {
-																	"query": "social.grain.feed.getFeed",
-																	"params": {
-																		"feed": "at://did:web:grain.social/social.grain.feed.generator/actor",
-																		"actor": {
-																			"$root": "actor.did"
-																		}
-																	}
-																}
-															},
-															{
-																"label": {
-																	"$w": "app.list.items.followers.label",
-																	"n": {
-																		"$root": "joins.profile.followersCount"
-																	}
-																},
-																"count": {
-																	"$root": "joins.profile.followersCount"
-																},
-																"open": {
-																	"query": "social.grain.graph.getFollowers",
-																	"params": {
-																		"actor": {
-																			"$root": "actor.did"
-																		}
-																	}
-																}
-															},
-															{
-																"label": {
-																	"$w": "app.list.items.following.label",
-																	"n": {
-																		"$root": "joins.profile.followsCount"
-																	}
-																},
-																"count": {
-																	"$root": "joins.profile.followsCount"
-																},
-																"open": {
-																	"query": "social.grain.graph.getFollowing",
-																	"params": {
-																		"actor": {
-																			"$root": "actor.did"
-																		}
-																	}
-																}
-															}
-														]
-													},
-													"children": [
-														{
-															"component": "Stack",
-															"props": {
-																"gap": "xs"
-															},
-															"children": [
-																{
-																	"component": "Text",
-																	"props": {
-																		"value": {
-																			"$": "count"
-																		},
-																		"style": "strong"
-																	}
-																},
-																{
-																	"component": "Text",
-																	"props": {
-																		"value": {
-																			"$": "label"
-																		},
-																		"style": "muted"
-																	}
-																}
-															]
-														}
-													]
-												}
-											]
 										},
 										{
 											"component": "Stack",
@@ -1983,6 +1687,20 @@
 																	}
 																}
 															]
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"unless": "joins.profile.group"
+															},
+															"children": [
+																{
+																	"component": "Use",
+																	"props": {
+																		"part": "#profileMenu"
+																	}
+																}
+															]
 														}
 													]
 												}
@@ -2174,6 +1892,21 @@
 																	"$": "actor.handle"
 																},
 																"share": "https://grain.social/profile/"
+															}
+														}
+													]
+												},
+												{
+													"component": "Stack",
+													"props": {
+														"mine": "actor.did",
+														"unless": "joins.profile.group"
+													},
+													"children": [
+														{
+															"component": "Use",
+															"props": {
+																"part": "#profileMenu"
 															}
 														}
 													]
@@ -3080,6 +2813,336 @@
 	},
 	"measure": "wide",
 	"parts": {
+		"profileMenu": {
+			"description": "A person's ⋯, last of the buttons under their bio; one's own has no Share profile, a button there already. A group's ⋯ is in the bar",
+			"layout": {
+				"component": "Menu",
+				"props": {
+					"label": {
+						"$w": "app.more.label"
+					}
+				},
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"when": "joins.profile.yearInReview"
+						},
+						"children": [
+							{
+								"component": "Link",
+								"props": {
+									"label": {
+										"$w": "app.your.label",
+										"year": {
+											"$": "joins.profile.yearInReview.year"
+										},
+										"final": {
+											"$pick": [
+												{
+													"$": "joins.profile.yearInReview.final"
+												},
+												{
+													"true": {
+														"$w": "app.your.label.final.true"
+													},
+													"false": {
+														"$w": "app.your.label.final.false"
+													}
+												}
+											]
+										}
+									},
+									"open": {
+										"query": "social.grain.unspecced.getYearInReview",
+										"params": {
+											"actor": {
+												"$": "actor.did"
+											}
+										}
+									}
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"others": "actor.did"
+						},
+						"children": [
+							{
+								"component": "Link",
+								"props": {
+									"label": {
+										"$w": "app.shareProfile.label"
+									},
+									"href": {
+										"$": "actor.handle"
+									},
+									"share": "https://grain.social/profile/"
+								}
+							}
+						]
+					},
+					{
+						"component": "Link",
+						"props": {
+							"label": {
+								"$w": "app.copyHandle.label"
+							},
+							"href": {
+								"$": "actor.handle"
+							},
+							"copy": "@"
+						}
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"others": "actor.did"
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"when": "me",
+									"where": {
+										"joins.profile.messageMe.showButtonTo": {
+											"$is": "everyone"
+										}
+									}
+								},
+								"children": [
+									{
+										"component": "Link",
+										"props": {
+											"label": {
+												"$w": "app.messageGerm.label"
+											},
+											"href": {
+												"$": "joins.profile.messageMe.messageMeUrl"
+											},
+											"fragment": "actor.did"
+										}
+									}
+								]
+							},
+							{
+								"component": "Stack",
+								"props": {
+									"when": "joins.profile.viewer.followedBy",
+									"where": {
+										"joins.profile.messageMe.showButtonTo": {
+											"$is": "usersIFollow"
+										}
+									}
+								},
+								"children": [
+									{
+										"component": "Link",
+										"props": {
+											"label": {
+												"$w": "app.messageGerm.label"
+											},
+											"href": {
+												"$": "joins.profile.messageMe.messageMeUrl"
+											},
+											"fragment": "actor.did"
+										}
+									}
+								]
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"others": "actor.did"
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"unless": "joins.profile.viewer.muted"
+								},
+								"children": [
+									{
+										"component": "Action",
+										"props": {
+											"label": {
+												"$w": "app.mute.label"
+											},
+											"done": {
+												"$w": "app.mute.done"
+											},
+											"call": {
+												"method": "social.grain.graph.muteActor",
+												"service": "did:web:grain.social#grain_appview",
+												"input": {
+													"actor": {
+														"$": "actor.did"
+													}
+												}
+											}
+										}
+									}
+								]
+							},
+							{
+								"component": "Stack",
+								"props": {
+									"when": "joins.profile.viewer.muted"
+								},
+								"children": [
+									{
+										"component": "Action",
+										"props": {
+											"label": {
+												"$w": "app.unmute.label"
+											},
+											"done": {
+												"$w": "app.unmute.done"
+											},
+											"call": {
+												"method": "social.grain.graph.unmuteActor",
+												"service": "did:web:grain.social#grain_appview",
+												"input": {
+													"actor": {
+														"$": "actor.did"
+													}
+												}
+											}
+										}
+									}
+								]
+							},
+							{
+								"component": "Action",
+								"props": {
+									"label": {
+										"$w": "app.block.label"
+									},
+									"done": {
+										"$w": "app.block.done"
+									},
+									"tone": "danger",
+									"confirm": {
+										"$w": "app.block.confirm"
+									},
+									"create": {
+										"collection": "social.grain.graph.block",
+										"record": {
+											"subject": {
+												"$": "actor.did"
+											},
+											"createdAt": {
+												"$now": true
+											}
+										}
+									},
+									"existing": {
+										"$": "joins.profile.viewer.blocking"
+									}
+								}
+							},
+							{
+								"component": "Compose",
+								"props": {
+									"label": {
+										"$w": "app.report.label"
+									},
+									"title": {
+										"$w": "app.report.title"
+									},
+									"send": {
+										"$w": "app.report.send"
+									},
+									"fields": [
+										{
+											"name": "reasonType",
+											"kind": "choice",
+											"label": {
+												"$w": "common.report.why.label"
+											},
+											"required": true,
+											"options": [
+												{
+													"label": {
+														"$w": "common.report.reason.spam"
+													},
+													"value": "com.atproto.moderation.defs#reasonSpam"
+												},
+												{
+													"label": {
+														"$w": "common.report.reason.nudity"
+													},
+													"value": "social.grain.moderation.defs#reasonNudity"
+												},
+												{
+													"label": {
+														"$w": "common.report.reason.sexual"
+													},
+													"value": "com.atproto.moderation.defs#reasonSexual"
+												},
+												{
+													"label": {
+														"$w": "common.report.reason.rude"
+													},
+													"value": "com.atproto.moderation.defs#reasonRude"
+												},
+												{
+													"label": {
+														"$w": "common.report.reason.misleading"
+													},
+													"value": "com.atproto.moderation.defs#reasonMisleading"
+												},
+												{
+													"label": {
+														"$w": "common.report.reason.copyright"
+													},
+													"value": "social.grain.moderation.defs#reasonCopyright"
+												},
+												{
+													"label": {
+														"$w": "common.report.reason.other"
+													},
+													"value": "com.atproto.moderation.defs#reasonOther"
+												}
+											]
+										},
+										{
+											"name": "reason",
+											"kind": "text",
+											"label": {
+												"$w": "common.report.anythingElse.label"
+											},
+											"placeholder": {
+												"$w": "common.report.anythingElse.placeholder"
+											},
+											"max": 2000
+										}
+									],
+									"call": {
+										"method": "com.atproto.moderation.createReport",
+										"service": "did:web:grain.social#grain_appview",
+										"input": {
+											"reasonType": "com.atproto.moderation.defs#reasonOther",
+											"subject": {
+												"$type": "com.atproto.admin.defs#repoRef",
+												"did": {
+													"$": "actor.did"
+												}
+											}
+										}
+									}
+								}
+							}
+						]
+					}
+				]
+			}
+		},
 		"messageButton": {
 			"description": "Message, opening one's conversation with the account, or a new one its first message starts: secondary, beside Follow in the profile's actions",
 			"layout": {

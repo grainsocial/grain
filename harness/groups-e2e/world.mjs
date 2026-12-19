@@ -165,6 +165,12 @@ export async function gone(page, path, seen, timeout = SYNC) {
 	}
 }
 
+/// A picture of `page` as it is, for a pull to show:
+/// `target/groups-e2e/shots/<name>.png`, which the check keeps among its
+/// outputs whether the flows pass or not.
+export const shot = (page, name) =>
+	page.screenshot({ path: join(root, 'target/groups-e2e/shots', `${name}.png`) });
+
 /// The gallery cards a page shows.
 export const galleries = (page) => page.locator('a[href*="/gallery/"]').filter({ visible: true });
 
