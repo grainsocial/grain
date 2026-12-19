@@ -439,6 +439,8 @@ its `space`, as a pool's does. Where they are read
     popularity; the month's most favorited, where the viewer has favorited
     nothing anyone else has, take in the spaces' galleries by their
     favorites there. Never the viewer's own, as with public galleries.
+    One the viewer saw (`feed.sendInteractions`, by its `at:space/` URI)
+    goes below those they have not, as a public one does.
     Only the followers the account approved can favorite in its space, so
     a private gallery is reached only through them, and its popularity
     counts theirs alone; there is no classifier score in For You to

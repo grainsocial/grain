@@ -131,6 +131,7 @@
             "social.grain.comment.getThread",
             "social.grain.feed.describeFeeds",
             "social.grain.feed.getFeed",
+            "social.grain.feed.sendInteractions",
             "social.grain.gallery.deleteGallery",
             "social.grain.gallery.getCameras",
             "social.grain.gallery.getCrossPost",

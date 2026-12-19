@@ -15,6 +15,12 @@
 //! favorites there its popularity. Only those the account approved can
 //! favorite it, so its favorites are its followers' alone.
 //!
+//! A gallery the viewer saw before goes down both, further each time they
+//! saw it, and never out ([`sighted`], [`crate::index::seen`]). What
+//! counts is what they saw before this visit began, at its first page,
+//! which the cursor names: so the pages after it stand in one order while
+//! what they see on the way is told.
+//!
 //! A ranking reads every favorite of up to a thousand co-favoriters, so it
 //! is kept a minute ([`Rankings`]): the pages after the first, and a page
 //! asked for again, read it rather than rank anew. Each page is held to
@@ -26,6 +32,7 @@ use super::private;
 use super::views::{ago, put};
 use super::{Params, Reader, list};
 use crate::xrpc::Failure;
+use grain::keys::{iso, now_micros};
 use rusqlite::params;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
@@ -41,6 +48,8 @@ const SMOOTHING: f64 = 0.5;
 const POPULARITY_PENALTY: f64 = 0.3;
 /// A co-favoriter's favorite counts for one over their favorites to this.
 const DIVISOR_POWER: f64 = 1.0;
+/// How many times a gallery's score halves each time the viewer saw it.
+const SIGHTED_HALVES: i64 = 2;
 /// How long, in days, after the viewer a co-favoriter may have favorited
 /// a gallery and still count as having got there first.
 const TIME_SHIFT_DAYS: f64 = 1.0;
@@ -79,6 +88,10 @@ pub const PATHS_SQL: &str = "SELECT did, subject, created_at, uri FROM favorite
        AND subject NOT IN (SELECT value FROM json_each(?2))
      ORDER BY created_at DESC, uri";
 
+/// How many times the viewer `?1` saw each gallery they saw before `?2`.
+pub const SIGHTINGS_SQL: &str = "SELECT subject, count(*) FROM gallery_seen
+     WHERE did = ?1 AND created_at < ?2 GROUP BY subject";
+
 /// Which of the galleries `?2` the viewer `?1` may see and did not post,
 /// each with how many hours old it is and how many favorited it: once a
 /// gallery, however many paths reach it.
@@ -96,24 +109,39 @@ pub fn shown_sql() -> String {
 /// how many) and one, over its age in days (since `at`) and one. So one
 /// posted today that no one favorited yet stands with one of nine days ago
 /// that nine did, and what is new shows without a favorite to its name.
-pub(super) fn cold_score(favorited: &str, at: &str) -> String {
+/// Halved [`SIGHTED_HALVES`] times for each of `sighted`, how many times
+/// the viewer saw it.
+pub(super) fn cold_score(favorited: &str, at: &str, sighted: &str) -> String {
     let days = format!("julianday('now') - julianday({at})");
-    format!("(({favorited}) + 1.0) / (1.0 + max(coalesce({days}, 0), 0))")
+    format!(
+        "(({favorited}) + 1.0) / (1.0 + max(coalesce({days}, 0), 0))
+           / (1 << min({SIGHTED_HALVES} * ({sighted}), 30))"
+    )
+}
+
+/// SQL of how many times `viewer` saw the gallery `uri` before `before`.
+pub(super) fn sighted(uri: &str, viewer: &str, before: &str) -> String {
+    format!(
+        "SELECT count(*) FROM gallery_seen gs
+         WHERE gs.did = {viewer} AND gs.subject = {uri} AND gs.created_at < {before}"
+    )
 }
 
 /// The galleries since `?2` that the viewer `?1` did not post, the best
 /// [`cold_score`] first, the latest first among those that score the same:
-/// each with its score and when it was posted.
+/// each with its score, by what they saw before `?3`, and when it was
+/// posted.
 pub fn cold_sql() -> String {
     format!(
         "SELECT g.uri, {} AS cold_score, g.sort_at
          FROM gallery g
          WHERE g.did != ?1 AND g.sort_at > ?2 AND {}
-         ORDER BY cold_score DESC, g.sort_at DESC, g.uri LIMIT ?3 OFFSET ?4
+         ORDER BY cold_score DESC, g.sort_at DESC, g.uri LIMIT ?4 OFFSET ?5
          -- sorts: gallery, those since ?2, a window of days, by how many favorited each and its age",
         cold_score(
             "SELECT count(*) FROM favorite f WHERE f.subject = g.uri",
-            "g.sort_at"
+            "g.sort_at",
+            &sighted("g.uri", "?1", "?3"),
         ),
         seen("g")
     )
@@ -128,8 +156,9 @@ pub fn own_sql() -> String {
     )
 }
 
-/// A ranking, best first, and when it was made.
-type Made = (Instant, Arc<[String]>);
+/// A ranking, best first, when it was made, and when the visit it was made
+/// for began, in microseconds.
+type Made = (Instant, u64, Arc<[String]>);
 
 /// Each viewer's ranking made lately, kept [`KEPT`]; past [`KEEP`] the
 /// oldest is dropped.
@@ -139,28 +168,47 @@ pub struct Rankings {
 }
 
 impl Rankings {
-    /// `viewer`'s ranking, if one was made less than [`KEPT`] before `now`.
-    fn get(&self, viewer: &str, now: Instant) -> Option<Arc<[String]>> {
+    /// `viewer`'s ranking, and when its visit began, if one was made less
+    /// than [`KEPT`] before `now`: for the visit that began at `visit`,
+    /// where one is named.
+    fn get(&self, viewer: &str, visit: Option<u64>, now: Instant) -> Option<(u64, Arc<[String]>)> {
         let kept = self.kept.lock().unwrap();
-        let (at, ranked) = kept.get(viewer)?;
-        (now.duration_since(*at) < KEPT).then(|| ranked.clone())
+        let (at, began, ranked) = kept.get(viewer)?;
+        let same = visit.is_none_or(|v| v == *began);
+        (same && now.duration_since(*at) < KEPT).then(|| (*began, ranked.clone()))
     }
 
-    /// Keeps `ranked` as `viewer`'s, made at `now`.
-    fn put(&self, viewer: &str, ranked: Arc<[String]>, now: Instant) {
+    /// Keeps `ranked` as `viewer`'s, made at `now` for the visit that began
+    /// at `visit`.
+    fn put(&self, viewer: &str, visit: u64, ranked: Arc<[String]>, now: Instant) {
         let mut kept = self.kept.lock().unwrap();
-        kept.retain(|_, (at, _)| now.duration_since(*at) < KEPT);
+        kept.retain(|_, (at, _, _)| now.duration_since(*at) < KEPT);
         if kept.len() >= KEEP && !kept.contains_key(viewer) {
-            let oldest = kept.iter().min_by_key(|(_, (at, _))| *at);
+            let oldest = kept.iter().min_by_key(|(_, (at, _, _))| *at);
             if let Some(oldest) = oldest.map(|(v, _)| v.clone()) {
                 kept.remove(&oldest);
             }
         }
-        kept.insert(viewer.to_string(), (now, ranked));
+        kept.insert(viewer.to_string(), (now, visit, ranked));
     }
 }
 
-/// For You, for the viewer, from the offset `cursor` names.
+/// What `cursor` names, `<offset>.<visit>`: the offset a page starts at,
+/// and when the visit it is a page of began, in microseconds, none later
+/// than now. One with an offset alone, as they were once written, names no
+/// visit. None for one malformed.
+fn placed(cursor: Option<&str>) -> Option<(usize, Option<u64>)> {
+    let Some(cursor) = cursor else {
+        return Some((0, None));
+    };
+    let (offset, visit) = match cursor.split_once('.') {
+        Some((offset, visit)) => (offset, Some(visit.parse::<u64>().ok()?.min(now_micros()))),
+        None => (cursor, None),
+    };
+    Some((offset.parse().ok()?, visit))
+}
+
+/// For You, for the viewer, from where `cursor` names.
 pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let viewer = r.signed_in()?;
     // What they just posted takes a place on the first page, and the
@@ -170,21 +218,18 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
         Some(_) => None,
     };
     let limit = p.limit().min(PAGE).saturating_sub(mine.iter().len());
-    let offset: usize = match p.get("cursor") {
-        None => 0,
-        Some(c) => c
-            .parse()
-            .map_err(|_| Failure::invalid("malformed cursor"))?,
-    };
+    let malformed = || Failure::invalid("malformed cursor");
+    let (offset, visit) = placed(p.get("cursor")).ok_or_else(malformed)?;
     let now = Instant::now();
-    let ranked = match r.rankings.get(viewer, now) {
-        Some(ranked) => Some(ranked),
+    let (visit, ranked) = match r.rankings.get(viewer, visit, now) {
+        Some((visit, ranked)) => (visit, Some(ranked)),
         None => {
-            let ranked = ranked(r, viewer)?.map(Arc::<[String]>::from);
+            let visit = visit.unwrap_or_else(now_micros);
+            let ranked = ranked(r, viewer, &iso(visit))?.map(Arc::<[String]>::from);
             if let Some(ranked) = &ranked {
-                r.rankings.put(viewer, ranked.clone(), now);
+                r.rankings.put(viewer, visit, ranked.clone(), now);
             }
-            ranked
+            (visit, ranked)
         }
     };
     let (uris, more): (Vec<String>, bool) = match ranked {
@@ -201,14 +246,14 @@ pub fn feed(r: &Reader, p: &Params) -> Result<Value, Failure> {
             let page = page.into_iter().filter(|u| shown.contains_key(*u));
             (page.map(str::to_string).collect(), more)
         }
-        None => cold(r, viewer, limit, offset)?,
+        None => cold(r, viewer, &iso(visit), limit, offset)?,
     };
     let uris: Vec<&str> = mine.iter().chain(&uris).map(String::as_str).collect();
     let mut answer = json!({"items": r.galleries_anywhere_at(&uris)?});
     put(
         &mut answer,
         "cursor",
-        more.then(|| (offset + limit).to_string()),
+        more.then(|| format!("{}.{visit}", offset + limit)),
     );
     Ok(answer)
 }
@@ -242,23 +287,25 @@ fn visible(
 }
 
 /// The cold start's page from `offset`, and whether there is more: the
-/// month's galleries by their [`cold_score`], those in the spaces of the
-/// private accounts the viewer sees among them.
+/// month's galleries by their [`cold_score`], by what the viewer saw before
+/// `before`, those in the spaces of the private accounts they see among
+/// them.
 fn cold(
     r: &Reader,
     viewer: &str,
+    before: &str,
     limit: usize,
     offset: usize,
 ) -> rusqlite::Result<(Vec<String>, bool)> {
     let since = ago(MONTH_MICROS);
-    let theirs = private::cold(r, viewer, &since)?;
+    let theirs = private::cold(r, viewer, &since, before)?;
     let rows: Vec<(String, f64, String)> = if theirs.is_empty() {
-        let bound = params![viewer, since, (limit + 1) as i64, offset as i64];
+        let bound = params![viewer, since, before, (limit + 1) as i64, offset as i64];
         r.all(&cold_sql(), bound)?
     } else {
         // Ranked with the public ones up to the page's end, as the SQL
         // ranks those.
-        let bound = params![viewer, since, (offset + limit + 1) as i64, 0];
+        let bound = params![viewer, since, before, (offset + limit + 1) as i64, 0];
         let mut rows: Vec<(String, f64, String)> = r.all(&cold_sql(), bound)?;
         rows.extend(theirs);
         rows.sort_by(|a, b| {
@@ -283,8 +330,8 @@ fn latest_first(a: Option<f64>, b: Option<f64>) -> Ordering {
 
 /// What there is to show the viewer, best first; none where no one else
 /// favorited what they did before them, or those who did lead to nothing
-/// the viewer may see.
-fn ranked(r: &Reader, viewer: &str) -> rusqlite::Result<Option<Vec<String>>> {
+/// the viewer may see. What they saw before `before` goes down it.
+fn ranked(r: &Reader, viewer: &str, before: &str) -> rusqlite::Result<Option<Vec<String>>> {
     let mut seeds: Vec<(String, Option<f64>)> = r.all(SEEDS_SQL, params![viewer, SEEDS])?;
     // And theirs in the spaces they see, the latest of both.
     let theirs = private::seeds(r, viewer, SEEDS)?;
@@ -350,6 +397,9 @@ fn ranked(r: &Reader, viewer: &str) -> rusqlite::Result<Option<Vec<String>>> {
         *likes.entry(did).or_default() += n;
     }
 
+    let sighted: Vec<(String, i64)> = r.all(SIGHTINGS_SQL, params![viewer, before])?;
+    let sighted: HashMap<String, i64> = sighted.into_iter().collect();
+
     // Each gallery's score and paths, in the order first reached.
     let mut order: Vec<&str> = Vec::new();
     let mut scores: HashMap<&str, (f64, f64)> = HashMap::new();
@@ -371,8 +421,10 @@ fn ranked(r: &Reader, viewer: &str) -> rusqlite::Result<Option<Vec<String>>> {
             let (score, paths) = scores[uri];
             let (age, popularity) = shown[uri];
             let decay = 0.5f64.powf(age.unwrap_or(f64::INFINITY) / HALF_LIFE_HOURS);
+            let halves = SIGHTED_HALVES * sighted.get(uri).copied().unwrap_or_default();
             let score = score * paths.powf(SMOOTHING) * decay
-                / (popularity.max(1) as f64).powf(POPULARITY_PENALTY);
+                / (popularity.max(1) as f64).powf(POPULARITY_PENALTY)
+                / (halves as f64).exp2();
             (uri, score)
         })
         .collect();
@@ -392,6 +444,7 @@ pub fn queries() -> Vec<String> {
         COLIKERS_SQL.into(),
         LIKES_SQL.into(),
         PATHS_SQL.into(),
+        SIGHTINGS_SQL.into(),
         shown_sql(),
         cold_sql(),
         own_sql(),
@@ -406,16 +459,43 @@ mod tests {
         Arc::from(vec![uri.to_string()])
     }
 
+    /// `viewer`'s ranking kept at `now`, whatever its visit.
+    fn kept(rankings: &Rankings, viewer: &str, now: Instant) -> Option<Arc<[String]>> {
+        rankings.get(viewer, None, now).map(|(_, ranked)| ranked)
+    }
+
+    #[test]
+    fn a_cursor_names_an_offset_and_a_visit() {
+        assert_eq!(placed(None), Some((0, None)));
+        assert_eq!(placed(Some("30")), Some((30, None)));
+        assert_eq!(placed(Some("30.1700")), Some((30, Some(1700))));
+        let (_, later) = placed(Some(&format!("30.{}", u64::MAX))).unwrap();
+        assert!(later.unwrap() <= now_micros());
+        for wrong in ["", "x", "30.", "30.x", ".1700", "-1.1700"] {
+            assert_eq!(placed(Some(wrong)), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_ranking_is_kept_for_its_visit() {
+        let rankings = Rankings::default();
+        let at = Instant::now();
+        rankings.put("did:plc:a", 7, ranking("at://g/1"), at);
+        assert_eq!(rankings.get("did:plc:a", None, at).unwrap().0, 7);
+        assert!(rankings.get("did:plc:a", Some(7), at).is_some());
+        assert!(rankings.get("did:plc:a", Some(8), at).is_none());
+    }
+
     #[test]
     fn a_ranking_is_kept_a_minute() {
         let rankings = Rankings::default();
         let at = Instant::now();
-        assert!(rankings.get("did:plc:a", at).is_none());
-        rankings.put("did:plc:a", ranking("at://g/1"), at);
-        let kept = rankings.get("did:plc:a", at + KEPT - Duration::from_secs(1));
-        assert_eq!(kept.as_deref(), Some(&["at://g/1".to_string()][..]));
-        assert!(rankings.get("did:plc:b", at).is_none());
-        assert!(rankings.get("did:plc:a", at + KEPT).is_none());
+        assert!(kept(&rankings, "did:plc:a", at).is_none());
+        rankings.put("did:plc:a", 0, ranking("at://g/1"), at);
+        let found = kept(&rankings, "did:plc:a", at + KEPT - Duration::from_secs(1));
+        assert_eq!(found.as_deref(), Some(&["at://g/1".to_string()][..]));
+        assert!(kept(&rankings, "did:plc:b", at).is_none());
+        assert!(kept(&rankings, "did:plc:a", at + KEPT).is_none());
     }
 
     #[test]
@@ -426,22 +506,23 @@ mod tests {
             let viewer = format!("did:plc:{i}");
             rankings.put(
                 &viewer,
+                0,
                 ranking("at://g/1"),
                 at + Duration::from_millis(i as u64),
             );
         }
         let later = at + Duration::from_secs(1);
         // Made again, one already kept takes its own place.
-        rankings.put("did:plc:1", ranking("at://g/2"), later);
-        assert!(rankings.get("did:plc:0", later).is_some());
-        rankings.put("did:plc:new", ranking("at://g/3"), later);
-        assert!(rankings.get("did:plc:0", later).is_none());
-        assert!(rankings.get("did:plc:new", later).is_some());
-        assert_eq!(rankings.get("did:plc:1", later).unwrap()[0], "at://g/2");
+        rankings.put("did:plc:1", 0, ranking("at://g/2"), later);
+        assert!(kept(&rankings, "did:plc:0", later).is_some());
+        rankings.put("did:plc:new", 0, ranking("at://g/3"), later);
+        assert!(kept(&rankings, "did:plc:0", later).is_none());
+        assert!(kept(&rankings, "did:plc:new", later).is_some());
+        assert_eq!(kept(&rankings, "did:plc:1", later).unwrap()[0], "at://g/2");
         // Those past their minute go before any is dropped for room: all
         // but the two made a second later.
         let gone = at + KEPT + Duration::from_millis(500);
-        rankings.put("did:plc:last", ranking("at://g/4"), gone);
+        rankings.put("did:plc:last", 0, ranking("at://g/4"), gone);
         assert_eq!(rankings.kept.lock().unwrap().len(), 3);
     }
 }

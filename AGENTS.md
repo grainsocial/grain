@@ -552,6 +552,8 @@ names, which signs the admissions it vouches for people to start groups
 with: change it and those signed in the last thirty minutes fail),
 `push_token`, `preference`, `notification_pref`,
 `notification_seen`, `label`, `mute`, `report`, `story_view`,
+`gallery_seen` (the galleries each account saw in its feeds, thirty days:
+lose it and For You shows them again as unseen),
 `space_support`, `group_session` (each group's session an admin of it gave
 Grain at its host: lose it and the group is not connected until an admin
 connects it again), `group_notice` (what a read of a group found it did to

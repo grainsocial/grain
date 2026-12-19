@@ -1,4 +1,4 @@
-_Last Updated: December 16, 2026_
+_Last Updated: December 19, 2026_
 
 ## Who this covers
 
@@ -53,6 +53,7 @@ Grain doesn't yet let you delete a conversation, and deleting your account doesn
 - **Settings:** your pinned feeds, theme, defaults for new uploads, notification settings, and the announcements and invites you dismissed.
 - **Mutes:** the accounts and groups you muted.
 - **Story views:** which stories you watched, kept for a week.
+- **Galleries seen:** which galleries you saw in your feeds, and when, kept for 30 days, so that For You can show you new ones first. No one else on Grain sees this, including the photographer.
 - **Notifications:** when you last read them.
 - **Messages:** a copy of each conversation Grain can read, and when you last read each (see Messages).
 - **Push:** the device token and platform for each device you turn notifications on for (see Notifications below).

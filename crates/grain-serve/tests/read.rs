@@ -1867,6 +1867,13 @@ impl World {
     }
 }
 
+/// The offset a page of For You's cursor names, before when its visit
+/// began.
+fn offset(body: &Value) -> Option<&str> {
+    let (offset, _) = body["cursor"].as_str()?.split_once('.')?;
+    Some(offset)
+}
+
 #[tokio::test]
 async fn for_you_follows_who_favorited_what_the_viewer_did() {
     let w = world().await;
@@ -1897,7 +1904,7 @@ async fn for_you_follows_who_favorited_what_the_viewer_did() {
     has(&body, &[&two_paths, &one_path]);
     let body = w.feed_as("foryou", "limit=1").await;
     has(&body, &[&two_paths]);
-    assert_eq!(body["cursor"], "1");
+    assert_eq!(offset(&body), Some("1"));
     let body = w.feed_as("foryou", "limit=1&cursor=1").await;
     has(&body, &[&one_path]);
     assert!(body.get("cursor").is_none());
@@ -1930,7 +1937,7 @@ async fn for_you_starts_cold_from_the_months_favorites() {
     // It takes a place on the first page, and is on no other.
     let body = w.feed_as("foryou", "limit=2").await;
     has(&body, &[&mine, &liked]);
-    assert_eq!(body["cursor"], "1");
+    assert_eq!(offset(&body), Some("1"));
     let body = w.feed_as("foryou", "limit=2&cursor=1").await;
     has(&body, &[&newer, &older]);
     assert!(body.get("cursor").is_none());
@@ -1994,6 +2001,110 @@ async fn for_you_keeps_its_ranking_a_minute_but_not_past_a_block() {
     let body = w.feed_as("foryou", "").await;
     has(&body, &[&carols]);
     assert!(body.get("cursor").is_none());
+}
+
+const INTERACTIONS: &str = "/xrpc/social.grain.feed.sendInteractions";
+
+impl World {
+    /// The viewer's call of `sendInteractions` with `input`.
+    async fn interact(&self, input: &Value) -> (u16, Value) {
+        let nsid = &INTERACTIONS["/xrpc/".len()..];
+        let token = self.me.service_token(&self.ctx, AUD, nsid, None).await;
+        let token = token.unwrap();
+        self.served.post_as(INTERACTIONS, &token, input).await
+    }
+}
+
+/// What a client sends of `event` of each of `items` in For You.
+fn interactions(event: &str, items: &[&str]) -> Value {
+    let event = format!("app.bsky.feed.defs#{event}");
+    let each = |item: &&str| json!({"item": item, "event": event, "reqId": "r"});
+    let interactions: Vec<Value> = items.iter().map(each).collect();
+    let feed = format!("at://{AUD}/social.grain.feed.generator/foryou");
+    json!({"feed": feed, "interactions": interactions})
+}
+
+#[tokio::test]
+async fn for_you_puts_what_was_seen_before_a_visit_below_the_rest() {
+    let w = world().await;
+    let me = w.did.clone();
+    let liked = w.lately(ALICE, "g1", 3600);
+    let newer = w.lately(BOB, "g2", 60);
+    let older = w.lately(BOB, "g3", 7200);
+    let own = w.lately(&me, "g4", 7200);
+    w.favorite(BOB, "f1", &liked, NOW);
+    w.favorite(CAROL, "f1", &liked, NOW);
+
+    let first = w.feed_as("foryou", "limit=1").await;
+    has(&first, &[&liked]);
+    let gone = format!("at://{ALICE}/social.grain.gallery/gone");
+    let saw = interactions("interactionSeen", &[&liked, &own, &gone]);
+    assert_eq!(w.interact(&saw).await, (200, json!({})));
+    // Opened, which says nothing For You goes by.
+    let opened = interactions("clickthroughItem", &[&newer]);
+    assert_eq!(w.interact(&opened).await, (200, json!({})));
+    let kept: i64 = w.index.read(|db| {
+        let sql = "SELECT count(*) FROM gallery_seen WHERE did = ?1";
+        db.query_row(sql, [&me], |r| r.get(0)).unwrap()
+    });
+    assert_eq!(kept, 1, "not the viewer's own, nor one not held");
+
+    // This visit goes on as it began, skipping nothing.
+    let cursor = first["cursor"].as_str().unwrap();
+    let next = w
+        .feed_as("foryou", &format!("limit=2&cursor={cursor}"))
+        .await;
+    has(&next, &[&newer, &older]);
+    // The next finds what was seen last, and there still.
+    let body = w.feed_as("foryou", "").await;
+    has(&body, &[&newer, &older, &liked]);
+}
+
+#[tokio::test]
+async fn for_you_ranks_what_was_seen_below_the_rest() {
+    let w = world().await;
+    let me = w.did.clone();
+    let seed = w.lately(ALICE, "g1", 3600);
+    let alices = w.lately(ALICE, "g2", 3600);
+    let carols = w.lately(CAROL, "g3", 7200);
+    w.favorite(&me, "f1", &seed, &before(30));
+    w.favorite(BOB, "f1", &seed, &before(10));
+    w.favorite(BOB, "f2", &alices, &before(11));
+    w.favorite(BOB, "f3", &carols, &before(12));
+    // Unseen, the newer is first; seen a day ago, it is last.
+    let yesterday = grain::keys::now_micros() - 24 * 3600 * 1_000_000;
+    w.index
+        .mark_seen(&me, &[alices.as_str()], yesterday)
+        .unwrap();
+    has(&w.feed_as("foryou", "").await, &[&carols, &alices]);
+}
+
+#[tokio::test]
+async fn interactions_are_the_viewers_and_held_to_their_lexicon() {
+    let w = world().await;
+    let one = format!("at://{ALICE}/social.grain.gallery/g1");
+    let good = interactions("interactionSeen", &[&one]);
+    let mut nowhere = good.clone();
+    nowhere["feed"] = "foryou".into();
+    for wrong in [
+        interactions("interactionSeen", &[]),
+        interactions("interactionSeen", &[one.as_str(); 101]),
+        interactions("interactionSeen", &["not a uri"]),
+        nowhere,
+        json!({}),
+    ] {
+        let (status, said) = w.interact(&wrong).await;
+        assert_eq!(
+            (status, said["error"].as_str()),
+            (400, Some("InvalidRequest")),
+            "{said}"
+        );
+    }
+    let (status, said) = w.served.post(INTERACTIONS, &good).await;
+    assert_eq!(
+        (status, said["error"].as_str()),
+        (401, Some("AuthenticationRequired"))
+    );
 }
 
 impl World {

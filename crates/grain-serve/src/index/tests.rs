@@ -529,7 +529,8 @@ fn migrations() {
 fn pins_saved_with_recent_first_by_default_start_with_for_you() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("index.db");
-    let before = &schema::MIGRATIONS[..schema::MIGRATIONS.len() - 1];
+    // The index as V51 left it: V52 is the step that moves the pins.
+    let before = &schema::MIGRATIONS[..51];
     drop(Index::with(Connection::open(&path).unwrap(), before).unwrap());
     let pin = |id: &str| format!(r#"{{"id":"{id}","label":"{id}","type":"feed"}}"#);
     let pins = |ids: &[&str]| {
@@ -649,6 +650,7 @@ fn the_queries_still_to_port_read_by_index() {
         "SELECT * FROM report r WHERE r.status = ?1 ORDER BY r.created_at DESC LIMIT 50",
         "SELECT * FROM label l WHERE l.src = ?1 AND l.id > ?2 ORDER BY l.id LIMIT 100",
         "DELETE FROM story_view WHERE created_at < ?1",
+        "DELETE FROM gallery_seen WHERE created_at < ?1",
         // backfill's queue, and the revisions it holds records to
         "SELECT did FROM repo r WHERE r.state = 'pending' AND r.retry_after <= ?1
            AND r.host_status IS NULL ORDER BY r.retry_after LIMIT ?2",
@@ -840,6 +842,7 @@ fn a_purge_takes_what_grain_keeps_for_the_account_and_leaves_what_admins_hold() 
         "INSERT INTO push_token VALUES (?1, 'token', 'ios', '')",
         "INSERT INTO mute VALUES (?1, 'did:plc:carol', '')",
         "INSERT INTO story_view VALUES (?1, 'at://did:plc:carol/social.grain.story/s', '')",
+        "INSERT INTO gallery_seen VALUES (?1, 'at://did:plc:carol/social.grain.gallery/g', '')",
         "INSERT INTO group_notice VALUES (?1, 'at://did:plc:g/org.atgrp.membership/m',
            'did:plc:g', 'group-admitted', NULL, '', '')",
         "INSERT INTO takedown VALUES (?1, '')",
@@ -875,6 +878,7 @@ fn a_purge_takes_what_grain_keeps_for_the_account_and_leaves_what_admins_hold() 
         "mute",
         "group_notice",
         "story_view",
+        "gallery_seen",
     ] {
         assert_eq!(count(table, DID), 0, "{table}");
         assert!(count(table, other) >= 1, "{table} of another");

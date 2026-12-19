@@ -1,0 +1,65 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.feed.sendInteractions",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Tell grain what the requesting account saw or did in one of its feeds, in the shape of app.bsky.feed.sendInteractions. Galleries seen are kept for thirty days, private to the viewer, and For You shows them below those not seen. Requires auth.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["feed", "interactions"],
+          "properties": {
+            "feed": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "The feed's URI, as social.grain.feed.describeFeeds lists it."
+            },
+            "interactions": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "#interaction" },
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": { "type": "object", "properties": {} }
+      }
+    },
+    "interaction": {
+      "type": "object",
+      "description": "One thing the viewer saw or did, as app.bsky.feed.defs#interaction.",
+      "required": ["item", "event"],
+      "properties": {
+        "item": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "The gallery. One not found, or the viewer's own, is passed over."
+        },
+        "event": {
+          "type": "string",
+          "maxLength": 256,
+          "knownValues": [
+            "app.bsky.feed.defs#interactionSeen",
+            "app.bsky.feed.defs#clickthroughItem"
+          ],
+          "description": "What happened. Only app.bsky.feed.defs#interactionSeen is kept; any other is accepted and does nothing."
+        },
+        "feedContext": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Context the feed gave with the item. Not used."
+        },
+        "reqId": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "The ID the feed gave its answer. Not used."
+        }
+      }
+    }
+  }
+}

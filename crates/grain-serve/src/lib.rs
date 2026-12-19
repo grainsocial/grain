@@ -37,6 +37,7 @@ pub mod gallery;
 pub mod graph;
 pub mod groups;
 pub mod index;
+pub mod interactions;
 pub mod jetstream;
 pub mod labeler;
 pub mod moderation;
@@ -735,6 +736,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route(
             &format!("/xrpc/{}", story::MARK_VIEWED),
             post(story::mark_viewed),
+        )
+        .route(
+            &format!("/xrpc/{}", interactions::SEND),
+            post(interactions::send),
         )
         .route(
             &format!("/xrpc/{}", preferences::GET),

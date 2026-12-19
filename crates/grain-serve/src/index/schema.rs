@@ -101,6 +101,9 @@
 //!   what an admin took down in a private account's space and in a close
 //!   friends' ([`super::private`]);
 //! - `mute`, `preference`, `push_token`, `story_view`, `space_support`;
+//! - `gallery_seen`, the galleries each account saw in its feeds and when,
+//!   for thirty days ([`super::seen`]): lose it and For You shows again
+//!   what was seen;
 //! - `story_video`, the clips grain-serve gave Bunny Stream to play
 //!   ([`crate::video`]), by the video Bunny keeps each as: lose it and
 //!   those stories are their covers, their videos at Bunny kept and paid
@@ -188,7 +191,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52,
+    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53,
 ];
 
 const V1: &str = "
@@ -1537,4 +1540,15 @@ WHERE key = 'pinnedFeeds'
     OR (json_extract(value, '$[1].id') = 'foryou' AND json_extract(value, '$[2].id') = 'following'))
   -- scans: preference, as this version reorders it once
   ;
+";
+
+/// The galleries each account saw in its feeds ([`super::seen`]): who
+/// (`did`), which, a public one or by its `at:space/` URI (`subject`), and
+/// when, a row a visit. Found by account and gallery, and by age, to let
+/// go of the old.
+const V53: &str = "
+CREATE TABLE gallery_seen (
+  did TEXT NOT NULL, subject TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (did, subject, created_at)) WITHOUT ROWID;
+CREATE INDEX gallery_seen_created ON gallery_seen (created_at);
 ";

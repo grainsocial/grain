@@ -517,6 +517,10 @@ async fn a_server_with_no_index_writes_nothing() {
             "/xrpc/social.grain.story.markViewed",
             json!({ "stories": ["at://did:plc:someone/social.grain.story/3l3qo2vuowo2a"] }),
         ),
+        (
+            "/xrpc/social.grain.feed.sendInteractions",
+            json!({ "feed": "at://did:web:grain.test/social.grain.feed.generator/foryou", "interactions": [] }),
+        ),
     ] {
         let (status, said) = served.post(method, &body).await;
         assert_eq!(

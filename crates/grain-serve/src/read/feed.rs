@@ -403,5 +403,7 @@ pub fn queries() -> Vec<String> {
     queries.extend(camera::queries());
     queries.extend(location::queries());
     queries.extend(foryou::queries());
+    queries.push(crate::index::seen::SEEN_SQL.into());
+    queries.push(crate::index::seen::private_seen_sql());
     queries
 }

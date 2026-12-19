@@ -228,6 +228,17 @@ async fn private_galleries_are_paged_with_public_ones_in_every_feed() {
             assert_eq!(feed(&w, None, name, &query).await, [public.as_str()]);
         }
     }
+    // Once bob has seen the last, For You has it below the rest.
+    let foryou = format!("at://{}/social.grain.feed.generator/foryou", w.did);
+    let saw = json!({"item": last, "event": "app.bsky.feed.defs#interactionSeen"});
+    let saw = json!({"feed": foryou, "interactions": [saw]});
+    let (status, out) = w
+        .post(&bob, "/xrpc/social.grain.feed.sendInteractions", saw)
+        .await;
+    assert_eq!((status, out), (200, json!({})));
+    let seen = [public.as_str(), first.as_str(), last.as_str()];
+    assert_eq!(for_you(&w, &bob).await, seen);
+
     // bob muting her leaves her out of every feed of his.
     w.index
         .mute(&bob.did, &alice.did, &grain::keys::now_iso())
