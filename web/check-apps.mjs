@@ -2,7 +2,8 @@
 // itself (`hud check web`, which the web check runs first, loads it as
 // hud-grain does and refuses all it would refuse): that each view is a
 // place.hud.view of Grain's named for its file (grain-*.json), and no two
-// answer the same method; that each footer link and sign-in screen link to
+// answer the same method; that each view drawing a message's bubble names
+// the origins its pictures load from; that each footer link and sign-in screen link to
 // a path, in each language of Grain's words, opens a page or a route; that
 // the first route naming a record is its own screen; that each permission
 // set it names
@@ -74,6 +75,16 @@ for (const f of files) {
 			fail.push(`views/${f}: ${v.method} is answered by ${methods.get(v.method)} too`);
 		methods.set(v.method, f);
 	}
+	// A message's bubble draws the story it replies to: a public one's
+	// picture from the CDN, one in a space from grain-serve, at a URL it
+	// signs (/group-picture/). HUD draws neither off the view's origins, and
+	// the local worlds' HUD_ORIGINS hide one missing.
+	if (JSON.stringify(v).includes('"grain.social#chatMessage"'))
+		for (const origin of ['https://cdn.grain.social', 'https://grain.social'])
+			if (!v.origins?.includes(origin))
+				fail.push(
+					`views/${f}: draws grain.social#chatMessage, whose pictures load from ${origin}, not in its origins`
+				);
 	gather(v, `views/${f}`, v.service);
 }
 

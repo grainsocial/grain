@@ -8,7 +8,7 @@
 	"signIn": {
 		"$w": "chatWith.signIn"
 	},
-	"origins": ["https://cdn.grain.social"],
+	"origins": ["https://cdn.grain.social", "https://grain.social"],
 	"query": {
 		"fresh": true,
 		"events": {
