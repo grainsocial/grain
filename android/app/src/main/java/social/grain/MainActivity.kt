@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import place.hud.shell.ShellActivity
@@ -16,7 +17,8 @@ import place.hud.shell.ShellConfig
  * to its `/auth/callback`. A debug build started with `--es server <url>`
  * runs that server from then on (an empty one goes back to the build's).
  * A grain.social link opens in it as an App Link, and grain-android's
- * `grain://profile/…` as the same page on the server.
+ * `grain://profile/…` as the same page on the server. Until the first page
+ * can be seen, [GrainLaunch] is drawn over it.
  */
 class MainActivity : ShellActivity() {
     override val config: ShellConfig by lazy {
@@ -28,6 +30,8 @@ class MainActivity : ShellActivity() {
         intent = link(intent)
         super.onCreate(savedInstanceState)
     }
+
+    override fun onCreateLaunchView(): View = GrainLaunch(this)
 
     override fun onNewIntent(intent: Intent) {
         if (useServer(intent)) {

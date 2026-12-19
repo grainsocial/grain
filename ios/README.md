@@ -15,8 +15,15 @@ build.
   delegate, handing the shell APNs's token and the notifications tapped.
 - `Grain/Debug.entitlements`, `Grain/Release.entitlements`: what each
   configuration is signed with (below, "Sign-in", "Push").
+- `Grain/GrainLaunch.swift`: the launch screen `ShellView` keeps up until the
+  first page can be seen: "grain" rising in letter by letter on Grain's
+  background, then a bar sweeping under it while the page is still on its
+  way. `UILaunchScreen` is that background alone (`LaunchBackground`), so
+  the one carries on from the other; `Grain/Syne-ExtraBold.ttf`
+  (`UIAppFonts`) is grain.social's wordmark's font.
 - `Grain/Assets.xcassets`: Grain's own AppIcon, copied from grain-ios; the
-  home screen names it Grain (`CFBundleDisplayName`).
+  home screen names it Grain (`CFBundleDisplayName`); and `LaunchBackground`,
+  web/grain.social.json's background, light and dark.
 - `HUD/`: a local package depending on `hud.HUDKit` from HUD's Swift registry,
   its product `HUDShell`, as XcodeGen names no registry package; its
   `.swiftpm/configuration/registries.json` names the registry for the `hud`

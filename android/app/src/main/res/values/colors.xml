@@ -2,6 +2,11 @@
 <resources>
     <!-- web/grain.social.json's look.light.background. -->
     <color name="launch_background">#FFFFFFFF</color>
+    <!-- The launch screen's wordmark, its bar's track and the bar (GrainLaunch):
+         web/grain.social.json's look.light text, border and primary. -->
+    <color name="launch_mark">#FF0D1424</color>
+    <color name="launch_track">#FFE2E6EF</color>
+    <color name="launch_bar">#FF4A5DF9</color>
     <!-- A notification's glyph tint: web/grain.social.json's accent. -->
     <color name="notification_accent">#FF4A5DF9</color>
 </resources>

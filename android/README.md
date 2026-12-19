@@ -11,7 +11,8 @@ through `window.hudNative` (HUD's docs/sdk.md, "The native shell").
 - `app/src/main/java/social/grain/`
   - `MainActivity.kt`: the shell (`ShellActivity`) on the build's server, its sign-in coming back to `/auth/callback`; the server a debug build's intent names; grain-android's `grain://profile/…` links as the server's `/profile/…`; and FCM's token, fetched when the shell asks for it.
   - `Push.kt`: `GrainMessagingService`, FCM's data messages drawn as notifications, whose tap hands their fields to the shell, and FCM's rotated tokens.
-- `app/src/main/res`: grain-android's icon, the notification's glyph and channel.
+  - `GrainLaunch.kt`: the launch screen the shell keeps up until the first page can be seen (`onCreateLaunchView`): "grain" rising in letter by letter on Grain's background, then a bar sweeping under it while the page is still on its way, as iOS's `GrainLaunch` draws it.
+- `app/src/main/res`: grain-android's icon, the notification's glyph and channel, the theme's splash (Grain's background alone, which `GrainLaunch` carries on from) and the launch screen's colors and font (`font/syne_extrabold.ttf`, grain.social's wordmark's).
 - The build takes HUD's shell, `place.hud:shell`, from HUD's Maven registry on knotless (`settings.gradle.kts`), at `gradle/libs.versions.toml`'s `hud`, which `just hud-version` moves. To try a change to the shell before HUD releases it, publish it from a HUD checkout (`cd android && ./gradlew :shell:publishToMavenLocal -PhudVersion=<hud>`) and put `mavenLocal()` first in `settings.gradle.kts`'s repositories meanwhile.
 
 ## Build, install, launch

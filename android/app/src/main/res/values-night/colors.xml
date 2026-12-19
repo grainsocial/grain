@@ -2,4 +2,7 @@
 <resources>
     <!-- web/grain.social.json's look.dark.background. -->
     <color name="launch_background">#FF080B12</color>
+    <!-- web/grain.social.json's look.dark text and border. -->
+    <color name="launch_mark">#FFE2E8F0</color>
+    <color name="launch_track">#FF1E293B</color>
 </resources>

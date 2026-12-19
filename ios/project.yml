@@ -34,7 +34,11 @@ targets:
         CFBundleDisplayName: Grain
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        # Grain's background alone, light or dark, which GrainLaunch carries on from.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        # GrainLaunch's wordmark.
+        UIAppFonts: [Syne-ExtraBold.ttf]
         # The site it opens, its GRAIN_SERVER build setting (below).
         GrainServer: $(GRAIN_SERVER)
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

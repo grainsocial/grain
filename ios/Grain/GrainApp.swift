@@ -6,7 +6,8 @@ import SwiftUI
 /// the system's sign-in sheet, its answer taken at grain.social's
 /// `/auth/callback`, hands the page APNs's token and the notifications
 /// tapped (its app delegate, `ShellAppDelegate`), badges the icon as the
-/// page says, and opens a grain.social link in the page.
+/// page says, and opens a grain.social link in the page. Until the first
+/// page can be seen, `GrainLaunch` is drawn over it.
 @main
 struct GrainApp: App {
 	@UIApplicationDelegateAdaptor(ShellAppDelegate.self) private var delegate
@@ -16,7 +17,7 @@ struct GrainApp: App {
 
 	var body: some Scene {
 		WindowGroup {
-			ShellView(shell).onAppear { delegate.shell = shell }
+			ShellView(shell) { GrainLaunch() }.onAppear { delegate.shell = shell }
 		}
 	}
 
