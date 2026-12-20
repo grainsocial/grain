@@ -1,0 +1,80 @@
+---
+// Every guide under its topic: the home's lists, or a guide's side menu.
+import { topics } from '../lib/guides';
+
+interface Props {
+	side?: boolean;
+}
+const listed = await topics();
+const Heading = Astro.props.side ? 'h2' : 'h3';
+---
+
+<div class:list={['topics', Astro.props.side && 'side']}>
+	{
+		listed.map(({ name, guides }) => (
+			<section>
+				<Heading>{name}</Heading>
+				<ul>
+					{guides.map(({ title, href }) => (
+						<li>
+							<a href={href} aria-current={href === Astro.url.pathname ? 'page' : undefined}>
+								{title}
+							</a>
+						</li>
+					))}
+				</ul>
+			</section>
+		))
+	}
+</div>
+
+<style>
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	a {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		text-decoration: none;
+	}
+	a:hover {
+		text-decoration: underline;
+	}
+	.topics {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+		gap: 40px 32px;
+	}
+	h3 {
+		margin: 0 0 4px;
+		padding-bottom: 8px;
+		border-bottom: 1px solid var(--border);
+		font-size: 17px;
+		font-weight: 600;
+	}
+	.side {
+		grid-template-columns: 1fr;
+		gap: 18px;
+	}
+	.side h2 {
+		margin: 0;
+		padding: 6px 12px;
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.side a {
+		min-height: 36px;
+		padding: 0 12px;
+		border-radius: 8px;
+		font-size: 14px;
+		color: var(--muted);
+	}
+	.side a[aria-current] {
+		background: var(--accent-soft);
+		color: var(--accent);
+		font-weight: 600;
+	}
+</style>

@@ -1,0 +1,22 @@
+---
+// What a wrong address is answered with: without it, Cloudflare Pages
+// answers one with the home.
+import Base from '../layouts/Base.astro';
+import Topics from '../components/Topics.astro';
+---
+
+<Base title="Page not found - Grain guides" description="There is no guide at this address.">
+	<div class="wrap">
+		<h1>There's no guide here</h1>
+		<p class="lede">The address may be mistyped, or the guide has moved. These are all of them.</p>
+		<Topics />
+	</div>
+</Base>
+
+<style>
+	.wrap {
+		display: grid;
+		gap: 20px;
+		padding-top: clamp(28px, 5vw, 56px);
+	}
+</style>

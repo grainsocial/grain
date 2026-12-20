@@ -1,0 +1,22 @@
+{
+	"name": "grain-guides",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Grain's guides: a static Astro site that names the app's buttons by the app's own words (web/words)",
+	"type": "module",
+	"scripts": {
+		"dev": "astro dev",
+		"check": "astro check",
+		"build": "astro build && pagefind --site dist",
+		"preview": "astro preview",
+		"shots": "node shots.mjs"
+	},
+	"devDependencies": {
+		"@astrojs/check": "0.9.12",
+		"@astrojs/mdx": "8.2.0",
+		"astro": "7.5.2",
+		"pagefind": "1.6.0",
+		"playwright": "1.66.1",
+		"typescript": "6.0.3"
+	}
+}

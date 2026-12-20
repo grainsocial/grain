@@ -1,0 +1,103 @@
+---
+// Search over the built pages (Pagefind). The index is made by
+// `npm run build`, so `npm run dev` finds nothing.
+---
+
+<search>
+	<label>
+		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+		<input type="search" id="q" autocomplete="off" placeholder="Search the guides" aria-label="Search the guides" />
+	</label>
+	<div id="results" aria-live="polite" data-none="No guide for that yet. Write to support@grain.social and ask."></div>
+</search>
+
+<script>
+	type Found = { url: string; excerpt: string; meta: { title: string } };
+	type Pagefind = {
+		debouncedSearch(q: string): Promise<{ results: { data(): Promise<Found> }[] } | null>;
+	};
+
+	const input = document.querySelector<HTMLInputElement>('#q')!;
+	const results = document.querySelector<HTMLElement>('#results')!;
+	// Named at run time, as the build writes it after Vite is done.
+	const index = '/pagefind/pagefind.js';
+	let pagefind: Promise<Pagefind> | undefined;
+
+	input.addEventListener('input', async () => {
+		const q = input.value.trim();
+		if (!q) return results.replaceChildren();
+		pagefind ??= import(/* @vite-ignore */ index);
+		const found = await (await pagefind).debouncedSearch(q);
+		// Null where a later search has taken this one's place.
+		if (!found || q !== input.value.trim()) return;
+		const pages = await Promise.all(found.results.slice(0, 6).map((r) => r.data()));
+		if (q !== input.value.trim()) return;
+		results.replaceChildren(
+			...pages.map((page) => {
+				const link = document.createElement('a');
+				link.href = page.url;
+				const title = document.createElement('b');
+				title.textContent = page.meta.title;
+				const text = document.createElement('span');
+				// Pagefind escapes the page's text; the marks around what matched are its own.
+				text.innerHTML = page.excerpt;
+				link.append(title, text);
+				return link;
+			})
+		);
+		if (!pages.length) results.textContent = results.dataset.none!;
+	});
+</script>
+
+<style is:global>
+	search label {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 0 18px;
+		border: 1px solid var(--border-strong);
+		border-radius: 26px;
+		background: var(--soft);
+		color: var(--muted);
+	}
+	search label:focus-within {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	search input {
+		flex: 1;
+		min-width: 0;
+		height: 50px;
+		border: 0;
+		background: none;
+		color: var(--text);
+		font: inherit;
+		outline: none;
+	}
+	search input::placeholder {
+		color: var(--faint);
+		opacity: 1;
+	}
+	#results:not(:empty) {
+		margin-top: 14px;
+	}
+	#results a {
+		display: grid;
+		gap: 2px;
+		padding: 12px 0;
+		border-bottom: 1px solid var(--border);
+		text-decoration: none;
+		color: var(--text);
+	}
+	#results b {
+		font-weight: 600;
+	}
+	#results span {
+		font-size: 14px;
+		color: var(--muted);
+	}
+	#results mark {
+		background: var(--accent-soft);
+		color: var(--accent);
+	}
+</style>

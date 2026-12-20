@@ -237,6 +237,7 @@ valid against what those servers ship until they upgrade.
 | `ios/`               | The iOS app, grain-ios's next version: grain.social in HUD's native shell         |
 | `android/`           | The Android app, grain-android's next version: grain.social in HUD's native shell |
 | `lexicons/`          | AT Protocol lexicon schemas (JSON): records and XRPC methods, the only copy      |
+| `guides/`            | The guides site, in Astro: names the app's buttons by `web/words` (its README)   |
 | `harness/`           | The reference PDS the Rust tests run against, the checks' scripts, Groups' world |
 | `deploy/`            | grain-serve's deploy (`deploy.sh`), the web's (`web-deploy.sh`), `logs.sh`       |
 | `docs/`              | Notes on grain-serve, such as its observability                                  |

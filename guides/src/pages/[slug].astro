@@ -1,0 +1,102 @@
+---
+import { getCollection, render } from 'astro:content';
+import CameraData from '../components/CameraData.astro';
+import NewGallery from '../components/NewGallery.astro';
+import Topics from '../components/Topics.astro';
+import W from '../components/W.astro';
+import Base from '../layouts/Base.astro';
+import { TOPICS } from '../lib/site';
+
+export async function getStaticPaths() {
+	return (await getCollection('guides')).map((guide) => ({
+		params: { slug: guide.id },
+		props: { guide }
+	}));
+}
+
+const { guide } = Astro.props;
+const { title, description, topic } = guide.data;
+const { Content, headings } = await render(guide);
+const sections = headings.filter((h) => h.depth === 2);
+---
+
+<Base title={`${title} - Grain guides`} description={description}>
+	<div class="wrap page">
+		<nav class="all" aria-label="All guides"><Topics side /></nav>
+		<article data-pagefind-body>
+			<div class="top">
+				<a href="/" data-pagefind-ignore>{TOPICS[topic]}</a>
+				<h1>{title}</h1>
+				<p class="lede">{description}</p>
+				{guide.data.try && <a class="button" href={guide.data.try} data-pagefind-ignore>Try it on Grain</a>}
+			</div>
+			<div class="prose"><Content components={{ W, NewGallery, CameraData }} /></div>
+		</article>
+		<nav class="toc" aria-label="On this page">
+			<b>On this page</b>
+			{sections.map(({ slug, text }) => <a href={`#${slug}`}>{text}</a>)}
+		</nav>
+	</div>
+</Base>
+
+<style>
+	.page {
+		display: grid;
+		grid-template-columns: 220px minmax(0, 640px) minmax(0, 1fr);
+		gap: 44px;
+		padding-top: 40px;
+		align-items: start;
+	}
+	.all {
+		margin-left: -12px;
+	}
+	article {
+		display: grid;
+		gap: 36px;
+	}
+	.top {
+		display: grid;
+		justify-items: start;
+		gap: 14px;
+	}
+	.top > a:first-child {
+		font-size: 15px;
+		text-decoration: none;
+	}
+	h1 {
+		font-size: clamp(34px, 4vw, 46px);
+	}
+	.toc {
+		display: grid;
+		font-size: 14px;
+	}
+	.toc b {
+		padding: 6px 0;
+		font-weight: 600;
+	}
+	.toc a {
+		padding: 7px 0;
+		color: var(--muted);
+		text-decoration: none;
+	}
+	.toc a:hover {
+		text-decoration: underline;
+	}
+	@media (max-width: 1000px) {
+		.page {
+			grid-template-columns: 200px minmax(0, 1fr);
+		}
+		.toc {
+			display: none;
+		}
+	}
+	@media (max-width: 720px) {
+		.page {
+			display: block;
+			padding-top: 24px;
+		}
+		.all {
+			display: none;
+		}
+	}
+</style>

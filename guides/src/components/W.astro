@@ -1,0 +1,10 @@
+---
+// A word as the app says it, by its key in web/words/grain.social/en.json.
+import { appWord } from '../lib/words';
+
+interface Props {
+	k: string;
+}
+---
+
+<b class="word">{appWord(Astro.props.k)}</b>

@@ -1,0 +1,173 @@
+---
+import grain from '../../../web/grain.social.json';
+import { appWord } from '../lib/words';
+import '../styles/global.css';
+
+interface Props {
+	title: string;
+	description: string;
+	tab?: 'guides' | 'new';
+}
+const { title, description, tab = 'guides' } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+
+// Grain's colors, light and dark, from the app file.
+const names = {
+	background: '--background',
+	panel: '--panel',
+	soft: '--soft',
+	border: '--border',
+	borderStrong: '--border-strong',
+	text: '--text',
+	textMuted: '--muted',
+	textFaint: '--faint',
+	primary: '--primary',
+	onPrimary: '--on-primary',
+	accent: '--accent',
+	accentSoft: '--accent-soft'
+} as const;
+const vars = (look: Record<keyof typeof names, string>) =>
+	Object.entries(names)
+		.map(([key, name]) => `${name}:${look[key as keyof typeof names]}`)
+		.join(';');
+const colors = `:root{${vars(grain.look.light)}}@media (prefers-color-scheme:dark){:root{${vars(grain.look.dark)}}}`;
+
+const tabs = [
+	{ id: 'guides', label: 'Guides', href: '/' },
+	{ id: 'new', label: "What's new", href: '/whats-new/' }
+];
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:image" content={grain.head.image} />
+		<link rel="icon" href="https://grain.social/favicon.svg" />
+		<link rel="canonical" href={canonical} />
+		<style is:inline set:html={colors}></style>
+	</head>
+	<body>
+		<header>
+			<div class="wrap">
+				<a class="wordmark" href="/">grain <span>guides</span></a>
+				<nav aria-label="Guides">
+					{
+						tabs.map(({ id, label, href }) => (
+							<a href={href} class:list={[id === tab && 'on']}>
+								{label}
+							</a>
+						))
+					}
+				</nav>
+				<a class="button quiet" href="https://grain.social">Open Grain</a>
+			</div>
+		</header>
+		<main><slot /></main>
+		<footer>
+			<div class="wrap">
+				<p>Stuck? Write to <a href="mailto:support@grain.social">support@grain.social</a></p>
+				<nav aria-label="Grain">
+					<a href="https://grain.social/support/community-guidelines">{appWord('shell.footer.guidelines.label')}</a>
+					<a href="https://grain.social/support/privacy">{appWord('shell.footer.privacy.label')}</a>
+					<a href="https://grain.social/support/terms">{appWord('shell.footer.terms.label')}</a>
+				</nav>
+			</div>
+		</footer>
+	</body>
+</html>
+
+<style>
+	header {
+		border-bottom: 1px solid var(--border);
+	}
+	header .wrap {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 24px;
+		padding-block: 10px;
+	}
+	.wordmark {
+		font: 800 28px/44px var(--display);
+		letter-spacing: -0.02em;
+		white-space: nowrap;
+		text-decoration: none;
+		color: var(--text);
+	}
+	.wordmark span {
+		color: var(--accent);
+	}
+	header nav {
+		flex: 1;
+		display: flex;
+		gap: 4px;
+	}
+	header nav a {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 12px;
+		border-radius: 10px;
+		font-size: 15px;
+		font-weight: 600;
+		white-space: nowrap;
+		text-decoration: none;
+		color: var(--muted);
+	}
+	header nav a.on {
+		background: var(--accent-soft);
+		color: var(--accent);
+	}
+	footer {
+		margin-top: 72px;
+		border-top: 1px solid var(--border);
+		font-size: 14px;
+		color: var(--muted);
+	}
+	footer .wrap {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px 28px;
+		padding-block: 24px 32px;
+	}
+	footer p {
+		margin: 0;
+	}
+	footer nav {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 18px;
+	}
+	footer nav a {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		color: var(--muted);
+	}
+	@media (max-width: 640px) {
+		header .wrap {
+			column-gap: 10px;
+		}
+		.wordmark {
+			font-size: 21px;
+		}
+		header nav {
+			order: 3;
+			flex-basis: 100%;
+			margin-left: -12px;
+		}
+		header .button {
+			margin-left: auto;
+			padding-inline: 14px;
+		}
+	}
+</style>

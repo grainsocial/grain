@@ -135,6 +135,14 @@ groups hud group_host=(env_var('HOME') + "/code/group-host"):
 web-build:
     cd web && npm ci --no-audit --no-fund && npm run check && npm run unit && npm run build
 
+# The guides site (guides/, its README) under `astro dev`, redrawn as a
+# guide is written; `just guides-build` builds it into guides/dist.
+guides:
+    cd guides && npm install --no-audit --no-fund && npm run dev
+
+guides-build:
+    cd guides && npm install --no-audit --no-fund && npm run check && npm run build
+
 # The iOS app's project, ios/Grain.xcodeproj, from ios/project.yml, as
 # grain-ios's: its team and bundle id from APPLE_TEAM_ID and BUNDLE_ID, or
 # grain-ios's own; the server its Release builds call from GRAIN_SERVER, or

@@ -1,0 +1,46 @@
+# Deploys Grain's guides, guides/, to guides.grain.social on each push to
+# main that touches them, once the `guides` check passes there: built here
+# and uploaded to the Cloudflare Pages project `grain-guides`, which
+# hetzner-infra's stacks/edge/guides.tf makes with its hostname.
+#
+# It runs on ci.knotless.dev alone, like web-deploy, so the token never
+# reaches the hosted runner that checks pulls. Both secrets are sealed to
+# pushes to main (`knotless secret set knotless://grain.social/grain <name>
+# --runner ci.knotless.dev --ref refs/heads/main`):
+#
+#   CLOUDFLARE_API_TOKEN   publish-lexicons' own, with Account >
+#                          Cloudflare Pages > Edit besides
+#   CLOUDFLARE_ACCOUNT_ID  the account the project is in
+#
+# `knotless rerun knotless://grain.social/grain --ref refs/heads/main
+# --workflow guides-deploy` deploys main again.
+on:
+  push:
+    refs: [refs/heads/main]
+    paths: [guides/**, web/words/grain.social/en.json, web/grain.social.json, web/static/fonts/**, web/static/illustrations/**, .knotless/workflows/guides-deploy.yml]
+  asked: { refs: [refs/heads/main] }
+superseded: finish
+image: node:24.22.1
+runners: [ci.knotless.dev]
+secrets: [CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID]
+env:
+  # Cloudflare refuses a token limited to an address over IPv6.
+  NODE_OPTIONS: --dns-result-order=ipv4first
+steps:
+  # Not `after`, which waits only for this runner's own checks.
+  - name: checks
+    uses: chadtmiller.com/steps/wait-for-checks@2
+    with: { workflows: guides }
+  - name: build
+    # Without the secrets, which no package the site is built with needs.
+    run: |
+      unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+      cd guides
+      npm install --no-audit --no-fund --no-package-lock
+      npm run build
+  - name: upload
+    timeout: 10
+    run: |
+      npx --yes wrangler@4.176.0 pages deploy guides/dist \
+        --project-name grain-guides --branch main \
+        --commit-hash "$KNOTLESS_RUN_SHA" --commit-message "grain $KNOTLESS_RUN_SHA" --commit-dirty=true

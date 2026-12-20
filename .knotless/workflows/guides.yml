@@ -1,0 +1,28 @@
+# Grain's guides, guides/: type-checked (astro check), built with their
+# search index, then looked at: shots.mjs takes pictures of the pages,
+# desktop light and phone dark, kept with the run, and fails where a page
+# is wider than the screen or the search finds nothing. A guide naming a
+# word the app no longer has (web/words) fails the build, so a change to
+# the app's English words runs this too.
+#
+# The image is Playwright's own, with Node and the browsers of the
+# `playwright` guides/package.json names: move the two together.
+image: mcr.microsoft.com/playwright:v1.66.1-noble
+runners: [runner.knotless.dev]
+on:
+  push: { refs: [refs/heads/main, refs/heads/feature/*] }
+  pull:
+    base: [refs/heads/main, refs/heads/feature/*]
+    paths: [guides/**, web/words/grain.social/en.json, web/grain.social.json, web/static/fonts/**, web/static/illustrations/**, .knotless/workflows/guides.yml]
+cache: [guides/node_modules]
+steps:
+  - name: packages
+    run: cd guides && npm install --no-audit --no-fund --no-package-lock
+  - name: check
+    run: cd guides && npm run check
+  - name: build
+    run: cd guides && npm run build
+  - name: shots
+    run: |
+      cd guides
+      npm run shots -- "${KNOTLESS_RUN_OUTPUTS:-shots}"

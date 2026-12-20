@@ -1,0 +1,98 @@
+---
+// How groups work, in the app's own words (Grain's /groups).
+import Base from '../layouts/Base.astro';
+import { pictures } from '../lib/pictures';
+import { TOPICS } from '../lib/site';
+import { appWord } from '../lib/words';
+
+const w = (key: string) => appWord(`groups.${key}`);
+const item = (id: string) => ({ title: w(`list.items.${id}.title`), text: w(`list.items.${id}.text`) });
+const facts = ['groupAccount', 'photosStayYours', 'publicMembersOnly', 'joinWay'].map(item);
+const steps = ['startGroup', 'connectGrain', 'bringPeople', 'shareGalleries'].map(item);
+---
+
+<Base title={w('head.title')} description={w('head.description')}>
+	<img class="banner" src={pictures.shoots.src} alt={w('image.alt')} />
+	<article class="wrap" data-pagefind-body>
+		<div class="top">
+			<a href="/" data-pagefind-ignore>{TOPICS.people}</a>
+			<h1>{w('sharePeople.title')}</h1>
+			<p class="lede">{w('sharePeople.subtitle')}</p>
+			<p class="buttons">
+				<a class="button" href="https://grain.social/groups">{w('findGroup.value')}</a>
+				<a class="button quiet" href="#start">{w('start.startGroup.label')}</a>
+			</p>
+		</div>
+		<section class="facts" aria-label={w('howGroupsWork.value')}>
+			{facts.map(({ title, text }) => (<div><h2>{title}</h2><p>{text}</p></div>))}
+		</section>
+		<section id="start">
+			<h2>{w('getStarted.value')}</h2>
+			<ol class="steps">
+				{steps.map(({ title, text }) => (<li><b>{title}</b><p>{text}</p></li>))}
+			</ol>
+		</section>
+	</article>
+</Base>
+
+<style>
+	.banner {
+		width: 100%;
+		height: clamp(220px, 28vw, 400px);
+		object-fit: cover;
+		object-position: 50% 46%;
+	}
+	article {
+		display: grid;
+		gap: clamp(44px, 6vw, 72px);
+		padding-top: clamp(32px, 4vw, 56px);
+	}
+	.top {
+		display: grid;
+		justify-items: start;
+		gap: 16px;
+		max-width: 780px;
+	}
+	.top > a {
+		font-size: 15px;
+		text-decoration: none;
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin: 4px 0 0;
+	}
+	.facts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+		gap: 28px 24px;
+	}
+	.facts div {
+		padding-top: 16px;
+		border-top: 2px solid var(--text);
+	}
+	.facts h2 {
+		font-size: 17px;
+		letter-spacing: 0;
+	}
+	.facts p,
+	.steps p {
+		margin: 6px 0 0;
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
+	#start {
+		display: grid;
+		gap: 28px;
+	}
+	.steps {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+		gap: 28px 48px;
+	}
+	.steps b {
+		font-size: 17px;
+		font-weight: 600;
+		color: var(--text);
+	}
+</style>

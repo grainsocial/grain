@@ -1,0 +1,78 @@
+---
+import { render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { news } from '../lib/guides';
+import { pictures } from '../lib/pictures';
+
+const text = 'What changed on Grain, and how to use it.';
+const month = (date: Date) =>
+	date.toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const items = await Promise.all(
+	(await news()).map(async (item) => ({ ...item, ...(await render(item)) }))
+);
+---
+
+<Base title="What's new - Grain guides" description={text} tab="new">
+	<div class="wrap page" data-pagefind-body>
+		<div class="top">
+			<h1>What's new</h1>
+			<p class="lede">{text}</p>
+		</div>
+		{
+			items.map(({ id, data, Content }) => (
+				<article id={id}>
+					<img src={pictures[data.picture].src} alt="" />
+					<div>
+						<time datetime={data.date.toISOString().slice(0, 10)}>{month(data.date)}</time>
+						<h2>{data.title}</h2>
+						<div class="prose"><Content /></div>
+						<a class="button quiet" href={data.link}>{data.label}</a>
+					</div>
+				</article>
+			))
+		}
+	</div>
+</Base>
+
+<style>
+	.page {
+		max-width: 1000px;
+		padding-top: clamp(28px, 5vw, 56px);
+	}
+	.top {
+		display: grid;
+		justify-items: start;
+		gap: 14px;
+		padding-bottom: 36px;
+	}
+	article {
+		display: grid;
+		grid-template-columns: 300px minmax(0, 1fr);
+		gap: 20px 40px;
+		padding: 36px 0;
+		border-top: 1px solid var(--border);
+	}
+	article > img {
+		width: 100%;
+		height: auto;
+		border-radius: 14px;
+	}
+	article > div {
+		display: grid;
+		align-content: start;
+		justify-items: start;
+		gap: 12px;
+	}
+	time {
+		font-size: 14px;
+		color: var(--muted);
+	}
+	h2 {
+		font-size: 28px;
+	}
+	@media (max-width: 720px) {
+		article {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

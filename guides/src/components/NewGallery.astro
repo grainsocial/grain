@@ -1,0 +1,79 @@
+---
+// The New gallery screen, drawn with the app's own words.
+import { photos } from '../lib/pictures';
+import { appWord } from '../lib/words';
+
+const w = (key: string) => appWord(`feed.newGallery.${key}`);
+const fields = [
+	[w('fields.title.label'), 'TMB Day 6: La Fouly to Col de la Forclaz'],
+	[w('fields.description.label'), '#tmb'],
+	[w('fields.place.label'), 'Col de la Forclaz'],
+	[w('fields.to.label'), w('fields.to.options.profile.label')]
+];
+---
+
+<figure class="new-gallery">
+	<div class="bar"><span class="name">{w('label')}</span><span class="send">{w('send')}</span></div>
+	<div class="photos">{photos.map((src) => <img src={src} alt="" loading="lazy" />)}</div>
+	<dl>
+		{fields.map(([label, value]) => (<div><dt>{label}</dt><dd>{value}</dd></div>))}
+	</dl>
+</figure>
+
+<style>
+	.new-gallery {
+		margin: 0;
+		border: 1px solid var(--border);
+		border-radius: 16px;
+		overflow: hidden;
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 14px 18px;
+		border-bottom: 1px solid var(--border);
+	}
+	.name {
+		font: 700 17px var(--display);
+	}
+	.send {
+		padding: 8px 16px;
+		border-radius: 8px;
+		background: var(--primary);
+		color: var(--on-primary);
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.photos {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 8px;
+		padding: 18px 18px 0;
+	}
+	.photos img {
+		width: 100%;
+		height: 130px;
+		object-fit: cover;
+		border-radius: 8px;
+		background: var(--soft);
+	}
+	dl {
+		margin: 0;
+		padding: 18px;
+		display: grid;
+		gap: 16px;
+	}
+	dt {
+		font-size: 14px;
+		font-weight: 600;
+		margin-bottom: 6px;
+	}
+	dd {
+		margin: 0;
+		padding: 11px 14px;
+		border-radius: 10px;
+		background: var(--soft);
+		font-size: 15px;
+	}
+</style>

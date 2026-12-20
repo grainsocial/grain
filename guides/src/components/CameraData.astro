@@ -1,0 +1,35 @@
+---
+// A photo with its camera data under it, as Grain shows it.
+import { photos } from '../lib/pictures';
+---
+
+<figure class="camera">
+	<img src={photos[1]} width="2000" height="1325" alt="A waterfall down a rocky mountainside, above a green valley" loading="lazy" />
+	<figcaption><b>Ricoh GR II</b><span>28mm</span><span>f/4.0</span><span>1/1502s</span><span>ISO 320</span></figcaption>
+</figure>
+
+<style>
+	.camera {
+		margin: 0;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		overflow: hidden;
+	}
+	img {
+		width: 100%;
+		height: auto;
+		background: var(--soft);
+	}
+	figcaption {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 16px;
+		padding: 12px 16px;
+		font-size: 14px;
+		color: var(--muted);
+	}
+	b {
+		font-weight: 600;
+		color: var(--text);
+	}
+</style>

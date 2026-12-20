@@ -1,0 +1,179 @@
+---
+import Search from '../components/Search.astro';
+import Topics from '../components/Topics.astro';
+import Base from '../layouts/Base.astro';
+import { news } from '../lib/guides';
+import { photos, pictures } from '../lib/pictures';
+import { appWord } from '../lib/words';
+
+const text =
+	'Short guides to sharing galleries, finding photographers and keeping your photos yours.';
+const latest = (await news()).slice(0, 2);
+const start = [
+	{
+		title: 'Sign in',
+		text: 'Use an Atmosphere account. If you have Bluesky, you already have one.',
+		href: 'https://grain.social/auth/signin'
+	},
+	{
+		title: 'Share a gallery',
+		text: 'One photo is enough. A gallery holds up to 20.',
+		href: '/share-a-gallery/'
+	},
+	{
+		title: 'Find your people',
+		text: 'Follow photographers, then join a group or two.',
+		href: '/groups/'
+	}
+];
+---
+
+<Base title="Grain guides" description={text}>
+	<div class="wrap">
+		<section class="hero">
+			<div>
+				<h1>Learn your way around Grain</h1>
+				<p class="lede">{text}</p>
+				<Search />
+			</div>
+			<img src={pictures.shoots.src} width={pictures.shoots.width} height={pictures.shoots.height} alt={appWord('groups.image.alt')} />
+		</section>
+
+		<section>
+			<h2>New here? Start with these three</h2>
+			<ol class="start">
+				{
+					start.map(({ title, text, href }, i) => (
+						<li>
+							<a href={href}>
+								<img src={photos[i]} alt="" />
+								<b>{`${i + 1}. ${title}`}</b>
+								<span>{text}</span>
+							</a>
+						</li>
+					))
+				}
+			</ol>
+		</section>
+
+		<section>
+			<h2>All guides</h2>
+			<Topics />
+		</section>
+
+		<section>
+			<div class="row">
+				<h2>New on Grain</h2>
+				<a href="/whats-new/">Everything new</a>
+			</div>
+			<ul class="news">
+				{
+					latest.map(({ id, data }) => (
+						<li>
+							<a href={`/whats-new/#${id}`}>
+								<img src={pictures[data.picture].src} alt="" />
+								<span>
+									<b>{data.title}</b>
+									<span>{data.description}</span>
+								</span>
+							</a>
+						</li>
+					))
+				}
+			</ul>
+		</section>
+	</div>
+</Base>
+
+<style>
+	section {
+		margin-top: clamp(52px, 6vw, 80px);
+		display: grid;
+		gap: 24px;
+	}
+	.hero {
+		margin-top: clamp(28px, 5vw, 56px);
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+		align-items: center;
+		gap: 28px 56px;
+	}
+	.hero > div {
+		display: grid;
+		gap: 18px;
+	}
+	.hero > img {
+		width: 100%;
+		height: auto;
+		border-radius: 18px;
+	}
+	ol,
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+	}
+	li a {
+		color: var(--text);
+		text-decoration: none;
+	}
+	li b {
+		font-size: 17px;
+		font-weight: 600;
+	}
+	li a:hover b {
+		text-decoration: underline;
+	}
+	.start {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+		gap: 28px 24px;
+	}
+	.start a {
+		display: grid;
+		gap: 4px;
+	}
+	.start img {
+		width: 100%;
+		aspect-ratio: 3 / 2;
+		object-fit: cover;
+		border-radius: 12px;
+		margin-bottom: 8px;
+		background: var(--soft);
+	}
+	.start span,
+	.news span span {
+		color: var(--muted);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.row a {
+		font-size: 15px;
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.news {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+		gap: 28px 40px;
+	}
+	.news a {
+		display: flex;
+		align-items: center;
+		gap: 18px;
+	}
+	.news img {
+		flex: none;
+		width: 112px;
+		height: 112px;
+		object-fit: cover;
+		border-radius: 16px;
+	}
+	.news a > span {
+		display: grid;
+		gap: 4px;
+	}
+</style>
