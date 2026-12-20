@@ -118,9 +118,11 @@ Grain is used, from `social.grain.admin.getUsage`:
   gallery or a story, favorited, commented or followed in the last 7 and
   30 days (writers), and those that called grain-serve signed in
   (active).
-- **Each day**: profiles made, galleries, public stories, favorites,
+- **Each day**: profiles made, galleries, stories, favorites,
   comments and follows, writers, active accounts, and the requests
-  grain-serve answered and failed.
+  grain-serve answered and failed; and, of those galleries and stories,
+  the ones private accounts posted for their followers and the stories
+  posted to close friends.
 - **Routes**: each route's calls and failures in the days asked, by its
   pattern, never its path, and how many accounts called it.
 - **Flags**: each feature flag HUD declares for Grain, who it is on for,
@@ -129,8 +131,16 @@ Grain is used, from `social.grain.admin.getUsage`:
   how many accounts used what it gates (`signal`, in
   `crates/grain-serve/src/index/usage.rs`).
 - **Funnels**: of the accounts that made a Grain profile in the days
-  asked, how many have since posted a gallery, posted a public story or
+  asked, how many have since posted a gallery, posted a story or
   followed someone.
+
+Posts are counted to every audience: public, a private account's in its
+space for its followers, and the stories an account shares with its
+close friends in theirs, with the favorites and comments of what each
+space holds, as the index keeps its copy of them. A space's post is
+counted by the `createdAt` its record says, all the index has of it.
+Follows are public alone. Counts, never what a post holds, leave the
+index.
 
 Every count of accounts leaves out the internal ones, the admins and
 those any flag names, so testers do not count as adoption; counts of

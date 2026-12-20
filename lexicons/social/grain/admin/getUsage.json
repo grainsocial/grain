@@ -59,7 +59,7 @@
         "accounts": { "type": "integer", "description": "Accounts with a Grain profile." },
         "writers7": {
           "type": "integer",
-          "description": "Accounts that posted a gallery or a story, favorited, commented or followed in the last 7 days."
+          "description": "Accounts that posted a gallery or a story, favorited, commented or followed in the last 7 days, to any audience: public, a private account's followers, or close friends."
         },
         "writers30": { "type": "integer", "description": "The same, in the last 30 days." },
         "active7": {
@@ -71,6 +71,7 @@
     },
     "day": {
       "type": "object",
+      "description": "What was made on a day. Galleries, stories, favorites and comments are counted of every audience: public, in a private account's space for its followers, and in an account's close friends' space; the private and close friends' ones are counted apart as well.",
       "required": [
         "date",
         "signups",
@@ -87,14 +88,35 @@
       "properties": {
         "date": { "type": "string", "description": "The day, UTC, as YYYY-MM-DD." },
         "signups": { "type": "integer", "description": "Grain profiles made." },
-        "galleries": { "type": "integer", "description": "Galleries posted." },
-        "stories": { "type": "integer", "description": "Public stories posted." },
-        "favorites": { "type": "integer" },
-        "comments": { "type": "integer" },
+        "galleries": { "type": "integer", "description": "Galleries posted, public or private." },
+        "privateGalleries": {
+          "type": "integer",
+          "description": "Of galleries, those private accounts posted for their followers."
+        },
+        "stories": {
+          "type": "integer",
+          "description": "Stories posted, public, private or to close friends."
+        },
+        "privateStories": {
+          "type": "integer",
+          "description": "Of stories, those private accounts posted for their followers."
+        },
+        "friendsStories": {
+          "type": "integer",
+          "description": "Of stories, those posted to close friends."
+        },
+        "favorites": {
+          "type": "integer",
+          "description": "Favorites made, of public posts and of what private accounts and close friends see."
+        },
+        "comments": {
+          "type": "integer",
+          "description": "Comments made, of public posts and of what private accounts and close friends see."
+        },
         "follows": { "type": "integer" },
         "writers": {
           "type": "integer",
-          "description": "Accounts that posted a gallery or a story, favorited, commented or followed."
+          "description": "Accounts that posted a gallery or a story, favorited, commented or followed, to any audience."
         },
         "active": {
           "type": "integer",
@@ -162,7 +184,7 @@
         "name": {
           "type": "string",
           "knownValues": ["signup-gallery", "signup-story", "signup-follow"],
-          "description": "The steps: a Grain profile made, then a gallery posted, a public story posted, or an account followed."
+          "description": "The steps: a Grain profile made, then a gallery or a story posted, to any audience, or an account followed."
         },
         "started": { "type": "integer" },
         "reached": { "type": "integer" }

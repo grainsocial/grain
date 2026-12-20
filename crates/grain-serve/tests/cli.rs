@@ -299,9 +299,9 @@ async fn an_account_reports_and_an_admin_moderates() {
     assert!(lines[0].contains(" accounts, "), "{stats}");
     assert_eq!(
         lines[1],
-        "day\tsignups\tgalleries\tstories\tfavorites\tcomments\tfollows\twriters\tactive\trequests\tfailed"
+        "day\tsignups\tgalleries\tprivateGalleries\tstories\tprivateStories\tfriendsStories\tfavorites\tcomments\tfollows\twriters\tactive\trequests\tfailed"
     );
-    assert_eq!(lines[2].split('\t').count(), 11, "{stats}");
+    assert_eq!(lines[2].split('\t').count(), 14, "{stats}");
     assert!(
         lines
             .iter()

@@ -350,10 +350,13 @@ fn write_usage(found: &Value, out: &mut dyn Write) -> Result<()> {
         "network\t{accounts} accounts, {writers7} writers this week, {writers30} this month, {active7} active this week, {active30} this month"
     );
     writeln!(out, "{network}")?;
-    const DAY: [&str; 10] = [
+    const DAY: [&str; 13] = [
         "signups",
         "galleries",
+        "privateGalleries",
         "stories",
+        "privateStories",
+        "friendsStories",
         "favorites",
         "comments",
         "follows",

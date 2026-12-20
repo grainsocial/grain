@@ -6,15 +6,17 @@
 //! ([`Index::flush_usage`]), as the index has one connection, for no
 //! request to wait on a write; which accounts called what is kept
 //! [`KEPT`] days. The rest of the report is read from what the index
-//! holds: the records people made, the private accounts' and close
-//! friends' spaces, and each feature flag's history (`flag_change`,
-//! [`super::flags`]).
+//! holds: the records people made, public and in the private accounts'
+//! and close friends' spaces ([`Where`]), and each feature flag's history
+//! (`flag_change`, [`super::flags`]).
 //!
 //! Every statement here is an admin's alone, a few times a day: a
 //! statement that sorts or scans what grows with the network says so.
 
 use super::Index;
+use super::stories::STORY;
 use crate::flags::{CLOSE_FRIENDS, MODERATION_INBOX, PRIVATE_ACCOUNTS};
+use crate::private::Kind;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -156,13 +158,18 @@ pub struct Network {
     pub active30: i64,
 }
 
-/// `social.grain.admin.getUsage#day`.
+/// `social.grain.admin.getUsage#day`: each post counted where it was
+/// made, of every audience, and those of a space apart as well.
 #[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Day {
     pub date: String,
     pub signups: i64,
     pub galleries: i64,
+    pub private_galleries: i64,
     pub stories: i64,
+    pub private_stories: i64,
+    pub friends_stories: i64,
     pub favorites: i64,
     pub comments: i64,
     pub follows: i64,
@@ -268,36 +275,119 @@ const SIGNALS: [(&str, &str, &str); 5] = [
     ),
 ];
 
-/// Who wrote what and when, from `?1` up to `?2`: a gallery by its
-/// `sort_at`, a story, a favorite, a comment or a follow by when it was
-/// made.
-const WRITTEN: &str = "
-    SELECT did, sort_at AS at FROM gallery WHERE sort_at >= ?1 AND sort_at < ?2
-    UNION ALL SELECT did, created_at FROM story WHERE created_at >= ?1 AND created_at < ?2
-    UNION ALL SELECT did, created_at FROM favorite WHERE created_at >= ?1 AND created_at < ?2
-    UNION ALL SELECT did, created_at FROM comment WHERE created_at >= ?1 AND created_at < ?2
-    UNION ALL SELECT did, created_at FROM follow WHERE created_at >= ?1 AND created_at < ?2";
+/// Where posts of one kind are kept: a public table, with the column a
+/// post's day is read from, or the records of a collection in the spaces
+/// of a [`Kind`], a private account's or an account's close friends'.
+#[derive(Debug, Clone, Copy)]
+enum Where {
+    Public(&'static str, &'static str),
+    Space(Kind, &'static str),
+}
+
+impl Where {
+    /// Who made each of its posts (`did`) and when (`at`), from `?1` up to
+    /// `?2`, saying what it sorts and scans: a space's records of most
+    /// collections have no index by when they were made, which is all a
+    /// space's record says of it.
+    fn made(self) -> String {
+        match self {
+            Where::Public(table, at) => format!(
+                "SELECT did, {at} AS at FROM {table} WHERE {at} >= ?1 AND {at} < ?2
+                  -- sorts: {table}, as only an admin asks\n"
+            ),
+            Where::Space(kind, collection) => {
+                let table = format!("{}_record", kind.name());
+                format!(
+                    "SELECT did, created_at AS at FROM {table}
+                      WHERE collection = '{collection}' AND created_at >= ?1 AND created_at < ?2
+                      -- scans: {table}, as only an admin asks
+                      -- sorts: {table}, as only an admin asks\n"
+                )
+            }
+        }
+    }
+
+    /// Whether the account of `p`, a profile, made one of its posts when
+    /// the profile was made or since.
+    fn since_profile(self) -> String {
+        match self {
+            Where::Public(table, _) => format!(
+                "EXISTS (SELECT 1 FROM {table} t
+                  WHERE t.did = p.did AND t.created_at >= p.created_at)"
+            ),
+            Where::Space(kind, collection) => format!(
+                "EXISTS (SELECT 1 FROM {}_record t
+                  WHERE t.did = p.did AND t.collection = '{collection}'
+                    AND t.created_at >= p.created_at)",
+                kind.name()
+            ),
+        }
+    }
+}
+
+/// Who made each of `posts` and when ([`Where::made`]), as one.
+fn made(posts: &[Where]) -> String {
+    let each: Vec<String> = posts.iter().map(|w| w.made()).collect();
+    each.join("UNION ALL ")
+}
+
+const PRIVATE_GALLERIES: Where = Where::Space(Kind::Private, "social.grain.gallery");
+const PRIVATE_STORIES: Where = Where::Space(Kind::Private, STORY);
+const FRIENDS_STORIES: Where = Where::Space(Kind::CloseFriends, STORY);
+
+/// The posts of each kind, of every audience: public, a private
+/// account's in its space, and its close friends' stories in theirs, with
+/// the favorites and comments of what each space holds. Follows are
+/// public alone.
+const GALLERIES: &[Where] = &[Where::Public("gallery", "sort_at"), PRIVATE_GALLERIES];
+const STORIES: &[Where] = &[
+    Where::Public("story", "created_at"),
+    PRIVATE_STORIES,
+    FRIENDS_STORIES,
+];
+const FAVORITES: &[Where] = &[
+    Where::Public("favorite", "created_at"),
+    Where::Space(Kind::Private, "social.grain.favorite"),
+    Where::Space(Kind::CloseFriends, "social.grain.favorite"),
+];
+const COMMENTS: &[Where] = &[
+    Where::Public("comment", "created_at"),
+    Where::Space(Kind::Private, "social.grain.comment"),
+    Where::Space(Kind::CloseFriends, "social.grain.comment"),
+];
+const FOLLOWS: &[Where] = &[Where::Public("follow", "created_at")];
+
+/// Who wrote what and when, from `?1` up to `?2`: every post of every
+/// kind ([`made`]).
+fn written() -> String {
+    made(&[GALLERIES, STORIES, FAVORITES, COMMENTS, FOLLOWS].concat())
+}
 
 /// What `?3`, a JSON array of DIDs, leaves out.
 const NOT_INTERNAL: &str = "did NOT IN (SELECT value FROM json_each(?3))";
 
-/// The records counted each day: each table, the column its day is read
-/// from, and the field of [`Day`] it counts.
-type Counted = (&'static str, &'static str, fn(&mut Day) -> &mut i64);
-const COUNTED: [Counted; 6] = [
-    ("profile", "created_at", |d| &mut d.signups),
-    ("gallery", "sort_at", |d| &mut d.galleries),
-    ("story", "created_at", |d| &mut d.stories),
-    ("favorite", "created_at", |d| &mut d.favorites),
-    ("comment", "created_at", |d| &mut d.comments),
-    ("follow", "created_at", |d| &mut d.follows),
+/// The records counted each day: the posts, and the field of [`Day`]
+/// they count.
+type Counted = (&'static [Where], fn(&mut Day) -> &mut i64);
+const COUNTED: [Counted; 9] = [
+    (&[Where::Public("profile", "created_at")], |d| {
+        &mut d.signups
+    }),
+    (GALLERIES, |d| &mut d.galleries),
+    (&[PRIVATE_GALLERIES], |d| &mut d.private_galleries),
+    (STORIES, |d| &mut d.stories),
+    (&[PRIVATE_STORIES], |d| &mut d.private_stories),
+    (&[FRIENDS_STORIES], |d| &mut d.friends_stories),
+    (FAVORITES, |d| &mut d.favorites),
+    (COMMENTS, |d| &mut d.comments),
+    (FOLLOWS, |d| &mut d.follows),
 ];
 
-/// The funnels: each name, and the table whose records reached it.
-const FUNNELS: [(&str, &str); 3] = [
-    ("signup-gallery", "gallery"),
-    ("signup-story", "story"),
-    ("signup-follow", "follow"),
+/// The funnels: each name, and the posts that reached it.
+const FUNNELS: [(&str, &[Where]); 3] = [
+    ("signup-gallery", GALLERIES),
+    ("signup-story", STORIES),
+    ("signup-follow", FOLLOWS),
 ];
 
 impl Index {
@@ -395,12 +485,12 @@ fn internal(db: &Connection, admins: &[String]) -> rusqlite::Result<BTreeSet<Str
     Ok(internal)
 }
 
-/// The accounts but those of `leaving` that wrote ([`WRITTEN`]) from
+/// The accounts but those of `leaving` that wrote ([`written`]) from
 /// `from` up to `end`.
 fn writers(db: &Connection, from: &str, end: &str, leaving: &str) -> rusqlite::Result<i64> {
     let sql = format!(
-        "SELECT count(DISTINCT did) FROM ({WRITTEN}) WHERE {NOT_INTERNAL}
-          -- sorts: gallery, story, favorite, comment, follow, as only an admin asks"
+        "SELECT count(DISTINCT did) FROM ({}) WHERE {NOT_INTERNAL}",
+        written()
     );
     db.query_row(&sql, [from, end, leaving], |r| r.get(0))
 }
@@ -433,18 +523,17 @@ fn each_day(db: &Connection, first: u64, last: u64, leaving: &str) -> rusqlite::
             )
         })
         .collect();
-    for (table, column, field) in COUNTED {
+    for (posts, field) in COUNTED {
         let sql = format!(
-            "SELECT substr({column}, 1, 10), count(*) FROM {table}
-              WHERE {column} >= ?1 AND {column} < ?2 GROUP BY 1
-              -- sorts: {table}, as only an admin asks"
+            "SELECT substr(at, 1, 10), count(*) FROM ({}) GROUP BY 1",
+            made(posts)
         );
         per_day(db, &sql, &ranged, &mut days, |day, n, _| *field(day) = n)?;
     }
     let sql = format!(
-        "SELECT substr(at, 1, 10), count(DISTINCT did) FROM ({WRITTEN})
-          WHERE {NOT_INTERNAL} GROUP BY 1
-          -- sorts: gallery, story, favorite, comment, follow, as only an admin asks"
+        "SELECT substr(at, 1, 10), count(DISTINCT did) FROM ({})
+          WHERE {NOT_INTERNAL} GROUP BY 1",
+        written()
     );
     per_day(db, &sql, &left, &mut days, |day, n, _| day.writers = n)?;
     let sql = format!(
@@ -561,13 +650,14 @@ fn flags(db: &Connection, from: &str, end: &str, leaving: &str) -> rusqlite::Res
 fn funnels(db: &Connection, from: &str, end: &str, leaving: &str) -> rusqlite::Result<Vec<Funnel>> {
     FUNNELS
         .iter()
-        .map(|&(name, table)| -> rusqlite::Result<Funnel> {
+        .map(|&(name, posts)| -> rusqlite::Result<Funnel> {
+            let posted: Vec<String> = posts.iter().map(|w| w.since_profile()).collect();
             let sql = format!(
-                "SELECT count(*), coalesce(sum(EXISTS (
-                    SELECT 1 FROM {table} t WHERE t.did = p.did AND t.created_at >= p.created_at)), 0)
+                "SELECT count(*), coalesce(sum({}), 0)
                   FROM profile p
                   WHERE p.created_at >= ?1 AND p.created_at < ?2
-                    AND p.did NOT IN (SELECT value FROM json_each(?3))"
+                    AND p.did NOT IN (SELECT value FROM json_each(?3))",
+                posted.join(" OR ")
             );
             let (started, reached) =
                 db.query_row(&sql, [from, end, leaving], |r| Ok((r.get(0)?, r.get(1)?)))?;

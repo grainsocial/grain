@@ -139,7 +139,7 @@ Grain counts how it's used, so we can tell which features people use and whether
 
 - Each day, Grain's server counts the requests it answers for each of Grain's methods, and how many failed. These counts name no one.
 - When you're signed in, it notes which of Grain's methods your account's DID called each day, such as opening your notifications or the Moderation inbox. That's what lets us count how many people use a feature, rather than how often it's asked for. These notes are deleted after 30 days, leaving only counts.
-- It counts what's posted to Grain each day, and how many accounts posted, favorited, commented or followed, from the records in its index.
+- It counts what's posted to Grain each day, and how many accounts posted, favorited, commented or followed, from the records in its index. That includes what private accounts share with their followers and the stories shared with close friends, with the favorites and comments on them: only how many, never what they hold.
 
 Only Grain's moderators see these counts, and only as totals: how many accounts did something, never which. They're not shared with or sold to anyone. Deleting your account deletes its notes.
 

@@ -22,6 +22,7 @@ const BLOB: &str = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy"
 const BOB: &str = "did:plc:bob";
 const CAROL: &str = "did:plc:carol";
 const DAVE: &str = "did:plc:dave";
+const ERIN: &str = "did:plc:erin";
 
 const USAGE: &str = "/xrpc/social.grain.admin.getUsage";
 const PROFILE: &str = "/xrpc/social.grain.actor.getProfile";
@@ -121,6 +122,18 @@ impl World {
             record["video"] = json!({ "file": blob("video/mp4") });
         }
         self.put(did, "social.grain.story", rkey, record, ago)
+    }
+
+    /// Keeps a record of `collection` that `did` wrote in `account`'s
+    /// space of a kind (`private` or `friends`, its tables' names), made
+    /// `ago` days before today, as the index keeps a space's copy.
+    fn kept(&self, kind: &str, account: &str, did: &str, collection: &str, rkey: &str, ago: u64) {
+        let sql = format!(
+            "INSERT INTO {kind}_record (account, did, collection, rkey, cid, value, created_at)
+              VALUES (?1, ?2, ?3, ?4, ?5, '{{}}', ?6)"
+        );
+        let (cid, made) = (cid(rkey), at(ago));
+        self.sql(&sql, &[account, did, collection, rkey, &cid, &made]);
     }
 
     fn sql(&self, sql: &str, params: &[&str]) {
@@ -283,6 +296,57 @@ async fn records_are_counted_on_the_days_they_were_made() {
 }
 
 #[tokio::test]
+async fn posts_are_counted_to_every_audience() {
+    let w = world().await;
+    w.profile(BOB, 2);
+    w.profile(DAVE, 1);
+    // Bob posts a story in public and one to close friends, which Erin,
+    // who posts nothing else, comments on; Dave, private, posts a gallery
+    // and a story for his followers, and Carol favorites the gallery.
+    let (gallery, story) = ("social.grain.gallery", "social.grain.story");
+    w.story(BOB, "s1", 2, false);
+    w.kept("friends", BOB, BOB, story, "s2", 2);
+    w.kept("friends", BOB, ERIN, "social.grain.comment", "c1", 1);
+    w.kept("private", DAVE, DAVE, gallery, "g1", 1);
+    w.kept("private", DAVE, DAVE, story, "s3", 0);
+    w.kept("private", DAVE, CAROL, "social.grain.favorite", "f1", 0);
+    // Long ago.
+    w.kept("private", DAVE, DAVE, story, "s0", 40);
+    let usage = w.usage(3).await;
+    let days = &usage["days"];
+    let names = [
+        "galleries",
+        "privateGalleries",
+        "stories",
+        "privateStories",
+        "friendsStories",
+        "favorites",
+        "comments",
+        "writers",
+    ];
+    assert_eq!(counts(&days[0], names), [0, 0, 2, 0, 1, 0, 0, 1], "Bob");
+    assert_eq!(
+        counts(&days[1], names),
+        [1, 1, 0, 0, 0, 0, 1, 2],
+        "Dave, Erin"
+    );
+    assert_eq!(
+        counts(&days[2], names),
+        [0, 0, 1, 1, 0, 1, 0, 2],
+        "Dave, Carol"
+    );
+    let network = ["accounts", "writers7", "writers30"];
+    assert_eq!(counts(&usage["network"], network), [2, 4, 4]);
+    // Of Bob and Dave, who signed up in the days asked: Dave posted a
+    // gallery, privately, and both a story.
+    for (name, reached) in [("signup-gallery", 1), ("signup-story", 2)] {
+        let funnel = named(&usage["funnels"], "name", name);
+        let found = counts(funnel, ["started", "reached"]);
+        assert_eq!(found, [2, reached], "{name}");
+    }
+}
+
+#[tokio::test]
 async fn calls_are_counted_by_route_and_account() {
     let w = world().await;
     w.profile(&w.someone.did, 3);
@@ -356,14 +420,10 @@ async fn each_flag_has_its_history_and_who_used_what_it_gates() {
     // opens the Moderation inbox.
     w.story(BOB, "s1", 0, true);
     w.story(CAROL, "s2", 0, false);
-    let friends = "INSERT INTO friends_record
-      (account, did, collection, rkey, cid, value, created_at)
-      VALUES (?1, ?1, 'social.grain.story', 'f1', ?2, '{}', ?3)";
-    let (rkey_cid, now) = (cid("f1"), at(0));
-    w.sql(friends, &[BOB, rkey_cid.as_str(), now.as_str()]);
+    w.kept("friends", BOB, BOB, "social.grain.story", "f1", 0);
     w.sql(
         "INSERT INTO private_space (did, held_at) VALUES (?1, ?2)",
-        &[BOB, now.as_str()],
+        &[BOB, at(0).as_str()],
     );
     assert_eq!(w.get(&w.someone, STANDING).await.0, 200);
     let usage = w.usage(7).await;
@@ -401,7 +461,8 @@ async fn each_flag_has_its_history_and_who_used_what_it_gates() {
         assert_eq!(flag["signal"], signal, "{name}");
         assert_eq!(flag["used"], 1, "{name}");
     }
-    // Carol is left out of who wrote, not of what was written.
+    // Carol is left out of who wrote, not of what was written: three
+    // stories, Bob's two and hers.
     let day = &usage["days"][6];
-    assert_eq!(counts(day, ["stories", "writers"]), [2, 1]);
+    assert_eq!(counts(day, ["stories", "writers"]), [3, 1]);
 }
