@@ -14,16 +14,73 @@
 //! person to do with the `grain` command line ([`HUMAN`]). Each answer is built from the fields it may carry
 //! ([`REPORT_FIELDS`], [`ACCOUNT_FIELDS`]), so a field the appview adds is
 //! left out until it is named here.
+//!
+//! A host of MCP Apps (`io.modelcontextprotocol/ui`) draws `list_reports`
+//! with the contact sheet ([`SHEET_URI`]): its reports' pictures in a grid,
+//! blurred until tapped, each to resolve or dismiss, the choices sent to
+//! the chat as the person's message for the agent to act on, with their
+//! approval. A child-safety report carries no picture
+//! (`pictures` is not among [`REPORT_FIELDS`]), and the sheet draws it
+//! blank, with nothing to choose.
 
-use grain::env::Ctx;
+use grain::env::{Ctx, Env};
 use grain::labels;
 use grain::moderation::{self, Appview};
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, ContentBlock};
-use rmcp::{ErrorData as McpError, ServerHandler, schemars, tool, tool_handler, tool_router};
+use rmcp::model::{
+    CallToolResult, ContentBlock, Implementation, ListResourcesResult, MetaObject,
+    PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult,
+    Resource, ResourceContents, ServerCapabilities, ServerConfig,
+};
+use rmcp::service::RequestContext;
+use rmcp::{
+    ErrorData as McpError, RoleServer, ServerHandler, schemars, tool, tool_handler, tool_router,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
+
+/// The contact sheet, the page a host of MCP Apps draws `list_reports`'s
+/// answer with.
+pub const SHEET_URI: &str = "ui://grain-mcp/reports.html";
+
+/// What an MCP App's page is.
+pub const APP_MIME: &str = "text/html;profile=mcp-app";
+
+/// The contact sheet's page: one document, all it runs and draws in it.
+const SHEET: &str = include_str!("../ui/reports.html");
+
+/// Bluesky's CDN, where an appview with none of its own draws pictures.
+const BLUESKY_CDN: &str = "https://cdn.bsky.app";
+
+/// `url`'s origin: its scheme, host and port.
+fn origin(url: &str) -> &str {
+    let host = url.find("://").map_or(0, |at| at + 3);
+    match url[host..].find(['/', '?', '#']) {
+        Some(end) => &url[..host + end],
+        None => url,
+    }
+}
+
+/// The origins the contact sheet loads pictures from, as `listReports`
+/// names them: the appview's own, where it draws those in permissioned
+/// spaces, and its CDN ([`Env::cdn`]), or Bluesky's where it has none.
+pub fn picture_origins(env: &Env) -> Vec<String> {
+    let cdn = env.cdn.as_deref().unwrap_or(BLUESKY_CDN);
+    let mut origins = vec![origin(&env.appview).to_string(), origin(cdn).to_string()];
+    origins.dedup();
+    origins
+}
+
+/// `value`, an object, as `_meta`.
+fn meta(value: Value) -> MetaObject {
+    MetaObject(value.as_object().cloned().unwrap_or_default())
+}
+
+/// `list_reports`'s `_meta`: the page it is drawn with.
+fn sheet_tool_meta() -> MetaObject {
+    meta(json!({"ui": {"resourceUri": SHEET_URI}}))
+}
 
 /// What a tool says in place of what concerns the safety of a child.
 pub const HUMAN: &str = "This concerns the safety of a child. What it is about is never shown to a model, and acting on it is for a person: an admin handles it with the grain command line, `grain admin reports --label csae` and `grain admin account <did>`.";
@@ -188,6 +245,15 @@ fn space_accounts(target: &str) -> anyhow::Result<Vec<String>> {
 fn answer(res: anyhow::Result<Value>) -> Result<CallToolResult, McpError> {
     Ok(match res {
         Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
+        Err(err) => CallToolResult::error(vec![ContentBlock::text(failed(&err))]),
+    })
+}
+
+/// [`answer`], with its JSON as `structuredContent` too, for a page that
+/// draws it.
+fn structured(res: anyhow::Result<Value>) -> Result<CallToolResult, McpError> {
+    Ok(match res {
+        Ok(value) => CallToolResult::structured(value),
         Err(err) => CallToolResult::error(vec![ContentBlock::text(failed(&err))]),
     })
 }
@@ -385,13 +451,14 @@ impl Server {
     }
 
     #[tool(
-        description = "As an admin of grain's appview (an account its GRAIN_ADMIN_DIDS names), the reports, newest first, open ones unless status says otherwise: what waits on a person, appeals among them (kind appeal). Filter by kind (report, appeal, hold) and by when each was made (since, until). A child-safety report (label csae, or a child-safety reason type), a known-CSAM match's hold, and every report on an account with any child-safety report or label, is answered by its ids, label and dates alone: its text is never shown to a model, and it is for a person to handle with the grain command line."
+        description = "As an admin of grain's appview (an account its GRAIN_ADMIN_DIDS names), the reports, newest first, open ones unless status says otherwise: what waits on a person, appeals among them (kind appeal). Filter by kind (report, appeal, hold) and by when each was made (since, until). Each report shows what it is about as pictures where it has any (pictures: thumbnail URLs of a photo, a story, a gallery's first photos or an account's avatar), and a host that draws MCP Apps shows the answer as a contact sheet the person picks resolve or dismiss on. A child-safety report (label csae, or a child-safety reason type), a known-CSAM match's hold, and every report on an account with any child-safety report or label, is answered by its ids, label and dates alone: its text and pictures are never shown to a model, and it is for a person to handle with the grain command line.",
+        meta = sheet_tool_meta()
     )]
     async fn list_reports(
         &self,
         Parameters(p): Parameters<Reports>,
     ) -> Result<CallToolResult, McpError> {
-        answer(
+        structured(
             async {
                 let appview = self.appview().await?;
                 let filter = moderation::ReportFilter {
@@ -556,11 +623,61 @@ impl Server {
     }
 }
 
-#[tool_handler(
-    name = "grain",
-    instructions = "Moderation of grain, a photo sharing app on atproto. Report an account or record with report. An admin of grain's appview (an account its GRAIN_ADMIN_DIDS names) reads reports with list_reports, how grain is used with stats, its index by SQL with query, and an account's moderation with account, closes reports with resolve_report, takes accounts and records down or puts them back with takedown (see moderation_status), and gives out or negates labels with label (see list_label_definitions and query_labels). grain also acts of its own, at once and reversibly: its classifiers label porn, sexual and nudity; a gallery, story, photo or comment reported by enough established accounts within a day is hidden (!hide) pending review; an account whose records it labelled porn or sexual often in a week is labelled sexual. list_automatic_actions reads every such action, and the holds of known-CSAM matches, newest first, by kind and time, each standing, negated or confirmed; label with negate true undoes one for good, and resolve_report with its report confirms it. What waits on a person is the open reports (list_reports, appeals among them with kind appeal) and the standing actions. Anything about the safety of a child (a child-safety report, a known-CSAM hold, or the csae label) is never shown here: such a report, action or account is answered by its ids and dates alone, and acting on it is refused, for a person to handle with the grain command line (`grain admin reports --label csae`, `grain admin account <did>`). Do not try to work around this: tell the user it needs them."
-)]
-impl ServerHandler for Server {}
+/// What the server says it is for, as it starts.
+const INSTRUCTIONS: &str = "Moderation of grain, a photo sharing app on atproto. Report an account or record with report. An admin of grain's appview (an account its GRAIN_ADMIN_DIDS names) reads reports with list_reports, how grain is used with stats, its index by SQL with query, and an account's moderation with account, closes reports with resolve_report, takes accounts and records down or puts them back with takedown (see moderation_status), and gives out or negates labels with label (see list_label_definitions and query_labels). grain also acts of its own, at once and reversibly: its classifiers label porn, sexual and nudity; a gallery, story, photo or comment reported by enough established accounts within a day is hidden (!hide) pending review; an account whose records it labelled porn or sexual often in a week is labelled sexual. list_automatic_actions reads every such action, and the holds of known-CSAM matches, newest first, by kind and time, each standing, negated or confirmed; label with negate true undoes one for good, and resolve_report with its report confirms it. What waits on a person is the open reports (list_reports, appeals among them with kind appeal) and the standing actions. Anything about the safety of a child (a child-safety report, a known-CSAM hold, or the csae label) is never shown here: such a report, action or account is answered by its ids and dates alone, and acting on it is refused, for a person to handle with the grain command line (`grain admin reports --label csae`, `grain admin account <did>`). Do not try to work around this: tell the user it needs them.";
+
+impl Server {
+    /// The contact sheet as `resources/list` names it.
+    fn sheet() -> Resource {
+        Resource::new(SHEET_URI, "reports")
+            .with_title("Reports")
+            .with_description("grain's open reports as a contact sheet: each report's pictures, blurred until tapped, to resolve or dismiss, the choices sent to the chat.")
+            .with_mime_type(APP_MIME)
+    }
+
+    /// The contact sheet's `_meta`: the origins it loads pictures from
+    /// ([`picture_origins`]), and nothing it connects to.
+    fn sheet_meta(&self) -> MetaObject {
+        let origins = picture_origins(&self.ctx.env);
+        meta(json!({"ui": {"csp": {"resourceDomains": origins}, "prefersBorder": false}}))
+    }
+}
+
+#[tool_handler]
+impl ServerHandler for Server {
+    fn get_info(&self) -> ServerConfig {
+        let can = ServerCapabilities::builder()
+            .enable_tools()
+            .enable_resources()
+            .build();
+        ServerConfig::new(can)
+            .with_server_info(Implementation::new("grain", env!("CARGO_PKG_VERSION")))
+            .with_instructions(INSTRUCTIONS)
+    }
+
+    async fn list_resources(
+        &self,
+        _: Option<PaginatedRequestParams>,
+        _: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, McpError> {
+        Ok(ListResourcesResult::with_all_items(vec![Server::sheet()]))
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, McpError> {
+        if request.uri != SHEET_URI {
+            let why = format!("no resource {}", request.uri);
+            return Err(McpError::resource_not_found(why, None));
+        }
+        let page = ResourceContents::text(SHEET, SHEET_URI)
+            .with_mime_type(APP_MIME)
+            .with_meta(self.sheet_meta());
+        Ok(ReadResourceResult::new(vec![page]).into())
+    }
+}
 
 /// Serves MCP over stdin and stdout until the client hangs up.
 pub async fn serve_stdio(ctx: Ctx) -> anyhow::Result<()> {
@@ -580,7 +697,38 @@ mod tests {
         json!({"id": 3, "subject": "at://did:plc:b/social.grain.gallery/x", "subjectDid": "did:plc:b",
             "label": "csae", "reason": SECRET, "reportedBy": "did:plc:a",
             "reportedByHandle": "a.test", "status": "open", "createdAt": "2026-10-31T00:00:00Z",
-            "somethingNew": SECRET})
+            "somethingNew": SECRET,
+            "pictures": [{"uri": "at://did:plc:b/social.grain.gallery/x", "thumb": format!("https://cdn.test/{SECRET}")}]})
+    }
+
+    #[test]
+    fn the_sheet_loads_pictures_from_the_appview_and_its_cdn() {
+        let env = |vars: &[(&str, &str)]| {
+            let vars: Vec<(String, String)> = vars
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            Env::from_vars(|k| vars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()))
+        };
+        let grain = env(&[]);
+        assert_eq!(
+            picture_origins(&grain),
+            ["https://grain.social", "https://cdn.grain.social"]
+        );
+        let own = env(&[
+            ("GRAIN_APPVIEW", "http://127.0.0.1:2600/"),
+            ("GRAIN_CDN", "https://img.test/a/b?c#d"),
+        ]);
+        assert_eq!(
+            picture_origins(&own),
+            ["http://127.0.0.1:2600", "https://img.test"]
+        );
+        let bare = env(&[("GRAIN_APPVIEW", "https://appview.test")]);
+        assert_eq!(
+            picture_origins(&bare),
+            ["https://appview.test", "https://cdn.bsky.app"]
+        );
+        assert_eq!(origin("img.test/x"), "img.test");
     }
 
     #[test]
@@ -598,7 +746,8 @@ mod tests {
         let spam = json!({"id": 4, "subjectDid": "did:plc:c", "label": "spam", "reason": "ads"});
         assert_eq!(shown_report(&spam, false), spam);
         // Any report on an account that is child safety, whatever it asks.
-        let on_b = json!({"id": 5, "subjectDid": "did:plc:b", "label": "spam", "reason": SECRET});
+        let on_b = json!({"id": 5, "subjectDid": "did:plc:b", "label": "spam", "reason": SECRET,
+            "pictures": [{"uri": "at://did:plc:b/social.grain.photo/p", "thumb": format!("https://cdn.test/{SECRET}")}]});
         let shown = shown_report(&on_b, true);
         assert_eq!(
             (shown["id"].clone(), shown["withheld"].clone()),

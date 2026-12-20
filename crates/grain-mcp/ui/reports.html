@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>grain reports</title>
+<style>
+/* grain-mcp's contact sheet (crates/grain-mcp/src/lib.rs, SHEET_URI): an MCP
+   App (io.modelcontextprotocol/ui) drawing list_reports's answer. Everything
+   it runs and draws is in this document; it loads nothing but the pictures,
+   from the origins its resource's _meta.ui.csp names.
+
+   Fallbacks for the spec's standardized variables; a host's own, set inline
+   on <html>, take their place. light-dark() follows the theme on <html>. */
+:root {
+  color-scheme: light dark;
+  --color-background-primary: light-dark(#fafaf8, #0f0f0e);
+  --color-background-secondary: light-dark(#efefeb, #1b1b19);
+  --color-background-tertiary: light-dark(#e4e4df, #262623);
+  --color-background-inverse: light-dark(#171716, #f2f2ee);
+  --color-text-primary: light-dark(#141413, #ececea);
+  --color-text-secondary: light-dark(#45453f, #b6b6b0);
+  --color-text-tertiary: light-dark(#6b6b65, #8a8a84);
+  --color-text-inverse: light-dark(#fafaf8, #141413);
+  --color-text-danger: light-dark(#b42318, #ff7b72);
+  --color-text-success: light-dark(#1a7f37, #56d364);
+  --color-text-warning: light-dark(#9a6700, #e3b341);
+  --color-text-info: light-dark(#0969da, #58a6ff);
+  --color-background-danger: light-dark(#fdecea, #3a1715);
+  --color-background-success: light-dark(#e6f4ea, #12301b);
+  --color-background-warning: light-dark(#fff4d6, #352a0c);
+  --color-border-primary: light-dark(#d6d6d0, #34342f);
+  --color-border-secondary: light-dark(#e6e6e1, #262623);
+  --color-ring-primary: light-dark(rgb(9 105 218 / .45), rgb(88 166 255 / .5));
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-text-xs-size: 11px;
+  --font-text-sm-size: 13px;
+  --font-text-md-size: 15px;
+  --font-text-sm-line-height: 1.4;
+  --font-heading-sm-size: 16px;
+  --border-radius-sm: 6px;
+  --border-radius-md: 10px;
+  --border-radius-lg: 14px;
+  --border-radius-full: 999px;
+  --border-width-regular: 1px;
+  --shadow-md: 0 4px 16px rgb(0 0 0 / .14);
+}
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+html.fill { height: 100vh; overflow-y: auto; }
+body {
+  background: var(--color-background-primary);
+  color: var(--color-text-primary);
+  font: var(--font-text-sm-size)/var(--font-text-sm-line-height) var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; }
+main { display: flex; flex-direction: column; min-height: 120px; }
+header {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 12px 12px 4px;
+}
+h1 { font-size: var(--font-heading-sm-size); font-weight: var(--font-weight-semibold); margin: 0; }
+.count { color: var(--color-text-tertiary); }
+.spacer { flex: 1; }
+.btn {
+  border: var(--border-width-regular) solid var(--color-border-primary);
+  background: var(--color-background-secondary);
+  border-radius: var(--border-radius-full);
+  padding: 6px 12px; cursor: pointer; min-height: 32px;
+  font-weight: var(--font-weight-medium);
+}
+.btn:hover:not(:disabled) { background: var(--color-background-tertiary); }
+.btn:focus-visible, .pics:focus-visible { outline: 2px solid var(--color-ring-primary); outline-offset: 2px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.primary { background: var(--color-background-inverse); color: var(--color-text-inverse); border-color: transparent; }
+.btn.primary:hover:not(:disabled) { background: var(--color-background-inverse); opacity: .9; }
+.note { padding: 12px; color: var(--color-text-secondary); }
+.note.error { color: var(--color-text-danger); }
+
+.grid {
+  display: grid; gap: 10px; padding: 8px 12px 12px;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); grid-auto-flow: row dense;
+}
+.tile {
+  display: flex; flex-direction: column; min-width: 0;
+  background: var(--color-background-secondary);
+  border: var(--border-width-regular) solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md); overflow: hidden;
+}
+.tile.sent { opacity: .55; }
+@media (min-width: 360px) {
+  /* An appeal: the owner's words beside the picture. */
+  .tile.appeal { grid-column: span 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr auto; }
+  .tile.appeal .pics { grid-row: span 2; aspect-ratio: auto; min-height: 168px; }
+}
+.pics {
+  position: relative; display: grid; gap: 2px; padding: 0; border: 0; margin: 0;
+  aspect-ratio: 1 / 1; width: 100%; overflow: hidden; cursor: pointer;
+  background: var(--color-background-tertiary);
+}
+.pics.n2 { grid-template-columns: 1fr 1fr; }
+.pics.n3, .pics.n4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.pics.n3 img:first-child { grid-row: span 2; }
+.pics img {
+  width: 100%; height: 100%; object-fit: cover; display: block; min-height: 0;
+  filter: blur(22px) saturate(.6); transform: scale(1.15);
+  transition: filter .15s ease, transform .15s ease;
+}
+.pics.shown img { filter: none; transform: none; }
+.pics .hint {
+  position: absolute; inset: auto 8px 8px auto;
+  background: rgb(0 0 0 / .55); color: #fff; font-size: var(--font-text-xs-size);
+  padding: 2px 8px; border-radius: var(--border-radius-full); pointer-events: none;
+}
+.pics.shown .hint { display: none; }
+.pics.empty, .pics.blank {
+  cursor: default; place-items: center; text-align: center; padding: 12px;
+  color: var(--color-text-tertiary);
+}
+.pics.blank {
+  background: repeating-linear-gradient(135deg, var(--color-background-tertiary) 0 10px, var(--color-background-secondary) 10px 20px);
+  color: var(--color-text-secondary);
+}
+.pics.blank code { display: block; margin-top: 6px; font: var(--font-text-xs-size)/1.3 var(--font-mono); }
+.pics.blank code span { white-space: nowrap; }
+.pics .said { font-size: var(--font-text-sm-size); color: var(--color-text-secondary); display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.body { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 10px; min-width: 0; flex: 1; }
+.tags { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.tag {
+  font-size: var(--font-text-xs-size); font-weight: var(--font-weight-semibold);
+  padding: 1px 7px; border-radius: var(--border-radius-full);
+  background: var(--color-background-tertiary); color: var(--color-text-secondary);
+}
+.tag.label { background: var(--color-background-danger); color: var(--color-text-danger); }
+.tag.appeal { background: var(--color-background-warning); color: var(--color-text-warning); }
+.tag.hold { background: var(--color-background-inverse); color: var(--color-text-inverse); }
+.reason { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.words { border-left: 3px solid var(--color-text-warning); padding-left: 8px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+.words-head { font-size: var(--font-text-xs-size); color: var(--color-text-tertiary); }
+.meta { color: var(--color-text-tertiary); font-size: var(--font-text-xs-size); overflow-wrap: anywhere; }
+.actions { display: flex; gap: 6px; padding: 0 10px 10px; }
+.tile.appeal .actions { grid-column: 2; align-items: end; }
+.actions .btn { flex: 1; padding: 6px 4px; }
+.actions .btn[aria-pressed="true"].resolve { background: var(--color-background-danger); color: var(--color-text-danger); border-color: currentColor; }
+.actions .btn[aria-pressed="true"].dismiss { background: var(--color-background-success); color: var(--color-text-success); border-color: currentColor; }
+.done { padding: 0 10px 10px; font-weight: var(--font-weight-semibold); color: var(--color-text-secondary); }
+.more { display: flex; justify-content: center; padding: 0 12px 12px; }
+
+footer {
+  position: sticky; bottom: 0; z-index: 1;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px calc(10px + var(--sa-b, 0px));
+  background: color-mix(in srgb, var(--color-background-primary) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  border-top: var(--border-width-regular) solid var(--color-border-secondary);
+}
+footer .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+footer .chosen { color: var(--color-text-secondary); flex: 1; min-width: 8em; }
+.failed { display: flex; flex-direction: column; gap: 6px; }
+.failed p { margin: 0; color: var(--color-text-danger); }
+.failed textarea {
+  width: 100%; min-height: 3.2em; resize: vertical;
+  font: var(--font-text-xs-size)/1.4 var(--font-mono);
+  color: var(--color-text-primary); background: var(--color-background-secondary);
+  border: var(--border-width-regular) solid var(--color-border-primary); border-radius: var(--border-radius-sm); padding: 6px;
+}
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="main">
+  <header>
+    <h1>Reports</h1>
+    <span class="count" id="count"></span>
+    <span class="spacer"></span>
+    <button class="btn" id="reveal" type="button" aria-pressed="false" hidden>Show all</button>
+  </header>
+  <p class="note" id="note">Loading reports…</p>
+  <div class="grid" id="grid"></div>
+  <div class="more" id="more" hidden><button class="btn" id="load" type="button">Load more</button></div>
+  <footer id="footer" hidden>
+    <div class="row">
+      <span class="chosen" id="chosen"></span>
+      <button class="btn" id="clear" type="button">Clear</button>
+      <button class="btn primary" id="send" type="button" disabled>Send decisions to the chat</button>
+    </div>
+    <div class="failed" id="failed" hidden>
+      <p id="why"></p>
+      <textarea id="text" readonly rows="2" aria-label="The message to send"></textarea>
+      <div class="row"><button class="btn" id="copy" type="button">Copy the text</button></div>
+    </div>
+  </footer>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+const PROTOCOL = "2026-01-26";
+const APPEALS = ["com.atproto.moderation.defs#reasonAppeal", "tools.ozone.report.defs#reasonAppeal"];
+
+/* ---------- state ---------- */
+let input = {};            // the list_reports arguments the sheet was drawn for
+let reports = [];          // as listed, in order
+let cursor = null;         // the next page's, if any
+let total = null;
+const decided = new Map(); // report id -> "resolve" | "dismiss", not yet sent
+const sent = new Map();    // report id -> what was sent for it
+const shown = new Set();   // report ids whose pictures are revealed
+let showAll = false, sending = false, loading = false;
+
+/* ---------- JSON-RPC over postMessage, as the View ---------- */
+let nextId = 1;
+const pending = new Map();
+const post = (m) => window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, m), "*");
+const notify = (method, params) => post({ method, params });
+function request(method, params, ms) {
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    const to = ms ? setTimeout(() => { pending.delete(id); reject(new Error("no answer came")); }, ms) : 0;
+    pending.set(id, { resolve, reject, to });
+    post({ id, method, params });
+  });
+}
+const handlers = {
+  "ui/notifications/tool-input": (p) => { input = p.arguments && typeof p.arguments === "object" ? p.arguments : {}; },
+  "ui/notifications/tool-input-partial": () => {},
+  "ui/notifications/tool-result": (p) => onResult(p),
+  "ui/notifications/tool-cancelled": (p) => { if (!reports.length) note("Cancelled" + (p.reason ? ": " + p.reason : "."), true); },
+  "ui/notifications/host-context-changed": (p) => applyContext(p),
+  "ui/resource-teardown": () => ({}),
+  "ping": () => ({}),
+};
+addEventListener("message", (e) => {
+  if (e.source !== window.parent) return;
+  const m = e.data;
+  if (!m || typeof m !== "object" || m.jsonrpc !== "2.0") return;
+  if (m.method === undefined) {
+    const p = pending.get(m.id);
+    if (!p) return;
+    pending.delete(m.id);
+    clearTimeout(p.to);
+    if (m.error) p.reject(new Error((m.error && m.error.message) || "refused"));
+    else p.resolve(m.result);
+    return;
+  }
+  const h = handlers[m.method];
+  const params = m.params && typeof m.params === "object" ? m.params : {};
+  if (m.id === undefined || m.id === null) { if (h) h(params); return; }
+  if (!h) return post({ id: m.id, error: { code: -32601, message: "Method not found" } });
+  Promise.resolve().then(() => h(params)).then(
+    (result) => post({ id: m.id, result: result || {} }),
+    (err) => post({ id: m.id, error: { code: -32000, message: String((err && err.message) || err) } }));
+});
+
+/* ---------- host context: theme, variables, dimensions ---------- */
+let ctx = {};
+function applyContext(c) {
+  if (!c || typeof c !== "object") return;
+  ctx = Object.assign({}, ctx, c);
+  if (c.theme === "light" || c.theme === "dark") { root.dataset.theme = c.theme; root.style.colorScheme = c.theme; }
+  const vars = c.styles && c.styles.variables;
+  if (vars && typeof vars === "object") {
+    for (const k in vars) {
+      const v = vars[k];
+      if (k.startsWith("--") && typeof v === "string" && v !== "") root.style.setProperty(k, v);
+    }
+  }
+  const ins = ctx.safeAreaInsets;
+  if (ins) root.style.setProperty("--sa-b", (+ins.bottom || 0) + "px");
+  const dim = ctx.containerDimensions || {};
+  const fill = typeof dim.height === "number";
+  root.classList.toggle("fill", fill);
+  root.style.maxHeight = !fill && dim.maxHeight ? dim.maxHeight + "px" : "";
+  root.style.overflowY = !fill && dim.maxHeight ? "auto" : "";
+}
+
+/* ---------- size ---------- */
+let lastH = 0, raf = 0;
+function report() {
+  raf = 0;
+  const h = Math.ceil($("main").getBoundingClientRect().height);
+  if (h !== lastH) { lastH = h; notify("ui/notifications/size-changed", { height: h }); }
+}
+new ResizeObserver(() => { if (!raf) raf = requestAnimationFrame(report); }).observe($("main"));
+
+/* ---------- what a report is ---------- */
+function kindOf(r) {
+  if (r.hold) return "hold";
+  if (APPEALS.includes(r.reasonType)) return "appeal";
+  return "report";
+}
+// A report a person handles with the grain command line: withheld by
+// grain-mcp, or one this page knows to be about the safety of a child.
+function childSafety(r) {
+  const rt = typeof r.reasonType === "string" ? r.reasonType : "";
+  return "withheld" in r || r.hold === true || r.label === "csae" || /#reasonChildSafety/.test(rt);
+}
+function subjectKind(subject) {
+  if (typeof subject !== "string") return "";
+  if (subject.startsWith("did:")) return "account";
+  const parts = subject.split("/");
+  let nsid = "";
+  if (subject.startsWith("at://")) nsid = parts[3] || "";
+  else if (subject.startsWith("at:space/")) nsid = parts[5] || "";
+  const name = nsid.replace(/^social\.grain\./, "").replace(/^actor\.profile$/, "profile");
+  return subject.startsWith("at:space/") && name ? name + " (private)" : name;
+}
+function ago(iso) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return "just now";
+  const units = [["d", 86400], ["h", 3600], ["m", 60]];
+  for (const [u, n] of units) if (s >= n) return Math.floor(s / n) + u + " ago";
+  return "";
+}
+function who(r) {
+  if (typeof r.reportedByHandle === "string" && r.reportedByHandle) return "@" + r.reportedByHandle;
+  const did = typeof r.reportedBy === "string" ? r.reportedBy : "";
+  return did.length > 24 ? did.slice(0, 20) + "…" : did;
+}
+function words(r) {
+  if (Array.isArray(r.messages)) {
+    const m = r.messages.find((m) => m && m.reported);
+    if (m && typeof m.text === "string") return m.text;
+  }
+  return "";
+}
+const safeUrl = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
+
+/* ---------- drawing ---------- */
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = String(text);
+  return e;
+}
+function note(text, error) {
+  const n = $("note");
+  n.hidden = !text;
+  n.textContent = text || "";
+  n.classList.toggle("error", !!error);
+}
+
+function tile(r) {
+  const id = r.id, kind = kindOf(r), cs = childSafety(r);
+  const t = el("article", "tile" + (kind === "appeal" && !cs ? " appeal" : "") + (sent.has(id) ? " sent" : ""));
+  t.dataset.id = String(id);
+
+  // The picture, blurred until tapped; a blank for child safety.
+  const pics = Array.isArray(r.pictures) && !cs ? r.pictures.filter((p) => p && safeUrl(p.thumb)).slice(0, 4) : [];
+  let area;
+  if (cs) {
+    area = el("div", "pics blank");
+    const inner = el("div");
+    inner.append(el("div", null, "For a person, in the grain command line."));
+    const command = el("code");
+    command.append(el("span", null, "grain admin reports"), " ", el("span", null, "--label csae"));
+    inner.append(command);
+    area.append(inner);
+  } else if (pics.length) {
+    area = el("button", "pics n" + pics.length + (showAll || shown.has(id) ? " shown" : ""));
+    area.type = "button";
+    area.setAttribute("aria-pressed", String(showAll || shown.has(id)));
+    area.setAttribute("aria-label", "Show or blur the pictures of report " + id);
+    for (const p of pics) {
+      const img = document.createElement("img");
+      img.alt = typeof p.alt === "string" ? p.alt : "";
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      img.src = p.thumb;
+      area.append(img);
+    }
+    area.append(el("span", "hint", "Tap to show"));
+    area.onclick = () => {
+      const on = !area.classList.contains("shown");
+      if (on) shown.add(id); else shown.delete(id);
+      area.classList.toggle("shown", on);
+      area.setAttribute("aria-pressed", String(on));
+    };
+  } else {
+    area = el("div", "pics empty");
+    const said = words(r);
+    area.append(said ? el("div", "said", "“" + said + "”") : el("div", null, "No picture: " + (subjectKind(r.subject) || "the subject")));
+  }
+  t.append(area);
+
+  const body = el("div", "body");
+  const tags = el("div", "tags");
+  tags.append(el("span", "tag label", r.label || "report"));
+  tags.append(el("span", "tag" + (kind === "report" ? "" : " " + kind), kind));
+  const sk = subjectKind(r.subject);
+  if (sk) tags.append(el("span", "tag", sk));
+  body.append(tags);
+  if (!cs && typeof r.reason === "string" && r.reason) {
+    if (kind === "appeal") {
+      body.append(el("div", "words-head", "The owner says"));
+      body.append(el("div", "words", r.reason));
+    } else {
+      body.append(el("div", "reason", r.reason));
+    }
+  }
+  const meta = [who(r), ago(r.createdAt), "#" + id].filter(Boolean).join(" · ");
+  body.append(el("div", "meta", meta));
+  t.append(body);
+
+  // What may be chosen: an open report a model may act on.
+  if (sent.has(id)) {
+    t.append(el("div", "done", "Sent: " + label(kind, sent.get(id))));
+  } else if (!cs && r.status === "open") {
+    const actions = el("div", "actions");
+    for (const action of ["resolve", "dismiss"]) {
+      const b = el("button", "btn " + action, label(kind, action));
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(decided.get(id) === action));
+      b.onclick = () => choose(id, action);
+      actions.append(b);
+    }
+    t.append(actions);
+  } else if (!cs && r.status && r.status !== "open") {
+    t.append(el("div", "done", r.status));
+  }
+  return t;
+}
+function label(kind, action) {
+  if (kind === "appeal") return action === "resolve" ? "Grant" : "Deny";
+  return action === "resolve" ? "Resolve" : "Dismiss";
+}
+
+function render() {
+  const grid = $("grid");
+  grid.replaceChildren(...reports.map(tile));
+  const n = reports.length;
+  $("count").textContent = n ? (total !== null && total > n ? n + " of " + total : String(n)) : "";
+  $("reveal").hidden = !reports.some((r) => !childSafety(r) && Array.isArray(r.pictures) && r.pictures.length);
+  $("more").hidden = !cursor;
+  $("load").disabled = loading;
+  if (!n) note("No reports waiting.");
+  else note("");
+  footer();
+}
+function footer() {
+  const n = decided.size;
+  const actionable = reports.some((r) => !childSafety(r) && r.status === "open" && !sent.has(r.id));
+  $("footer").hidden = !actionable && !n && $("failed").hidden;
+  $("chosen").textContent = n ? n + (n === 1 ? " decision chosen" : " decisions chosen") : "Choose for each report, then send.";
+  const send = $("send");
+  send.disabled = !n || sending;
+  send.textContent = sending ? "Waiting for you to send it…" : "Send " + n + (n === 1 ? " decision" : " decisions") + " to the chat";
+  $("clear").disabled = !n || sending;
+}
+function choose(id, action) {
+  if (sending) return;
+  if (decided.get(id) === action) decided.delete(id); else decided.set(id, action);
+  for (const b of document.querySelectorAll('.tile[data-id="' + CSS.escape(String(id)) + '"] .actions .btn')) {
+    b.setAttribute("aria-pressed", String(decided.get(id) === (b.classList.contains("resolve") ? "resolve" : "dismiss")));
+  }
+  footer();
+}
+
+/* ---------- the answer ---------- */
+// A CallToolResult's listReports answer: its structuredContent, else its
+// text as JSON.
+function answerOf(result) {
+  if (!result || typeof result !== "object") throw new Error("no answer");
+  const text = Array.isArray(result.content) ? result.content.filter((c) => c && c.type === "text").map((c) => c.text).join("\n") : "";
+  if (result.isError) throw new Error(text || "list_reports failed");
+  const sc = result.structuredContent;
+  if (sc && typeof sc === "object" && Array.isArray(sc.reports)) return sc;
+  const parsed = JSON.parse(text);
+  if (!parsed || !Array.isArray(parsed.reports)) throw new Error("the answer has no reports");
+  return parsed;
+}
+function take(found, append) {
+  const fresh = found.reports.filter((r) => r && typeof r === "object" && (typeof r.id === "number" || typeof r.id === "string"));
+  if (append) {
+    const have = new Set(reports.map((r) => r.id));
+    reports = reports.concat(fresh.filter((r) => !have.has(r.id)));
+  } else {
+    reports = fresh;
+    for (const id of decided.keys()) if (!fresh.some((r) => r.id === id)) decided.delete(id);
+  }
+  cursor = typeof found.cursor === "string" && found.cursor ? found.cursor : null;
+  total = typeof found.total === "number" ? found.total : null;
+  render();
+}
+function onResult(result) {
+  try { take(answerOf(result), false); }
+  catch (e) { note("The reports could not be read: " + e.message, true); }
+}
+$("load").onclick = async () => {
+  if (!cursor || loading) return;
+  loading = true; $("load").disabled = true; $("load").textContent = "Loading…";
+  try {
+    const args = Object.assign({}, input, { cursor });
+    const result = await request("tools/call", { name: "list_reports", arguments: args }, 60000);
+    take(answerOf(result), true);
+  } catch (e) {
+    note("More could not be loaded: " + e.message, true);
+  } finally {
+    loading = false; $("load").textContent = "Load more"; $("load").disabled = false;
+  }
+};
+
+/* ---------- choosing, and saying so in the chat ---------- */
+$("reveal").onclick = () => {
+  showAll = !showAll;
+  $("reveal").setAttribute("aria-pressed", String(showAll));
+  $("reveal").textContent = showAll ? "Blur all" : "Show all";
+  if (!showAll) shown.clear();
+  render();
+};
+$("clear").onclick = () => { if (!sending) { decided.clear(); render(); } };
+function message(chosen) {
+  const list = chosen.map(([id, action]) => id + " " + action).join(", ");
+  return "Propose grain_mod resolve_report for these reports: " + list + ".";
+}
+$("send").onclick = async () => {
+  if (sending || !decided.size) return;
+  const chosen = [...decided.entries()].sort((a, b) => Number(a[0]) - Number(b[0]));
+  const text = message(chosen);
+  sending = true; $("failed").hidden = true; footer();
+  try {
+    await request("ui/message", { role: "user", content: { type: "text", text } });
+    for (const [id, action] of chosen) { sent.set(id, action); decided.delete(id); }
+  } catch (e) {
+    $("why").textContent = "Not sent: " + e.message + ". Copy the text and send it in the chat yourself.";
+    $("text").value = text;
+    $("failed").hidden = false;
+  } finally {
+    sending = false;
+    render();
+  }
+};
+$("copy").onclick = async () => {
+  const area = $("text");
+  area.focus(); area.select();
+  let ok = false;
+  try { await navigator.clipboard.writeText(area.value); ok = true; }
+  catch { try { ok = document.execCommand("copy"); } catch { ok = false; } }
+  $("copy").textContent = ok ? "Copied" : "Selected: copy it";
+  setTimeout(() => { $("copy").textContent = "Copy the text"; }, 2000);
+};
+
+/* ---------- the View's lifecycle: ui/initialize, then initialized ---------- */
+(async () => {
+  try {
+    const r = await request("ui/initialize", {
+      appInfo: { name: "grain contact sheet", version: "1.0.0" },
+      appCapabilities: { availableDisplayModes: ["inline"] },
+      protocolVersion: PROTOCOL,
+    }, 30000);
+    applyContext(r && r.hostContext);
+  } catch (e) {
+    note("The host did not answer: " + e.message, true);
+    return;
+  }
+  notify("ui/notifications/initialized", {});
+})();
+</script>
+</body>
+</html>

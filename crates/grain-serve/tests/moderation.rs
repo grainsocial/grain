@@ -10,6 +10,7 @@ use crate::{cdn, common, net};
 use grain::env::Ctx;
 use grain::session::{self, Session};
 use grain_serve::App;
+use grain_serve::cdn::{AVATAR, Cdn, THUMBNAIL};
 use grain_serve::index::Index;
 use grain_serve::index::moderation::NewReport;
 use serde_json::{Value, json};
@@ -50,6 +51,11 @@ struct World {
 }
 
 async fn world() -> World {
+    world_with(Cdn::default()).await
+}
+
+/// A world whose server draws pictures at `cdn`.
+async fn world_with(cdn: Cdn) -> World {
     let dir = tempfile::tempdir().unwrap();
     let ctx = net::ctx(dir.path(), &[]);
     let index = Arc::new(Index::memory().unwrap());
@@ -64,6 +70,7 @@ async fn world() -> World {
     app.index = Some(index.clone());
     app.did = Some(AUD.into());
     app.admins = vec![admin.did.clone()];
+    app.cdn = cdn;
     app.moderation = Some(MODERATION.into());
     let served = common::served_app(app).await;
     for (did, handle) in [
@@ -1442,4 +1449,163 @@ async fn an_accounts_records_in_private_spaces_are_seen_with_their_labels() {
     // Carol, whose space it is, wrote none of it.
     let (_, carol) = w.get(&w.admin, &format!("{SUBJECT}?did={CAROL}")).await;
     assert_eq!(carol["privateRecords"], json!([]));
+}
+
+#[tokio::test]
+async fn a_reports_pictures_load_but_never_child_safetys() {
+    const DAVE: &str = "did:plc:dave";
+    let cdn = Cdn::new(Some("https://cdn.grain.test"), Some("00"), Some("00"))
+        .unwrap()
+        .with_spaces("https://grain.test", b"spaces");
+    let w = world_with(cdn.clone()).await;
+    w.index.track(DAVE).unwrap();
+    w.index.set_handle(DAVE, "dave.test").unwrap();
+    // A blob's CID is raw, as a blob ref holds it.
+    let blob_cid =
+        |n: &str| atproto::Cid::of_raw(format!("the picture {n}").as_bytes()).to_string();
+    let blob = |n: &str| json!({"$type": "blob", "ref": {"$link": blob_cid(n)}, "mimeType": "image/jpeg", "size": 1});
+    let ratio = json!({"width": 3, "height": 2});
+    let photo = |n: &str, alt: &str| json!({"photo": blob(n), "alt": alt, "aspectRatio": ratio, "createdAt": NOW});
+    let file = |subject: &str, did: &str, reason: &str| {
+        let new = NewReport {
+            subject,
+            subject_did: did,
+            label: "sexual",
+            reason_type: Some(reason),
+            reason: Some("look"),
+            reported_by: &w.someone.did,
+            created_at: NOW,
+        };
+        w.index.file_report(&new).unwrap().id
+    };
+    const SEXUAL: &str = "com.atproto.moderation.defs#reasonSexual";
+
+    // Carol's photo, story, gallery and avatar, each reported.
+    let fog = w.put(
+        CAROL,
+        "social.grain.photo",
+        "p1",
+        photo("fog", "Fog over the bay"),
+    );
+    let on_fog = file(&fog, CAROL, SEXUAL);
+    let story = json!({"media": blob("story"), "aspectRatio": ratio, "createdAt": NOW});
+    let story = w.put(CAROL, "social.grain.story", "s1", story);
+    let on_story = file(&story, CAROL, SEXUAL);
+    let video = json!({"media": {"$type": "blob", "ref": {"$link": blob_cid("clip")}, "mimeType": "video/mp4", "size": 1}, "aspectRatio": ratio, "createdAt": NOW});
+    let video = w.put(CAROL, "social.grain.story", "s2", video);
+    let on_video = file(&video, CAROL, SEXUAL);
+    let gallery = w.gallery(CAROL, "g1", "Rocks");
+    // Its second item is a photo of Dave's, whom a hold is about: left out.
+    let daves = w.put(DAVE, "social.grain.photo", "d1", photo("dave", ""));
+    let mut items = Vec::new();
+    for (position, rkey) in ["r1", "d1", "r2", "r3", "r4"].into_iter().enumerate() {
+        let item = match rkey {
+            "d1" => daves.clone(),
+            rkey => w.put(CAROL, "social.grain.photo", rkey, photo(rkey, "")),
+        };
+        let record =
+            json!({"gallery": gallery, "item": item, "position": position, "createdAt": NOW});
+        w.put(
+            CAROL,
+            "social.grain.gallery.item",
+            &format!("i{position}"),
+            record,
+        );
+        items.push(item);
+    }
+    let on_gallery = file(&gallery, CAROL, SEXUAL);
+    let profile = json!({"displayName": "Carol", "avatar": blob("avatar"), "createdAt": NOW});
+    let profile = w.put(CAROL, "social.grain.actor.profile", "self", profile);
+    let on_carol = file(CAROL, CAROL, SEXUAL);
+    let comment = json!({"text": "hi", "subject": gallery, "createdAt": NOW});
+    let comment = w.put(CAROL, "social.grain.comment", "c1", comment);
+    let on_comment = file(&comment, CAROL, SEXUAL);
+
+    // A photo of Carol's in her private account's space, kept with its report.
+    let space = format!("at:space/{CAROL}/social.grain.actor.private/self");
+    let private = format!("{space}/{CAROL}/social.grain.photo/p9");
+    let kept = json!([
+        {"uri": private, "cid": cid(&private), "author": CAROL, "value": photo("private", "Tide"), "reported": true},
+    ]);
+    let new = NewReport {
+        subject: &private,
+        subject_did: CAROL,
+        label: "sexual",
+        reason_type: Some(SEXUAL),
+        reason: None,
+        reported_by: &w.someone.did,
+        created_at: NOW,
+    };
+    let on_private = w
+        .index
+        .file_private_report(&new, &kept.to_string())
+        .unwrap()
+        .id;
+
+    // Bob's photo, reported for the safety of a child, and for spam; and
+    // Dave's, held as a known-CSAM match.
+    let bobs = w.put(BOB, "social.grain.photo", "b1", photo("bob", ""));
+    let csae = file(&bobs, BOB, "tools.ozone.report.defs#reasonChildSafetyCSAM");
+    let on_bob = file(&bobs, BOB, SEXUAL);
+    assert!(
+        w.index
+            .hold(&daves, DAVE, "a match", MODERATION, NOW)
+            .unwrap()
+    );
+
+    let (status, out) = w.get(&w.admin, LIST).await;
+    assert_eq!(status, 200, "{out}");
+    let of = |id: i64| {
+        let reports = out["reports"].as_array().unwrap();
+        reports.iter().find(|r| r["id"] == id).unwrap().clone()
+    };
+    let thumb = |did: &str, n: &str| cdn.at(did, &blob_cid(n), THUMBNAIL);
+    assert_eq!(
+        of(on_fog)["pictures"],
+        json!([{"uri": fog, "thumb": thumb(CAROL, "fog"), "alt": "Fog over the bay"}])
+    );
+    assert!(thumb(CAROL, "fog").starts_with("https://cdn.grain.test/"));
+    assert_eq!(
+        of(on_story)["pictures"],
+        json!([{"uri": story, "thumb": thumb(CAROL, "story")}])
+    );
+    let first: Vec<Value> = [(0, "r1"), (2, "r2"), (3, "r3")]
+        .into_iter()
+        .map(|(i, n)| json!({"uri": items[i], "thumb": thumb(CAROL, n)}))
+        .collect();
+    assert_eq!(of(on_gallery)["pictures"], json!(first));
+    assert_eq!(
+        of(on_carol)["pictures"],
+        json!([{"uri": profile, "thumb": cdn.at(CAROL, &blob_cid("avatar"), AVATAR)}])
+    );
+    let shown = of(on_private)["pictures"].clone();
+    assert_eq!(shown[0]["uri"], private, "{shown}");
+    assert_eq!(shown[0]["alt"], "Tide");
+    let url = shown[0]["thumb"].as_str().unwrap();
+    let signed = url
+        .strip_prefix("https://grain.test/group-picture/")
+        .unwrap();
+    let (path, mac) = signed.rsplit_once('/').unwrap();
+    let cid = blob_cid("private");
+    assert!(
+        path.starts_with(&format!("{CAROL}/private/{CAROL}/{cid}/")),
+        "{url}"
+    );
+    assert!(cdn.space_signed(path, mac), "{url}");
+    // Nothing to draw: a story's clip, a comment.
+    for id in [on_video, on_comment] {
+        assert!(of(id).get("pictures").is_none(), "{}", of(id));
+    }
+    // Nothing of child safety: not the report, nor any other on its
+    // account, nor a hold.
+    let held = out["reports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["hold"] == true)
+        .unwrap()
+        .clone();
+    for report in [of(csae), of(on_bob), held] {
+        assert!(report.get("pictures").is_none(), "{report}");
+    }
 }

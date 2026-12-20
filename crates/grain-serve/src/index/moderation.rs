@@ -935,6 +935,35 @@ impl Index {
         db.query_row(&sql, [uri], |r| r.get(0)).optional()
     }
 
+    /// The pictures of `subject`, an account's bare DID or a record's
+    /// AT-URI, as the index holds them, `at_most` of them: an account's
+    /// avatar (its profile's, for the profile too), a photo, a story's
+    /// picture (not a video, which older writers put there), or a
+    /// gallery's first photos. None for anything else.
+    pub fn pictures_of(&self, subject: &str, at_most: usize) -> rusqlite::Result<Vec<Picture>> {
+        const PROFILE: &str = "social.grain.actor.profile";
+        let (sql, key, avatar) = match super::record_uri(subject) {
+            None if atproto::syntax::is_did(subject) => (AVATAR_SQL, subject, true),
+            Some((did, PROFILE, _)) => (AVATAR_SQL, did, true),
+            Some((_, "social.grain.photo", _)) => (PHOTO_SQL, subject, false),
+            Some((_, "social.grain.story", _)) => (STORY_SQL, subject, false),
+            Some((_, "social.grain.gallery", _)) => (GALLERY_SQL, subject, false),
+            _ => return Ok(Vec::new()),
+        };
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare_cached(sql)?;
+        let rows = stmt.query_map(params![key, at_most as i64], |r| {
+            Ok(Picture {
+                uri: r.get(0)?,
+                did: r.get(1)?,
+                blob: r.get::<_, records::Json>(2)?.0,
+                alt: r.get(3)?,
+                avatar,
+            })
+        })?;
+        rows.collect()
+    }
+
     /// The newest `each` records of each collection `did` wrote, as the
     /// index keeps them, and how many it holds of each collection it holds
     /// any of.
@@ -1007,6 +1036,32 @@ impl Index {
 
 /// How many records of a collection an account has.
 pub type Count = (&'static str, i64);
+
+/// A picture of what a report is about, as [`Index::pictures_of`] finds
+/// it: the record it is of, its author, its blob ref and alt text, and
+/// whether it is an account's avatar.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Picture {
+    pub uri: String,
+    pub did: String,
+    pub blob: Value,
+    pub alt: Option<String>,
+    pub avatar: bool,
+}
+
+/// The avatar of the account `?1`, by its profile, at most `?2`.
+const AVATAR_SQL: &str = "SELECT uri, did, avatar, NULL FROM profile
+  WHERE uri = 'at://' || ?1 || '/social.grain.actor.profile/self' AND avatar IS NOT NULL
+  LIMIT ?2";
+/// The photo `?1`, at most `?2`.
+const PHOTO_SQL: &str = "SELECT uri, did, photo, alt FROM photo WHERE uri = ?1 LIMIT ?2";
+/// The story `?1`'s picture, at most `?2`: not a video.
+const STORY_SQL: &str = "SELECT uri, did, media, NULL FROM story
+  WHERE uri = ?1 AND coalesce(json_extract(media, '$.mimeType'), '') NOT LIKE 'video/%'
+  LIMIT ?2";
+/// The first `?2` photos of the gallery `?1`.
+const GALLERY_SQL: &str = "SELECT p.uri, p.did, p.photo, p.alt FROM gallery_item i
+  JOIN photo p ON p.uri = i.item WHERE i.gallery = ?1 ORDER BY i.position LIMIT ?2";
 
 /// How many records of a collection an account has in private accounts'
 /// spaces.

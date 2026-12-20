@@ -38,6 +38,11 @@
         "hold": {
           "type": "boolean",
           "description": "Whether it holds its subject out of view while it is open, as a known-CSAM match files one."
+        },
+        "pictures": {
+          "type": "array",
+          "description": "What it is about as pictures an admin's browser loads: a photo, a story's picture, a gallery's first photos, an account's avatar, or those of the records kept with a report of a record in a private account's space. None for a report concerning the safety of a child, nor for any report on an account a child-safety report or label is about.",
+          "items": { "type": "ref", "ref": "#reportedPicture" }
         }
       }
     },
@@ -93,6 +98,23 @@
           "description": "Whether its account has a child-safety report or label, which only a person handles."
         },
         "createdAt": { "type": "string", "format": "datetime" }
+      }
+    },
+    "reportedPicture": {
+      "type": "object",
+      "description": "A picture of what a report is about, at a URL its admin loads.",
+      "required": ["uri", "thumb"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The record it is a picture of: an at:// URI, an at:space/ URI in a private account's space, or for an account's avatar its profile record."
+        },
+        "thumb": {
+          "type": "string",
+          "format": "uri",
+          "description": "The picture, small: at grain's CDN, signed as grain's clients are given it, or for one in a space at grain's own address, signed for a while."
+        },
+        "alt": { "type": "string", "description": "Its alt text, as its record says it." }
       }
     },
     "reportedRecord": {

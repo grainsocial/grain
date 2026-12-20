@@ -53,6 +53,7 @@
 //!   [`crate::usage`]).
 
 use crate::App;
+use crate::cdn;
 use crate::chat;
 use crate::index::automatic::{ActionFilter, After, Source, kind};
 use crate::index::chat::{Held, MESSAGE, message_uri};
@@ -322,6 +323,102 @@ pub fn report_view(report: &Report) -> Value {
         view["hold"] = true.into();
     }
     view
+}
+
+/// The most pictures a report shows of what it is about: a gallery's
+/// first photos, or those kept with a report of a record in a space.
+const PICTURES: usize = 4;
+
+/// The pictures of what `report` is about, at URLs its admin loads
+/// (`social.grain.admin.defs#reportedPicture`), each signed as grain's
+/// clients are given it: at the CDN, or for a record in a private
+/// account's or close friends' space, kept with its report or, for a
+/// report that keeps none (a classifier's), as the index holds it now,
+/// at grain-serve's own address for a while
+/// ([`crate::cdn::Cdn::space_url`]). None for a report about the
+/// safety of a child, a hold, or any report on an account that a
+/// child-safety report or label is about ([`Index::child_safety`]), nor
+/// a picture by such an account: what those are about only a person
+/// sees, with the grain command line. `cleared` keeps what was found of
+/// each account, for the next report.
+fn report_pictures(
+    app: &App,
+    index: &Index,
+    report: &Report,
+    cleared: &mut std::collections::HashMap<String, bool>,
+) -> Result<Vec<Value>, Failure> {
+    let mut clear = |did: &str| -> rusqlite::Result<bool> {
+        if let Some(clear) = cleared.get(did) {
+            return Ok(*clear);
+        }
+        let clear = !index.child_safety(did)?;
+        cleared.insert(did.to_string(), clear);
+        Ok(clear)
+    };
+    if report.child_safety() || report.hold || !clear(&report.subject_did)? {
+        return Ok(Vec::new());
+    }
+    let mut pictures = Vec::new();
+    let kept: Option<Vec<Value>> = match (&report.records, private::named(&report.subject)) {
+        (Some(kept), _) => Some(serde_json::from_str(kept).unwrap_or_default()),
+        (None, Some((kind, at))) => {
+            let (account, collection) = (&at.space.authority, &at.collection);
+            let held = index.private_held(kind, account, &at.author, collection, &at.rkey)?;
+            let value = held.and_then(|h| serde_json::from_str::<Value>(&h.value).ok());
+            let held = value.map(|value| json!({"uri": report.subject, "value": value}));
+            Some(held.into_iter().collect())
+        }
+        (None, None) => None,
+    };
+    if let Some(kept) = kept {
+        for (author, picture) in kept.iter().filter_map(|r| space_picture(app, r)) {
+            if clear(&author)? {
+                pictures.push(picture);
+            }
+        }
+        pictures.truncate(PICTURES);
+        return Ok(pictures);
+    }
+    for found in index.pictures_of(&report.subject, PICTURES)? {
+        let preset = if found.avatar {
+            cdn::AVATAR
+        } else {
+            cdn::THUMBNAIL
+        };
+        let thumb = app.cdn.url(&found.did, &found.blob, preset);
+        if let (Some(thumb), true) = (thumb, clear(&found.did)?) {
+            pictures.push(picture_view(&found.uri, thumb, found.alt.as_deref()));
+        }
+    }
+    Ok(pictures)
+}
+
+/// `record`, one kept with a report of a record in a private account's
+/// space (`social.grain.admin.defs#reportedRecord`), as a picture of it at
+/// grain-serve's own address, signed for a while, and its author: none
+/// for one with no picture (a story's clip neither).
+fn space_picture(app: &App, record: &Value) -> Option<(String, Value)> {
+    let uri = record["uri"].as_str()?;
+    let at = SpaceRecordUri::parse(uri).ok()?;
+    let value = &record["value"];
+    let mut blobs = [&value["photo"], &value["media"]].into_iter();
+    let blob = blobs.find(|b| b.is_object() && !crate::read::views::is_video(b))?;
+    let cid = atproto::blob::BlobRef::from_json(blob)?.cid.to_string();
+    let kind = crate::private::Kind::of(&at.space)?.name();
+    let thumb = app
+        .cdn
+        .space_url(&at.space.authority, kind, &at.author, &cid)?;
+    let picture = picture_view(uri, thumb, value["alt"].as_str());
+    Some((at.author, picture))
+}
+
+/// A `social.grain.admin.defs#reportedPicture`.
+fn picture_view(uri: &str, thumb: String, alt: Option<&str>) -> Value {
+    let mut picture = json!({"uri": uri, "thumb": thumb});
+    if let Some(alt) = alt.filter(|a| !a.is_empty()) {
+        picture["alt"] = alt.into();
+    }
+    picture
 }
 
 /// `action` as `social.grain.admin.defs#automaticAction`.
@@ -621,10 +718,17 @@ pub async fn list_reports(
     let (mut reports, total) = index.reports(filter, cursor(&params)?, limit + 1)?;
     let more = reports.len() > limit;
     reports.truncate(limit);
-    let mut out = json!({
-        "reports": reports.iter().map(report_view).collect::<Vec<_>>(),
-        "total": total,
-    });
+    let mut cleared = std::collections::HashMap::new();
+    let mut views = Vec::with_capacity(reports.len());
+    for report in &reports {
+        let mut view = report_view(report);
+        let pictures = report_pictures(&app, index, report, &mut cleared)?;
+        if !pictures.is_empty() {
+            view["pictures"] = pictures.into();
+        }
+        views.push(view);
+    }
+    let mut out = json!({ "reports": views, "total": total });
     if more {
         out["cursor"] = reports.last().map(|r| r.id.to_string()).into();
     }

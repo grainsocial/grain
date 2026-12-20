@@ -21,6 +21,7 @@ use super::{
 };
 use grain_serve::classify::Classify;
 use grain_serve::flags::CLOSE_FRIENDS;
+use grain_serve::index::moderation::NewReport;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -705,6 +706,40 @@ async fn a_close_friends_story_matching_known_csam_is_held_in_its_space() {
     assert_eq!(stand.hashes(), [hash_of(&picture)]);
     assert_eq!(story(&w, Some(&alice), &made).await, None);
     assert_eq!(story(&w, Some(&bob), &made).await, None);
+}
+
+#[tokio::test]
+async fn a_classifiers_report_of_a_close_friends_story_shows_its_picture_to_admins() {
+    let w = moderated().await;
+    let (alice, bob) = (w.person().await, w.person().await);
+    let admin = w.admin.as_ref().unwrap();
+    let space = befriend(&w, &alice, &[&bob]).await;
+    let media = w.upload(&alice, png(), "image/png").await;
+    let made = private_story(&w, &alice, &space, &media, 60).await;
+    // Filed as story-nsfw files one, keeping no record of it: its picture
+    // is the story's as the index holds it, at a URL signed for a while.
+    let now = grain::keys::now_iso();
+    let new = NewReport {
+        subject: &made,
+        subject_did: &alice.did,
+        label: "nudity",
+        reason_type: None,
+        reason: Some("story-nsfw: nudity 0.70"),
+        reported_by: &w.did,
+        created_at: &now,
+    };
+    let filed = w.index.file_report(&new).unwrap().id;
+    let listed = w
+        .ok(admin, "/xrpc/social.grain.admin.listReports?limit=100")
+        .await;
+    let reports = listed["reports"].as_array().unwrap();
+    let report = reports.iter().find(|r| r["id"] == filed).unwrap();
+    assert_eq!(report["pictures"][0]["uri"], made.as_str(), "{report}");
+    let thumb = report["pictures"][0]["thumb"].as_str().unwrap();
+    assert!(thumb.contains("/friends/"), "{thumb}");
+    let picture = &thumb[thumb.find("/group-picture/").unwrap()..];
+    let (status, _, body) = w.served.fetch(picture, &[]).await;
+    assert_eq!((status, body), (200, Some(png())));
 }
 
 #[tokio::test]

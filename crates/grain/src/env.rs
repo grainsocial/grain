@@ -20,6 +20,9 @@ pub enum HandleResolver {
 /// grain's appview.
 pub const APPVIEW: &str = "https://grain.social";
 
+/// The image CDN grain.social's appview draws pictures at.
+pub const CDN: &str = "https://cdn.grain.social";
+
 /// How many redirects [`Ctx::blobs`] follows: a PDS's one to its storage,
 /// and room for one more there.
 pub const BLOB_REDIRECTS: usize = 2;
@@ -50,6 +53,10 @@ pub struct Env {
     /// (`GRAIN_APPVIEW_DID`), when it is not the `did:web` of
     /// [`Env::appview`]'s host: one with a port has none atproto takes.
     pub appview_did: Option<String>,
+    /// The image CDN the appview draws pictures at (`GRAIN_CDN`): [`CDN`]
+    /// for grain.social's, and for another appview none unless it says
+    /// so, as one with no CDN of its own draws them at Bluesky's.
+    pub cdn: Option<String>,
     /// The account to act as, when not the one last logged in.
     pub identifier: Option<String>,
     /// An app password for [`Env::identifier`], to log in with when no
@@ -106,6 +113,9 @@ impl Env {
                 },
             ],
         };
+        let appview: String = get("GRAIN_APPVIEW")
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| APPVIEW.into(), |v| v.trim_end_matches('/').into());
         Env {
             config_dir: dir("GRAIN_CONFIG_DIR", "XDG_CONFIG_HOME", ".config"),
             cache_dir: dir("GRAIN_CACHE_DIR", "XDG_CACHE_HOME", ".cache"),
@@ -122,9 +132,11 @@ impl Env {
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from),
             service: get("GRAIN_SERVICE").filter(|v| !v.is_empty()),
-            appview: get("GRAIN_APPVIEW")
+            cdn: get("GRAIN_CDN")
                 .filter(|v| !v.is_empty())
-                .map_or_else(|| APPVIEW.into(), |v| v.trim_end_matches('/').into()),
+                .map(|v| v.trim_end_matches('/').to_string())
+                .or_else(|| (appview == APPVIEW).then(|| CDN.into())),
+            appview,
             appview_did: get("GRAIN_APPVIEW_DID").filter(|v| !v.is_empty()),
             identifier: get("GRAIN_IDENTIFIER").filter(|v| !v.is_empty()),
             password: get("GRAIN_PASSWORD").filter(|v| !v.is_empty()),
@@ -284,6 +296,13 @@ mod tests {
         assert_eq!(e.appview, APPVIEW);
         let elsewhere = env(&[("GRAIN_APPVIEW", "http://127.0.0.1:2600/")]);
         assert_eq!(elsewhere.appview, "http://127.0.0.1:2600");
+        assert_eq!(e.cdn.as_deref(), Some(CDN));
+        assert!(elsewhere.cdn.is_none());
+        let own = env(&[
+            ("GRAIN_APPVIEW", "http://127.0.0.1:2600"),
+            ("GRAIN_CDN", "http://127.0.0.1:2700/"),
+        ]);
+        assert_eq!(own.cdn.as_deref(), Some("http://127.0.0.1:2700"));
         assert!(e.appview_did.is_none());
         let named = env(&[("GRAIN_APPVIEW_DID", "did:web:grain.test")]);
         assert_eq!(named.appview_did.as_deref(), Some("did:web:grain.test"));

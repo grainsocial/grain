@@ -11,7 +11,7 @@ use grain_serve::App;
 use grain_serve::index::moderation::NewReport;
 use grain_serve::index::{Index, Label};
 use rmcp::ServiceExt;
-use rmcp::model::CallToolRequestParams;
+use rmcp::model::{CallToolRequestParams, ReadResourceRequestParams};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
@@ -336,6 +336,93 @@ async fn an_admin_moderates_and_never_sees_what_child_safety_is_about() {
     for secret in SECRETS {
         assert!(!seen.contains(secret), "{secret} reached the client");
     }
+}
+
+#[tokio::test]
+async fn reports_are_drawn_as_a_contact_sheet_with_no_picture_of_child_safety() {
+    let admin = net::account().await;
+    let w = world(&admin.did).await;
+    let blob = |of: &str| atproto::Cid::of_raw(of.as_bytes()).to_string();
+    let (carols, bobs) = (blob("carol's picture"), blob("bob's picture"));
+    let photo = |did: &str, cid: &str| {
+        let uri = format!("at://{did}/social.grain.photo/3l3qo2vuowo2b");
+        let record = json!({"$type": "social.grain.photo", "alt": "",
+            "photo": {"$type": "blob", "ref": {"$link": cid}, "mimeType": "image/jpeg", "size": 1},
+            "aspectRatio": {"width": 3, "height": 2}, "createdAt": NOW});
+        let cid = atproto::Cid::of_cbor(uri.as_bytes()).to_string();
+        w.index.put_at(&uri, &cid, &record, NOW).unwrap();
+        uri
+    };
+    let file = |subject: &str, did: &str, label: &str, reason_type: &str| {
+        let new = NewReport {
+            subject,
+            subject_did: did,
+            label,
+            reason_type: Some(reason_type),
+            reason: Some("look"),
+            reported_by: &admin.did,
+            created_at: NOW,
+        };
+        w.index.file_report(&new).unwrap().id
+    };
+    const SEXUAL: &str = "com.atproto.moderation.defs#reasonSexual";
+    let on_carol = file(&photo(CAROL, &carols), CAROL, "sexual", SEXUAL);
+    let bobs_photo = photo(BOB, &bobs);
+    let csae = file(
+        &bobs_photo,
+        BOB,
+        "csae",
+        "tools.ozone.report.defs#reasonChildSafetyCSAM",
+    );
+    let on_bob = file(&bobs_photo, BOB, "sexual", SEXUAL);
+
+    let c = Client::of(w.ctx(&admin)).await;
+
+    // list_reports names the page it is drawn with, and answers its JSON
+    // as structuredContent too.
+    let tools = c.peer.list_all_tools().await.unwrap();
+    let list = tools.iter().find(|t| t.name == "list_reports").unwrap();
+    let meta = list.meta.as_ref().map(|m| Value::Object(m.0.clone()));
+    assert_eq!(
+        meta,
+        Some(json!({"ui": {"resourceUri": grain_mcp::SHEET_URI}}))
+    );
+    let params = CallToolRequestParams::new("list_reports").with_arguments(Default::default());
+    let res = c.peer.call_tool(params).await.unwrap();
+    let text = res.content[0].as_text().unwrap().text.clone();
+    let listed = res.structured_content.unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), listed);
+    let reports = listed["reports"].as_array().unwrap();
+    let of = |id: i64| reports.iter().find(|r| r["id"] == id).unwrap();
+    let thumb = format!("https://cdn.bsky.app/img/feed_thumbnail/plain/{CAROL}/{carols}@jpeg");
+    assert_eq!(of(on_carol)["pictures"][0]["thumb"], thumb);
+    // No picture of child safety: not the report, nor another on its account.
+    for id in [csae, on_bob] {
+        assert!(of(id).get("pictures").is_none(), "{}", of(id));
+        assert_eq!(of(id)["withheld"], grain_mcp::HUMAN);
+    }
+    assert!(!text.contains(&bobs), "{text}");
+
+    // The page, listed and served as an MCP App's, loading pictures from
+    // the appview and the CDN it draws them at, Bluesky's here.
+    let resources = c.peer.list_all_resources().await.unwrap();
+    let sheet = resources
+        .iter()
+        .find(|r| r.uri == grain_mcp::SHEET_URI)
+        .unwrap();
+    assert_eq!(sheet.mime_type.as_deref(), Some(grain_mcp::APP_MIME));
+    let read = ReadResourceRequestParams::new(grain_mcp::SHEET_URI);
+    let read = c.peer.read_resource(read).await.unwrap();
+    let page = serde_json::to_value(&read.contents[0]).unwrap();
+    assert_eq!(page["uri"], grain_mcp::SHEET_URI);
+    assert_eq!(page["mimeType"], grain_mcp::APP_MIME);
+    assert!(!page["text"].as_str().unwrap().is_empty());
+    assert_eq!(
+        page["_meta"]["ui"]["csp"],
+        json!({"resourceDomains": [w.base, "https://cdn.bsky.app"]})
+    );
+    let nothing = ReadResourceRequestParams::new("ui://grain-mcp/nothing.html");
+    assert!(c.peer.read_resource(nothing).await.is_err());
 }
 
 #[tokio::test]
