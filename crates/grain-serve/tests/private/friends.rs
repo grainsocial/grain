@@ -735,6 +735,7 @@ async fn a_classifiers_report_of_a_close_friends_story_shows_its_picture_to_admi
     let reports = listed["reports"].as_array().unwrap();
     let report = reports.iter().find(|r| r["id"] == filed).unwrap();
     assert_eq!(report["pictures"][0]["uri"], made.as_str(), "{report}");
+    assert!(report.get("subjectGone").is_none(), "{report}");
     let thumb = report["pictures"][0]["thumb"].as_str().unwrap();
     assert!(thumb.contains("/friends/"), "{thumb}");
     let picture = &thumb[thumb.find("/group-picture/").unwrap()..];

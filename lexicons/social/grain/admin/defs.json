@@ -43,6 +43,11 @@
           "type": "array",
           "description": "What it is about as pictures an admin's browser loads: a photo, a story's picture, a gallery's first photos, an account's avatar, or those of the records kept with a report of a record in a private account's space. None for a report concerning the safety of a child, nor for any report on an account a child-safety report or label is about.",
           "items": { "type": "ref", "ref": "#reportedPicture" }
+        },
+        "subjectGone": {
+          "type": "string",
+          "knownValues": ["notHeld", "accountDeleted", "accountDeactivated"],
+          "description": "Set when what it is about is no longer on grain, as grain's index has it now. notHeld: the index holds no record at subject, public or in a private account's or close friends' space; most likely its author deleted it, but grain keeps no lasting mark of a deletion, so it cannot tell that from never having held it. accountDeleted: the account it is about, or the record's author, was deleted at its host, as grain found on asking it, and grain holds nothing of it. accountDeactivated: the account it is about is deactivated at its host, which may undo that. Absent for what grain still holds, for what it cannot say of (a message, a space), and wherever pictures are withheld: a report concerning the safety of a child, a hold, any report on an account a child-safety report or label is about."
         }
       }
     },

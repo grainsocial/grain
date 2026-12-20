@@ -130,6 +130,14 @@ h1 { font-size: var(--font-heading-sm-size); font-weight: var(--font-weight-semi
 }
 .pics.blank code { display: block; margin-top: 6px; font: var(--font-text-xs-size)/1.3 var(--font-mono); }
 .pics.blank code span { white-space: nowrap; }
+/* What a report is about is no longer on grain: nothing to look at. */
+.pics.gone {
+  cursor: default; place-items: center; text-align: center; padding: 14px;
+  background: var(--color-background-primary);
+  box-shadow: inset 0 0 0 var(--border-width-regular) var(--color-border-primary);
+}
+.pics.gone .gone-head { font-size: var(--font-text-md-size); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
+.pics.gone .gone-line { margin-top: 6px; color: var(--color-text-secondary); }
 .pics .said { font-size: var(--font-text-sm-size); color: var(--color-text-secondary); display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .body { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 10px; min-width: 0; flex: 1; }
 .tags { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
@@ -180,6 +188,7 @@ footer .chosen { color: var(--color-text-secondary); flex: 1; min-width: 8em; }
     <h1>Reports</h1>
     <span class="count" id="count"></span>
     <span class="spacer"></span>
+    <button class="btn" id="dismiss-gone" type="button" hidden></button>
     <button class="btn" id="reveal" type="button" aria-pressed="false" hidden>Show all</button>
   </header>
   <p class="note" id="note">Loading reports…</p>
@@ -334,6 +343,22 @@ function words(r) {
   return "";
 }
 const safeUrl = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
+// What grain-serve says of a report whose subject is no longer on grain
+// (social.grain.admin.defs#reportView.subjectGone, never on one withheld):
+// its tile's heading and line, and whether nothing of it is left to come
+// back, so that "Dismiss N" chooses it.
+const GONE = {
+  notHeld: ["No longer on grain", "Most likely its owner deleted it. Nothing is left to review; dismissing clears it from the queue.", true],
+  accountDeleted: ["Account deleted", "Its account was deleted at its host. Nothing is left to review; dismissing clears it from the queue.", true],
+  accountDeactivated: ["Account deactivated", "Its host holds it deactivated, which may be undone; grain shows none of it meanwhile.", false],
+};
+function gone(r) {
+  return !childSafety(r) && typeof r.subjectGone === "string" && Object.hasOwn(GONE, r.subjectGone) ? GONE[r.subjectGone] : null;
+}
+// The open reports whose subject is gone for good, not yet chosen for nor sent.
+function goneUndecided() {
+  return reports.filter((r) => { const g = gone(r); return g && g[2] && r.status === "open" && !sent.has(r.id) && !decided.has(r.id); });
+}
 
 /* ---------- drawing ---------- */
 function el(tag, cls, text) {
@@ -354,8 +379,10 @@ function tile(r) {
   const t = el("article", "tile" + (kind === "appeal" && !cs ? " appeal" : "") + (sent.has(id) ? " sent" : ""));
   t.dataset.id = String(id);
 
-  // The picture, blurred until tapped; a blank for child safety.
+  // The picture, blurred until tapped; a blank for child safety; what is
+  // gone, said so.
   const pics = Array.isArray(r.pictures) && !cs ? r.pictures.filter((p) => p && safeUrl(p.thumb)).slice(0, 4) : [];
+  const g = gone(r);
   let area;
   if (cs) {
     area = el("div", "pics blank");
@@ -364,6 +391,11 @@ function tile(r) {
     const command = el("code");
     command.append(el("span", null, "grain admin reports"), " ", el("span", null, "--label csae"));
     inner.append(command);
+    area.append(inner);
+  } else if (g) {
+    area = el("div", "pics gone");
+    const inner = el("div");
+    inner.append(el("div", "gone-head", g[0]), el("div", "gone-line", g[1]));
     area.append(inner);
   } else if (pics.length) {
     area = el("button", "pics n" + pics.length + (showAll || shown.has(id) ? " shown" : ""));
@@ -389,7 +421,8 @@ function tile(r) {
   } else {
     area = el("div", "pics empty");
     const said = words(r);
-    area.append(said ? el("div", "said", "“" + said + "”") : el("div", null, "No picture: " + (subjectKind(r.subject) || "the subject")));
+    const sk = subjectKind(r.subject);
+    area.append(said ? el("div", "said", "“" + said + "”") : el("div", null, (sk ? "This " + sk : "What this is about") + " has no picture to show."));
   }
   t.append(area);
 
@@ -440,7 +473,7 @@ function render() {
   grid.replaceChildren(...reports.map(tile));
   const n = reports.length;
   $("count").textContent = n ? (total !== null && total > n ? n + " of " + total : String(n)) : "";
-  $("reveal").hidden = !reports.some((r) => !childSafety(r) && Array.isArray(r.pictures) && r.pictures.length);
+  $("reveal").hidden = !reports.some((r) => !childSafety(r) && !gone(r) && Array.isArray(r.pictures) && r.pictures.length);
   $("more").hidden = !cursor;
   $("load").disabled = loading;
   if (!n) note("No reports waiting.");
@@ -456,6 +489,11 @@ function footer() {
   send.disabled = !n || sending;
   send.textContent = sending ? "Waiting for you to send it…" : "Send " + n + (n === 1 ? " decision" : " decisions") + " to the chat";
   $("clear").disabled = !n || sending;
+  const g = goneUndecided().length;
+  const dg = $("dismiss-gone");
+  dg.hidden = !g;
+  dg.disabled = sending;
+  dg.textContent = "Dismiss " + g + " no longer on grain";
 }
 function choose(id, action) {
   if (sending) return;
@@ -508,6 +546,13 @@ $("load").onclick = async () => {
   } finally {
     loading = false; $("load").textContent = "Load more"; $("load").disabled = false;
   }
+};
+// Chooses Dismiss for every open report whose subject is gone for good and
+// that has no choice yet; nothing is sent until Send.
+$("dismiss-gone").onclick = () => {
+  if (sending) return;
+  for (const r of goneUndecided()) decided.set(r.id, "dismiss");
+  render();
 };
 
 /* ---------- choosing, and saying so in the chat ---------- */

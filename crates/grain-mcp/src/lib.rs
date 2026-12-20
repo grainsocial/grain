@@ -21,7 +21,9 @@
 //! the chat as the person's message for the agent to act on, with their
 //! approval. A child-safety report carries no picture
 //! (`pictures` is not among [`REPORT_FIELDS`]), and the sheet draws it
-//! blank, with nothing to choose.
+//! blank, with nothing to choose; nor whether its subject is gone
+//! (`subjectGone`), which the sheet draws for the rest as a tile saying
+//! so, the open ones dismissed together with one control.
 
 use grain::env::{Ctx, Env};
 use grain::labels;

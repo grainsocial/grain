@@ -71,6 +71,7 @@ use axum::{Json, Router};
 use grain::{labels, lexicon};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::sync::Arc;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -325,39 +326,98 @@ pub fn report_view(report: &Report) -> Value {
     view
 }
 
+/// Whether an admin's browser may be shown what `report` is about, its
+/// pictures and whether it is gone: not for a report about the safety of
+/// a child, a hold, or any report on an account that a child-safety
+/// report or label is about ([`Index::child_safety`]), which only a
+/// person sees, with the grain command line. `cleared` keeps what was
+/// found of each account, for the next report.
+fn shown(
+    index: &Index,
+    report: &Report,
+    cleared: &mut HashMap<String, bool>,
+) -> rusqlite::Result<bool> {
+    Ok(!report.child_safety() && !report.hold && clear(index, cleared, &report.subject_did)?)
+}
+
+/// Whether no child-safety report or label is about the account `did`,
+/// as `cleared` keeps it once found.
+fn clear(index: &Index, cleared: &mut HashMap<String, bool>, did: &str) -> rusqlite::Result<bool> {
+    if let Some(clear) = cleared.get(did) {
+        return Ok(*clear);
+    }
+    let clear = !index.child_safety(did)?;
+    cleared.insert(did.to_string(), clear);
+    Ok(clear)
+}
+
+/// `social.grain.admin.defs#reportView.subjectGone`: an account, or the
+/// author of a record, that its host was found to have deleted.
+const ACCOUNT_DELETED: &str = "accountDeleted";
+/// An account its host holds deactivated, which it may undo.
+const ACCOUNT_DEACTIVATED: &str = "accountDeactivated";
+/// A record the index does not hold now, not knowing why.
+const NOT_HELD: &str = "notHeld";
+
+/// Whether what `report` is about is gone from grain, and as what
+/// (`social.grain.admin.defs#reportView.subjectGone`), as the index
+/// knows it now: an account by what its host last said of it, and a
+/// record, public or in a private account's or close friends' space, by
+/// the index holding none at its URI, its author's account deleted or
+/// not. The index keeps no lasting mark of a record's deletion
+/// (`record_rev`'s goes once backfill passes it), so a record not held
+/// is not said to be deleted unless its account is. None for one it
+/// holds, and for what it cannot say of: a message, a space, a record of
+/// a collection it keeps no table of.
+fn subject_gone(index: &Index, report: &Report) -> rusqlite::Result<Option<&'static str>> {
+    let subject = report.subject.as_str();
+    if atproto::syntax::is_did(subject) {
+        return Ok(match index.host_status(subject)?.as_deref() {
+            Some("deleted") => Some(ACCOUNT_DELETED),
+            Some("deactivated") => Some(ACCOUNT_DEACTIVATED),
+            _ => None,
+        });
+    }
+    let (held, author) = match private::named(subject) {
+        Some((kind, at)) => {
+            let (account, collection) = (&at.space.authority, &at.collection);
+            let held = index.private_held(kind, account, &at.author, collection, &at.rkey)?;
+            (Some(held.is_some()), at.author)
+        }
+        None => {
+            let table = crate::index::record_uri(subject)
+                .and_then(|(_, collection, _)| crate::index::records::table_of(collection));
+            let held = table.map(|table| index.holds(table, subject)).transpose()?;
+            (held, report.subject_did.clone())
+        }
+    };
+    if held != Some(false) {
+        return Ok(None);
+    }
+    Ok(match index.host_status(&author)?.as_deref() {
+        Some("deleted") => Some(ACCOUNT_DELETED),
+        _ => Some(NOT_HELD),
+    })
+}
+
 /// The most pictures a report shows of what it is about: a gallery's
 /// first photos, or those kept with a report of a record in a space.
 const PICTURES: usize = 4;
 
-/// The pictures of what `report` is about, at URLs its admin loads
-/// (`social.grain.admin.defs#reportedPicture`), each signed as grain's
-/// clients are given it: at the CDN, or for a record in a private
-/// account's or close friends' space, kept with its report or, for a
-/// report that keeps none (a classifier's), as the index holds it now,
-/// at grain-serve's own address for a while
-/// ([`crate::cdn::Cdn::space_url`]). None for a report about the
-/// safety of a child, a hold, or any report on an account that a
-/// child-safety report or label is about ([`Index::child_safety`]), nor
-/// a picture by such an account: what those are about only a person
-/// sees, with the grain command line. `cleared` keeps what was found of
-/// each account, for the next report.
+/// The pictures of what `report` is about, one [`shown`], at URLs its
+/// admin loads (`social.grain.admin.defs#reportedPicture`), each signed
+/// as grain's clients are given it: at the CDN, or for a record in a
+/// private account's or close friends' space, kept with its report or,
+/// for a report that keeps none (a classifier's), as the index holds it
+/// now, at grain-serve's own address for a while
+/// ([`crate::cdn::Cdn::space_url`]). None by an account a child-safety
+/// report or label is about ([`clear`]).
 fn report_pictures(
     app: &App,
     index: &Index,
     report: &Report,
-    cleared: &mut std::collections::HashMap<String, bool>,
+    cleared: &mut HashMap<String, bool>,
 ) -> Result<Vec<Value>, Failure> {
-    let mut clear = |did: &str| -> rusqlite::Result<bool> {
-        if let Some(clear) = cleared.get(did) {
-            return Ok(*clear);
-        }
-        let clear = !index.child_safety(did)?;
-        cleared.insert(did.to_string(), clear);
-        Ok(clear)
-    };
-    if report.child_safety() || report.hold || !clear(&report.subject_did)? {
-        return Ok(Vec::new());
-    }
     let mut pictures = Vec::new();
     let kept: Option<Vec<Value>> = match (&report.records, private::named(&report.subject)) {
         (Some(kept), _) => Some(serde_json::from_str(kept).unwrap_or_default()),
@@ -372,7 +432,7 @@ fn report_pictures(
     };
     if let Some(kept) = kept {
         for (author, picture) in kept.iter().filter_map(|r| space_picture(app, r)) {
-            if clear(&author)? {
+            if clear(index, cleared, &author)? {
                 pictures.push(picture);
             }
         }
@@ -386,7 +446,7 @@ fn report_pictures(
             cdn::THUMBNAIL
         };
         let thumb = app.cdn.url(&found.did, &found.blob, preset);
-        if let (Some(thumb), true) = (thumb, clear(&found.did)?) {
+        if let (Some(thumb), true) = (thumb, clear(index, cleared, &found.did)?) {
             pictures.push(picture_view(&found.uri, thumb, found.alt.as_deref()));
         }
     }
@@ -718,13 +778,18 @@ pub async fn list_reports(
     let (mut reports, total) = index.reports(filter, cursor(&params)?, limit + 1)?;
     let more = reports.len() > limit;
     reports.truncate(limit);
-    let mut cleared = std::collections::HashMap::new();
+    let mut cleared = HashMap::new();
     let mut views = Vec::with_capacity(reports.len());
     for report in &reports {
         let mut view = report_view(report);
-        let pictures = report_pictures(&app, index, report, &mut cleared)?;
-        if !pictures.is_empty() {
-            view["pictures"] = pictures.into();
+        if shown(index, report, &mut cleared)? {
+            let pictures = report_pictures(&app, index, report, &mut cleared)?;
+            if !pictures.is_empty() {
+                view["pictures"] = pictures.into();
+            }
+            if let Some(gone) = subject_gone(index, report)? {
+                view["subjectGone"] = gone.into();
+            }
         }
         views.push(view);
     }

@@ -375,6 +375,16 @@ async fn reports_are_drawn_as_a_contact_sheet_with_no_picture_of_child_safety() 
         "tools.ozone.report.defs#reasonChildSafetyCSAM",
     );
     let on_bob = file(&bobs_photo, BOB, "sexual", SEXUAL);
+    // Photos no longer on grain: Carol's, and one of Bob's reported for the
+    // safety of a child.
+    let gone = |did: &str| format!("at://{did}/social.grain.photo/3l3qo2vuowo2z");
+    let on_gone = file(&gone(CAROL), CAROL, "sexual", SEXUAL);
+    let csae_gone = file(
+        &gone(BOB),
+        BOB,
+        "csae",
+        "tools.ozone.report.defs#reasonChildSafetyCSAM",
+    );
 
     let c = Client::of(w.ctx(&admin)).await;
 
@@ -400,6 +410,13 @@ async fn reports_are_drawn_as_a_contact_sheet_with_no_picture_of_child_safety() 
     for id in [csae, on_bob] {
         assert!(of(id).get("pictures").is_none(), "{}", of(id));
         assert_eq!(of(id)["withheld"], grain_mcp::HUMAN);
+    }
+    // Whether what a report is about is gone passes through, but never
+    // for one withheld.
+    assert_eq!(of(on_gone)["subjectGone"], "notHeld", "{}", of(on_gone));
+    assert_eq!(of(csae_gone)["withheld"], grain_mcp::HUMAN);
+    for id in [csae, on_bob, csae_gone, on_carol] {
+        assert!(of(id).get("subjectGone").is_none(), "{}", of(id));
     }
     assert!(!text.contains(&bobs), "{text}");
 

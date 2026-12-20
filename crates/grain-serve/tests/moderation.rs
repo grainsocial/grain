@@ -1609,3 +1609,120 @@ async fn a_reports_pictures_load_but_never_child_safetys() {
         assert!(report.get("pictures").is_none(), "{report}");
     }
 }
+
+#[tokio::test]
+async fn a_report_says_when_what_it_is_about_is_no_longer_on_grain() {
+    const ERIN: &str = "did:plc:erin";
+    const FRANK: &str = "did:plc:frank";
+    let w = world().await;
+    for (did, handle) in [(ERIN, "erin.test"), (FRANK, "frank.test")] {
+        w.index.track(did).unwrap();
+        w.index.set_handle(did, handle).unwrap();
+    }
+    let blob = |n: &str| {
+        let cid = atproto::Cid::of_raw(n.as_bytes()).to_string();
+        json!({"$type": "blob", "ref": {"$link": cid}, "mimeType": "image/jpeg", "size": 1})
+    };
+    let ratio = json!({"width": 3, "height": 2});
+    let photo =
+        |n: &str| json!({"photo": blob(n), "alt": "", "aspectRatio": ratio, "createdAt": NOW});
+    let file = |subject: &str, did: &str, reason: &str| {
+        let new = NewReport {
+            subject,
+            subject_did: did,
+            label: "sexual",
+            reason_type: Some(reason),
+            reason: None,
+            reported_by: &w.someone.did,
+            created_at: NOW,
+        };
+        w.index.file_report(&new).unwrap().id
+    };
+    const SEXUAL: &str = "com.atproto.moderation.defs#reasonSexual";
+
+    // Carol's photo, gallery, story and comment, each reported, then
+    // deleted; and a photo of hers she keeps.
+    let gallery = w.gallery(CAROL, "g1", "Rocks");
+    let made = [
+        w.put(CAROL, "social.grain.photo", "p1", photo("fog")),
+        gallery.clone(),
+        w.put(
+            CAROL,
+            "social.grain.story",
+            "s1",
+            json!({"media": blob("story"), "aspectRatio": ratio, "createdAt": NOW}),
+        ),
+        w.put(
+            CAROL,
+            "social.grain.comment",
+            "c1",
+            json!({"text": "hi", "subject": gallery, "createdAt": NOW}),
+        ),
+    ];
+    let deleted: Vec<i64> = made.iter().map(|uri| file(uri, CAROL, SEXUAL)).collect();
+    for uri in &made {
+        assert!(w.index.delete(uri).unwrap(), "{uri}");
+    }
+    let kept = w.put(CAROL, "social.grain.photo", "p2", photo("kept"));
+    let on_kept = file(&kept, CAROL, SEXUAL);
+    let on_carol = file(CAROL, CAROL, SEXUAL);
+
+    // A photo in Carol's private account's space, kept with its report,
+    // which the index no longer holds.
+    let space = format!("at:space/{CAROL}/social.grain.actor.private/self");
+    let private = format!("{space}/{CAROL}/social.grain.photo/p9");
+    let records = json!([
+        {"uri": private, "cid": cid(&private), "author": CAROL, "value": photo("private"), "reported": true},
+    ]);
+    let new = NewReport {
+        subject: &private,
+        subject_did: CAROL,
+        label: "sexual",
+        reason_type: Some(SEXUAL),
+        reason: None,
+        reported_by: &w.someone.did,
+        created_at: NOW,
+    };
+    let on_private = w
+        .index
+        .file_private_report(&new, &records.to_string())
+        .unwrap()
+        .id;
+
+    // Erin deleted her account, a photo of hers reported; Frank
+    // deactivated his.
+    let erins = w.put(ERIN, "social.grain.photo", "e1", photo("erin"));
+    let on_erins = file(&erins, ERIN, SEXUAL);
+    let on_erin = file(ERIN, ERIN, SEXUAL);
+    w.index.purge(ERIN).unwrap();
+    w.index.set_host_status(ERIN, Some("deleted")).unwrap();
+    let on_frank = file(FRANK, FRANK, SEXUAL);
+    w.index.set_host_status(FRANK, Some("deactivated")).unwrap();
+
+    // Bob's photo, reported for the safety of a child and for spam, then
+    // deleted: nothing said of either.
+    let bobs = w.put(BOB, "social.grain.photo", "b1", photo("bob"));
+    let csae = file(&bobs, BOB, "tools.ozone.report.defs#reasonChildSafetyCSAM");
+    let on_bob = file(&bobs, BOB, SEXUAL);
+    w.index.delete(&bobs).unwrap();
+
+    let (status, out) = w.get(&w.admin, LIST).await;
+    assert_eq!(status, 200, "{out}");
+    let of = |id: i64| {
+        let reports = out["reports"].as_array().unwrap();
+        reports.iter().find(|r| r["id"] == id).unwrap().clone()
+    };
+    for id in deleted.into_iter().chain([on_private]) {
+        assert_eq!(of(id)["subjectGone"], "notHeld", "{}", of(id));
+    }
+    for id in [on_erins, on_erin] {
+        assert_eq!(of(id)["subjectGone"], "accountDeleted", "{}", of(id));
+    }
+    assert_eq!(of(on_frank)["subjectGone"], "accountDeactivated");
+    for id in [on_kept, on_carol, csae, on_bob] {
+        assert!(of(id).get("subjectGone").is_none(), "{}", of(id));
+    }
+    for id in [csae, on_bob] {
+        assert!(of(id).get("pictures").is_none(), "{}", of(id));
+    }
+}
