@@ -2647,6 +2647,22 @@
 		"text": "Appearance",
 		"note": "A screen's title."
 	},
+	"settings.beta.about.value": {
+		"text": "Try what Grain is still making, before everyone has it. A beta feature may change or go away, and you can turn it off any time.",
+		"note": "At the top of Settings' Beta features, above a switch for each feature people may try early."
+	},
+	"settings.beta.title": {
+		"text": "Beta features",
+		"note": "A screen's title: features people may turn on for themselves before everyone has them."
+	},
+	"settings.beta.zines.about": {
+		"text": "Lay out photos you've posted as a small magazine, its cover on your profile.",
+		"note": "Under the Zines switch in Settings' Beta features: what a zine is."
+	},
+	"settings.beta.zines.label": {
+		"text": "Zines",
+		"note": "A switch's label in Settings' Beta features: zines, small magazines made of photos."
+	},
 	"settings.comments.value": "Comments",
 	"settings.contentFilters.about": {
 		"text": "Filters apply to labels from Grain's moderators and from the people who post.",
@@ -2787,6 +2803,10 @@
 	},
 	"settings.list.items.account.label": "Account",
 	"settings.list.items.appearance.label": "Appearance",
+	"settings.list.items.beta.label": {
+		"text": "Beta features",
+		"note": "A row in Settings opening its Beta features."
+	},
 	"settings.list.items.blockedAccounts.label": "Blocked accounts",
 	"settings.list.items.childSafetyStandards.label": "Child safety standards",
 	"settings.list.items.closeFriends.about": {

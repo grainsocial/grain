@@ -4,7 +4,7 @@
 	"method": "social.grain.actor.getPreferences",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "Your Grain settings: your accounts, a row for each page, policies, Sign out; at appearance, account, notifications, messages, moderation, feeds or privacy, that page alone (no params; signed in)",
+	"description": "Your Grain settings: your accounts, a row for each page, policies, Sign out; at appearance, account, notifications, messages, moderation, feeds, privacy or beta, that page alone (no params; signed in)",
 	"origins": ["https://cdn.grain.social"],
 	"parts": {
 		"pinnedFeed": {
@@ -1030,6 +1030,15 @@
 										"open": {
 											"query": "social.grain.actor.getPreferences",
 											"at": "privacy"
+										}
+									},
+									{
+										"label": {
+											"$w": "settings.list.items.beta.label"
+										},
+										"open": {
+											"query": "social.grain.actor.getPreferences",
+											"at": "beta"
 										}
 									}
 								]
@@ -3159,6 +3168,50 @@
 										}
 									}
 								}
+							}
+						}
+					]
+				},
+				{
+					"component": "Stack",
+					"props": {
+						"where": {
+							"at": {
+								"$is": "beta"
+							}
+						},
+						"gap": "md"
+					},
+					"children": [
+						{
+							"component": "Bar",
+							"props": {
+								"title": [
+									{
+										"$w": "settings.beta.title"
+									}
+								]
+							}
+						},
+						{
+							"component": "Text",
+							"props": {
+								"value": {
+									"$w": "settings.beta.about.value"
+								},
+								"style": "muted"
+							}
+						},
+						{
+							"component": "Toggle",
+							"props": {
+								"label": {
+									"$w": "settings.beta.zines.label"
+								},
+								"about": {
+									"$w": "settings.beta.zines.about"
+								},
+								"flag": "zines"
 							}
 						}
 					]
