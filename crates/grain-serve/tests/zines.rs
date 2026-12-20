@@ -178,6 +178,14 @@ async fn a_zine_reads_as_it_was_laid_out() {
 
     let (status, body) = w.one(&format!("at://{ALICE}/social.grain.zine/z9")).await;
     assert_eq!((status, body["error"].as_str()), (400, Some("NotFound")));
+
+    // Its words' face, where its record names one.
+    assert!(zine.get("font").is_none());
+    let sheet = json!({"items": [filling(&w.photo(ALICE, "p3"))]});
+    let record = json!({"title": "Fog", "font": "typewriter", "cover": sheet, "spreads": [sheet], "createdAt": day(3)});
+    let typed = w.put(ALICE, "social.grain.zine", "z3", record);
+    let (status, body) = w.one(&typed).await;
+    assert_eq!((status, &body["zine"]["font"]), (200, &json!("typewriter")));
 }
 
 #[tokio::test]

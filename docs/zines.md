@@ -17,8 +17,8 @@ by its `uri`, as one names a gallery.
 ## The shape
 
 A zine is a record of its own, `social.grain.zine`, beside galleries and not
-in place of one: its title, its cover, its spreads in order, its self-labels
-and when it was made. It uploads nothing. Each photo on it is a
+in place of one: its title, its cover, its spreads in order, the face its words
+are set in (`font`), its self-labels and when it was made. It uploads nothing. Each photo on it is a
 `com.atproto.repo.strongRef` to a `social.grain.photo` of its author's.
 
 Each sheet (the cover, one page; a spread, two facing) is kept as it was laid
@@ -37,11 +37,19 @@ old zines, and every app would need every style.
 
 A style is a function from some photos to a sheet. A look is a set of styles
 with their papers and type. The first is Skate, after old skateboarding
-magazines: photocopy, cut, sideways, run-off, insets, tilted, paper and strip.
-One style varies by its paper, by flipping left and right, and by which photo
-is large. Shuffle draws many zines, scores them and gives one of the best,
-keeping the photos in the order they were taken. Pages the person taps are
-the only ones it changes. Nobody places anything by hand.
+magazines, with 30 styles, four or more for each count of photos a spread
+takes. One style varies by its paper, by flipping left and right, and by which
+photo is large. Shuffle draws many zines, scores them and gives one of the
+best, keeping the photos in the order they were taken, each spread in another
+style. A tap on a spread gives it its next style, and its own buttons step back
+and on through them, take a photo from or give one to the nearest spread that
+can, and swap which photo goes where. A tap on the cover gives another. Nobody
+places anything by hand.
+
+A zine's words are set in one face: Heavy (Syne, Grain's display face), or
+Poster, Hand-cut, Typewriter or Marker (Anton, Bangers, Special Elite and
+Permanent Marker, declared in `grain.social.json`'s fonts). The record keeps
+its name, and its words' sizes already fit it.
 
 ## What a zine may draw
 

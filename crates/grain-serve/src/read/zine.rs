@@ -132,6 +132,7 @@ impl Reader<'_> {
                 "createdAt": z.record.created_at,
                 "indexedAt": z.indexed_at,
             });
+            put(&mut view, "font", z.record.font.clone());
             put(&mut view, "labels", labels.get(&z.uri).cloned());
             view
         };

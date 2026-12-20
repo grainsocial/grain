@@ -26,6 +26,7 @@
           "type": "array",
           "items": { "type": "ref", "ref": "social.grain.zine#sheet" }
         },
+        "font": { "type": "string", "description": "The face its words are set in, as its record has it; absent where it has none." },
         "photos": {
           "type": "array",
           "description": "The photos its sheets place, each once, to be found by URI. One deleted, hidden, not the author's, or in a gallery of the author's that carries a label is left out.",
@@ -53,6 +54,7 @@
           "description": "The photos its cover places, as zineView's photos are.",
           "items": { "type": "ref", "ref": "social.grain.photo.defs#photoView" }
         },
+        "font": { "type": "string", "description": "As zineView's." },
         "createdAt": { "type": "string", "format": "datetime" }
       }
     }

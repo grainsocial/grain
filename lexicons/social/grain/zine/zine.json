@@ -23,6 +23,12 @@
             "maxLength": 20,
             "items": { "type": "ref", "ref": "#sheet" }
           },
+          "font": {
+            "type": "string",
+            "maxLength": 64,
+            "knownValues": ["heavy", "poster", "handcut", "typewriter", "marker"],
+            "description": "The face its words are set in, after old skateboarding magazines' lettering: poster (Anton), handcut (Bangers), typewriter (Special Elite) or marker (Permanent Marker). Absent, or one a reader does not know: heavy, the app's own display face. Its words' sizes are already set for it."
+          },
           "labels": {
             "type": "union",
             "description": "Self-label values for this zine. Effectively content warnings.",

@@ -217,6 +217,7 @@ records! {
         spreads: Json = "spreads",
         labels: Option<Json> = "labels",
         created_at: String = "createdAt",
+        font: Option<String> = "font",
     }
 
     /// A member putting one of their public galleries in a group's public
