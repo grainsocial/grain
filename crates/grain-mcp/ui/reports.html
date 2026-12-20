@@ -154,6 +154,13 @@ h1 { font-size: var(--font-heading-sm-size); font-weight: var(--font-weight-semi
 .auto-head { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
 .tile.automatic .reason { font-family: var(--font-mono); font-size: var(--font-text-xs-size); color: var(--color-text-secondary); }
 .words { border-left: 3px solid var(--color-text-warning); padding-left: 8px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+/* Text cut at a few lines, opened whole by the link under it. */
+.clamp.open { display: block; overflow: visible; -webkit-line-clamp: unset; }
+.toggle {
+  align-self: flex-start; padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--color-text-info); font-size: var(--font-text-xs-size); font-weight: var(--font-weight-semibold);
+}
+.toggle:focus-visible { outline: 2px solid var(--color-ring-primary); outline-offset: 2px; }
 .words-head { font-size: var(--font-text-xs-size); color: var(--color-text-tertiary); }
 .meta { color: var(--color-text-tertiary); font-size: var(--font-text-xs-size); overflow-wrap: anywhere; }
 .actions { display: flex; gap: 6px; padding: 0 10px 10px; }
@@ -225,6 +232,7 @@ let total = null;
 const decided = new Map(); // report id -> "resolve" | "dismiss", not yet sent
 const sent = new Map();    // report id -> what was sent for it
 const shown = new Set();   // report ids whose pictures are revealed
+const opened = new Set();  // "<id>:<part>" whose cut text is shown whole
 let showAll = false, sending = false, loading = false;
 
 /* ---------- JSON-RPC over postMessage, as the View ---------- */
@@ -373,9 +381,11 @@ const GONE = {
 function gone(r) {
   return !childSafety(r) && typeof r.subjectGone === "string" && Object.hasOwn(GONE, r.subjectGone) ? GONE[r.subjectGone] : null;
 }
-// The open reports whose subject is gone for good, not yet chosen for nor sent.
+// The open reports whose subject is gone for good, not yet chosen for nor
+// sent. Not appeals: dismissing one denies it and tells its owner so, which
+// the person decides, Grant or Deny, one by one.
 function goneUndecided() {
-  return reports.filter((r) => { const g = gone(r); return g && g[2] && r.status === "open" && !sent.has(r.id) && !decided.has(r.id); });
+  return reports.filter((r) => { const g = gone(r); return g && g[2] && kindOf(r) !== "appeal" && r.status === "open" && !sent.has(r.id) && !decided.has(r.id); });
 }
 
 /* ---------- drawing ---------- */
@@ -385,6 +395,38 @@ function el(tag, cls, text) {
   if (text !== undefined && text !== null) e.textContent = String(text);
   return e;
 }
+
+// Marks `node`, text cut at a few lines, as one a link may open whole
+// ([`clampLinks`]), by its report and which part of it it is.
+function clamp(node, id, part) {
+  node.classList.add("clamp");
+  node.dataset.key = id + ":" + part;
+  return node;
+}
+
+// Under each cut text that does not fit (an appeal, a reason, a comment's
+// words), a link showing it whole, and again cut; kept across a redraw.
+function clampLinks() {
+  for (const node of document.querySelectorAll(".clamp")) {
+    if (node.nextElementSibling && node.nextElementSibling.classList.contains("toggle")) continue;
+    const key = node.dataset.key;
+    const open = opened.has(key);
+    node.classList.toggle("open", open);
+    if (!open && node.scrollHeight <= node.clientHeight + 1) continue;
+    const b = el("button", "toggle", open ? "Show less" : "Show all");
+    b.type = "button";
+    b.setAttribute("aria-expanded", String(open));
+    b.onclick = () => {
+      const now = !opened.has(key);
+      if (now) opened.add(key); else opened.delete(key);
+      node.classList.toggle("open", now);
+      b.textContent = now ? "Show less" : "Show all";
+      b.setAttribute("aria-expanded", String(now));
+    };
+    node.after(b);
+  }
+}
+
 function note(text, error) {
   const n = $("note");
   n.hidden = !text;
@@ -441,7 +483,7 @@ function tile(r) {
     area = el("div", "pics empty");
     const said = words(r);
     const sk = subjectKind(r.subject);
-    area.append(said ? el("div", "said", "“" + said + "”") : el("div", null, (sk ? "This " + sk : "What this is about") + " has no picture to show."));
+    area.append(said ? clamp(el("div", "said", "“" + said + "”"), id, "said") : el("div", null, (sk ? "This " + sk : "What this is about") + " has no picture to show."));
   }
   t.append(area);
 
@@ -454,13 +496,13 @@ function tile(r) {
   body.append(tags);
   if (!cs && kind === "automatic") {
     body.append(el("div", "auto-head", "Labelled " + r.label + " automatically"));
-    body.append(el("div", "reason", signalOf(r.reason)));
+    body.append(clamp(el("div", "reason", signalOf(r.reason)), id, "reason"));
   } else if (!cs && typeof r.reason === "string" && r.reason) {
     if (kind === "appeal") {
       body.append(el("div", "words-head", "The owner says"));
-      body.append(el("div", "words", r.reason));
+      body.append(clamp(el("div", "words", r.reason), id, "words"));
     } else {
-      body.append(el("div", "reason", r.reason));
+      body.append(clamp(el("div", "reason", r.reason), id, "reason"));
     }
   }
   const meta = [who(r), ago(r.createdAt), "#" + id].filter(Boolean).join(" · ");
@@ -500,6 +542,7 @@ function signalOf(reason) {
 function render() {
   const grid = $("grid");
   grid.replaceChildren(...reports.map(tile));
+  requestAnimationFrame(clampLinks);
   const n = reports.length;
   $("count").textContent = n ? (total !== null && total > n ? n + " of " + total : String(n)) : "";
   $("reveal").hidden = !reports.some((r) => !childSafety(r) && !gone(r) && Array.isArray(r.pictures) && r.pictures.length);
