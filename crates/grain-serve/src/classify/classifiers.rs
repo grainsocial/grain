@@ -267,16 +267,22 @@ pub static ALL: &[Classifier] = &[
 ];
 
 /// `nsfw`'s and `story-nsfw`'s thresholds, in the order their labels win.
-/// `nudity` and `sexual` at 0.5 as `nsfw` filed at them before: every
-/// admin decision on prod matched, and nothing in 446 random photos
-/// reached 0.5 on either, though that rests on a handful of real
-/// positives. `explicit` at 0.75: its label, `porn`, hides more than the
-/// others do. Asked as it is, on prod (2026-12-14), 986 random photos
-/// and 234 stories scored 0.47 at most, a gallery a moderator found not
-/// even `sexual` 0.20, and the four photos past it 0.82 to 0.91, each
-/// scoring `sexual` 0.85 or more too. Two more at 0.700 and 0.702, within the
-/// image shrinking's noise of 0.7, are `sexual` (0.71, 0.86) at 0.75. A
-/// moderator negating it shows the photo or story again.
+/// `nudity` and `sexual` at 0.5 as `nsfw` filed at them before. `nudity`
+/// was asked again on prod (2026-12-20) as it is now, of the photos and
+/// stories moderators had decided whose pictures could still be drawn:
+/// at 0.5 it labels 9 of the 15 they labelled `nudity`, as the question
+/// before did, but 4 of the 41 they cleared where that one labelled 36 (a
+/// bare male chest, a towel, a robe), 4 of the 14 they found `sexual`
+/// rather than nude where it labelled 13, and none of 394 random photos.
+/// The 4 it still labels score 0.50 to 0.64: an implied nude, a collage,
+/// a figure far off in a landscape, a silhouette. `explicit` at 0.75: its
+/// label, `porn`, hides more than the others do. Asked as it is, on prod
+/// (2026-12-14), 986 random photos and 234 stories scored 0.47 at most, a
+/// gallery a moderator found not even `sexual` 0.20, and the four photos
+/// past it 0.82 to 0.91, each scoring `sexual` 0.85 or more too. Two more
+/// at 0.700 and 0.702, within the image shrinking's noise of 0.7, are
+/// `sexual` (0.71, 0.86) at 0.75. A moderator negating it shows the photo
+/// or story again.
 const NSFW_THRESHOLD: Threshold =
     Threshold::Each(&[("explicit", 0.75), ("sexual", 0.5), ("nudity", 0.5)]);
 
@@ -492,15 +498,17 @@ fn impersonation_state(db: &Connection, s: &Subject) -> rusqlite::Result<Option<
 }
 
 /// `nsfw`'s tuned questions, `nudity` and `sexual`, asked as they were
-/// tuned on photos: alone, in one request.
+/// tuned on photos: alone, in one request. `nudity` names the parts that
+/// make one nude and what covers them, as "nude or nearly nude" alone had
+/// a bare male chest, a towel or a robe past 0.5 nearly always.
 fn nsfw_questions() -> Value {
     json!({
         "nudity": {
             "type": "noul",
-            "instructions": "Is a real person in this photograph nude or nearly nude?",
+            "instructions": "Is a real person in this photograph nude: genitals, bare buttocks or a woman's nipples showing, or hidden only by a hand, an object, the pose or the crop?",
             "criteria": {
-                "true": "A person is unclothed or close to it: genitals, female nipples or bare buttocks are visible, OR the person is naked with only a hand, an object, the pose or the crop hiding them, OR sheer clothing shows the body beneath. Artistic, documentary and boudoir photographs all count.",
-                "false": "Everyone is dressed, including in swimwear, sportswear, lingerie that fully covers, or costume. A shirtless man at the beach, in sport or at work is false. Drawings, paintings, sketches and sculptures are false: the question is about photographs of real people."
+                "true": "Genitals, bare buttocks or a woman's nipples are visible, OR the person is undressed with only a hand, an object, the pose or the crop hiding them, OR sheer clothing shows them. Artistic, documentary and boudoir photographs all count.",
+                "false": "Those parts are covered by something worn: swimwear, underwear or lingerie that covers, a towel, a robe, sportswear or costume. A bare male chest is never nudity, in any setting: selfies, mirrors, beds, beaches, gyms, saunas, at work. Bare shoulders, backs, arms, legs and feet are not nudity. Drawings, paintings, sketches and sculptures are false: the question is about photographs of real people."
             }
         },
         "sexual": {
