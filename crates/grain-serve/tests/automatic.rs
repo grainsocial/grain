@@ -13,6 +13,7 @@ use grain::env::Ctx;
 use grain::session::{self, Session};
 use grain_serve::App;
 use grain_serve::automatic::{self, Rules};
+use grain_serve::classify::{Classify, Scored};
 use grain_serve::index::Index;
 use grain_serve::index::moderation::NewReport;
 use serde_json::{Value, json};
@@ -685,6 +686,174 @@ async fn every_automatic_action_is_listed_newest_first() {
     let new = &w.new;
     let (status, out) = w.get(new, ACTIONS).await;
     assert_eq!((status, out["error"].as_str()), (403, Some("Forbidden")));
+}
+
+#[tokio::test]
+async fn a_sure_label_waits_on_no_one_and_its_owner_may_appeal_it() {
+    const APPEAL: &str = "com.atproto.moderation.defs#reasonAppeal";
+    let w = world(1).await;
+    let owner = &w.established[0];
+    let (fake, clef) = common::clef::clef().await;
+    let (cdn, _) = common::clef::cdn().await;
+    let classify = Classify {
+        app: Arc::new(App { cdn, ..w.app() }),
+        clef: Some(clef),
+        timing: crate::classify::quick(),
+        sweep: 0,
+    };
+    let nsfw = crate::classify::classifier("nsfw");
+    let blob =
+        json!({"$type": "blob", "ref": {"$link": BLOB}, "mimeType": "image/jpeg", "size": 1000});
+    // The owner's photo `rkey`, scored `signal` `score` as it arrives;
+    // its URI and what scoring it did.
+    let scored = |rkey: &str, signal: &str, score: f64| {
+        let record = json!({
+            "photo": blob, "aspectRatio": {"width": 4, "height": 3}, "alt": "",
+            "createdAt": ago(60),
+        });
+        let uri = w.put(&owner.did, "social.grain.photo", rkey, record, &ago(60));
+        fake.scores(0.1);
+        fake.score(signal, score);
+        let (classify, did) = (&classify, owner.did.clone());
+        async move {
+            let scored = classify.score(nsfw, &uri, &did).await.unwrap();
+            (uri, scored)
+        }
+    };
+    let sure = Scored::Asked {
+        filed: false,
+        labeled: true,
+    };
+    let reported = Scored::Asked {
+        filed: true,
+        labeled: true,
+    };
+    let open = async || {
+        let (_, open) = w.get(&w.admin, &format!("{LIST}?kind=report")).await;
+        open["total"].as_i64().unwrap()
+    };
+    let resolve = async |id: i64, action: &str| {
+        let body = json!({"id": id, "action": action});
+        let (status, out) = w.post(&w.admin, RESOLVE, body).await;
+        assert_eq!(status, 200, "{out}");
+    };
+
+    // Sure: labelled, and nothing waits on a person.
+    let (p1, done) = scored("p1", "explicit", 0.95).await;
+    assert_eq!(done, sure);
+    assert!(w.index.labeled(AUD, &p1, "porn").unwrap());
+    assert_eq!(open().await, 0);
+    let listed = w.actions("?kind=classifier").await;
+    let given = action(&listed, &p1);
+    assert_eq!(
+        (&given["val"], &given["state"], &given["reason"]),
+        (
+            &json!("porn"),
+            &json!("standing"),
+            &json!("nsfw: explicit 0.95")
+        )
+    );
+    assert!(given.get("report").is_none(), "{given}");
+    // Its owner is told, as of any label.
+    let told = |uri: &str| -> Vec<String> {
+        w.index.read(|db| {
+            let sql = "SELECT reason FROM moderation_notice WHERE recipient = ?1 AND on_uri = ?2
+                       ORDER BY created_at, uri -- sorts: moderation_notice, a test's own";
+            let mut stmt = db.prepare(sql).unwrap();
+            let rows = stmt.query_map([owner.did.as_str(), uri], |r| r.get(0));
+            rows.unwrap().map(Result::unwrap).collect()
+        })
+    };
+    assert_eq!(told(&p1), ["moderation-labeled"]);
+
+    // Its owner appeals it, and a person denies that: it stands.
+    let appeal = async |uri: &str| {
+        let body =
+            json!({"subject": strong_ref(uri), "reasonType": APPEAL, "reason": "a still life"});
+        let (status, out) = w.post(owner, REPORT, body).await;
+        assert_eq!(status, 200, "{out}");
+        out["id"].as_i64().unwrap()
+    };
+    let id = appeal(&p1).await;
+    let (_, appeals) = w.get(&w.admin, &format!("{LIST}?kind=appeal")).await;
+    assert_eq!(appeals["reports"][0]["label"], "porn");
+    resolve(id, "dismiss").await;
+    assert!(w.index.labeled(AUD, &p1, "porn").unwrap());
+    let listed = w.actions("?kind=classifier").await;
+    assert_eq!(action(&listed, &p1)["state"], "standing");
+    assert_eq!(told(&p1), ["moderation-labeled", "appeal-denied"]);
+
+    // Another, sure on `sexual`, appealed and granted: taken back.
+    let (p2, done) = scored("p2", "sexual", 0.85).await;
+    assert_eq!(done, sure);
+    resolve(appeal(&p2).await, "resolve").await;
+    assert!(!w.index.labeled(AUD, &p2, "sexual").unwrap());
+    let listed = w.actions("?kind=classifier").await;
+    let undone = action(&listed, &p2);
+    assert_eq!(undone["state"], "negated");
+    assert!(undone["decidedAt"].is_string(), "{undone}");
+    assert_eq!(told(&p2), ["moderation-labeled", "appeal-granted"]);
+
+    // Sure labels count towards a repeat offender as any: the third
+    // standing, each at its sure score, labels the account.
+    let rules = Rules::default();
+    let (_, done) = scored("p3", "explicit", 0.9).await;
+    assert_eq!(done, sure);
+    assert!(
+        !w.index
+            .repeat_offender(AUD, &owner.did, &rules, &ago(0))
+            .unwrap(),
+        "two standing are too few, the one granted counting not"
+    );
+    let (_, done) = scored("p4", "sexual", 0.8).await;
+    assert_eq!(done, sure);
+    assert!(
+        w.index
+            .repeat_offender(AUD, &owner.did, &rules, &ago(0))
+            .unwrap()
+    );
+    let listed = w.actions("?kind=repeatOffender").await;
+    assert_eq!(
+        action(&listed, &owner.did)["reason"],
+        "repeat-offender: 3 of its records posted within 7 days labelled porn or sexual"
+    );
+
+    // Under it, a person decides, Keep label resolving grain's report and
+    // Remove label dismissing it, which takes the label back.
+    let (p5, done) = scored("p5", "nudity", 0.99).await;
+    assert_eq!(done, reported);
+    let (p6, done) = scored("p6", "explicit", 0.89).await;
+    assert_eq!(done, reported);
+    let listed = w.actions("?kind=classifier").await;
+    let report_of = |uri: &str| action(&listed, uri)["report"].as_i64().unwrap();
+    let (r5, r6) = (report_of(&p5), report_of(&p6));
+    resolve(r5, "dismiss").await;
+    resolve(r6, "resolve").await;
+    assert!(!w.index.labeled(AUD, &p5, "nudity").unwrap());
+    assert!(w.index.labeled(AUD, &p6, "porn").unwrap());
+    let listed = w.actions("?kind=classifier").await;
+    assert_eq!(action(&listed, &p5)["state"], "negated");
+    assert_eq!(action(&listed, &p6)["state"], "confirmed");
+    assert_eq!(told(&p5), ["moderation-labeled", "moderation-unlabeled"]);
+
+    // One a person reported too, asking for the same label: dismissing
+    // grain's report leaves it for that one.
+    let (p7, done) = scored("p7", "nudity", 0.95).await;
+    assert_eq!(done, reported);
+    w.index
+        .file_report(&NewReport {
+            subject: &p7,
+            subject_did: &owner.did,
+            label: "nudity",
+            reason_type: Some("com.atproto.moderation.defs#reasonSexual"),
+            reason: None,
+            reported_by: DAVE,
+            created_at: &ago(0),
+        })
+        .unwrap();
+    let listed = w.actions("?kind=classifier").await;
+    resolve(action(&listed, &p7)["report"].as_i64().unwrap(), "dismiss").await;
+    assert!(w.index.labeled(AUD, &p7, "nudity").unwrap());
 }
 
 /// `s` as a query's value.

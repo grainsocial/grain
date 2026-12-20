@@ -87,7 +87,7 @@
         "state": {
           "type": "string",
           "knownValues": ["standing", "negated", "confirmed"],
-          "description": "standing: it holds, waiting on a person; negated: a person took it back (a hold: dismissed); confirmed: a person gave it as their own (a hold: resolved)."
+          "description": "standing: it holds, no person having decided it, waiting on one where report names a report open on its subject (a classifier's label scored sure enough stands with none, for its owner to appeal); negated: a person took it back (a hold: dismissed); confirmed: a person gave it as their own (a hold: resolved)."
         },
         "decidedAt": {
           "type": "string",
@@ -96,7 +96,7 @@
         },
         "report": {
           "type": "integer",
-          "description": "The open report on its subject, which resolving confirms it by; a hold's own report."
+          "description": "The open report on its subject, which resolving confirms it by; a hold's own report. None where nothing of it waits on a person."
         },
         "childSafety": {
           "type": "boolean",

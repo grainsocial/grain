@@ -871,7 +871,8 @@ struct Resolution {
 /// told which ([`crate::index::moderation`]). An appeal resolved is
 /// granted, what it appealed undone; dismissed, denied
 /// ([`Index::decide_appeal`]). What grain hid or labelled of its own for
-/// its reports is confirmed, or, the last report on it dismissed, undone
+/// its reports is confirmed, or, the last report on it dismissed, undone;
+/// a classifier's label, its report of its own dismissed, taken back
 /// ([`Index::decided`]).
 pub async fn resolve_report(
     State(app): State<Arc<App>>,
@@ -916,7 +917,7 @@ pub async fn resolve_report(
         Some(closed) => {
             if !spaced {
                 let resolved = status == "resolved";
-                index.decided(src, &closed.subject, &closed.label, resolved, &by, &now)?;
+                index.decided(src, &closed, resolved, &by, &now)?;
             }
             if let Some((space, uri)) = message.filter(|_| status == "resolved") {
                 index.take_down_in_convo(&space, &uri, &by, true)?;

@@ -4,12 +4,14 @@
 //! accounts is hidden as the last report arrives
 //! ([`crate::moderation::create_report`]); an account whose records grain
 //! labelled `porn` or `sexual` often enough is labelled itself, as a
-//! loop that reads grain's new labels finds it ([`start`]). An admin reads
-//! every action, and the holds of known-CSAM matches, with
+//! loop that reads grain's new labels finds it ([`start`]); a classifier's
+//! label scored past [`Rules::sure`] is given with no report waiting on a
+//! person ([`crate::classify`]). An admin reads every action, and the
+//! holds of known-CSAM matches, with
 //! `social.grain.admin.listAutomaticActions`.
 //!
 //! When the rules act ([`Rules`]) is the environment's to set, each a
-//! whole number, `0` turning its rule off:
+//! whole number, `0` turning its rule off, but for the scores:
 //!
 //! - `GRAIN_AUTO_HIDE_REPORTS` (3): how many established accounts'
 //!   reports hide a record, made within `GRAIN_AUTO_HIDE_HOURS` (24) hours;
@@ -18,7 +20,11 @@
 //! - `GRAIN_AUTO_REPEAT_LABELS` (3): how many of an account's records
 //!   labelled automatically label it, records it posted (by their own
 //!   `createdAt`) and grain labelled within `GRAIN_AUTO_REPEAT_DAYS` (7)
-//!   days.
+//!   days;
+//! - `GRAIN_AUTO_SURE_EXPLICIT` (0.9) and `GRAIN_AUTO_SURE_SEXUAL` (0.8):
+//!   the score of `explicit` (labelled `porn`) and of `sexual` at or past
+//!   which a classifier's label is given with no report for a person, a
+//!   score from 0 to 1, or `off`, every one reported.
 
 pub use crate::index::automatic::Rules;
 
@@ -30,25 +36,40 @@ use std::time::Duration;
 pub const EVERY: Duration = Duration::from_secs(60);
 
 /// The variables [`rules`] reads, each with the field it sets.
-pub const VARIABLES: [&str; 5] = [
+pub const VARIABLES: [&str; 7] = [
     "GRAIN_AUTO_HIDE_REPORTS",
     "GRAIN_AUTO_HIDE_HOURS",
     "GRAIN_AUTO_ESTABLISHED_DAYS",
     "GRAIN_AUTO_REPEAT_LABELS",
     "GRAIN_AUTO_REPEAT_DAYS",
+    "GRAIN_AUTO_SURE_EXPLICIT",
+    "GRAIN_AUTO_SURE_SEXUAL",
 ];
 
 /// The rules the environment, read by `get`, sets ([`VARIABLES`]), each
 /// left out its default; or what is wrong with one.
 pub fn rules(get: impl Fn(&str) -> Option<String>) -> Result<Rules, String> {
     let mut rules = Rules::default();
-    let [reports, hours, established, repeats, days] = VARIABLES;
+    let [reports, hours, established, repeats, days, explicit, sexual] = VARIABLES;
     let number = |name: &str| -> Result<Option<u32>, String> {
         let given = get(name);
         let parsed = given.map(|v| v.parse::<u32>());
         parsed
             .transpose()
             .map_err(|_| format!("{name} takes a whole number"))
+    };
+    let score = |name: &str| -> Result<Option<Option<f64>>, String> {
+        let Some(given) = get(name) else {
+            return Ok(None);
+        };
+        if given == "off" {
+            return Ok(Some(None));
+        }
+        let parsed = given.parse::<f64>().ok();
+        match parsed.filter(|s| (0.0..=1.0).contains(s)) {
+            Some(s) => Ok(Some(Some(s))),
+            None => Err(format!("{name} takes a score from 0 to 1, or off")),
+        }
     };
     if let Some(n) = number(reports)? {
         rules.reports = n as usize;
@@ -64,6 +85,12 @@ pub fn rules(get: impl Fn(&str) -> Option<String>) -> Result<Rules, String> {
     }
     if let Some(n) = number(days)? {
         rules.repeat_days = n;
+    }
+    if let Some(s) = score(explicit)? {
+        rules.sure_explicit = s;
+    }
+    if let Some(s) = score(sexual)? {
+        rules.sure_sexual = s;
     }
     Ok(rules)
 }
@@ -110,6 +137,8 @@ mod tests {
             ("GRAIN_AUTO_ESTABLISHED_DAYS", "60"),
             ("GRAIN_AUTO_REPEAT_LABELS", "0"),
             ("GRAIN_AUTO_REPEAT_DAYS", "14"),
+            ("GRAIN_AUTO_SURE_EXPLICIT", "0.95"),
+            ("GRAIN_AUTO_SURE_SEXUAL", "off"),
         ];
         let set = rules(|name| {
             let found = given.iter().find(|(n, _)| *n == name);
@@ -121,6 +150,8 @@ mod tests {
             established_days: 60,
             repeats: 0,
             repeat_days: 14,
+            sure_explicit: Some(0.95),
+            sure_sexual: None,
         };
         assert_eq!(set, Ok(want));
         let wrong = rules(|name| (name == "GRAIN_AUTO_HIDE_HOURS").then(|| "soon".into()));
@@ -128,5 +159,26 @@ mod tests {
             wrong,
             Err("GRAIN_AUTO_HIDE_HOURS takes a whole number".into())
         );
+        for score in ["1.5", "-0.1", "sure"] {
+            let wrong = rules(|name| (name == "GRAIN_AUTO_SURE_SEXUAL").then(|| score.into()));
+            assert_eq!(
+                wrong,
+                Err("GRAIN_AUTO_SURE_SEXUAL takes a score from 0 to 1, or off".into()),
+                "{score}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_explicit_and_sexual_are_ever_sure() {
+        let rules = Rules::default();
+        assert!(rules.sure("explicit", 0.9) && !rules.sure("explicit", 0.89));
+        assert!(rules.sure("sexual", 0.8) && !rules.sure("sexual", 0.79));
+        assert!(!rules.sure("nudity", 0.99) && !rules.sure("financial_scam", 1.0));
+        let off = Rules {
+            sure_explicit: None,
+            ..rules
+        };
+        assert!(!off.sure("explicit", 1.0));
     }
 }

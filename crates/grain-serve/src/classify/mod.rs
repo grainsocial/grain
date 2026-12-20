@@ -52,6 +52,14 @@
 //! see the label, and their content filters hide or cover it as a
 //! public one's.
 //!
+//! A label sure enough ([`crate::automatic::Rules::sure`]: `explicit` at
+//! 0.9, `sexual` at 0.8, past which moderators confirmed every one) files
+//! no report: it stands, with nothing waiting on a person, and its owner
+//! may appeal it as a moderator's. Not in a private account's space,
+//! whose stories' labels their owners may not appeal, nor where a
+//! moderator negated it before and it is not given again: those wait on
+//! a person still.
+//!
 //! A new story is held from everyone but its author while it is scored
 //! ([`Index::hold_stories`]): out of the stories, the tray and the
 //! archive others are answered, scored ahead of everything else, for
@@ -586,6 +594,21 @@ impl Classify {
         let labeled = c.labels && index.auto_label(by, subject, label, &reason, &now)?;
         if labeled {
             tracing::info!(classifier = c.name, %subject, label, "classify: labeled");
+        }
+        // Sure enough, the label stands with no report for a person, its
+        // owner's appeal the way back: where it stands, as given now or
+        // before, and its owner may appeal it, as of a story in a private
+        // account's space they may not.
+        let sure = c.labels
+            && space.is_none()
+            && self.app.automatic.sure(signal, score)
+            && index.labeled(by, subject, label)?;
+        if sure {
+            tracing::info!(classifier = c.name, %subject, label, "classify: sure, not reported");
+            return Ok(Scored::Asked {
+                filed: false,
+                labeled,
+            });
         }
         let filed = index.file_report_once(&NewReport {
             subject,

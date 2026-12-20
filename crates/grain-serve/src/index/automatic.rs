@@ -28,16 +28,24 @@
 //! of what grain labels of its own ([`give_automatically`]).
 //! A person closing a report on what either labelled settles it
 //! ([`Index::decided`]): resolved, the label is confirmed as theirs;
-//! dismissed, with no other report waiting, it is negated.
+//! dismissed, with no other report waiting, it is negated. So too a
+//! classifier's label and the report grain filed of its own asking for
+//! it: dismissed, with no other report asking for it, it is negated.
+//!
+//! A classifier's label scored past [`Rules::sure`] (`explicit` 0.9,
+//! `sexual` 0.8) is given with no report: nothing of it waits on a person.
+//! It stands, listed as any other, until a person negates it or its owner
+//! appeals it and a person grants that.
 //!
 //! [`Index::automatic_actions`] lists them, with the classifiers' labels
 //! (`<classifier>: <signal> <score>`, `bridged`), those of private
 //! accounts' spaces (`private_content_label`) and the holds known-CSAM
 //! matches filed ([`Index::hold`]), newest first, each with whether it
-//! stands, a person negated it, or a person confirmed it.
+//! stands, a person negated it, or a person confirmed it, and the report
+//! open on its subject, if any: a label with none waits on no one.
 
 use super::classify::give_automatically;
-use super::moderation::{NewReport, appeal, child_safety_on, of_account, standing};
+use super::moderation::{NewReport, Report, appeal, child_safety_on, of_account, standing};
 use super::{Index, record_uri, schema};
 use grain::labels;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -90,7 +98,7 @@ const REPEAT_REASON: &str = "repeat-offender";
 const BRIDGED_REASON: &str = "bridged";
 
 /// When the rules act.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rules {
     /// How many established accounts' reports hide a record; 0 hides none.
     pub reports: usize,
@@ -104,9 +112,20 @@ pub struct Rules {
     pub repeats: usize,
     /// The days those labels are given within.
     pub repeat_days: u32,
+    /// The score of `explicit` at or past which a classifier's `porn`
+    /// label is given with no report waiting on a person
+    /// ([`Rules::sure`]); none sends every one to the queue.
+    pub sure_explicit: Option<f64>,
+    /// The same for `sexual`, its label `sexual`.
+    pub sure_sexual: Option<f64>,
 }
 
 impl Default for Rules {
+    /// The scores past which moderators confirmed the classifiers' labels
+    /// (42 of their reports, closed by 2026-12-20): `sexual` from 0.6 to
+    /// 0.9 resolved 6 of 6, so 0.8; `explicit`, decided once, at a margin
+    /// over its own threshold (0.75), 0.9. `nudity` stays with a person,
+    /// resolved 3 of 27 even at 0.90 to 0.95.
     fn default() -> Rules {
         Rules {
             reports: 3,
@@ -114,7 +133,24 @@ impl Default for Rules {
             established_days: 30,
             repeats: 3,
             repeat_days: 7,
+            sure_explicit: Some(0.9),
+            sure_sexual: Some(0.8),
         }
+    }
+}
+
+impl Rules {
+    /// Whether a classifier's label by `signal`, scored `score`, is sure
+    /// enough to stand with no report waiting on a person: `explicit` at
+    /// or past [`Rules::sure_explicit`], `sexual` at or past
+    /// [`Rules::sure_sexual`]; no other signal ever is.
+    pub fn sure(&self, signal: &str, score: f64) -> bool {
+        let at = match signal {
+            "explicit" => self.sure_explicit,
+            "sexual" => self.sure_sexual,
+            _ => None,
+        };
+        at.is_some_and(|at| score >= at)
     }
 }
 
@@ -582,41 +618,55 @@ impl Index {
         .execute(params![subject, val, src, by, now])
     }
 
-    /// Settles what `src` did of its own to `subject` once a person (`by`)
-    /// closed one of its reports, asking for `asked`, at `now`: a record a
-    /// threshold of reports hid, or an account labelled for its records'
-    /// labels, is confirmed where the report was resolved, as that
-    /// person's label too, and shown again where it was dismissed and no
-    /// report waits on it any more, its label negated. Whether it settled
-    /// any.
+    /// Settles what `src` did of its own to the subject of `closed`, one
+    /// of the reports on it, once a person (`by`) closed it at `now`: a
+    /// record a threshold of reports hid, or an account labelled for its
+    /// records' labels, is confirmed where the report was resolved, as
+    /// that person's label too, and shown again where it was dismissed and
+    /// no report waits on it any more, its label negated. The label a
+    /// classifier gave with a report of `src`'s own, asking for it, is
+    /// negated where that report was dismissed and no other asks for it
+    /// (resolved, closing it gave the label as the person's). Whether it
+    /// settled any.
     pub fn decided(
         &self,
         src: &str,
-        subject: &str,
-        asked: &str,
+        closed: &Report,
         resolved: bool,
         by: &str,
         now: &str,
     ) -> rusqlite::Result<bool> {
-        let (vals, waiting) = {
+        let (subject, asked) = (closed.subject.as_str(), closed.label.as_str());
+        let own = closed.reported_by == src;
+        let (vals, waiting, asking) = {
             let db = self.db.lock().unwrap();
             let sql = format!(
-                "SELECT l.val FROM label l WHERE l.uri = ?1 AND l.src = ?2
-                   AND (l.reason LIKE '{THRESHOLD_REASON}:%' OR l.reason LIKE '{REPEAT_REASON}:%')
+                "SELECT l.val, l.reason FROM label l WHERE l.uri = ?1 AND l.src = ?2
+                   AND (l.reason LIKE '{THRESHOLD_REASON}:%' OR l.reason LIKE '{REPEAT_REASON}:%'
+                     OR (?4 AND l.val = ?5 AND l.reason IS NOT NULL))
                    AND {}",
                 standing("l", "?3")
             );
             let mut stmt = db.prepare_cached(&sql)?;
-            let vals = stmt.query_map(params![subject, src, now], |r| r.get(0))?;
-            let vals: Vec<String> = vals.collect::<Result<_, _>>()?;
-            (vals, open_report(&db, subject)?.is_some())
+            let at = params![subject, src, now, own, asked];
+            let vals = stmt.query_map(at, |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let vals: Vec<(String, String)> = vals.collect::<Result<_, _>>()?;
+            let sql = format!(
+                "SELECT 1 FROM report r WHERE r.subject_uri = ?1 AND r.label = ?2
+                   AND r.status = 'open' AND r.hold = 0 AND NOT {}",
+                appeal("r")
+            );
+            let asking = db.prepare_cached(&sql)?.exists([subject, asked])?;
+            (vals, open_report(&db, subject)?.is_some(), asking)
         };
         let mut settled = false;
-        for val in vals {
+        for (val, reason) in vals {
+            let classified = kind_of(&reason) == kind::CLASSIFIER;
             let neg = match resolved {
                 true if val == asked => continue,
                 true => false,
-                false if waiting => continue,
+                false if classified && asking => continue,
+                false if !classified && waiting => continue,
                 false => true,
             };
             let label = super::Label {

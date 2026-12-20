@@ -354,7 +354,8 @@ async fn with_no_labeler_to_report_as_nothing_is_reported() {
 async fn a_photo_past_its_threshold_is_labeled_and_reported_once() {
     let w = world().await;
     let photo = w.photo("p1", PHOTO);
-    w.fake.scores(0.9);
+    // Under `explicit`'s sure score: reported for a person.
+    w.fake.scores(0.89);
     let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
     let nsfw = classifier("nsfw");
     let scored = classify.score(nsfw, &photo, ALICE).await.unwrap();
@@ -388,16 +389,16 @@ async fn a_photo_past_its_threshold_is_labeled_and_reported_once() {
     let (subject, label, reason, by) = &reports[0];
     assert_eq!((subject.as_str(), by.as_str()), (photo.as_str(), LABELER));
     assert_eq!(label, "porn");
-    assert_eq!(reason, "nsfw: explicit 0.90");
+    assert_eq!(reason, "nsfw: explicit 0.89");
     assert_eq!(
         w.given(&photo),
         [given("porn", false, Some(reason.as_str()))]
     );
     let (signals, top, score) = w.index.classification("nsfw", &photo).unwrap().unwrap();
-    assert_eq!(signals["nudity"], json!({"score": 0.9, "type": "noul"}));
-    assert_eq!(signals["explicit"], json!({"score": 0.9, "type": "noul"}));
+    assert_eq!(signals["nudity"], json!({"score": 0.89, "type": "noul"}));
+    assert_eq!(signals["explicit"], json!({"score": 0.89, "type": "noul"}));
     assert!(top.is_some());
-    assert_eq!(score, 0.9);
+    assert_eq!(score, 0.89);
 
     // The same photo is not asked about again; a changed one is, and
     // neither the report already open nor the label is given twice.
@@ -418,7 +419,7 @@ async fn a_photo_past_its_threshold_is_labeled_and_reported_once() {
 async fn a_photo_is_judged_on_every_request_or_not_at_all() {
     let w = world().await;
     let photo = w.photo("p1", PHOTO);
-    w.fake.scores(0.9);
+    w.fake.scores(0.89);
     w.fake.refuse(Some("explicit"));
     let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
     let nsfw = classifier("nsfw");
@@ -435,7 +436,7 @@ async fn a_photo_is_judged_on_every_request_or_not_at_all() {
     w.fake.refuse(None);
     let scored = classify.score(nsfw, &photo, ALICE).await.unwrap();
     assert_eq!(scored, asked(true, true));
-    let reason = "nsfw: explicit 0.90";
+    let reason = "nsfw: explicit 0.89";
     assert_eq!(w.given(&photo), [given("porn", false, Some(reason))]);
 }
 
@@ -513,7 +514,7 @@ async fn a_story_is_labeled_by_the_signal_that_wins_and_its_author_told() {
 #[tokio::test]
 async fn a_label_a_moderator_negated_is_not_given_again() {
     let w = world().await;
-    w.fake.scores(0.9);
+    w.fake.scores(0.89);
     let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
     let c = classifier("story-nsfw");
     let story = w.story("s1", PHOTO, None);
@@ -538,7 +539,7 @@ async fn a_label_a_moderator_negated_is_not_given_again() {
         asked(false, false)
     );
     assert_eq!(w.fake.asked().len(), 4);
-    let reason = "story-nsfw: explicit 0.90";
+    let reason = "story-nsfw: explicit 0.89";
     assert_eq!(
         w.given(&story),
         [
@@ -546,6 +547,86 @@ async fn a_label_a_moderator_negated_is_not_given_again() {
             given("porn", true, None)
         ]
     );
+}
+
+#[tokio::test]
+async fn a_label_scored_sure_enough_is_given_with_no_report_for_a_person() {
+    let w = world().await;
+    let classify = w.classify(Some(w.clef.clone()), Some(LABELER));
+    // Each signal at its sure score and just under it, of a photo and a
+    // story, and `nudity`, sure at no score.
+    let cases = [
+        ("nsfw", "explicit", 0.9, "porn", false),
+        ("nsfw", "explicit", 0.89, "porn", true),
+        ("story-nsfw", "sexual", 0.8, "sexual", false),
+        ("story-nsfw", "sexual", 0.79, "sexual", true),
+        ("nsfw", "nudity", 0.99, "nudity", true),
+    ];
+    let mut subjects = Vec::new();
+    for (i, (name, signal, score, label, reported)) in cases.into_iter().enumerate() {
+        w.fake.scores(0.1);
+        w.fake.score(signal, score);
+        let cid = [PHOTO, OTHER, TWO, THREE, STORY][i];
+        let subject = match name {
+            "nsfw" => w.photo(&format!("p{i}"), cid),
+            _ => w.story(&format!("s{i}"), cid, None),
+        };
+        let scored = classify.score(classifier(name), &subject, ALICE);
+        assert_eq!(
+            scored.await.unwrap(),
+            asked(reported, true),
+            "{signal} {score}"
+        );
+        // Labelled as ever, whether reported or not.
+        let reason = format!("{name}: {signal} {score:.2}");
+        let given_now = [given(label, false, Some(reason.as_str()))];
+        assert_eq!(w.given(&subject), given_now);
+        let filed = w.reports().into_iter().filter(|r| r.0 == subject).count();
+        assert_eq!(filed, usize::from(reported), "{signal} {score}");
+        subjects.push(subject);
+    }
+    // Its owner is told of each label, sure or not.
+    assert_eq!(
+        w.notices(ALICE),
+        ["porn", "porn", "sexual", "sexual", "nudity"]
+    );
+
+    // A sure label a moderator negated is not given again: its photo
+    // changed and scored sure again, a person is asked.
+    let negated = Label {
+        src: LABELER.into(),
+        uri: subjects[0].clone(),
+        val: "porn".into(),
+        neg: true,
+        cts: grain::keys::now_iso(),
+        exp: None,
+    };
+    w.index.apply_label(&negated, "did:plc:moderator").unwrap();
+    w.fake.scores(0.1);
+    w.fake.score("explicit", 0.95);
+    w.photo("p0", THREE);
+    let scored = classify.score(classifier("nsfw"), &subjects[0], ALICE);
+    assert_eq!(scored.await.unwrap(), asked(true, false));
+    let filed = w.reports().into_iter().find(|r| r.0 == subjects[0]);
+    assert_eq!(filed.unwrap().2, "nsfw: explicit 0.95");
+
+    // With the sure scores off, every label is reported.
+    let mut app = App {
+        index: Some(w.index.clone()),
+        did: Some(LABELER.into()),
+        cdn: w.cdn.clone(),
+        ..App::bare(w.ctx.clone())
+    };
+    app.automatic.sure_explicit = None;
+    let off = Classify {
+        app: Arc::new(app),
+        clef: Some(w.clef.clone()),
+        timing: quick(),
+        sweep: 0,
+    };
+    let photo = w.photo("p9", PHOTO);
+    let scored = off.score(classifier("nsfw"), &photo, ALICE);
+    assert_eq!(scored.await.unwrap(), asked(true, true));
 }
 
 #[tokio::test]
@@ -627,9 +708,9 @@ async fn nothing_about_the_safety_of_children_reaches_a_model() {
         }
     };
     let skipped = (Scored::Skipped, Scored::Skipped, Scored::Skipped);
-    // Each would be labeled, were it scored.
+    // Each would be labeled and reported, were it scored.
     let made = |w: &World| {
-        w.fake.scores(0.9);
+        w.fake.scores(0.89);
         w.photo("p1", PHOTO);
         w.story("s1", STORY, None);
     };

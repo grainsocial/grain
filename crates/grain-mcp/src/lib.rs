@@ -481,7 +481,7 @@ impl Server {
     }
 
     #[tool(
-        description = "As an admin, what grain did of its own, newest first, for a person to check and undo: labels its labeler gave automatically, by a classifier (porn, sexual, nudity; on a story in a private account's space too, private true), by a threshold of reports from established accounts (!hide, kind reportThreshold), on an account whose records were labelled often (sexual, kind repeatOffender), or on a bridged account's post (spam), and the holds of known-CSAM matches (kind csamHold). Each says its state: standing (waiting on a person), negated or confirmed. Undo one with label, its subject and val, negate true: it never comes back. Confirm one by resolving its report (resolve_report with its report). Filter by kind and by when it was taken (since, until). A child-safety action (a csamHold, or any on an account with a child-safety report or label) is answered by its ids, state and dates alone, and acting on it is for a person with the grain command line."
+        description = "As an admin, what grain did of its own, newest first, for a person to check and undo: labels its labeler gave automatically, by a classifier (porn, sexual, nudity; on a story in a private account's space too, private true), by a threshold of reports from established accounts (!hide, kind reportThreshold), on an account whose records were labelled often (sexual, kind repeatOffender), or on a bridged account's post (spam), and the holds of known-CSAM matches (kind csamHold). Each says its state: standing (no person decided it; waiting on one where it names its open report, and with none, as a classifier's porn or sexual label scored sure enough, waiting on no one), negated or confirmed. Undo one with label, its subject and val, negate true: it never comes back. Confirm one by resolving its report (resolve_report with its report). Filter by kind and by when it was taken (since, until). A child-safety action (a csamHold, or any on an account with a child-safety report or label) is answered by its ids, state and dates alone, and acting on it is for a person with the grain command line."
     )]
     async fn list_automatic_actions(
         &self,
@@ -505,7 +505,7 @@ impl Server {
     }
 
     #[tool(
-        description = "As an admin, close an open report: resolve gives out the label it asks for on its subject, dismiss gives out nothing. An appeal (reasonType reasonAppeal, by the subject's owner, label the takedown or label it appeals): resolve grants it, undoing that and putting an account back; dismiss denies it. Either way its maker is told. A child-safety report, or any report on an account with a child-safety report or label, is refused: a person closes it with the grain command line."
+        description = "As an admin, close an open report: resolve gives out the label it asks for on its subject, dismiss gives out nothing, but for a report grain filed of its own asking for a label a classifier gave: dismissing that takes the label back. An appeal (reasonType reasonAppeal, by the subject's owner, label the takedown or label it appeals): resolve grants it, undoing that and putting an account back; dismiss denies it. Either way its maker is told. A child-safety report, or any report on an account with a child-safety report or label, is refused: a person closes it with the grain command line."
     )]
     async fn resolve_report(
         &self,

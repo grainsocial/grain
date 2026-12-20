@@ -150,6 +150,9 @@ h1 { font-size: var(--font-heading-sm-size); font-weight: var(--font-weight-semi
 .tag.appeal { background: var(--color-background-warning); color: var(--color-text-warning); }
 .tag.hold { background: var(--color-background-inverse); color: var(--color-text-inverse); }
 .reason { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* A label grain gave as it filed the report: what Keep and Remove act on. */
+.auto-head { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+.tile.automatic .reason { font-family: var(--font-mono); font-size: var(--font-text-xs-size); color: var(--color-text-secondary); }
 .words { border-left: 3px solid var(--color-text-warning); padding-left: 8px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
 .words-head { font-size: var(--font-text-xs-size); color: var(--color-text-tertiary); }
 .meta { color: var(--color-text-tertiary); font-size: var(--font-text-xs-size); overflow-wrap: anywhere; }
@@ -303,7 +306,22 @@ new ResizeObserver(() => { if (!raf) raf = requestAnimationFrame(report); }).obs
 function kindOf(r) {
   if (r.hold) return "hold";
   if (APPEALS.includes(r.reasonType)) return "appeal";
+  if (byGrain(r)) return "automatic";
   return "report";
+}
+// A report grain's labeler filed of its own (did:web:grain.social), asking
+// for the label it gave as it filed it: a person's always says its
+// reasonType, and grain's never does; and of grain's, only those its
+// reason names a source that labels (crates/grain-serve/src/classify's
+// nsfw and story-nsfw, a repeat offender's account), as `nsfw: explicit
+// 0.86`, the rest asking a person to label. Not one of a story in a
+// private account's space, which resolving takes down rather than labels.
+const LABELLING = /^(nsfw|story-nsfw|repeat-offender): /;
+function byGrain(r) {
+  const by = typeof r.reportedBy === "string" ? r.reportedBy : "";
+  const subject = typeof r.subject === "string" ? r.subject : "";
+  const reason = typeof r.reason === "string" ? r.reason : "";
+  return !r.reasonType && by.startsWith("did:web:") && !!r.label && LABELLING.test(reason) && !subject.startsWith("at:space/");
 }
 // A report a person handles with the grain command line: withheld by
 // grain-mcp, or one this page knows to be about the safety of a child.
@@ -376,7 +394,8 @@ function note(text, error) {
 
 function tile(r) {
   const id = r.id, kind = kindOf(r), cs = childSafety(r);
-  const t = el("article", "tile" + (kind === "appeal" && !cs ? " appeal" : "") + (sent.has(id) ? " sent" : ""));
+  const shape = !cs && (kind === "appeal" || kind === "automatic") ? " " + kind : "";
+  const t = el("article", "tile" + shape + (sent.has(id) ? " sent" : ""));
   t.dataset.id = String(id);
 
   // The picture, blurred until tapped; a blank for child safety; what is
@@ -433,7 +452,10 @@ function tile(r) {
   const sk = subjectKind(r.subject);
   if (sk) tags.append(el("span", "tag", sk));
   body.append(tags);
-  if (!cs && typeof r.reason === "string" && r.reason) {
+  if (!cs && kind === "automatic") {
+    body.append(el("div", "auto-head", "Labelled " + r.label + " automatically"));
+    body.append(el("div", "reason", signalOf(r.reason)));
+  } else if (!cs && typeof r.reason === "string" && r.reason) {
     if (kind === "appeal") {
       body.append(el("div", "words-head", "The owner says"));
       body.append(el("div", "words", r.reason));
@@ -465,7 +487,14 @@ function tile(r) {
 }
 function label(kind, action) {
   if (kind === "appeal") return action === "resolve" ? "Grant" : "Deny";
+  if (kind === "automatic") return action === "resolve" ? "Keep label" : "Remove label";
   return action === "resolve" ? "Resolve" : "Dismiss";
+}
+// A classifier's reason, `nsfw: explicit 0.86`, as its signal and score
+// first, `explicit 0.86 · nsfw`; any other as it is.
+function signalOf(reason) {
+  const m = /^([\w-]+): (\w+) ([\d.]+)$/.exec(reason);
+  return m && m[1] !== "repeat-offender" ? m[2] + " " + m[3] + " · " + m[1] : reason;
 }
 
 function render() {

@@ -122,7 +122,8 @@ async fn a_private_story_is_held_then_labeled_by_grain_alone_for_its_followers_f
             "{pattern}"
         );
     }
-    // Reported as a public story is, for a moderator.
+    // Reported as a public story is, for a moderator, sure as its score
+    // is: its owner may not appeal a label in their space.
     let reported: Vec<(String, String)> = w.index.read(|db| {
         let sql = "SELECT label, reason FROM report WHERE subject_uri = ?1
                    ORDER BY id -- scans: report, a test's own";

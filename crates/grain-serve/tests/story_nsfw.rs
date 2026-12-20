@@ -210,13 +210,14 @@ fn uris(body: &Value) -> Vec<String> {
 async fn a_story_past_the_threshold_is_labeled_hidden_and_reported() {
     let w = world().await;
     w.fake.scores(0.1);
-    w.fake.score("sexual", 0.9);
+    // Under `sexual`'s sure score: reported for a person too.
+    w.fake.score("sexual", 0.79);
     w.follow(ALICE);
     let story = w.story(ALICE, "s1");
     w.until("scored", |w| w.scored(&story)).await;
 
     assert_eq!(w.labels(&story), ["sexual"]);
-    let reason = "story-nsfw: sexual 0.90".to_string();
+    let reason = "story-nsfw: sexual 0.79".to_string();
     assert_eq!(w.reports(), [(story.clone(), "sexual".to_string(), reason)]);
     // Hidden from a viewer with adult content off, and from anyone signed
     // out: from their stories, their tray and the archive.

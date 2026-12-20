@@ -14,7 +14,14 @@ null for a person's label), so the reads already know what it means.
 - **Classifiers** label stories and photos `porn`, `sexual` or `nudity`
   (`<classifier>: <signal> <score>`), and bridged accounts' posts `spam`
   (`bridged`). A story in a private account's space is labelled in
-  `private_content_label`, which is never served.
+  `private_content_label`, which is never served. Each label but the
+  surest files a report by grain for a person to confirm. One scored
+  `explicit` (`porn`) 0.9 or more, or `sexual` 0.8 or more, files none:
+  moderators confirmed every `sexual` label from 0.6 to 0.9 (6 of 6),
+  so it stands with nothing waiting on a person, and its owner may appeal
+  it. `nudity`, cleared 24 times in 27 even at 0.90 to 0.95, is always
+  reported, as is a private account's story, whose owner cannot appeal,
+  and one a person negated before, which is not labelled again.
 - **A threshold of reports.** A gallery, story, photo or comment reported
   by 3 established accounts within 24 hours, in reports still open, gets
   `!hide` (`report-threshold: …`): out of every list until a person
@@ -43,21 +50,26 @@ null for a person's label), so the reads already know what it means.
 The environment sets the thresholds, each a whole number, `0` turning its
 rule off: `GRAIN_AUTO_HIDE_REPORTS` (3), `GRAIN_AUTO_HIDE_HOURS` (24),
 `GRAIN_AUTO_ESTABLISHED_DAYS` (30), `GRAIN_AUTO_REPEAT_LABELS` (3),
-`GRAIN_AUTO_REPEAT_DAYS` (7).
+`GRAIN_AUTO_REPEAT_DAYS` (7); and the scores a classifier's label stands
+past with no report, each from 0 to 1, `off` reporting every one:
+`GRAIN_AUTO_SURE_EXPLICIT` (0.9), `GRAIN_AUTO_SURE_SEXUAL` (0.8).
 
 ## Reading and undoing it
 
 `social.grain.admin.listAutomaticActions` lists every action, newest
 first, by kind (`classifier`, `reportThreshold`, `repeatOffender`,
 `bridged`, `csamHold`) and time (`since`, `until`), each `standing`,
-`negated` or `confirmed`, with the open report that confirms it.
-`social.grain.admin.listReports` lists what waits on a person, by kind
-(`report`, `appeal`, `hold`) and time.
+`negated` or `confirmed`, with the open report that confirms it. One
+`standing` with no report waits on no one: a label scored sure enough,
+or a bridged account's post. `social.grain.admin.listReports` lists what
+waits on a person, by kind (`report`, `appeal`, `hold`) and time.
 
 - **Undo**: negate the label (`negateLabel`; MCP `label` with `negate`).
   Neither rule gives a label grain ever gave or negated on its subject
   again, so a negation sticks; grain's own reports asking for it are
-  dismissed with it.
+  dismissed with it. Dismissing the report grain filed of its own with a
+  classifier's label negates the label too, unless another report asks
+  for it. Granting its owner's appeal negates it as well.
 - **Confirm**: resolve its report (`resolveReport`). A threshold's `!hide`
   is then the person's too; dismissing the last open report on its subject
   shows it again.
