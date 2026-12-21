@@ -312,67 +312,36 @@
 							"props": {
 								"when": {
 									"$flag": "zines"
-								},
-								"mine": "response.zine.creator.did"
+								}
 							},
 							"children": [
 								{
-									"component": "ZineMaker",
+									"component": "Stack",
 									"props": {
-										"items": {
-											"$": "response.zine.photos"
-										},
-										"edit": {
-											"$": "response.zine"
-										},
-										"groups": {
-											"$": "joins.galleries.items"
-										},
-										"of": "items",
-										"group": {
-											"$": "title"
-										},
-										"time": {
-											"$": "createdAt"
-										},
-										"src": {
-											"$": "fullsize"
-										},
-										"srcset": [
-											{
-												"src": {
-													"$": "small"
-												},
-												"width": 640
-											},
-											{
-												"src": {
-													"$": "thumb"
-												},
-												"width": 1000
-											},
-											{
-												"src": {
-													"$": "fullsize"
-												},
-												"width": 2000
-											}
-										],
-										"alt": {
-											"$": "alt"
-										},
-										"aspectRatio": {
-											"$": "aspectRatio"
-										},
-										"create": {
-											"collection": "social.grain.zine",
-											"record": {
-												"createdAt": {
-													"$now": true
-												}
+										"mine": "response.zine.creator.did"
+									},
+									"children": [
+										{
+											"component": "Use",
+											"props": {
+												"part": "#maker"
 											}
 										}
-									}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
+										"unless": "response"
+									},
+									"children": [
+										{
+											"component": "Use",
+											"props": {
+												"part": "#maker"
+											}
+										}
+									]
 								}
 							]
 						}
@@ -411,6 +380,69 @@
 			},
 			"noindex": {
 				"$": "response.zine.labels"
+			}
+		}
+	},
+	"parts": {
+		"maker": {
+			"description": "The maker at edit: for the zine's author, and on a page more of its galleries, which HUD draws over no response",
+			"layout": {
+				"component": "ZineMaker",
+				"props": {
+					"items": {
+						"$": "response.zine.photos"
+					},
+					"edit": {
+						"$": "response.zine"
+					},
+					"groups": {
+						"$": "joins.galleries.items"
+					},
+					"of": "items",
+					"group": {
+						"$": "title"
+					},
+					"time": {
+						"$": "createdAt"
+					},
+					"src": {
+						"$": "fullsize"
+					},
+					"srcset": [
+						{
+							"src": {
+								"$": "small"
+							},
+							"width": 640
+						},
+						{
+							"src": {
+								"$": "thumb"
+							},
+							"width": 1000
+						},
+						{
+							"src": {
+								"$": "fullsize"
+							},
+							"width": 2000
+						}
+					],
+					"alt": {
+						"$": "alt"
+					},
+					"aspectRatio": {
+						"$": "aspectRatio"
+					},
+					"create": {
+						"collection": "social.grain.zine",
+						"record": {
+							"createdAt": {
+								"$now": true
+							}
+						}
+					}
+				}
 			}
 		}
 	}
