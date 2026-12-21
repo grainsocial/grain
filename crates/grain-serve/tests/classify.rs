@@ -282,7 +282,7 @@ impl World {
     }
 
     fn report(&self, subject: &str, label: &str) {
-        self.index.read(|db| {
+        self.index.writing(|db| {
             let sql =
                 "INSERT INTO report (subject_uri, subject_did, label, reported_by, created_at)
                        VALUES (?1, ?2, ?3, 'did:plc:someone', ?4)";
@@ -655,7 +655,7 @@ async fn nothing_with_nothing_to_judge_is_asked() {
     // and no Clef at all.
     let short = w.gallery("g1", "x");
     w.index
-        .read(|db| {
+        .writing(|db| {
             db.execute(
                 "UPDATE gallery SET description = NULL -- scans: gallery, a test's own",
                 [],

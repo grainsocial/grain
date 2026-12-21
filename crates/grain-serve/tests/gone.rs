@@ -142,7 +142,7 @@ async fn an_account_not_settled_is_asked_again_then_kept() {
     let index = Arc::new(Index::memory().unwrap());
     let prefer = |did: &str| {
         index
-            .read(|db| {
+            .writing(|db| {
                 db.execute(
                     "INSERT INTO preference VALUES (?1, 'theme', '\"dark\"', '')",
                     [did],

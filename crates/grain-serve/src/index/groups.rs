@@ -183,7 +183,7 @@ impl Index {
     /// members' alone declares nothing, and each Grain is connected to,
     /// as one forgotten while its host had it switched off is.
     pub fn group_dids(&self) -> rusqlite::Result<Vec<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT did FROM group_declaration UNION SELECT did FROM group_view
                    UNION SELECT did FROM group_session
                    -- scans: group_declaration, group_view, group_session, as the groups' backstop reads every group, a row each";
@@ -196,7 +196,7 @@ impl Index {
     /// read since: new, or declared again, as a group whose face is
     /// anyone's again is.
     pub fn unread_group_dids(&self) -> rusqlite::Result<Vec<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT DISTINCT d.did FROM group_declaration d
                    WHERE NOT EXISTS (SELECT 1 FROM group_view v
                      WHERE v.did = d.did AND v.synced_at >= d.indexed_at)
@@ -214,7 +214,7 @@ impl Index {
 
     /// The members-only pool of `did`, as last read.
     pub fn group_pool(&self, did: &str) -> rusqlite::Result<Option<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT pool FROM group_view WHERE did = ?1";
         let pool = db.prepare_cached(sql)?.query_row([did], |r| r.get(0));
         Ok(pool.optional()?.flatten())
@@ -350,7 +350,7 @@ impl Index {
     /// The members whose records in `group`'s pool are kept, writers now
     /// or not.
     pub fn pool_repos(&self, group: &str) -> rusqlite::Result<Vec<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT DISTINCT did FROM pool_record WHERE group_did = ?1";
         let mut stmt = db.prepare_cached(sql)?;
         let dids = stmt.query_map([group], |r| r.get(0))?;
@@ -370,7 +370,7 @@ impl Index {
 
     /// Whether the index keeps a group `did`, as its spaces last said.
     pub fn keeps_group(&self, did: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let mut stmt = db.prepare_cached("SELECT 1 FROM group_view WHERE did = ?1")?;
         stmt.exists([did])
     }
@@ -378,7 +378,7 @@ impl Index {
     /// The session as `did`, a group, that Grain keeps; none for a group
     /// not connected, or a row that does not read as a session.
     pub fn group_session(&self, did: &str) -> rusqlite::Result<Option<GroupSession>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT session, scope, member, connected_at FROM group_session WHERE did = ?1";
         let mut stmt = db.prepare_cached(sql)?;
         let found = stmt.query_row([did], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)));
@@ -395,7 +395,7 @@ impl Index {
 
     /// Every group Grain keeps a session as.
     pub fn connected_groups(&self) -> rusqlite::Result<Vec<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT did FROM group_session
                    -- scans: group_session, as its sessions are renewed every minute, a row each";
         let mut stmt = db.prepare_cached(sql)?;

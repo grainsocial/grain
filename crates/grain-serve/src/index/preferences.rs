@@ -55,7 +55,7 @@ impl Index {
     /// `did`'s preferences of `keys`, and how each kind of notification
     /// reaches it, by key and kind.
     pub fn preferences(&self, did: &str, keys: &[&str]) -> rusqlite::Result<Preferences> {
-        read(&self.db.lock().unwrap(), did, keys)
+        read(&self.reading(), did, keys)
     }
 
     /// Sets `did`'s preferences of `keys` to `to`, as of `now`, at once:

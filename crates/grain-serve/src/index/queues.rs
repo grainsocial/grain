@@ -64,7 +64,7 @@ impl Index {
     /// What waits, as `/metrics` gauges it: each an indexed read of the
     /// few rows waiting, so that a scrape stays well within its time.
     pub fn queues(&self) -> rusqlite::Result<Queues> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let (reports, child_safety) = reports(&db)?;
         Ok(Queues {
             clips: clips(&db)?,

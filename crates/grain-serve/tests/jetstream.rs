@@ -490,7 +490,7 @@ async fn an_index_that_fails_does_not_stop_the_stream() {
     })
     .await;
     let index = Arc::new(Index::memory().unwrap());
-    index.read(|db| {
+    index.writing(|db| {
         // Search's triggers on repo read gallery too.
         db.execute_batch(
             "DROP TABLE gallery; DROP TABLE stream_cursor;

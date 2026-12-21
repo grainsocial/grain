@@ -758,7 +758,7 @@ async fn a_card_needs_an_index_that_reads() {
 
     let w = world().await;
     w.index
-        .read(|db| db.execute_batch("DROP TABLE label"))
+        .writing(|db| db.execute_batch("DROP TABLE label"))
         .unwrap();
     assert_eq!(w.status("/og/profile/alice.test/gallery/g1").await, 500);
 }

@@ -559,7 +559,7 @@ mod tests {
         refused(&app, Kind::Private, A, &refusal).unwrap();
         let held = index.private_space(Kind::Private, A).unwrap().unwrap();
         assert!(held.refused_at.is_some());
-        index.read(|db| {
+        index.writing(|db| {
             let sql =
                 "UPDATE private_space SET refused_at = '2020-01-01T00:00:00.000Z' WHERE did = ?1";
             db.execute(sql, [A]).unwrap()

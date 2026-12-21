@@ -138,7 +138,7 @@ impl World {
 
     fn sql(&self, sql: &str, params: &[&str]) {
         self.index
-            .read(|db| db.execute(sql, rusqlite::params_from_iter(params)))
+            .writing(|db| db.execute(sql, rusqlite::params_from_iter(params)))
             .unwrap();
     }
 

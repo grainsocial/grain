@@ -145,14 +145,14 @@ async fn every_feed_shows_a_private_gallery_to_its_account_and_approved_follower
         assert_eq!(listed(&w, Some(&bob), &rides).await, every);
     }
     // So does a denial since his follow.
-    w.index.read(|db| {
+    w.index.writing(|db| {
         let sql = "INSERT INTO follow_denied (did, follower, created_at) VALUES (?1, ?2, ?3)";
         db.execute(sql, [&alice.did, &bob.did, &grain::keys::now_iso()])
             .unwrap()
     });
     assert_eq!(listed(&w, Some(&bob), &rides).await, none);
     assert!(for_you(&w, &bob).await.is_empty());
-    w.index.read(|db| {
+    w.index.writing(|db| {
         let sql = "DELETE FROM follow_denied WHERE did = ?1";
         db.execute(sql, [&alice.did]).unwrap()
     });

@@ -411,7 +411,7 @@ impl World {
     pub(crate) fn pushed(&self, uri: &str) -> Vec<(String, grain_serve::push::Message)> {
         let found = self
             .index
-            .read(|db| grain_serve::push::send::pushes(db, uri));
+            .writing(|db| grain_serve::push::send::pushes(db, uri));
         found.unwrap()
     }
 }
@@ -460,7 +460,7 @@ async fn a_conversation_is_read_as_grain_and_answered_as_its_lexicons_say() {
     // Pushed to bob, who takes messages from alice.
     let pushes = w
         .index
-        .read(|db| grain_serve::push::send::pushes(db, &hi))
+        .writing(|db| grain_serve::push::send::pushes(db, &hi))
         .unwrap();
     assert_eq!(pushes.len(), 1);
     assert_eq!(pushes[0].0, bob.did);
@@ -468,7 +468,7 @@ async fn a_conversation_is_read_as_grain_and_answered_as_its_lexicons_say() {
     assert_eq!(pushes[0].1.data["uri"], space);
     let again = w
         .index
-        .read(|db| grain_serve::push::send::pushes(db, &hi))
+        .writing(|db| grain_serve::push::send::pushes(db, &hi))
         .unwrap();
     assert!(again.is_empty(), "pushed once");
 
@@ -583,7 +583,7 @@ async fn who_may_message_whom_is_grains_to_keep() {
     assert!(w.listed(&bob).await.is_empty());
     let pushes = w
         .index
-        .read(|db| grain_serve::push::send::pushes(db, &hi))
+        .writing(|db| grain_serve::push::send::pushes(db, &hi))
         .unwrap();
     assert!(pushes.is_empty());
     // Its messages still read through availability's conversation.
@@ -649,7 +649,7 @@ async fn what_its_authority_labels_and_taking_grain_off_hide() {
     assert!(w.listed(&alice).await.is_empty() && w.listed(&bob).await.is_empty());
     let path = format!("{MESSAGES}?convo={}", q(&space));
     assert_eq!(w.get(&bob, &path).await.0, 400);
-    w.index.read(|db| {
+    w.index.writing(|db| {
         let sql = "UPDATE chat_convo SET refused_at = '2020-01-01T00:00:00.000Z' WHERE space = ?1";
         db.execute(sql, [&space]).unwrap()
     });

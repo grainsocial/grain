@@ -569,7 +569,7 @@ impl Index {
         before: Option<i64>,
         limit: usize,
     ) -> rusqlite::Result<(Vec<Report>, i64)> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let before = before.unwrap_or(i64::MAX);
         let kind = of_kind("r", filter.kind).unwrap_or_else(|| "0".into());
         let held = "(?1 IS NULL OR r.status = ?1) AND (?2 IS NULL OR r.label = ?2)
@@ -605,7 +605,7 @@ impl Index {
     /// Every report against the account `did` or one of its records,
     /// newest first.
     pub fn reports_on(&self, did: &str) -> rusqlite::Result<Vec<Report>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = reports_where("WHERE r.subject_did = ?1 ORDER BY r.id DESC");
         let mut stmt = db.prepare_cached(&sql)?;
         let reports = stmt.query_map([did], report)?;
@@ -614,7 +614,7 @@ impl Index {
 
     /// The report `id`, if there is one.
     pub fn report(&self, id: i64) -> rusqlite::Result<Option<Report>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         db.query_row(&reports_where("WHERE r.id = ?1"), [id], report)
             .optional()
     }
@@ -758,7 +758,7 @@ impl Index {
         owner: &str,
         subject: &str,
     ) -> rusqlite::Result<Result<String, &'static str>> {
-        let found = appeal_of(&self.db.lock().unwrap(), src, owner, subject)?;
+        let found = appeal_of(&self.reading(), src, owner, subject)?;
         Ok(found.map(|(val, _)| val))
     }
 
@@ -819,7 +819,7 @@ impl Index {
     /// The labels standing on the account `did` and on each of its
     /// records, in the order they were given.
     pub fn labels_on(&self, did: &str) -> rusqlite::Result<Vec<Label>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = format!(
             "SELECT l.src, l.uri, l.val, l.neg, l.cts, l.exp FROM label l
              WHERE {} AND {} ORDER BY l.id
@@ -842,7 +842,7 @@ impl Index {
         after: i64,
         limit: usize,
     ) -> rusqlite::Result<Vec<(i64, Label)>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = format!(
             "SELECT l.src, l.uri, l.val, l.neg, l.cts, l.exp, l.id FROM label l
              WHERE l.id > ?3 AND EXISTS (SELECT 1 FROM json_each(?1) p WHERE l.uri = p.value
@@ -867,7 +867,7 @@ impl Index {
 
     /// Whether the label `val` stands on `uri`, as `src` gave it.
     pub fn labeled(&self, src: &str, uri: &str, val: &str) -> rusqlite::Result<bool> {
-        stands(&self.db.lock().unwrap(), src, uri, val)
+        stands(&self.reading(), src, uri, val)
     }
 
     /// Whether a child-safety report was ever made against the account
@@ -876,7 +876,7 @@ impl Index {
     /// given one of them, negated since or not, or put on one by its
     /// author.
     pub fn child_safety(&self, did: &str) -> rusqlite::Result<bool> {
-        child_safety_on(&self.db.lock().unwrap(), did)
+        child_safety_on(&self.reading(), did)
     }
 
     /// Takes the account `did` down, or puts it back (`applied` false), by
@@ -930,7 +930,7 @@ impl Index {
         let Some(table) = table else {
             return Ok(None);
         };
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = format!("SELECT cid FROM {table} WHERE uri = ?1");
         db.query_row(&sql, [uri], |r| r.get(0)).optional()
     }
@@ -950,7 +950,7 @@ impl Index {
             Some((_, "social.grain.gallery", _)) => (GALLERY_SQL, subject, false),
             _ => return Ok(Vec::new()),
         };
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let mut stmt = db.prepare_cached(sql)?;
         let rows = stmt.query_map(params![key, at_most as i64], |r| {
             Ok(Picture {
@@ -972,7 +972,7 @@ impl Index {
         did: &str,
         each: usize,
     ) -> rusqlite::Result<(Vec<Sampled>, Vec<Count>)> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let (mut sampled, mut counts) = (Vec::new(), Vec::new());
         for &(collection, table) in records::COLLECTIONS {
             let sql = format!("SELECT count(*) FROM {table} WHERE did = ?1");
@@ -1000,7 +1000,7 @@ impl Index {
         did: &str,
         each: usize,
     ) -> rusqlite::Result<(Vec<PrivateSampled>, Vec<PrivateCount>)> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let mut stmt = db.prepare_cached(
             "SELECT collection, count(*) FROM private_record WHERE did = ?1
              GROUP BY collection ORDER BY collection",

@@ -501,7 +501,7 @@ impl Index {
         }
         let after = self.cursor(CURSOR)?.unwrap_or(0);
         let rows: Vec<(i64, String, Option<String>)> = {
-            let db = self.db.lock().unwrap();
+            let db = self.reading();
             let adult = ADULT.map(|v| format!("'{v}'")).join(",");
             let sql = format!(
                 "SELECT id, uri, reason FROM label WHERE src = ?1 AND id > ?2 AND neg = 0
@@ -639,7 +639,7 @@ impl Index {
         let (subject, asked) = (closed.subject.as_str(), closed.label.as_str());
         let own = closed.reported_by == src;
         let (vals, waiting, asking) = {
-            let db = self.db.lock().unwrap();
+            let db = self.reading();
             let sql = format!(
                 "SELECT l.val, l.reason FROM label l WHERE l.uri = ?1 AND l.src = ?2
                    AND (l.reason LIKE '{THRESHOLD_REASON}:%' OR l.reason LIKE '{REPEAT_REASON}:%'
@@ -694,7 +694,7 @@ impl Index {
         after: Option<After>,
         limit: usize,
     ) -> rusqlite::Result<Vec<Action>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let (since, until) = (filter.since, filter.until);
         let more = limit as i64 + 1;
         let mut found = Vec::new();

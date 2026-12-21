@@ -31,7 +31,7 @@ fn the_reads_read_by_index() {
     queries.extend(crate::index::chat::queries());
     queries.extend(crate::index::log::queries());
     queries.extend(crate::index::private::queries());
-    index.read(|db| {
+    index.writing(|db| {
         sized(db);
         for sql in &queries {
             assert_eq!(scans(db, sql), Vec::<String>::new(), "{sql}");

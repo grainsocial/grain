@@ -417,7 +417,7 @@ impl Index {
     /// index holds it now ([`blobs_of`]): its images, and a story's clip,
     /// which its frames' hashes stand for ([`crate::clip::frames`]).
     pub fn scan_blobs(&self, uri: &str) -> rusqlite::Result<Vec<Blob>> {
-        blobs_of(&self.db.lock().unwrap(), uri)
+        blobs_of(&self.reading(), uri)
     }
 
     /// Notes that the record at `uri`, of `did`, carries the blob `cid`.
@@ -467,7 +467,7 @@ impl Index {
     /// new to the index ([`FIRST`]), then the sweep's ([`SWEPT`]), before
     /// those sent again.
     pub fn due_scans(&self, now: &str, n: usize) -> rusqlite::Result<Vec<Due>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT cid, part, pdq FROM csam_scan WHERE due_at <= ?1
                    ORDER BY due_at LIMIT ?2";
         let mut stmt = db.prepare_cached(sql)?;
@@ -484,7 +484,7 @@ impl Index {
     /// The hashes of the blob `cid` the service has not answered for yet,
     /// in order of their parts: a clip's, sent at once.
     pub fn unanswered(&self, cid: &str) -> rusqlite::Result<Vec<Due>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT cid, part, pdq FROM csam_scan WHERE cid = ?1 AND scanned_at IS NULL
                    ORDER BY part";
         let mut stmt = db.prepare_cached(sql)?;
@@ -539,7 +539,7 @@ impl Index {
     /// does, so that it never runs ahead of what is sent, nor of what
     /// arrives.
     pub fn sweep_waits(&self) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT EXISTS (SELECT 1 FROM csam_scan WHERE due_at <= ?1)";
         db.query_row(sql, [SWEPT], |r| r.get(0))
     }
@@ -552,7 +552,7 @@ impl Index {
     /// pass; then the first page of a pass anew, from the first record of
     /// each source.
     pub fn sweep_page(&self, n: usize, since: &str) -> rusqlite::Result<Option<Sweep>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let mut stood = Vec::new();
         for (source, column) in sweep_sources() {
             let sql = "SELECT after, done_at FROM csam_sweep WHERE source = ?1";
@@ -619,7 +619,7 @@ impl Index {
     /// page of a pass anew. Apart from the images' pass ([`Index::sweep_page`]),
     /// so that a pass of it begun before clips were checked reads them too.
     pub fn clip_sweep_page(&self, n: usize, since: &str) -> rusqlite::Result<Option<ClipSweep>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT after, done_at FROM csam_sweep WHERE source = ?1";
         let row: Option<(String, Option<String>)> = db
             .query_row(sql, [CLIPS], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -704,7 +704,7 @@ impl Index {
 
     /// Whether the check `name` refused the clip `cid`.
     pub fn clip_refusal(&self, cid: &str, name: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT EXISTS (SELECT 1 FROM clip_check
                      WHERE cid = ?1 AND name = ?2 AND refused_at IS NOT NULL)";
         db.query_row(sql, [cid, name], |r| r.get(0))
@@ -774,13 +774,13 @@ impl Index {
     /// Whether every check of [`crate::clip::CHECKS`] passed the clip
     /// `cid`, for it to be served.
     pub fn clip_cleared(&self, cid: &str) -> rusqlite::Result<bool> {
-        cleared(&self.db.lock().unwrap(), cid)
+        cleared(&self.reading(), cid)
     }
 
     /// Which of the clips `cids` wait on no check any longer
     /// ([`settled_clips`]).
     pub fn clips_settled(&self, cids: &[&str]) -> rusqlite::Result<HashSet<String>> {
-        settled_clips(&self.db.lock().unwrap(), cids)
+        settled_clips(&self.reading(), cids)
     }
 
     /// Whether the clips of stories are checked here: only once the scans
@@ -808,7 +808,7 @@ impl Index {
     pub fn clip_answered(&self, cid: &str, now: &str) -> rusqlite::Result<bool> {
         let check = crate::csam::CHECK;
         let settled = {
-            let db = self.db.lock().unwrap();
+            let db = self.reading();
             let sql = "SELECT EXISTS (SELECT 1 FROM clip_check WHERE cid = ?1 AND name = ?2)";
             if !db.query_row(sql, [cid, check], |r| r.get::<_, bool>(0))? {
                 return Ok(false);
@@ -1264,7 +1264,7 @@ mod tests {
         };
         // The images' pass begun before clips were checked, as one was:
         // its photos done, its stories halfway.
-        index.read(|db| {
+        index.writing(|db| {
             db.execute_batch(
                 "INSERT INTO csam_sweep (source, after, done_at) VALUES
                    ('photo', 'at://x', '2026-12-11T03:00:05.000Z'), ('story', 'at://y', NULL)",

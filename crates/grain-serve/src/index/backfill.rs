@@ -24,7 +24,7 @@ impl Index {
     /// since the epoch, the longest waiting first: of those whose host
     /// does not say they are gone.
     pub fn pending(&self, now: i64, limit: usize) -> rusqlite::Result<Vec<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let mut stmt = db.prepare_cached(
             "SELECT did FROM repo WHERE state = 'pending' AND retry_after <= ?1
                AND host_status IS NULL ORDER BY retry_after LIMIT ?2",
@@ -35,7 +35,7 @@ impl Index {
 
     /// Where `did` stands in backfill's queue, if it is tracked.
     pub fn queued(&self, did: &str) -> rusqlite::Result<Option<Queued>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql =
             "SELECT state, rev, retry_count, retry_after, last_error FROM repo WHERE did = ?1";
         db.query_row(sql, [did], |r| {

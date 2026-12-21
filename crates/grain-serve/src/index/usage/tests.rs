@@ -135,11 +135,11 @@ fn what_failed_to_be_written_is_written_next_time() {
       day TEXT NOT NULL, route TEXT NOT NULL, calls INTEGER NOT NULL, failed INTEGER NOT NULL,
       PRIMARY KEY (day, route)) WITHOUT ROWID";
     index
-        .read(|db| db.execute_batch("DROP TABLE usage_call"))
+        .writing(|db| db.execute_batch("DROP TABLE usage_call"))
         .unwrap();
     index.count_call("/xrpc/a.b.c", false);
     assert!(index.flush_usage().is_err());
-    index.read(|db| db.execute_batch(table)).unwrap();
+    index.writing(|db| db.execute_batch(table)).unwrap();
     index.count_call("/xrpc/a.b.c", false);
     index.flush_usage().unwrap();
     assert_eq!(written(&index), [(date(today()), 2)]);

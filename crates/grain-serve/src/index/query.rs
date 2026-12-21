@@ -315,7 +315,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("index.db");
         let index = Index::open(&path).unwrap();
-        index.read(|db| {
+        index.writing(|db| {
             db.execute_batch(
                 "INSERT INTO mute VALUES ('did:plc:a', 'did:plc:b', '1'), ('did:plc:a', 'did:plc:c', '2');
                  INSERT INTO push_token VALUES ('did:plc:a', 'the token', 'ios', '');
@@ -427,7 +427,7 @@ mod tests {
     #[test]
     fn what_a_few_may_see_is_left_out_of_what_is_read() {
         let (_dir, path) = file();
-        Index::open(&path).unwrap().read(|db| {
+        Index::open(&path).unwrap().writing(|db| {
             db.execute_batch(
                 "INSERT INTO gallery (uri, cid, did, indexed_at, title, created_at) VALUES
                    ('at://did:plc:a/social.grain.gallery/1', 'c', 'did:plc:a', '', 'kept', ''),

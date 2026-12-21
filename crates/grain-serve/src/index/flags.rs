@@ -89,7 +89,7 @@ impl Index {
     /// Whether the flag `name` is on for `did`, as [`crate::flags::gate`]
     /// holds it.
     pub fn flag_on(&self, name: &str, did: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = format!("SELECT {}", crate::flags::gate(name, "?1"));
         db.query_row(&sql, [did], |r| r.get(0))
     }

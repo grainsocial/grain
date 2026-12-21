@@ -558,7 +558,7 @@ async fn every_automatic_action_is_listed_newest_first() {
     let private =
         format!("at:space/{CAROL}/social.grain.actor.private/self/{CAROL}/social.grain.story/s1");
     w.index
-        .read(|db| {
+        .writing(|db| {
             db.execute(
                 "INSERT INTO private_content_label (account, uri, val, cts, reason)
                  VALUES (?1, ?2, 'nudity', ?3, 'story-nsfw: nudity 0.88')",
@@ -655,7 +655,7 @@ async fn every_automatic_action_is_listed_newest_first() {
     let report = hold["report"].as_i64().unwrap();
     for (status, state) in [("resolved", "confirmed"), ("dismissed", "negated")] {
         w.index
-            .read(|db| {
+            .writing(|db| {
                 db.execute(
                     "UPDATE report SET status = ?1, resolved_at = ?2 WHERE id = ?3",
                     rusqlite::params![status, at(5), report],

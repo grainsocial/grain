@@ -557,7 +557,7 @@ mod tests {
         assert!(told(&index, bob, &mut at_bob).is_empty());
         assert!(told(&index, carol, &mut at_carol).is_empty());
         // A muted account's doing is not logged, as it is not listed.
-        index.read(|db| {
+        index.writing(|db| {
             let sql = "INSERT INTO mute (did, subject, created_at) VALUES (?1, ?2, '')";
             db.execute(sql, [me, carol]).unwrap()
         });
@@ -593,7 +593,7 @@ mod tests {
         // the log, is told of a gap.
         let old = |upto: i64| {
             let sql = "UPDATE account_log SET at = '2000-01-01T00:00:00.000Z' WHERE rev <= ?1";
-            index.read(|db| db.execute(sql, [upto]).unwrap())
+            index.writing(|db| db.execute(sql, [upto]).unwrap())
         };
         old(2);
         assert_eq!(index.prune_log().unwrap(), 2);
@@ -618,7 +618,7 @@ mod tests {
             index.set_seen("did:plc:a", "2026-06-02T00:00:00Z").unwrap();
         }
         let sql = "UPDATE account_log SET at = '2000-01-01T00:00:00.000Z' WHERE rev <= 2";
-        index.read(|db| db.execute(sql, []).unwrap());
+        index.writing(|db| db.execute(sql, []).unwrap());
         start(index.clone());
         for _ in 0..100 {
             if index.log("did:plc:a", Some(0), 100).unwrap().gap {

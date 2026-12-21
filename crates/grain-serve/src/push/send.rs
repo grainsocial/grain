@@ -98,7 +98,7 @@ pub(crate) fn start_finding(
             let found = (index.clone(), uri.clone());
             let pushes = tokio::task::spawn_blocking(move || {
                 let (index, uri) = found;
-                index.read(|db| {
+                index.writing(|db| {
                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| find(db, &uri)))
                 })
             });

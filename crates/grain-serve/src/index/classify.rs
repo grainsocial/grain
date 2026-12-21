@@ -199,7 +199,7 @@ impl Index {
 
     /// The fingerprint `classifier` last scored `subject` at, if it did.
     pub fn fingerprint(&self, classifier: &str, subject: &str) -> rusqlite::Result<Option<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT fingerprint FROM classification WHERE classifier = ?1 AND subject = ?2";
         db.query_row(sql, [classifier, subject], |r| r.get(0))
             .optional()
@@ -273,7 +273,7 @@ impl Index {
         classifier: &str,
         n: usize,
     ) -> rusqlite::Result<Vec<(String, String)>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT g.uri, g.did FROM gallery g
              -- scans: gallery, newest first, once as grain-serve starts, as far as --classify-galleries says
              WHERE NOT EXISTS (
@@ -292,7 +292,7 @@ impl Index {
         classifier: &str,
         subject: &str,
     ) -> rusqlite::Result<Option<(Value, Option<String>, f64)>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT signals, top_signal, top_score FROM classification
                    WHERE classifier = ?1 AND subject = ?2";
         db.query_row(sql, [classifier, subject], |r| {
@@ -331,7 +331,7 @@ impl Index {
     /// account already reported is where finding more matters most.
     pub fn may_classify(&self, did: &str) -> rusqlite::Result<bool> {
         let shown: bool = {
-            let db = self.db.lock().unwrap();
+            let db = self.reading();
             let sql = format!("SELECT {}", shown("?1"));
             db.query_row(&sql, [did], |r| r.get(0))?
         };
@@ -340,7 +340,7 @@ impl Index {
 
     /// The handle of `did`, if the index tracks it, as it keeps it.
     pub fn handle(&self, did: &str) -> rusqlite::Result<Option<Option<String>>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         db.query_row("SELECT handle FROM repo WHERE did = ?1", [did], |r| {
             r.get(0)
         })
@@ -349,7 +349,7 @@ impl Index {
 
     /// Whether the index holds the record at `uri`, of `table`.
     pub fn holds(&self, table: &str, uri: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = format!("SELECT 1 FROM {table} WHERE uri = ?1");
         db.prepare(&sql)?.exists([uri])
     }
@@ -360,7 +360,7 @@ impl Index {
         let Some((kind, account, rkey)) = space_story(uri) else {
             return Ok(false);
         };
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = format!(
             "SELECT 1 FROM {}_record WHERE account = ?1 AND did = ?1
                AND collection = '{STORY}' AND rkey = ?2",

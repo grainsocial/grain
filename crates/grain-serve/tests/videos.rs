@@ -366,7 +366,7 @@ async fn a_clip_plays_once_bunny_says_and_is_named_signed() {
     // An index that fails to keep what Bunny says answers 500, which
     // Bunny calls again.
     m.index
-        .read(|db| db.execute_batch("DROP TABLE story_video"))
+        .writing(|db| db.execute_batch("DROP TABLE story_video"))
         .unwrap();
     let body = bunny::said(GUID, 3, "2026-12-12T10:00:13.0000000Z");
     assert_eq!(bunny::call(&m.served, &body, SECRET).await, 500);
@@ -585,7 +585,7 @@ async fn a_video_bunny_failed_to_delete_is_deleted_again() {
     // of a story, and deletes once it can again.
     let rename = |from: &str, to: &str| {
         let sql = format!("ALTER TABLE {from} RENAME TO {to}");
-        m.index.read(|db| db.execute_batch(&sql)).unwrap();
+        m.index.writing(|db| db.execute_batch(&sql)).unwrap();
     };
     rename("video_delete", "video_delete_away");
     let cover = blob(COVER, "image/jpeg", 1000);

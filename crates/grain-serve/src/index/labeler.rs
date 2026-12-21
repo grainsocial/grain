@@ -136,7 +136,7 @@ impl Index {
     /// on each of its records, for an admin to see beside grain's own
     /// labels, each with its source.
     pub fn network_labels_on(&self, did: &str) -> rusqlite::Result<Vec<Label>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = format!(
             "SELECT h.src, h.uri, h.val, h.cts, h.exp FROM network_label h
              WHERE {} AND {} ORDER BY h.cts

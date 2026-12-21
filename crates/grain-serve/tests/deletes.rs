@@ -296,7 +296,7 @@ async fn an_app_commits_a_galleries_deletion_plan_at_its_pds() {
     let kept = &hung.kept_gallery;
     let place = |n: usize| {
         let uri = format!("at://{}/social.grain.gallery.item/f{n}", account.did);
-        site.index.read(|db| {
+        site.index.writing(|db| {
             db.execute(
                 "INSERT INTO gallery_item VALUES (?1, 'c', ?2, ?3, ?4, 'at://did:plc:x/p/1', 0, ?3)",
                 rusqlite::params![uri, account.did, NOW, kept],
@@ -411,7 +411,7 @@ async fn an_app_asks_to_be_forgotten_once_its_records_are_gone() {
         .unwrap();
     index.track(&me.did).unwrap();
     index
-        .read(|db| {
+        .writing(|db| {
             db.execute(
                 "INSERT INTO preference VALUES (?1, 'theme', '\"dark\"', '')",
                 [&me.did],

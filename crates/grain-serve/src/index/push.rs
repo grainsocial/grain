@@ -83,7 +83,7 @@ impl Index {
 
     /// The devices `did`'s pushes go to.
     pub fn push_tokens(&self, did: &str) -> rusqlite::Result<Vec<PushToken>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let mut stmt = db.prepare_cached(TOKENS_SQL)?;
         let tokens = stmt.query_map([did], |r| {
             Ok(PushToken {
@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn devices_are_found_by_index() {
         let index = Index::memory().unwrap();
-        index.read(|db| {
+        index.writing(|db| {
             sized(db);
             for sql in [TOKENS_SQL, DROP_SQL] {
                 assert_eq!(scans(db, sql), Vec::<String>::new(), "{sql}");

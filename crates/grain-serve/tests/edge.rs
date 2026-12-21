@@ -133,7 +133,7 @@ async fn what_arrives_is_warmed_at_the_presets_it_is_shown_at() {
     index.kept("not a uri", Applied::Created);
     // Nor where the index cannot be read.
     index
-        .read(|db| db.execute_batch("DROP TABLE story"))
+        .writing(|db| db.execute_batch("DROP TABLE story"))
         .unwrap();
     index.kept(
         &format!("at://{BOB}/social.grain.story/s1"),

@@ -155,7 +155,7 @@ impl World {
     /// The viewer turns adult content on.
     fn adult_content(&self) {
         let me = self.me.did.clone();
-        self.index.read(|db| {
+        self.index.writing(|db| {
             let sql = "INSERT INTO preference VALUES (?1, 'contentFilters', '{\"adultContent\":true}', ?2)";
             db.execute(sql, [me.as_str(), &grain::keys::now_iso()])
                 .unwrap()

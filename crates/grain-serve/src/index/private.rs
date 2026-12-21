@@ -745,7 +745,7 @@ impl Index {
 
     /// `account`'s space of `kind`, if the index holds it.
     pub fn private_space(&self, kind: Kind, account: &str) -> rusqlite::Result<Option<Space>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let found = db.query_row(SPACE_SQL.of(kind), [account], |r| {
             Ok(Space {
                 account: account.to_string(),
@@ -767,7 +767,7 @@ impl Index {
     /// its member list published and its PDS not refusing Grain, whatever
     /// its profile and the flag say ([`READ_SQL`]).
     pub fn private_read(&self, account: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         db.prepare_cached(READ_SQL)?.exists([account])
     }
 
@@ -778,7 +778,7 @@ impl Index {
     /// Close friends, as before its first friend: a story shared there
     /// would show to the account alone.
     pub fn keeps_close_friends(&self, did: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = format!(
             "SELECT {} AND EXISTS (SELECT 1 FROM friends_member cm WHERE cm.account = ?1
                AND cm.did <> cm.account AND cm.write = 1 AND cm.read = 0)",
@@ -790,7 +790,7 @@ impl Index {
     /// Where grain-serve's read of `account`'s space of `kind` came to, if
     /// the index holds it ([`Synced`]).
     pub fn private_synced(&self, kind: Kind, account: &str) -> rusqlite::Result<Option<Synced>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let found = db.query_row(SYNCED_SQL.of(kind), [account], |r| {
             let rev: Option<String> = r.get(5)?;
             Ok(Synced {
@@ -820,7 +820,7 @@ impl Index {
         account: &str,
         did: &str,
     ) -> rusqlite::Result<Option<Member>> {
-        member_of(&self.db.lock().unwrap(), kind, account, did)
+        member_of(&self.reading(), kind, account, did)
     }
 
     /// Says that `account`'s space of `kind` was read whole to
@@ -849,7 +849,7 @@ impl Index {
     }
 
     fn private_dids(&self, sql: &str) -> rusqlite::Result<Vec<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let mut stmt = db.prepare_cached(sql)?;
         let dids = stmt.query_map([], |r| r.get(0))?;
         dids.collect()
@@ -942,7 +942,7 @@ impl Index {
     /// What the `!takedown` labels standing in `account`'s space of
     /// `kind` hide.
     pub fn private_labels(&self, kind: Kind, account: &str) -> rusqlite::Result<Vec<String>> {
-        labels_of(&self.db.lock().unwrap(), kind, account)
+        labels_of(&self.reading(), kind, account)
     }
 
     /// Where `repo`'s repo in `account`'s space of `kind` was last read
@@ -953,7 +953,7 @@ impl Index {
         account: &str,
         repo: &str,
     ) -> rusqlite::Result<Option<RepoAt>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let found = db.query_row(REPO_SQL.of(kind), [account, repo], |r| {
             Ok(RepoAt {
                 rev: r.get(0)?,
@@ -1110,7 +1110,7 @@ impl Index {
         kind: Kind,
         account: &str,
     ) -> rusqlite::Result<Vec<(String, Record)>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let mut stmt = db.prepare_cached(RECORDS_SQL.of(kind))?;
         let records = stmt.query_map([account], |r| {
             Ok((
@@ -1130,7 +1130,7 @@ impl Index {
 
     /// Whether `did` is private ([`private`]).
     pub fn is_private(&self, did: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = format!("SELECT {}", private("?1"));
         db.query_row(&sql, [did], |r| r.get(0))
     }
@@ -1158,7 +1158,7 @@ impl Index {
         account: &str,
         viewer: Option<&str>,
     ) -> rusqlite::Result<bool> {
-        sees_now(&self.db.lock().unwrap(), kind, account, viewer)
+        sees_now(&self.reading(), kind, account, viewer)
     }
 
     /// `did`'s record `rkey` of `collection` in `account`'s space of
@@ -1171,7 +1171,7 @@ impl Index {
         collection: &str,
         rkey: &str,
     ) -> rusqlite::Result<Option<Record>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let at = [account, did, collection, rkey];
         let found = db.query_row(RECORD_SQL.of(kind), at, |r| {
             Ok(Record {
@@ -1233,14 +1233,14 @@ impl Index {
         account: &str,
         subject: &str,
     ) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         db.prepare_cached(TAKEN_DOWN_SQL.of(kind))?
             .exists([account, subject])
     }
 
     /// Whether any space, of either kind, holds a record of `did`'s.
     pub fn holds_private_of(&self, did: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         for kind in Kind::ALL {
             if db.prepare_cached(HOLDS_SQL.of(kind))?.exists([did])? {
                 return Ok(true);

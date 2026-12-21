@@ -1,7 +1,9 @@
 //! The index: grain's records as the network has them, the accounts it
 //! tracks, and what grain itself keeps (takedowns, labels, reports, mutes,
 //! preferences and the rest). One SQLite file in WAL mode, written through
-//! one connection, so writes take turns. [`schema`] says what is in it.
+//! one connection, so writes take turns, and read through a few others
+//! ([`Readers`]), so reads wait neither for writes nor for each other.
+//! [`schema`] says what is in it.
 //!
 //! A record is put by its URI and CID, at the revision of the repo it was
 //! read from ([`schema`]'s `record_rev`): the same record delivered twice,
@@ -50,10 +52,22 @@ use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use serde_json::Value;
 use std::collections::HashSet;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
+
+/// How long a statement waits on a lock the index's file is held by.
+const BUSY: Duration = Duration::from_secs(5);
+
+/// The fewest and the most connections reads take turns on: as many as
+/// the machine runs threads, between the two.
+const READERS: (usize, usize) = (4, 8);
 
 pub struct Index {
+    /// The one connection that writes.
     db: Mutex<Connection>,
+    /// The connections that read, beside it; none for an index held in
+    /// memory, whose reads run on the writer's ([`Index::read`]).
+    readers: Option<Readers>,
     lexicons: Lexicons,
     /// The accounts in `repo`, kept here too: the stream asks of every
     /// Bluesky post on the network whether its author is one.
@@ -290,6 +304,7 @@ impl Index {
     pub fn open(path: &Path) -> anyhow::Result<Index> {
         let db = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         let mut index = Index::with(db, schema::MIGRATIONS)?;
+        index.readers = Some(Readers::open(path)?);
         index.path = Some(path.to_path_buf());
         Ok(index)
     }
@@ -324,7 +339,7 @@ impl Index {
     }
 
     fn with(mut db: Connection, steps: &[&str]) -> anyhow::Result<Index> {
-        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        db.busy_timeout(BUSY)?;
         crate::telemetry::watch(&db);
         db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
         migrate(&mut db, steps)?;
@@ -336,6 +351,7 @@ impl Index {
         };
         Ok(Index {
             db: Mutex::new(db),
+            readers: None,
             lexicons: Lexicons::grain(),
             tracked: Mutex::new(tracked),
             arrivals: std::sync::OnceLock::new(),
@@ -356,8 +372,42 @@ impl Index {
         })
     }
 
-    /// Runs `f` on the index's connection, as no other write runs.
+    /// Runs `f`, which reads, on a connection of its own that writes
+    /// nothing, as the index was when it began: it sees every write
+    /// committed by then and none after, and neither waits for a write
+    /// nor holds one up. A write in `f` fails. One that must see the
+    /// index as the writer does, or changes it, takes [`Index::writing`].
+    /// Nor does `f` call the index again: a read that waits for a
+    /// connection its callers hold, as each of a few at once may, waits
+    /// for good.
+    ///
+    /// An index held in memory reads on its writer's connection, which
+    /// refuses writes while `f` runs, so a test sees a write in a read
+    /// fail as prod would.
     pub fn read<T>(&self, f: impl FnOnce(&Connection) -> T) -> T {
+        f(&self.reading())
+    }
+
+    /// A connection to read on, as [`Index::read`] runs its reads, held
+    /// until it is dropped: one snapshot for every statement run on it,
+    /// as when reads took turns with writes.
+    fn reading(&self) -> Reading<'_> {
+        let Some(readers) = &self.readers else {
+            let db = self.db.lock().unwrap();
+            db.execute_batch("PRAGMA query_only = ON")
+                .expect("a connection is made to read only");
+            return Reading::Writer(QueryOnly(db));
+        };
+        let db = readers.lend();
+        db.execute_batch("BEGIN").expect("a read begins");
+        Reading::Lent(db)
+    }
+
+    /// Runs `f` on the one connection that writes, as no other write
+    /// runs: for a change the index's own methods do not make, as a
+    /// test's, or a read that must not be told apart from the write
+    /// after it.
+    pub fn writing<T>(&self, f: impl FnOnce(&Connection) -> T) -> T {
         f(&self.db.lock().unwrap())
     }
 
@@ -589,14 +639,14 @@ impl Index {
 
     /// The record at `uri`, of `T`'s collection.
     pub fn get<T: Record>(&self, uri: &str) -> rusqlite::Result<Option<Row<T>>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = format!("SELECT * FROM {} WHERE uri = ?1", T::TABLE);
         db.query_row(&sql, [uri], row).optional()
     }
 
     /// The self-labels the record at `uri` carries.
     pub fn self_labels(&self, uri: &str) -> rusqlite::Result<Vec<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let mut stmt = db.prepare("SELECT val FROM self_label WHERE uri = ?1 ORDER BY val")?;
         let vals = stmt.query_map([uri], |r| r.get(0))?;
         vals.collect()
@@ -637,7 +687,7 @@ impl Index {
 
     /// The tracked account `did`'s handle, and how far backfill has it.
     pub fn repo(&self, did: &str) -> rusqlite::Result<Option<(Option<String>, String)>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT handle, state FROM repo WHERE did = ?1";
         db.query_row(sql, [did], |r| Ok((r.get(0)?, r.get(1)?)))
             .optional()
@@ -645,7 +695,7 @@ impl Index {
 
     /// What `did`'s host last said of it, if not that it is active.
     pub fn host_status(&self, did: &str) -> rusqlite::Result<Option<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT host_status FROM repo WHERE did = ?1";
         let status = db.query_row(sql, [did], |r| r.get(0)).optional()?;
         Ok(status.flatten())
@@ -742,7 +792,7 @@ impl Index {
     }
 
     pub fn taken_down(&self, did: &str) -> rusqlite::Result<bool> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         db.prepare("SELECT 1 FROM takedown WHERE did = ?1")?
             .exists([did])
     }
@@ -771,7 +821,7 @@ impl Index {
 
     /// The last sequence number read from the stream `source`.
     pub fn cursor(&self, source: &str) -> rusqlite::Result<Option<i64>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT seq FROM stream_cursor WHERE source = ?1";
         db.query_row(sql, [source], |r| r.get(0)).optional()
     }
@@ -798,7 +848,7 @@ impl Index {
 
     /// The labels given out on `uri`, in the order they were.
     pub fn labels(&self, uri: &str) -> rusqlite::Result<Vec<Label>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT src, uri, val, neg, cts, exp FROM label WHERE uri = ?1 ORDER BY id";
         let mut stmt = db.prepare(sql)?;
         let labels = stmt.query_map([uri], |r| {
@@ -812,6 +862,110 @@ impl Index {
             })
         })?;
         labels.collect()
+    }
+}
+
+/// The connections reads take turns on beside the writer's, each as it
+/// is set up but read only ([`READERS`] of them). In WAL mode a read waits
+/// for no write, so one waits only for a connection to come free.
+struct Readers {
+    idle: Mutex<Vec<Connection>>,
+    freed: Condvar,
+}
+
+impl Readers {
+    /// Readers of the index at `path`, which its writer has made and
+    /// migrated already.
+    fn open(path: &Path) -> anyhow::Result<Readers> {
+        let threads = std::thread::available_parallelism().map_or(READERS.0, |n| n.get());
+        let n = threads.clamp(READERS.0, READERS.1);
+        let idle = (0..n)
+            .map(|_| reader(path))
+            .collect::<anyhow::Result<_>>()?;
+        Ok(Readers {
+            idle: Mutex::new(idle),
+            freed: Condvar::new(),
+        })
+    }
+
+    /// A reader, once one is free.
+    fn lend(&self) -> Lent<'_> {
+        let mut idle = self.idle.lock().unwrap();
+        loop {
+            if let Some(db) = idle.pop() {
+                return Lent {
+                    from: self,
+                    db: Some(db),
+                };
+            }
+            idle = self.freed.wait(idle).unwrap();
+        }
+    }
+}
+
+/// A connection to the index at `path` that reads it and writes nothing,
+/// its statements logged and planned as the writer's are
+/// ([`crate::telemetry::watch`]).
+fn reader(path: &Path) -> anyhow::Result<Connection> {
+    let flags =
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let db = Connection::open_with_flags(path, flags)
+        .with_context(|| format!("opening {} to read", path.display()))?;
+    db.busy_timeout(BUSY)?;
+    crate::telemetry::watch(&db);
+    Ok(db)
+}
+
+/// A reader lent to a read, given back as it ends, its snapshot let go
+/// of, though the read failed or panicked.
+struct Lent<'a> {
+    from: &'a Readers,
+    db: Option<Connection>,
+}
+
+impl std::ops::Deref for Lent<'_> {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.db.as_ref().expect("lent until dropped")
+    }
+}
+
+impl Drop for Lent<'_> {
+    fn drop(&mut self) {
+        let db = self.db.take().expect("given back once");
+        if !db.is_autocommit() {
+            let _ = db.execute_batch("ROLLBACK");
+        }
+        self.from.idle.lock().unwrap().push(db);
+        self.from.freed.notify_one();
+    }
+}
+
+/// The writer's connection, refusing writes while it is held, for a read
+/// of an index held in memory.
+struct QueryOnly<'a>(std::sync::MutexGuard<'a, Connection>);
+
+impl Drop for QueryOnly<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.execute_batch("PRAGMA query_only = OFF");
+    }
+}
+
+/// What a read runs on ([`Index::reading`]).
+enum Reading<'a> {
+    Lent(Lent<'a>),
+    Writer(QueryOnly<'a>),
+}
+
+impl std::ops::Deref for Reading<'_> {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        match self {
+            Reading::Lent(db) => db,
+            Reading::Writer(db) => &db.0,
+        }
     }
 }
 

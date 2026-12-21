@@ -603,7 +603,7 @@ fn world() -> (Index, String) {
 }
 
 fn pushes(index: &Index, uri: &str) -> Vec<(String, Message)> {
-    index.read(|db| send::pushes(db, uri)).unwrap()
+    index.writing(|db| send::pushes(db, uri)).unwrap()
 }
 
 /// What a push says, as `(recipient, type, about, body, badge)`.
@@ -815,7 +815,7 @@ fn only_what_is_new_and_wanted_is_pushed() {
     );
 
     // Alice's preference: no favorites pushed.
-    index.read(|db| {
+    index.writing(|db| {
         db.execute(
             "INSERT INTO notification_pref VALUES (?1, 'favorites', 0, 1, 0)",
             [ALICE],
@@ -823,10 +823,10 @@ fn only_what_is_new_and_wanted_is_pushed() {
         .unwrap()
     });
     assert_eq!(pushes(&index, &favorite("f3", BOB, None)), []);
-    index.read(|db| db.execute("DELETE FROM notification_pref", []).unwrap());
+    index.writing(|db| db.execute("DELETE FROM notification_pref", []).unwrap());
 
     // An author she muted, one blocking her or blocked, one taken down.
-    index.read(|db| {
+    index.writing(|db| {
         db.execute(
             "INSERT INTO mute VALUES (?1, ?2, '2026-01-01T00:00:00.000Z')",
             [ALICE, BOB],

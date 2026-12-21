@@ -436,7 +436,7 @@ mod tests {
         let cid = "bafkreib7ytgp45cyodrmbwm7ohzq74dfnsg63va4yhl5hu3wwdn6nbpc6m";
         assert!(story_clip(&app, uri).is_none(), "no such story");
         index
-            .read(|db| db.execute_batch("DROP TABLE story; DROP TABLE clip_check"))
+            .writing(|db| db.execute_batch("DROP TABLE story; DROP TABLE clip_check"))
             .unwrap();
         assert!(story_clip(&app, uri).is_none());
         assert!(!cleared(&app, cid));
@@ -488,7 +488,7 @@ mod tests {
         assert!(index.checks_clips());
         // An index that fails to say: it ends, as none is.
         index
-            .read(|db| db.execute_batch("DROP TABLE clip_check"))
+            .writing(|db| db.execute_batch("DROP TABLE clip_check"))
             .unwrap();
         assert!(!settled(&index, &[passing], bound).await);
     }

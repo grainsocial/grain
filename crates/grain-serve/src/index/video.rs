@@ -212,7 +212,7 @@ impl Index {
         now: u64,
         limit: usize,
     ) -> rusqlite::Result<Vec<(String, u32)>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT guid, tries FROM video_delete WHERE due <= ?1 ORDER BY due LIMIT ?2";
         let mut stmt = db.prepare_cached(sql)?;
         let (now, limit) = (now as i64, limit as i64);
@@ -223,7 +223,7 @@ impl Index {
     /// When the next video kept to delete at Bunny is due, in
     /// microseconds; none while none is kept.
     pub fn video_delete_next(&self) -> rusqlite::Result<Option<u64>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let next: Option<i64> =
             db.query_row("SELECT min(due) FROM video_delete", [], |r| r.get(0))?;
         Ok(next.map(|due| due.max(0) as u64))
@@ -277,7 +277,7 @@ impl Index {
 
     /// The clip of the story at `uri` Bunny holds, if it does.
     pub fn held_video(&self, uri: &str) -> rusqlite::Result<Option<Held>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT file, guid FROM story_video WHERE uri = ?1";
         db.query_row(sql, [uri], |r| {
             Ok(Held {

@@ -43,7 +43,7 @@ async fn stories(w: &World, who: &Person, account: &Person) -> Vec<(String, Vec<
 
 /// `who` turns adult content on.
 fn adult_content(w: &World, who: &Person) {
-    w.index.read(|db| {
+    w.index.writing(|db| {
         let sql =
             "INSERT INTO preference VALUES (?1, 'contentFilters', '{\"adultContent\":true}', ?2)";
         db.execute(sql, [who.did.as_str(), &grain::keys::now_iso()])

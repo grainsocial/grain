@@ -1394,7 +1394,7 @@ async fn an_accounts_records_in_private_spaces_are_seen_with_their_labels() {
     let uri =
         format!("at:space/{CAROL}/social.grain.actor.private/self/{BOB}/social.grain.story/s1");
     w.index
-        .read(|db| {
+        .writing(|db| {
             db.execute(
                 "INSERT INTO private_record (account, did, collection, rkey, cid, value, created_at)
                  VALUES (?1, ?2, 'social.grain.story', 's1', ?3, ?4, ?5)",

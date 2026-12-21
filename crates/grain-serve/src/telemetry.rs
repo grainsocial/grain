@@ -133,7 +133,7 @@ async fn metrics(State(app): State<Arc<App>>) -> Response {
     if let Some(index) = app.index.clone() {
         feeds(&mut text, &index.feeds.gauged());
         counted(&mut text, &index.counts);
-        // The index is one connection, which a write may hold a moment.
+        // Reading the index may wait a moment for a connection to read on.
         let read = tokio::task::spawn_blocking(move || index.queues()).await;
         match read.expect("reading the queues does not panic") {
             Ok(queues) => queued(&mut text, &queues),
@@ -334,7 +334,7 @@ mod tests {
         index.link_scan(GONE, &gone, ALICE).unwrap();
         index.clip_waits(GONE, check).unwrap();
         let waited = "UPDATE clip_check SET waited_at = ?1";
-        index.read(|db| db.execute(waited, [ago(600)])).unwrap();
+        index.writing(|db| db.execute(waited, [ago(600)])).unwrap();
         // Given to Bunny five minutes ago, not yet playing; and one it
         // said failed, which waits no longer.
         index.hold_video(&story, ALICE, CLIP, "guid-waits").unwrap();
@@ -343,7 +343,7 @@ mod tests {
             .hold_video(&other, ALICE, GONE, "guid-failed")
             .unwrap();
         let given = "UPDATE story_video SET created_at = ?1 -- scans: story_video, a test's own";
-        index.read(|db| db.execute(given, [ago(300)])).unwrap();
+        index.writing(|db| db.execute(given, [ago(300)])).unwrap();
         // Said twice, as Bunny calls again with the same body: one failure.
         let failed_at = ago(1);
         index.video_said("guid-failed", 5, &failed_at).unwrap();
@@ -366,7 +366,7 @@ mod tests {
                    VALUES (?1, ?2, '!hide', ?3, 'report-threshold: reported by 3')";
         let at = ago(1800);
         index
-            .read(|db| db.execute(hid, [GRAIN, &photo, &at]))
+            .writing(|db| db.execute(hid, [GRAIN, &photo, &at]))
             .unwrap();
         assert!(
             index
@@ -471,7 +471,7 @@ mod tests {
             }
         }
         // An index that fails to say what waits: the rest is answered.
-        let dropped = index.read(|db| db.execute_batch("DROP TABLE clip_check"));
+        let dropped = index.writing(|db| db.execute_batch("DROP TABLE clip_check"));
         dropped.unwrap();
         let text = reqwest::get(&url).await.unwrap().text().await.unwrap();
         assert!(!text.contains("grain_clips_waiting"), "{text}");

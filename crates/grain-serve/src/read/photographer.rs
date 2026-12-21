@@ -649,7 +649,7 @@ pub fn rank_year(index: &Index, year: Year, now: &str) -> anyhow::Result<usize> 
             kept.push(v);
         }
     }
-    index.read(|db| keep(db, year.year, &values, now))?;
+    index.writing(|db| keep(db, year.year, &values, now))?;
     Ok(ranked)
 }
 

@@ -427,7 +427,7 @@ impl Index {
 
     /// The conversation `space`, if the index holds it.
     pub fn chat_convo(&self, space: &str) -> rusqlite::Result<Option<Convo>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let found = db.query_row(CONVO_SQL, [space], |r| {
             Ok(Convo {
                 space: space.to_string(),
@@ -459,7 +459,7 @@ impl Index {
     }
 
     fn spaces(&self, sql: &str, p: impl rusqlite::Params) -> rusqlite::Result<Vec<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let mut stmt = db.prepare_cached(sql)?;
         let spaces = stmt.query_map(p, |r| r.get(0))?;
         spaces.collect()
@@ -570,7 +570,7 @@ impl Index {
         rkey: &str,
         around: usize,
     ) -> rusqlite::Result<Option<Vec<Held>>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let found = db
             .query_row(AT_SQL, [space, author, rkey], held)
             .optional()?;
@@ -592,7 +592,7 @@ impl Index {
 
     /// Where `repo`'s repo in `space` was last read to, if it was.
     pub fn chat_repo(&self, space: &str, repo: &str) -> rusqlite::Result<Option<RepoAt>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let found = db.query_row(REPO_SQL, [space, repo], |r| {
             Ok(RepoAt {
                 rev: r.get(0)?,
@@ -1129,7 +1129,7 @@ mod tests {
         assert!(told(&index, b, &mut at_b).is_empty());
         // Once b takes from anyone, both are told of the next; of the same
         // read again, no one.
-        index.read(|db| {
+        index.writing(|db| {
             let sql = "INSERT INTO preference VALUES (?1, ?2, '\"all\"', '')";
             let key = crate::index::preferences::ALLOW_INCOMING;
             db.execute(sql, [b, key]).unwrap()

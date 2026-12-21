@@ -433,7 +433,7 @@ impl Index {
         let today = today();
         let first = (today + 1).saturating_sub(days.max(1));
         let (from, end) = (date(first), date(today + 1));
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let internal = internal(&db, admins)?;
         let leaving = serde_json::to_string(&internal).expect("DIDs are JSON");
         let since = |n: u64| date((today + 1).saturating_sub(n));

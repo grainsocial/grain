@@ -1697,7 +1697,9 @@ async fn a_refused_token_is_refreshed_and_a_host_gone_leaves_what_was_read() {
     // A pool gone since it was read is passed over, the rest renewed.
     let gone = format!("at:space/{group}/social.grain.group.pool/gone");
     let sql = "UPDATE group_view SET pool = ?2 WHERE did = ?1";
-    let set = w.index.read(|db| db.execute(sql, [group.as_str(), &gone]));
+    let set = w
+        .index
+        .writing(|db| db.execute(sql, [group.as_str(), &gone]));
     assert_eq!(set.unwrap(), 1);
     sync::renew(&w.app, 24 * 60 * 60).await;
     assert!(w.index.group_session(&group).unwrap().is_some());

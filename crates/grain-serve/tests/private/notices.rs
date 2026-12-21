@@ -84,7 +84,9 @@ pub(super) fn changed(account: &Person) -> Value {
 /// What the record `uri` pushes, to whom: each recipient, the push's
 /// title and where its tap goes.
 pub(super) fn pushed(w: &World, uri: &str) -> Vec<(String, String, String)> {
-    let found = w.index.read(|db| grain_serve::push::send::pushes(db, uri));
+    let found = w
+        .index
+        .writing(|db| grain_serve::push::send::pushes(db, uri));
     let found = found.unwrap().into_iter();
     found
         .map(|(did, m)| {

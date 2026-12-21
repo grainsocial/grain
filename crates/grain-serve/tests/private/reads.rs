@@ -198,7 +198,7 @@ async fn a_private_accounts_galleries_show_to_it_and_the_followers_it_approved_a
     let again = w.graph(&bob, FOLLOW, &alice.did);
     assert!(seen(&w, &bob, &rides).await.is_some());
     // And a denial since his follow, until he follows anew after it.
-    w.index.read(|db| {
+    w.index.writing(|db| {
         let sql = "INSERT INTO follow_denied (did, follower, created_at) VALUES (?1, ?2, ?3)";
         db.execute(sql, [&alice.did, &bob.did, &grain::keys::now_iso()])
             .unwrap()

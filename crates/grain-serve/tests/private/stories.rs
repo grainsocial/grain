@@ -330,14 +330,14 @@ async fn a_private_story_hides_at_once_from_whom_it_no_longer_shows() {
 
     // Denied since he followed, as Remove follower denies him: hidden.
     w.index
-        .read(|db| {
+        .writing(|db| {
             let sql = "INSERT INTO follow_denied (did, follower, created_at) VALUES (?1, ?2, ?3)";
             db.execute(sql, [&alice.did, &bob.did, &grain::keys::now_iso()])
         })
         .unwrap();
     assert!(!sees(&w, &bob, &alice, &mine).await);
     w.index
-        .read(|db| {
+        .writing(|db| {
             let sql = "DELETE FROM follow_denied WHERE did = ?1 AND follower = ?2";
             db.execute(sql, [&alice.did, &bob.did])
         })

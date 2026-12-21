@@ -98,7 +98,7 @@ mod tests {
         assert_eq!(index.mark_viewed("did:plc:b", &[story], &now).unwrap(), 0);
         // One a month old is let go of when the next is kept.
         index
-            .read(|db| {
+            .writing(|db| {
                 db.execute(
                     "UPDATE story_view SET created_at = '2026-01-01T00:00:00.000Z' -- scans: story_view, a test's own",
                     [],

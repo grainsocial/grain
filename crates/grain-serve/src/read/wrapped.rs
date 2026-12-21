@@ -1088,7 +1088,7 @@ mod tests {
         // Dismissed from Home, it says so; still to no one else.
         let notices = r#"[{"notice":"yearInReview-2026"}]"#;
         index
-            .read(|db| {
+            .writing(|db| {
                 db.execute(
                     "INSERT INTO preference VALUES (?1, 'dismissedNotices', ?2, ?3)",
                     params![ME, notices, december],

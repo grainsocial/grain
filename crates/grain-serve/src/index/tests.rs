@@ -273,7 +273,7 @@ fn records_that_do_not_fit_are_refused() {
         "spreads": [{"items": []}]});
     refusal(index.put(&uri("social.grain.zine"), CID, &half));
     // A database that fails says so.
-    index.read(|db| db.execute_batch("DROP TABLE gallery").unwrap());
+    index.writing(|db| db.execute_batch("DROP TABLE gallery").unwrap());
     let failed = index.put(&at, CID, &gallery("Fog")).unwrap_err();
     assert!(matches!(failed, PutError::Db(_)));
     assert!(
@@ -395,7 +395,7 @@ fn the_tables_have_the_rows_columns() {
     // A JSON column that holds what is not JSON fails to read.
     let at = uri("social.grain.gallery");
     index.put(&at, CID, &gallery("Fog")).unwrap();
-    index.read(|db| {
+    index.writing(|db| {
         db.execute(
             "UPDATE gallery SET facets = 'nope' -- scans: gallery, a test's own",
             [],
@@ -419,7 +419,7 @@ fn accounts() {
         index.repo(DID).unwrap(),
         Some((Some("alice.test".into()), "pending".into()))
     );
-    index.read(|db| {
+    index.writing(|db| {
         db.execute(
             "UPDATE repo SET state = 'active' -- scans: repo, a test's own",
             [],
@@ -725,7 +725,7 @@ fn the_queries_still_to_port_read_by_index() {
         "DELETE FROM record_rev WHERE uri >= ?1 AND uri < ?2 AND gone = 1 AND rev <= ?3",
         "DELETE FROM record_rev WHERE gone = 1 AND rev < ?1",
     ];
-    index.read(|db| {
+    index.writing(|db| {
         sized(db);
         for sql in &queries {
             assert_eq!(scans(db, sql), Vec::<String>::new(), "{sql}");
@@ -916,7 +916,7 @@ fn a_purge_takes_what_grain_keeps_for_the_account_and_leaves_what_admins_hold() 
            VALUES (?1, ?1, 'spam', 'did:plc:carol', '')",
         "INSERT INTO label (src, uri, val, cts) VALUES ('did:web:grain.social', ?1, 'spam', '')",
     ];
-    index.read(|db| {
+    index.writing(|db| {
         for sql in mine {
             db.execute(sql, [DID]).unwrap();
             db.execute(sql, [other]).unwrap();

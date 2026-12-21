@@ -285,7 +285,7 @@ async fn a_member_list_is_read_by_what_changed_and_whole_when_it_must_be() {
     let put_stray = || {
         let sql = "INSERT OR IGNORE INTO private_member (account, did, read, write) VALUES (?1, ?2, 0, 0)";
         w.index
-            .read(|db| db.execute(sql, [alice.did.as_str(), stray]).unwrap());
+            .writing(|db| db.execute(sql, [alice.did.as_str(), stray]).unwrap());
     };
     put_stray();
 
@@ -350,7 +350,7 @@ async fn a_member_list_is_read_by_what_changed_and_whole_when_it_must_be() {
     let mut others: Vec<Person> = Vec::new();
     let mut names = Vec::new();
     for _ in 0..5 {
-        w.index.read(|db| {
+        w.index.writing(|db| {
             let sql = "UPDATE private_space SET members_hash = ?2 WHERE did = ?1";
             db.execute(sql, rusqlite::params![alice.did, wrong])
                 .unwrap()
@@ -553,7 +553,7 @@ async fn a_space_deleted_is_forgotten_and_one_refused_hidden() {
         .expect("kept");
     assert!(kept.refused_at.is_some());
     assert!(!w.index.is_private(&bob.did).unwrap());
-    w.index.read(|db| {
+    w.index.writing(|db| {
         let sql = "UPDATE private_space SET refused_at = '2020-01-01T00:00:00.000Z' WHERE did = ?1";
         db.execute(sql, [&bob.did]).unwrap()
     });

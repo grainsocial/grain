@@ -9,7 +9,7 @@ use rusqlite::{OptionalExtension, params};
 impl Index {
     /// What was last found of `pds`, and how many seconds ago.
     pub fn space_support(&self, pds: &str) -> rusqlite::Result<Option<(Support, i64)>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT supported, missing, checked_at,
                      unixepoch('now') - unixepoch(checked_at)
                    FROM space_support WHERE pds_endpoint = ?1";

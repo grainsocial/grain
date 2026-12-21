@@ -610,7 +610,7 @@ mod tests {
         keep(&index, &uri, &unread, Method::Refresh).unwrap();
         // An index that fails fails either.
         index
-            .read(|db| db.execute_batch("DROP TABLE record_rev"))
+            .writing(|db| db.execute_batch("DROP TABLE record_rev"))
             .unwrap();
         let gallery = atproto::Value::Map(std::collections::BTreeMap::from([
             (

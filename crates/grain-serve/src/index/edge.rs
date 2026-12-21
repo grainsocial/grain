@@ -184,7 +184,7 @@ impl Index {
     pub fn uncache(&self, subject: &str) -> rusqlite::Result<()> {
         let images = self.read(|db| subject_images(db, subject))?;
         self.to_purge(images);
-        let videos = self.read(|db| super::video::forget_subject(db, subject))?;
+        let videos = self.writing(|db| super::video::forget_subject(db, subject))?;
         self.to_delete(videos);
         Ok(())
     }

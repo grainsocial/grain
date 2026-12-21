@@ -322,7 +322,7 @@ mod tests {
                 .refused_at
                 .is_some()
         );
-        index.read(|db| {
+        index.writing(|db| {
             let sql =
                 "UPDATE chat_convo SET refused_at = '2020-01-01T00:00:00.000Z' WHERE space = ?1";
             db.execute(sql, [space]).unwrap()
