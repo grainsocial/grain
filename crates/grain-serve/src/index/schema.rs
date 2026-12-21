@@ -191,7 +191,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55,
+    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56,
 ];
 
 const V1: &str = "
@@ -1574,4 +1574,21 @@ WHERE key = 'pinnedFeeds' AND updated_at = '2026-12-19T21:51:30.679Z'
 /// none for those kept before: no zine named one then.
 const V55: &str = "
 ALTER TABLE zine ADD COLUMN font TEXT;
+";
+
+/// For You and the unread count read favorites from their indexes, not
+/// the table, where nearly every row read is one more page to read: who
+/// else favorited the viewer's favorites, and when (`favorite_subject`,
+/// read in the order it was), and each favorite of those, of what, when
+/// and its URI (`favorite_did_subject`); and of an account's galleries,
+/// stories and comments and of it, only the favorites and follows the
+/// index held since it last looked at its notifications
+/// (`favorite_subject_indexed`, `follow_subject_indexed`).
+const V56: &str = "
+DROP INDEX favorite_subject;
+CREATE INDEX favorite_subject ON favorite (subject, did, created_at);
+DROP INDEX favorite_did_subject;
+CREATE INDEX favorite_did_subject ON favorite (did, subject, created_at, uri);
+CREATE INDEX favorite_subject_indexed ON favorite (subject, indexed_at);
+CREATE INDEX follow_subject_indexed ON follow (subject, indexed_at);
 ";

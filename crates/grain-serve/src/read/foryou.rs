@@ -103,12 +103,12 @@ pub const LIKES_SQL: &str = "SELECT did, count(*) FROM favorite
      WHERE did IN (SELECT value FROM json_each(?1)) GROUP BY did";
 
 /// Each favorite of the co-favoriters `?1` other than of the seeds `?2`,
-/// who made it, of what, when, and its URI, the latest first: a path to
-/// a gallery.
+/// who made it, of what, when, and its URI: a path to a gallery. Read
+/// from `favorite_did_subject` alone and in no order: [`ranked`] puts them
+/// the latest first, rather than SQLite sorting tens of thousands of rows.
 pub const PATHS_SQL: &str = "SELECT did, subject, created_at, uri FROM favorite
      WHERE did IN (SELECT value FROM json_each(?1))
-       AND subject NOT IN (SELECT value FROM json_each(?2))
-     ORDER BY created_at DESC, uri";
+       AND subject NOT IN (SELECT value FROM json_each(?2))";
 
 /// How many times the viewer `?1` saw each gallery they saw before `?2`.
 pub const SIGHTINGS_SQL: &str = "SELECT subject, count(*) FROM gallery_seen
@@ -406,11 +406,9 @@ fn ranked(r: &Reader, viewer: &str, before: &str) -> rusqlite::Result<Option<Vec
     // may be paths, to a few thousand galleries.
     let mut paths: Vec<(String, String, String, String)> =
         r.all(PATHS_SQL, params![list(&colikers), list(&subjects)])?;
-    let theirs = private::paths(r, viewer, &colikers, &subjects)?;
-    if !theirs.is_empty() {
-        paths.extend(theirs);
-        paths.sort_by(|a, b| (&b.2, &a.3).cmp(&(&a.2, &b.3)));
-    }
+    paths.extend(private::paths(r, viewer, &colikers, &subjects)?);
+    // The latest first, then by URI.
+    paths.sort_by(|a, b| (&b.2, &a.3).cmp(&(&a.2, &b.3)));
     let mut reached: Vec<&str> = paths.iter().map(|(_, g, _, _)| g.as_str()).collect();
     reached.sort_unstable();
     reached.dedup();

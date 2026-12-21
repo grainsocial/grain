@@ -354,6 +354,14 @@ const DENIED: &str = "EXISTS (SELECT 1 FROM follow_denied pd
 pub enum Of {
     /// Those of the account `?1`.
     Recipient,
+    /// Those of the account `?1` whose record the index held after `?2`:
+    /// every one past `?2` among them, as a notification's [`SORT_AT`] is
+    /// never after when its record was held. So the unread count reads
+    /// only what came since `?2`, through indexes of when each was held
+    /// (`favorite_subject_indexed`, `follow_subject_indexed`), and not every
+    /// notification the account ever had. Of [`private_union`], as
+    /// [`Of::Recipient`].
+    Unread,
     /// Those the record `?1` gives rise to; of [`private_union`], the
     /// record `?4` of `?2`'s `?3` in `?1`'s private space.
     Record,
@@ -403,6 +411,7 @@ pub fn union(of: Of, way: Way) -> String {
             let r = arm.recipient;
             let pick = match of {
                 Of::Recipient => format!("{r} = ?1"),
+                Of::Unread => format!("{r} = ?1 AND a.indexed_at > ?2"),
                 Of::Record => "a.uri = ?1".to_string(),
             };
             // Grain's moderators' notices reach only those the Moderation
@@ -448,7 +457,7 @@ pub fn private_union(kind: Kind, of: Of, way: Way) -> String {
         .filter(|arm| kind.read().contains(&arm.of))
         .map(|arm| {
             let pick = match of {
-                Of::Recipient => "m.did = ?1 AND s.did = ?1",
+                Of::Recipient | Of::Unread => "m.did = ?1 AND s.did = ?1",
                 Of::Record => "a.account = ?1 AND a.did = ?2 AND a.collection = ?3 AND a.rkey = ?4",
             };
             let answers = match arm.reply {
@@ -490,14 +499,14 @@ pub fn private_union(kind: Kind, of: Of, way: Way) -> String {
         .join("\nUNION ALL\n")
 }
 
-/// The notifications of the account `?1`, reaching it `way`: [`union`]'s
-/// and [`private_union`]'s, of each kind of space.
-fn of_recipient(way: Way) -> String {
+/// The notifications `of` names, of the account `?1`, reaching it `way`:
+/// [`union`]'s and [`private_union`]'s, of each kind of space.
+fn of_recipient(of: Of, way: Way) -> String {
     format!(
         "{}\nUNION ALL\n{}\nUNION ALL\n{}",
-        union(Of::Recipient, way),
-        private_union(Kind::Private, Of::Recipient, way),
-        private_union(Kind::CloseFriends, Of::Recipient, way)
+        union(of, way),
+        private_union(Kind::Private, of, way),
+        private_union(Kind::CloseFriends, of, way)
     )
 }
 
@@ -514,7 +523,7 @@ pub fn list_sql() -> String {
            AND (?6 = 0 OR EXISTS
              (SELECT 1 FROM follow o WHERE o.did = ?1 AND o.subject = listed.did))
          ORDER BY listed.sort_at DESC, listed.uri DESC LIMIT ?4",
-        of_recipient(Way::InApp)
+        of_recipient(Of::Recipient, Way::InApp)
     )
 }
 
@@ -522,7 +531,7 @@ pub fn list_sql() -> String {
 pub fn count_sql() -> String {
     format!(
         "SELECT count(*) FROM ({}) WHERE sort_at > ?2",
-        of_recipient(Way::InApp)
+        of_recipient(Of::Unread, Way::InApp)
     )
 }
 
