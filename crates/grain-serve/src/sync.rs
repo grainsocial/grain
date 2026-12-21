@@ -367,7 +367,7 @@ pub async fn refresh_records(
         .partition(|u| u.starts_with("at:space/"));
     for group in pools_of(&did, &pooled) {
         let read = crate::groups::sync::pool_repo(&app, &group, &did).await;
-        let _ = read.inspect_err(|e| tracing::info!(%did, %group, error = %format!("{e:#}"), "refreshRecords: a pool failed to be read"));
+        let _ = read.inspect_err(|e| tracing::warn!(%did, %group, error = %format!("{e:#}"), "refreshRecords: a pool failed to be read"));
     }
     crate::chat::sync::refreshed(&app, &did, &pooled).await;
     crate::private::sync::refreshed(&app, &did, &pooled).await;
