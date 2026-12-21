@@ -3669,6 +3669,10 @@
 		"text": "A zine of photos by {displayName} on Grain.",
 		"note": "The page's description, in search results and link previews. {displayName}: an account's display name, else its handle."
 	},
+	"zine.head.imageAlt": {
+		"text": "The cover of {title}, a zine by {displayName}",
+		"note": "Describes the picture a link to a zine unfurls into, its cover, for screen readers. {displayName}: an account's display name, else its handle. {title}: a zine's title."
+	},
 	"zine.head.title": {
 		"text": "{title} by {displayName} on Grain",
 		"note": "The page's title, in a browser's tab and in search results. {displayName}: an account's display name, else its handle. {title}: a zine's title."

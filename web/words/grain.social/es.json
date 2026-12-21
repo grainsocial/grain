@@ -1119,6 +1119,7 @@
 	"zine.delete.label": "Eliminar zine",
 	"zine.edit.label": "Editar zine",
 	"zine.head.description": "Un zine con fotos de {displayName} en Grain.",
+	"zine.head.imageAlt": "La portada de {title}, un zine de {displayName}",
 	"zine.head.title": "{title} de {displayName} en Grain",
 	"zine.more.label": "Más",
 	"zine.notFound.head": "Zine ya no disponible en Grain",

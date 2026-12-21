@@ -365,6 +365,29 @@
 					"$": ["response.zine.creator.displayName", "response.zine.creator.handle"]
 				}
 			},
+			"image": {
+				"$join": [
+					"https://grain.social/og/profile/",
+					{
+						"$": "response.zine.creator.did"
+					},
+					"/zine/",
+					{
+						"$rkey": "response.zine.uri"
+					}
+				]
+			},
+			"imageWidth": 1200,
+			"imageHeight": 630,
+			"imageAlt": {
+				"$w": "zine.head.imageAlt",
+				"title": {
+					"$": "response.zine.title"
+				},
+				"displayName": {
+					"$": ["response.zine.creator.displayName", "response.zine.creator.handle"]
+				}
+			},
 			"type": "article",
 			"canonical": {
 				"$join": [

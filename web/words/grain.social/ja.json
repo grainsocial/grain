@@ -1079,6 +1079,7 @@
 	"zine.delete.label": "Zineを削除",
 	"zine.edit.label": "Zineを編集",
 	"zine.head.description": "Grainの{displayName}さんの写真のZine。",
+	"zine.head.imageAlt": "{displayName}さんのZine「{title}」の表紙",
 	"zine.head.title": "{title}（{displayName}）- Grain",
 	"zine.more.label": "その他",
 	"zine.notFound.head": "GrainのZineは表示できません",

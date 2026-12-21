@@ -762,3 +762,147 @@ async fn a_card_needs_an_index_that_reads() {
         .unwrap();
     assert_eq!(w.status("/og/profile/alice.test/gallery/g1").await, 500);
 }
+
+/// What a zine's cover is drawn at on its card: its middle, a point just
+/// inside its left edge, and one on the ground beside it.
+const COVER_MIDDLE: (usize, usize) = (600, 315);
+const COVER_EDGE: (usize, usize) = (412, 315);
+const GROUND: (usize, usize) = (100, 315);
+
+impl World {
+    /// A photo of `did`'s, in no gallery.
+    fn photo(&self, did: &str, rkey: &str) -> String {
+        let record =
+            json!({"photo": blob(ONE), "aspectRatio": {"width": 3, "height": 2}, "createdAt": NOW});
+        self.put(did, "social.grain.photo", rkey, record)
+    }
+
+    /// A zine of `did`'s whose cover is `cover`, its words set in `font`.
+    fn zine(&self, did: &str, rkey: &str, cover: Value, font: Option<&str>) -> String {
+        let mut record = json!({"title": "Lisbon", "cover": cover, "spreads": [{"items": []}], "createdAt": NOW});
+        if let Some(font) = font {
+            record["font"] = font.into();
+        }
+        self.put(did, "social.grain.zine", rkey, record)
+    }
+}
+
+/// `photo` filling its sheet, with `more` beside it.
+fn filling(photo: &str, more: Value) -> Value {
+    let mut item = json!({
+        "$type": "social.grain.zine#photo",
+        "photo": {"uri": photo, "cid": atproto::Cid::of_cbor(photo.as_bytes()).to_string()},
+        "box": {"x": 0, "y": 0, "width": 10000, "height": 10000},
+    });
+    for (k, v) in more.as_object().unwrap() {
+        item[k] = v.clone();
+    }
+    item
+}
+
+#[tokio::test]
+async fn a_zine_shows_its_cover_on_a_ground() {
+    let w = world().await;
+    let photo = w.photo(ALICE, "p1");
+    w.zine(
+        ALICE,
+        "z1",
+        json!({"paper": "#ffffff", "items": [filling(&photo, json!({}))]}),
+        None,
+    );
+    let card = w.card("/og/profile/alice.test/zine/z1").await;
+    assert_eq!(card.at(COVER_MIDDLE.0, COVER_MIDDLE.1), RED);
+    assert_ne!(card.at(GROUND.0, GROUND.1), RED);
+    assert_ne!(
+        card.at(GROUND.0, GROUND.1),
+        WHITE,
+        "light paper on a dark ground"
+    );
+    let cover = card.count(RED);
+    assert!(
+        (200_000..230_000).contains(&cover),
+        "three wide to four tall: {cover}"
+    );
+    // Fetched at the preset kept JPEG, by DID too.
+    assert_eq!(*w.asked.lock().unwrap(), ["feed_thumbnail_og"]);
+    let card = w.card(&format!("/og/profile/{ALICE}/zine/z1")).await;
+    assert_eq!(card.at(COVER_MIDDLE.0, COVER_MIDDLE.1), RED);
+}
+
+#[tokio::test]
+async fn a_zines_cover_is_printed_as_the_record_says() {
+    let w = world().await;
+    let photo = w.photo(ALICE, "p1");
+    let cover =
+        |paper: &str, more: Value| json!({"paper": paper, "items": [filling(&photo, more)]});
+    // A photocopy is grey and hard: red goes black.
+    w.zine(
+        ALICE,
+        "z1",
+        cover("#ffffff", json!({"effect": "photocopy"})),
+        None,
+    );
+    let card = w.card("/og/profile/alice.test/zine/z1").await;
+    assert_eq!(card.at(COVER_MIDDLE.0, COVER_MIDDLE.1), BLACK);
+    assert_eq!(card.count(RED), 0);
+    // Multiplied with green paper, red is black too.
+    w.zine(
+        ALICE,
+        "z2",
+        cover("#00ff00", json!({"blend": "multiply"})),
+        None,
+    );
+    let card = w.card("/og/profile/alice.test/zine/z2").await;
+    assert_eq!(card.at(COVER_MIDDLE.0, COVER_MIDDLE.1), BLACK);
+    // A border inside its box, and words over it.
+    let words = json!({"$type": "social.grain.zine#words", "text": "LISBON",
+        "at": {"x": 1500, "y": 4000}, "size": 2000, "color": "#00ff00"});
+    let border = json!({"border": {"width": 1000, "color": "#0000ff"}});
+    let bordered = json!({"items": [filling(&photo, border), words]});
+    w.zine(ALICE, "z3", bordered, Some("poster"));
+    let card = w.card("/og/profile/alice.test/zine/z3").await;
+    assert_eq!(card.at(COVER_EDGE.0, COVER_EDGE.1), BLUE);
+    assert!(card.count(GREEN) > 2_000, "the words");
+    assert!(card.count(RED) > 50_000);
+}
+
+#[tokio::test]
+async fn a_zines_card_leaves_out_what_its_page_does() {
+    let w = world().await;
+    w.profile(ALICE, "Alice");
+    let photo = w.photo(ALICE, "p1");
+    let cover = json!({"paper": "#ffffff", "items": [filling(&photo, json!({}))]});
+    // A label on the zine leaves its photos out: its paper shows.
+    let labeled = w.zine(ALICE, "z1", cover.clone(), None);
+    w.label(&labeled, "nudity");
+    let card = w.card("/og/profile/alice.test/zine/z1").await;
+    assert_eq!(card.count(RED), 0);
+    assert_eq!(card.at(COVER_MIDDLE.0, COVER_MIDDLE.1), WHITE);
+    // As does one on the photo, or a photo another account posted.
+    w.zine(ALICE, "z2", cover.clone(), None);
+    w.label(&photo, "porn");
+    let card = w.card("/og/profile/alice.test/zine/z2").await;
+    assert_eq!(card.count(RED), 0);
+    let bobs = w.photo(BOB, "p1");
+    w.zine(
+        ALICE,
+        "z3",
+        json!({"items": [filling(&bobs, json!({}))]}),
+        None,
+    );
+    let card = w.card("/og/profile/alice.test/zine/z3").await;
+    assert_eq!(card.count(RED), 0);
+    // One hidden, or not there, is not found; so is any where the zines
+    // flag is off for its author.
+    let hidden = w.zine(ALICE, "z4", cover.clone(), None);
+    w.label(&hidden, "!hide");
+    w.zine(BOB, "z1", cover, None);
+    for path in [
+        "/og/profile/alice.test/zine/z4",
+        "/og/profile/alice.test/zine/nope",
+    ] {
+        assert!(missing(&w.card(path).await), "{path}");
+    }
+    w.index.gate(&grain_serve::flags::GATED).unwrap();
+    assert!(missing(&w.card("/og/profile/bob.test/zine/z1").await));
+}

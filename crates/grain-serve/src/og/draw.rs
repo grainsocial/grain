@@ -1,8 +1,9 @@
 //! A card drawn: an SVG written here and rasterized in process, with the
-//! fonts compiled in, Inter for text, Syne for grain's name, and for what
-//! Inter lacks, Noto Sans JP and then Noto Emoji. The images it shows are
-//! named in the SVG by key and handed to the renderer beside it, never
-//! read from a file or the network by it.
+//! fonts compiled in, Inter for text, Syne for grain's name, the faces a
+//! zine's words are set in (Anton, Bangers, Special Elite, Permanent
+//! Marker), and for what those lack, Noto Sans JP and then Noto Emoji. The
+//! images it shows are named in the SVG by key and handed to the renderer
+//! beside it, never read from a file or the network by it.
 
 use resvg::{tiny_skia, usvg};
 use skrifa::MetadataProvider;
@@ -21,11 +22,25 @@ static INTER: &[u8] = include_bytes!("../../fonts/Inter-Regular.ttf");
 static SYNE: &[u8] = include_bytes!("../../fonts/Syne-ExtraBold.ttf");
 static JP: &[u8] = include_bytes!("../../fonts/NotoSansJP-Regular.ttf");
 static EMOJI: &[u8] = include_bytes!("../../fonts/NotoEmoji-Regular.ttf");
+static ANTON: &[u8] = include_bytes!("../../fonts/Anton-Regular.ttf");
+static BANGERS: &[u8] = include_bytes!("../../fonts/Bangers-Regular.ttf");
+static SPECIAL_ELITE: &[u8] = include_bytes!("../../fonts/SpecialElite-Regular.ttf");
+static PERMANENT_MARKER: &[u8] = include_bytes!("../../fonts/PermanentMarker-Regular.ttf");
 
 /// Read where they are compiled in, not copied.
 static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
     let mut db = usvg::fontdb::Database::new();
-    for data in [INTER, SYNE, JP, EMOJI] {
+    let all = [
+        INTER,
+        SYNE,
+        JP,
+        EMOJI,
+        ANTON,
+        BANGERS,
+        SPECIAL_ELITE,
+        PERMANENT_MARKER,
+    ];
+    for data in all {
         db.load_font_source(usvg::fontdb::Source::Binary(Arc::new(data)));
     }
     Arc::new(db)
@@ -38,6 +53,10 @@ pub enum Font {
     Syne,
     Jp,
     Emoji,
+    Anton,
+    Bangers,
+    SpecialElite,
+    PermanentMarker,
 }
 
 impl Font {
@@ -47,6 +66,10 @@ impl Font {
             Font::Syne => SYNE,
             Font::Jp => JP,
             Font::Emoji => EMOJI,
+            Font::Anton => ANTON,
+            Font::Bangers => BANGERS,
+            Font::SpecialElite => SPECIAL_ELITE,
+            Font::PermanentMarker => PERMANENT_MARKER,
         }
     }
 
@@ -61,6 +84,10 @@ impl Font {
             Font::Syne => r#"font-family="Syne" font-weight="800""#,
             Font::Jp => r#"font-family="Noto Sans JP""#,
             Font::Emoji => r#"font-family="Noto Emoji""#,
+            Font::Anton => r#"font-family="Anton""#,
+            Font::Bangers => r#"font-family="Bangers""#,
+            Font::SpecialElite => r#"font-family="Special Elite""#,
+            Font::PermanentMarker => r#"font-family="Permanent Marker""#,
         }
     }
 
@@ -172,16 +199,16 @@ pub fn esc(s: &str) -> String {
 
 /// How text is set: its font, size and color, and where it is anchored.
 #[derive(Debug, Clone, Copy)]
-pub struct Style {
+pub struct Style<'a> {
     pub font: Font,
     pub size: f32,
-    pub fill: &'static str,
+    pub fill: &'a str,
     /// Space added after each character, in pixels.
     pub spacing: f32,
 }
 
-impl Style {
-    pub const fn new(font: Font, size: f32, fill: &'static str) -> Style {
+impl<'a> Style<'a> {
+    pub const fn new(font: Font, size: f32, fill: &'a str) -> Style<'a> {
         Style {
             font,
             size,
@@ -232,14 +259,21 @@ impl Svg {
     /// `bytes`, an image, in the box at `x`, `y`, `w` by `h`: covering it,
     /// cut to it, with `slice`, or whole within it otherwise.
     pub fn image(&mut self, bytes: Arc<Vec<u8>>, (x, y, w, h): (f32, f32, f32, f32), slice: bool) {
-        let key = format!("image:{}", self.images.len());
+        let key = self.keyed(bytes);
         let fit = if slice { "slice" } else { "meet" };
         write!(
             self.out,
             r#"<image href="{key}" x="{x}" y="{y}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid {fit}"/>"#
         )
         .unwrap();
-        self.images.insert(key, bytes);
+    }
+
+    /// `bytes`, an image, handed to the renderer: the key an `<image>`'s
+    /// `href` names it by.
+    pub fn keyed(&mut self, bytes: Arc<Vec<u8>>) -> String {
+        let key = format!("image:{}", self.images.len());
+        self.images.insert(key.clone(), bytes);
+        key
     }
 
     /// `bytes`, an image, covering the circle of radius `r` about `cx`, `cy`.
@@ -401,6 +435,32 @@ mod tests {
             esc(r#"<a href="x">'&'</a>"#),
             "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;"
         );
+    }
+
+    /// Each font's SVG names a family compiled in, so the renderer draws
+    /// it rather than its default.
+    #[test]
+    fn each_font_is_found_by_the_family_it_names() {
+        use usvg::fontdb::{Family, Query, Weight};
+        for font in [
+            Font::Inter,
+            Font::Syne,
+            Font::Jp,
+            Font::Emoji,
+            Font::Anton,
+            Font::Bangers,
+            Font::SpecialElite,
+            Font::PermanentMarker,
+        ] {
+            let family = font.attrs().split('"').nth(1).unwrap();
+            let weight = if font == Font::Syne { 800 } else { 400 };
+            let query = Query {
+                families: &[Family::Name(family)],
+                weight: Weight(weight),
+                ..Default::default()
+            };
+            assert!(FONTS.query(&query).is_some(), "{family}");
+        }
     }
 
     #[test]

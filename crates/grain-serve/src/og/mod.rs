@@ -1,6 +1,7 @@
-//! OpenGraph cards: the picture a link to a profile, a gallery or a story
-//! unfurls into, at `/og/profile/<actor>`, `/og/profile/<actor>/gallery/<rkey>`
-//! and `/og/profile/<actor>/story/<rkey>`, the actor a handle or a DID, as
+//! OpenGraph cards: the picture a link to a profile, a gallery, a story or
+//! a zine unfurls into, at `/og/profile/<actor>`,
+//! `/og/profile/<actor>/gallery/<rkey>`, `/og/profile/<actor>/story/<rkey>`
+//! and `/og/profile/<actor>/zine/<rkey>`, the actor a handle or a DID, as
 //! the web's pages name them in `og:image`.
 //!
 //! A profile's card scatters the first photo of each of its ten latest
@@ -9,18 +10,21 @@
 //! bar of the avatar, the name and handle, and grain's name; one with no
 //! photo to show is its face ([`face`]): the avatar, or the name's initial
 //! in its place, above the name and handle. A story's is the story's
-//! photo, whole on black, its author along the foot. The images are the
-//! CDN's ([`crate::cdn`]), at the presets kept JPEG for what grain-serve
-//! draws itself ([`crate::cdn::AVATAR_OG`] and its twins), and a group's
-//! avatar grain-serve's own ([`crate::cdn::Cdn::space_url`]), fetched as
-//! the card is drawn.
+//! photo, whole on black, its author along the foot. A zine's is its cover
+//! on a plain ground, as sharing it to a story draws it ([`zine`]). The
+//! images are the CDN's ([`crate::cdn`]), at the presets kept JPEG for
+//! what grain-serve draws itself ([`crate::cdn::AVATAR_OG`] and its
+//! twins), and a group's avatar grain-serve's own
+//! ([`crate::cdn::Cdn::space_url`]), fetched as the card is drawn.
 //!
 //! A card goes wherever the link does, and cannot blur or warn, so what a
 //! label touches is left out of it: an account taken down, or gone from
-//! its host, or a gallery or story with a label that hides, has a card
-//! that says it is not found; a gallery or story with any label standing,
-//! from grain's labeler or its author, shows no photos, and an account
-//! with a label shows neither its photos nor its avatar.
+//! its host, or a gallery, story or zine with a label that hides, has a
+//! card that says it is not found; a gallery, story or zine with any label
+//! standing, from grain's labeler or its author, shows no photos, and an
+//! account with a label shows neither its photos nor its avatar. A zine's
+//! card shows only the photos its page draws, and is not found where its
+//! page is not.
 //!
 //! Each card is a JPEG, drawn once in five minutes at most: kept here by
 //! its path for that long, and sent with `Cache-Control: public,
@@ -32,11 +36,12 @@
 pub mod collage;
 pub mod draw;
 pub mod wrapped;
+pub mod zine;
 
 use crate::App;
 use crate::cdn::{AVATAR_OG, FULLSIZE_OG, THUMBNAIL_OG};
 use crate::index::Row;
-use crate::index::records::{Gallery, Photo, Story};
+use crate::index::records::{Gallery, Photo, Story, Zine};
 use crate::read::Reader;
 use crate::read::feed::listed;
 use crate::read::group::pooled;
@@ -71,6 +76,7 @@ pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
         .route("/og/profile/{actor}", get(profile))
         .route("/og/profile/{actor}/gallery/{rkey}", get(gallery))
         .route("/og/profile/{actor}/story/{rkey}", get(story))
+        .route("/og/profile/{actor}/zine/{rkey}", get(zine_card))
         .route("/og/profile/{actor}/wrapped/{year}", get(wrapped_link))
         .route(
             "/og/profile/{actor}/wrapped/{year}/{slide}",
@@ -101,6 +107,8 @@ pub enum Card {
     Wrapped(wrapped::Slide),
     /// What a link to an account's year on Grain unfurls into.
     WrappedLink(wrapped::Slide),
+    /// A zine's cover on a plain ground.
+    Zine(zine::Cover),
 }
 
 impl Card {
@@ -118,6 +126,7 @@ impl Card {
                 .map(String::as_str)
                 .collect(),
             Card::Wrapped(slide) | Card::WrappedLink(slide) => slide.urls(),
+            Card::Zine(cover) => cover.urls().collect(),
         }
     }
 }
@@ -203,13 +212,7 @@ impl Reader<'_> {
             THUMBNAIL_OG
         };
         rows.into_iter()
-            .filter_map(|p| {
-                let url = self.cdn.url(&p.did, &p.record.photo.0, preset)?;
-                // As the lexicon has it: two integers of at least one.
-                let ratio = &p.record.aspect_ratio.0;
-                let (w, h) = (ratio["width"].as_f64(), ratio["height"].as_f64());
-                Some((url, w.unwrap_or(4.0) / h.unwrap_or(3.0)))
-            })
+            .filter_map(|p| Some((self.cdn.url(&p.did, &p.record.photo.0, preset)?, ratio(&p))))
             .collect()
     }
 
@@ -296,6 +299,54 @@ impl Reader<'_> {
             photo,
         })
     }
+
+    /// The card of `actor`'s zine `rkey`: its cover, with the photos on it
+    /// its page draws, but none where a label stands on it or its author.
+    pub fn zine_card(&self, actor: &str, rkey: &str) -> rusqlite::Result<Card> {
+        const MISSING: Card = Card::Missing("Zine not found");
+        let Some(did) = self.resolve(actor)? else {
+            return Ok(MISSING);
+        };
+        let uri = format!("at://{did}/social.grain.zine/{rkey}");
+        let Some(zine) = self.rows::<Zine>(&zine_sql(), [&uri])?.pop() else {
+            return Ok(MISSING);
+        };
+        let cover = &zine.record.cover.0;
+        let author = self.author(&did)?;
+        let mut photos = HashMap::new();
+        if !(author.labeled || self.labeled(&uri)?) {
+            let items = cover["items"].as_array().into_iter().flatten();
+            let placed: Vec<&str> = items.filter_map(|i| i["photo"]["uri"].as_str()).collect();
+            let sql = crate::read::zine::photos_sql();
+            let bound = rusqlite::params![crate::read::list(&placed), did];
+            for p in self.rows::<Photo>(&sql, bound)? {
+                if let Some(url) = self.cdn.url(&p.did, &p.record.photo.0, THUMBNAIL_OG) {
+                    photos.insert(p.uri.clone(), (url, ratio(&p)));
+                }
+            }
+        }
+        let font = zine.record.font.as_deref();
+        Ok(Card::Zine(zine::Cover::read(cover, font, &photos)))
+    }
+}
+
+/// A photo's width over its height, as the lexicon has it: two integers
+/// of at least one; 4:3 where it says none.
+fn ratio(p: &Row<Photo>) -> f64 {
+    let ratio = &p.record.aspect_ratio.0;
+    let (w, h) = (ratio["width"].as_f64(), ratio["height"].as_f64());
+    w.unwrap_or(4.0) / h.unwrap_or(3.0)
+}
+
+/// The zine `?1` as its page shows it ([`crate::read::zine::zine_sql`]),
+/// with no label that hides.
+fn zine_sql() -> String {
+    format!(
+        "{} AND {} AND {}",
+        crate::read::zine::zine_sql(),
+        unhidden("z.uri"),
+        unhidden_by_author("z.uri")
+    )
 }
 
 /// The gallery `?1`, of an account shown, with no label that hides.
@@ -416,6 +467,7 @@ pub fn svg(card: &Card, images: &HashMap<String, Fetched>) -> Svg {
             svg
         }
         Card::Wrapped(slide) => wrapped::svg(slide, images),
+        Card::Zine(cover) => cover.svg(images),
         Card::WrappedLink(slide) => wrapped::link_svg(slide, images),
     }
 }
@@ -697,6 +749,14 @@ async fn story(
     uri: Uri,
 ) -> Response {
     answer(app, uri, |r| r.story_card(&actor, &rkey)).await
+}
+
+async fn zine_card(
+    State(app): State<Arc<App>>,
+    Path((actor, rkey)): Path<(String, String)>,
+    uri: Uri,
+) -> Response {
+    answer(app, uri, |r| r.zine_card(&actor, &rkey)).await
 }
 
 async fn wrapped_slide(
