@@ -87,8 +87,9 @@ edits one (the maker, Make a zine, Edit zine) and the covers on a profile.
 - HUD draws one (`Zine`) and makes one (`ZineMaker`), shuffle, styles and
   sharing among it (HUD's `web/renderer/src/tree/zine/`): to a story, its
   cover drawn into the story's picture; to Bluesky, a post of its title over
-  its link with the cover and first three spreads as its four pictures; and
-  as a PDF, a page a sheet, drawn in the browser.
+  its link with the cover and up to its first nine spreads as a gallery
+  (`app.bsky.embed.gallery`, ten pictures at most); and as a PDF, a page a
+  sheet, drawn in the browser.
 - The screens, behind the flag: the covers on a profile (`grain-app.json`), a
   zine to read, download as a PDF, share and delete (`grain-zine.json`;
   anyone downloads it, its author alone shares it to a story or Bluesky),
