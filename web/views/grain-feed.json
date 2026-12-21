@@ -179,6 +179,236 @@
 					}
 				]
 			}
+		},
+		"closeFriendsCard": {
+			"description": "Home's card introducing close friends, its Dismiss signed in",
+			"layout": {
+				"component": "Split",
+				"props": {
+					"side": "start",
+					"aside": "sm",
+					"main": "md"
+				},
+				"children": [
+					{
+						"component": "Image",
+						"props": {
+							"src": "https://grain.social/illustrations/close-friends-small.webp",
+							"alt": "",
+							"aspectRatio": {
+								"width": 1,
+								"height": 1
+							}
+						}
+					},
+					{
+						"component": "Row",
+						"props": {
+							"gap": "sm"
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"gap": "xs"
+								},
+								"children": [
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$": "title"
+											},
+											"style": "strong"
+										}
+									},
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$": "text"
+											},
+											"style": "muted"
+										}
+									},
+									{
+										"component": "Link",
+										"props": {
+											"label": {
+												"$w": "feed.addCloseFriends.label"
+											},
+											"open": {
+												"query": "social.grain.graph.getCloseFriends",
+												"params": {}
+											}
+										}
+									}
+								]
+							},
+							{
+								"component": "Box",
+								"props": {
+									"when": {
+										"$root": "me"
+									}
+								},
+								"children": [
+									{
+										"component": "Action",
+										"props": {
+											"label": {
+												"$w": "feed.dismiss.label"
+											},
+											"icon": "x",
+											"reload": true,
+											"call": {
+												"method": "social.grain.actor.setPreference",
+												"service": "did:web:grain.social#grain_appview",
+												"input": {
+													"preference": {
+														"$type": "social.grain.actor.defs#dismissedNoticesPref",
+														"items": {
+															"$with": [
+																{
+																	"$first": [
+																		{
+																			"$root": "joins.prefs.preferences.@dismissedNoticesPref.items"
+																		},
+																		[]
+																	]
+																},
+																"notice",
+																{
+																	"notice": "closeFriends"
+																}
+															]
+														}
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		},
+		"groupsCard": {
+			"description": "Home's card introducing groups, its Dismiss signed in",
+			"layout": {
+				"component": "Split",
+				"props": {
+					"side": "start",
+					"aside": "sm",
+					"main": "md"
+				},
+				"children": [
+					{
+						"component": "Image",
+						"props": {
+							"src": "https://grain.social/illustrations/groups-shoots-small.webp",
+							"alt": "",
+							"aspectRatio": {
+								"width": 1,
+								"height": 1
+							}
+						}
+					},
+					{
+						"component": "Row",
+						"props": {
+							"gap": "sm"
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"gap": "xs"
+								},
+								"children": [
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$": "title"
+											},
+											"style": "strong"
+										}
+									},
+									{
+										"component": "Text",
+										"props": {
+											"value": {
+												"$": "text"
+											},
+											"style": "muted"
+										}
+									},
+									{
+										"component": "Link",
+										"props": {
+											"label": {
+												"$w": "feed.seeHowGroupsWork.label"
+											},
+											"open": {
+												"query": "social.grain.group.listGroups",
+												"params": {}
+											}
+										}
+									}
+								]
+							},
+							{
+								"component": "Box",
+								"props": {
+									"when": {
+										"$root": "me"
+									}
+								},
+								"children": [
+									{
+										"component": "Action",
+										"props": {
+											"label": {
+												"$w": "feed.dismiss.label"
+											},
+											"icon": "x",
+											"reload": true,
+											"call": {
+												"method": "social.grain.actor.setPreference",
+												"service": "did:web:grain.social#grain_appview",
+												"input": {
+													"preference": {
+														"$type": "social.grain.actor.defs#dismissedNoticesPref",
+														"items": {
+															"$with": [
+																{
+																	"$first": [
+																		{
+																			"$root": "joins.prefs.preferences.@dismissedNoticesPref.items"
+																		},
+																		[]
+																	]
+																},
+																"notice",
+																{
+																	"notice": "groups"
+																}
+															]
+														}
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
 		}
 	},
 	"query": {
@@ -2166,8 +2396,12 @@
 																	"component": "List",
 																	"props": {
 																		"style": "cards",
+																		"needs": "ready",
 																		"items": [
 																			{
+																				"ready": {
+																					"$root": "joins.prefs"
+																				},
 																				"actor": {
 																					"$root": "me.did"
 																				},
@@ -2326,9 +2560,13 @@
 																	"component": "List",
 																	"props": {
 																		"style": "cards",
+																		"needs": "ready",
 																		"items": [
 																			{
 																				"notice": "closeFriends",
+																				"ready": {
+																					"$root": "joins.prefs"
+																				},
 																				"title": {
 																					"$w": "feed.list.items.closeFriendsHere.title"
 																				},
@@ -2354,6 +2592,149 @@
 																	},
 																	"children": [
 																		{
+																			"component": "Use",
+																			"props": {
+																				"part": "#closeFriendsCard"
+																			}
+																		}
+																	]
+																},
+																{
+																	"component": "List",
+																	"props": {
+																		"style": "cards",
+																		"items": [
+																			{
+																				"notice": "closeFriends",
+																				"viewer": {
+																					"$root": "me.did"
+																				},
+																				"title": {
+																					"$w": "feed.list.items.closeFriendsHere.title"
+																				},
+																				"text": {
+																					"$w": "feed.list.items.closeFriendsHere.text"
+																				}
+																			}
+																		],
+																		"others": "viewer",
+																		"open": {
+																			"query": "social.grain.graph.getCloseFriends",
+																			"params": {}
+																		}
+																	},
+																	"children": [
+																		{
+																			"component": "Use",
+																			"props": {
+																				"part": "#closeFriendsCard"
+																			}
+																		}
+																	]
+																}
+															]
+														},
+														{
+															"component": "List",
+															"props": {
+																"style": "cards",
+																"needs": "ready",
+																"items": [
+																	{
+																		"notice": "groups",
+																		"ready": {
+																			"$root": "joins.prefs"
+																		},
+																		"title": {
+																			"$w": "feed.list.items.groupsHere.title"
+																		},
+																		"text": {
+																			"$w": "feed.list.items.groupsHere.text"
+																		}
+																	}
+																],
+																"where": {
+																	"notice": {
+																		"$not": {
+																			"$in": [
+																				"joins.prefs.preferences.@dismissedNoticesPref.items",
+																				"notice"
+																			]
+																		}
+																	}
+																},
+																"open": {
+																	"query": "social.grain.group.listGroups",
+																	"params": {}
+																}
+															},
+															"children": [
+																{
+																	"component": "Use",
+																	"props": {
+																		"part": "#groupsCard"
+																	}
+																}
+															]
+														},
+														{
+															"component": "List",
+															"props": {
+																"style": "cards",
+																"items": [
+																	{
+																		"notice": "groups",
+																		"viewer": {
+																			"$root": "me.did"
+																		},
+																		"title": {
+																			"$w": "feed.list.items.groupsHere.title"
+																		},
+																		"text": {
+																			"$w": "feed.list.items.groupsHere.text"
+																		}
+																	}
+																],
+																"others": "viewer",
+																"open": {
+																	"query": "social.grain.group.listGroups",
+																	"params": {}
+																}
+															},
+															"children": [
+																{
+																	"component": "Use",
+																	"props": {
+																		"part": "#groupsCard"
+																	}
+																}
+															]
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"when": "joins.prefs"
+															},
+															"children": [
+																{
+																	"component": "List",
+																	"props": {
+																		"style": "cards",
+																		"items": {
+																			"$": "joins.groups.groups"
+																		},
+																		"where": {
+																			"viewer.avatarNotice.dismissed": {
+																				"$is": false
+																			}
+																		},
+																		"limit": 1,
+																		"open": {
+																			"$": "did"
+																		}
+																	},
+																	"children": [
+																		{
 																			"component": "Split",
 																			"props": {
 																				"side": "start",
@@ -2364,7 +2745,7 @@
 																				{
 																					"component": "Image",
 																					"props": {
-																						"src": "https://grain.social/illustrations/close-friends-small.webp",
+																						"src": "https://grain.social/illustrations/group-picture-small.webp",
 																						"alt": "",
 																						"aspectRatio": {
 																							"width": 1,
@@ -2388,7 +2769,10 @@
 																									"component": "Text",
 																									"props": {
 																										"value": {
-																											"$": "title"
+																											"$w": "feed.givePicture.value",
+																											"displayName": {
+																												"$": ["displayName", "handle"]
+																											}
 																										},
 																										"style": "strong"
 																									}
@@ -2397,7 +2781,7 @@
 																									"component": "Text",
 																									"props": {
 																										"value": {
-																											"$": "text"
+																											"$w": "feed.groupPictureHelpsPeople.value"
 																										},
 																										"style": "muted"
 																									}
@@ -2406,11 +2790,10 @@
 																									"component": "Link",
 																									"props": {
 																										"label": {
-																											"$w": "feed.addCloseFriends.label"
+																											"$w": "feed.addPicture.label"
 																										},
-																										"open": {
-																											"query": "social.grain.graph.getCloseFriends",
-																											"params": {}
+																										"href": {
+																											"$": "viewer.manageUrl"
 																										}
 																									}
 																								}
@@ -2450,7 +2833,9 @@
 																															},
 																															"notice",
 																															{
-																																"notice": "closeFriends"
+																																"notice": {
+																																	"$": "viewer.avatarNotice.notice"
+																																}
 																															}
 																														]
 																													}
@@ -2460,287 +2845,6 @@
 																									}
 																								}
 																							]
-																						}
-																					]
-																				}
-																			]
-																		}
-																	]
-																}
-															]
-														},
-														{
-															"component": "List",
-															"props": {
-																"style": "cards",
-																"items": [
-																	{
-																		"notice": "groups",
-																		"title": {
-																			"$w": "feed.list.items.groupsHere.title"
-																		},
-																		"text": {
-																			"$w": "feed.list.items.groupsHere.text"
-																		}
-																	}
-																],
-																"where": {
-																	"notice": {
-																		"$not": {
-																			"$in": [
-																				"joins.prefs.preferences.@dismissedNoticesPref.items",
-																				"notice"
-																			]
-																		}
-																	}
-																},
-																"open": {
-																	"query": "social.grain.group.listGroups",
-																	"params": {}
-																}
-															},
-															"children": [
-																{
-																	"component": "Split",
-																	"props": {
-																		"side": "start",
-																		"aside": "sm",
-																		"main": "md"
-																	},
-																	"children": [
-																		{
-																			"component": "Image",
-																			"props": {
-																				"src": "https://grain.social/illustrations/groups-shoots-small.webp",
-																				"alt": "",
-																				"aspectRatio": {
-																					"width": 1,
-																					"height": 1
-																				}
-																			}
-																		},
-																		{
-																			"component": "Row",
-																			"props": {
-																				"gap": "sm"
-																			},
-																			"children": [
-																				{
-																					"component": "Stack",
-																					"props": {
-																						"gap": "xs"
-																					},
-																					"children": [
-																						{
-																							"component": "Text",
-																							"props": {
-																								"value": {
-																									"$": "title"
-																								},
-																								"style": "strong"
-																							}
-																						},
-																						{
-																							"component": "Text",
-																							"props": {
-																								"value": {
-																									"$": "text"
-																								},
-																								"style": "muted"
-																							}
-																						},
-																						{
-																							"component": "Link",
-																							"props": {
-																								"label": {
-																									"$w": "feed.seeHowGroupsWork.label"
-																								},
-																								"open": {
-																									"query": "social.grain.group.listGroups",
-																									"params": {}
-																								}
-																							}
-																						}
-																					]
-																				},
-																				{
-																					"component": "Box",
-																					"props": {
-																						"when": {
-																							"$root": "me"
-																						}
-																					},
-																					"children": [
-																						{
-																							"component": "Action",
-																							"props": {
-																								"label": {
-																									"$w": "feed.dismiss.label"
-																								},
-																								"icon": "x",
-																								"reload": true,
-																								"call": {
-																									"method": "social.grain.actor.setPreference",
-																									"service": "did:web:grain.social#grain_appview",
-																									"input": {
-																										"preference": {
-																											"$type": "social.grain.actor.defs#dismissedNoticesPref",
-																											"items": {
-																												"$with": [
-																													{
-																														"$first": [
-																															{
-																																"$root": "joins.prefs.preferences.@dismissedNoticesPref.items"
-																															},
-																															[]
-																														]
-																													},
-																													"notice",
-																													{
-																														"notice": "groups"
-																													}
-																												]
-																											}
-																										}
-																									}
-																								}
-																							}
-																						}
-																					]
-																				}
-																			]
-																		}
-																	]
-																}
-															]
-														},
-														{
-															"component": "List",
-															"props": {
-																"style": "cards",
-																"items": {
-																	"$": "joins.groups.groups"
-																},
-																"where": {
-																	"viewer.avatarNotice.dismissed": {
-																		"$is": false
-																	}
-																},
-																"limit": 1,
-																"open": {
-																	"$": "did"
-																}
-															},
-															"children": [
-																{
-																	"component": "Split",
-																	"props": {
-																		"side": "start",
-																		"aside": "sm",
-																		"main": "md"
-																	},
-																	"children": [
-																		{
-																			"component": "Image",
-																			"props": {
-																				"src": "https://grain.social/illustrations/group-picture-small.webp",
-																				"alt": "",
-																				"aspectRatio": {
-																					"width": 1,
-																					"height": 1
-																				}
-																			}
-																		},
-																		{
-																			"component": "Row",
-																			"props": {
-																				"gap": "sm"
-																			},
-																			"children": [
-																				{
-																					"component": "Stack",
-																					"props": {
-																						"gap": "xs"
-																					},
-																					"children": [
-																						{
-																							"component": "Text",
-																							"props": {
-																								"value": {
-																									"$w": "feed.givePicture.value",
-																									"displayName": {
-																										"$": ["displayName", "handle"]
-																									}
-																								},
-																								"style": "strong"
-																							}
-																						},
-																						{
-																							"component": "Text",
-																							"props": {
-																								"value": {
-																									"$w": "feed.groupPictureHelpsPeople.value"
-																								},
-																								"style": "muted"
-																							}
-																						},
-																						{
-																							"component": "Link",
-																							"props": {
-																								"label": {
-																									"$w": "feed.addPicture.label"
-																								},
-																								"href": {
-																									"$": "viewer.manageUrl"
-																								}
-																							}
-																						}
-																					]
-																				},
-																				{
-																					"component": "Box",
-																					"props": {
-																						"when": {
-																							"$root": "me"
-																						}
-																					},
-																					"children": [
-																						{
-																							"component": "Action",
-																							"props": {
-																								"label": {
-																									"$w": "feed.dismiss.label"
-																								},
-																								"icon": "x",
-																								"reload": true,
-																								"call": {
-																									"method": "social.grain.actor.setPreference",
-																									"service": "did:web:grain.social#grain_appview",
-																									"input": {
-																										"preference": {
-																											"$type": "social.grain.actor.defs#dismissedNoticesPref",
-																											"items": {
-																												"$with": [
-																													{
-																														"$first": [
-																															{
-																																"$root": "joins.prefs.preferences.@dismissedNoticesPref.items"
-																															},
-																															[]
-																														]
-																													},
-																													"notice",
-																													{
-																														"notice": {
-																															"$": "viewer.avatarNotice.notice"
-																														}
-																													}
-																												]
-																											}
-																										}
-																									}
-																								}
-																							}
 																						}
 																					]
 																				}
