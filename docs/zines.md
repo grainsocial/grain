@@ -69,10 +69,13 @@ lists, and the rest are in its `labels`.
 
 ## The flag
 
-All of it is behind HUD's `zines` flag, off until it is set. grain-serve keeps
-zines whatever the flag says, and shows an account's only where the flag is on
-for that account, so turning it off hides them at once and loses nothing. What
-draws or makes one is gated on the viewer in the views.
+All of it is behind HUD's `zines` flag, which people turn on for themselves in
+Settings' Beta features (`optIn`). grain-serve keeps zines whatever the flag
+says, and shows an account's only where the flag is on for its author, so
+turning it off hides them at once, shared links and stories' links with them,
+and loses nothing. A zine shown reads the same to anyone, signed in or not,
+whatever the flag is for them: the views gate on the viewer only what makes or
+edits one (the maker, Make a zine, Edit zine) and the covers on a profile.
 
 ## Built
 
