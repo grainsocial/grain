@@ -19,6 +19,7 @@ use grain_serve::index::Index;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 const AUD: &str = "did:web:grain.test";
 const PATH: &str = "/xrpc/social.grain.unspecced.describePhoto";
@@ -30,8 +31,9 @@ const MODEL: &str = "@cf/google/gemma-4-26b-a4b-it";
 struct Model {
     /// Each request: its `authorization` header and its body.
     asked: Mutex<Vec<(String, Value)>>,
-    /// Replies to give first, in order: a status and a body as it is.
-    replies: Mutex<VecDeque<(u16, String)>>,
+    /// Replies to give first, in order: a status, a body as it is, and how
+    /// long it waits before it answers.
+    replies: Mutex<VecDeque<(u16, String, Duration)>>,
 }
 
 impl Model {
@@ -40,10 +42,14 @@ impl Model {
     }
 
     fn reply(&self, status: u16, body: impl Into<String>) {
+        self.reply_late(status, body, Duration::ZERO);
+    }
+
+    fn reply_late(&self, status: u16, body: impl Into<String>, wait: Duration) {
         self.replies
             .lock()
             .unwrap()
-            .push_back((status, body.into()));
+            .push_back((status, body.into(), wait));
     }
 }
 
@@ -70,7 +76,9 @@ async fn answer(
     let body: Value = serde_json::from_str(&body).unwrap();
     model.asked.lock().unwrap().push((auth, body));
     let next = model.replies.lock().unwrap().pop_front();
-    let (status, reply) = next.unwrap_or((200, completion("A heron in the shallows.")));
+    let fine = (200, completion("A heron in the shallows."), Duration::ZERO);
+    let (status, reply, wait) = next.unwrap_or(fine);
+    tokio::time::sleep(wait).await;
     let json = [(header::CONTENT_TYPE, "application/json")];
     (StatusCode::from_u16(status).unwrap(), json, reply).into_response()
 }
@@ -90,6 +98,12 @@ struct World {
 /// grain-serve asking a model of the test's own, each account asking it
 /// `per_hour` times an hour; or, with `url`, a model there.
 async fn world(per_hour: usize, url: Option<String>) -> World {
+    world_with(url, move |d| d.per_hour = per_hour).await
+}
+
+/// grain-serve asking a model of the test's own, or the one at `url`, as
+/// `tune` sets it.
+async fn world_with(url: Option<String>, tune: impl FnOnce(&mut Describer)) -> World {
     let dir = tempfile::tempdir().unwrap();
     let ctx = net::ctx(dir.path(), &[]);
     let index = Arc::new(Index::memory().unwrap());
@@ -110,7 +124,7 @@ async fn world(per_hour: usize, url: Option<String>) -> World {
         model: MODEL.into(),
         token: TOKEN.into(),
     });
-    describer.per_hour = per_hour;
+    tune(&mut describer);
     let mut app = App::bare(net::ctx(&dir.path().join("serve"), &[]));
     app.index = Some(index.clone());
     app.did = Some(AUD.into());
@@ -286,4 +300,47 @@ async fn the_model_failing_is_said() {
     let (status, out) = gone.describe(&gone.me, &input).await;
     assert_eq!(status, 502);
     failed(&out);
+}
+
+/// A describe keeps within its budget, under the wait HUD gives a call: a
+/// model slow past its first ask's wait is asked once more in what is left,
+/// and answered then or said to have failed; one that leaves too little of
+/// the budget is not asked again.
+#[tokio::test]
+async fn a_describe_keeps_within_its_budget() {
+    let input = json!({ "image": { "$bytes": STANDARD.encode(jpeg()) } });
+    let ms = Duration::from_millis;
+    let w = world_with(None, |d| {
+        d.budget = ms(900);
+        d.first = ms(400);
+    })
+    .await;
+    // Slow, then answered at once.
+    w.model.reply_late(200, completion("Too late."), ms(700));
+    let (status, out) = w.describe(&w.me, &input).await;
+    assert_eq!(
+        (status, out),
+        (200, json!({ "alt": "A heron in the shallows." }))
+    );
+    assert_eq!(w.model.asked().len(), 2);
+    // Slow both times: failed, within the budget.
+    w.model.reply_late(200, completion("Too late."), ms(1500));
+    w.model.reply_late(200, completion("Too late."), ms(1500));
+    let started = std::time::Instant::now();
+    let (status, out) = w.describe(&w.me, &input).await;
+    assert_eq!((status, &out["error"]), (502, &json!("UpstreamFailure")));
+    // Within the budget and a token's fetch, not the 3 s both would take.
+    assert!(started.elapsed() < ms(2500), "{:?}", started.elapsed());
+    assert_eq!(w.model.asked().len(), 4);
+    // A first ask taking nearly all of the budget leaves no room for more.
+    let tight = world_with(None, |d| {
+        d.budget = ms(450);
+        d.first = ms(400);
+    })
+    .await;
+    tight
+        .model
+        .reply_late(200, completion("Too late."), ms(1000));
+    let (status, _) = tight.describe(&tight.me, &input).await;
+    assert_eq!((status, tight.model.asked().len()), (502, 1));
 }

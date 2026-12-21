@@ -53,8 +53,14 @@ pub const IMAGE_MAX: usize = 1_000_000;
 /// `maxGraphemes` (a character is no more than a grapheme).
 pub const ALT_MAX: usize = 1000;
 
-/// How long the model may take to answer one request.
-const TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a describe may take in all, the model asked once more within
+/// it: under the 10 seconds HUD gives a call to grain-serve, so the person
+/// is told why it failed rather than that grain-serve did not answer.
+pub const BUDGET: Duration = Duration::from_secs(9);
+
+/// How long the first ask of the model may take, leaving room in
+/// [`BUDGET`] to ask once more. It answers in one to two seconds.
+pub const FIRST: Duration = Duration::from_secs(6);
 
 /// How many tokens the model may answer with: alt text of a few sentences
 /// is a hundred or so.
@@ -115,6 +121,11 @@ pub struct Describer {
     pub config: Config,
     /// How many times an account may ask in an hour: [`PER_HOUR`].
     pub per_hour: usize,
+    /// How long a describe may take in all: [`BUDGET`].
+    pub budget: Duration,
+    /// How long its first ask may take: [`FIRST`]. It is asked once more
+    /// only with a third of that left of the budget.
+    pub first: Duration,
     /// When each account asked in the last hour, by its DID.
     asked: Mutex<HashMap<String, Vec<Instant>>>,
 }
@@ -124,6 +135,8 @@ impl Describer {
         Describer {
             config,
             per_hour: PER_HOUR,
+            budget: BUDGET,
+            first: FIRST,
             asked: Mutex::default(),
         }
     }
@@ -225,15 +238,18 @@ fn upstream() -> Failure {
     )
 }
 
-/// Asks the model for alt text of `image` (of the type `mime`) in `lang`:
-/// once, and once more after a 429 or 5xx or no answer at all.
+/// Asks `describer`'s model for alt text of `image` (of the type `mime`)
+/// in `lang`, within its budget: once, and once more after a 408, 429,
+/// 5xx, no answer at all or none in time, where a third of its first ask's
+/// wait is left. Each ask is logged with how long it took.
 async fn ask(
     http: &reqwest::Client,
-    config: &Config,
+    describer: &Describer,
     image: &[u8],
     mime: &str,
     lang: &str,
 ) -> Result<String, Failure> {
+    let config = &describer.config;
     let url = format!("data:{mime};base64,{}", STANDARD.encode(image));
     let body = json!({
         "model": config.model,
@@ -248,18 +264,29 @@ async fn ask(
         "temperature": 0.2,
         "chat_template_kwargs": { "enable_thinking": false }
     });
+    let start = Instant::now();
     for attempt in 0..2 {
+        let left = describer.budget.saturating_sub(start.elapsed());
+        let wait = match attempt {
+            0 => describer.first.min(left),
+            _ => left,
+        };
+        if wait < describer.first / 3 {
+            break;
+        }
+        let asked = Instant::now();
         let sent = http
             .post(&config.url)
             .bearer_auth(&config.token)
-            .timeout(TIMEOUT)
+            .timeout(wait)
             .json(&body)
             .send()
             .await;
+        let ms = || asked.elapsed().as_millis() as u64;
         let res = match sent {
             Ok(res) => res,
             Err(e) => {
-                tracing::warn!(error = %e, attempt, "describing a photo");
+                tracing::warn!(error = %e, attempt, ms = ms(), "describing a photo");
                 continue;
             }
         };
@@ -267,7 +294,7 @@ async fn ask(
         if !res.status().is_success() {
             let text = res.text().await.unwrap_or_default();
             let text: String = text.chars().take(200).collect();
-            tracing::warn!(status, text, attempt, "describing a photo");
+            tracing::warn!(status, text, attempt, ms = ms(), "describing a photo");
             match status {
                 408 | 429 | 500..=599 => continue,
                 _ => break,
@@ -275,7 +302,8 @@ async fn ask(
         }
         let answer: Value = res.json().await.map_err(|_| upstream())?;
         let tokens = answer["usage"]["prompt_tokens"].as_i64().unwrap_or(0);
-        tracing::info!(model = config.model, tokens, "described a photo");
+        let model = config.model.as_str();
+        tracing::info!(model, tokens, attempt, ms = ms(), "described a photo");
         return alt_of(&content_of(&answer)).ok_or_else(upstream);
     }
     Err(upstream())
@@ -327,7 +355,7 @@ pub async fn describe_photo(
         ));
     }
     let lang = lang.as_deref().unwrap_or("en");
-    let alt = ask(&app.ctx.http, &describer.config, &image, mime, lang).await?;
+    let alt = ask(&app.ctx.http, describer, &image, mime, lang).await?;
     Ok(Json(json!({ "alt": alt })))
 }
 
