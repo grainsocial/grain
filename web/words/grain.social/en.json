@@ -3661,6 +3661,10 @@
 		"text": "Delete zine",
 		"note": "A menu item on one's own zine."
 	},
+	"zine.edit.label": {
+		"text": "Edit zine",
+		"note": "A menu item on one's own zine, and the title of the screen that edits it."
+	},
 	"zine.head.description": {
 		"text": "A zine of photos by {displayName} on Grain.",
 		"note": "The page's description, in search results and link previews. {displayName}: an account's display name, else its handle."

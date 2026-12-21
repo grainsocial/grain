@@ -1,6 +1,6 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.55.0/schemas/json/app.json",
-	"hud": ">=0.56.0-main.20261220232453.92d30aa01d38",
+	"hud": ">=0.56.0-main.20261221002304.4f29c085c653",
 	"domain": "grain.social",
 	"name": "Grain",
 	"images": {
@@ -903,6 +903,17 @@
 			"call": {
 				"name": "get_record",
 				"args": { "uri": "at://{actor}/social.grain.zine/{rkey}" }
+			}
+		},
+		{
+			"path": "/profile/{actor}/zine/{rkey}/edit",
+			"call": {
+				"name": "query",
+				"args": {
+					"method": "social.grain.zine.getZine",
+					"params": { "zine": "at://{actor}/social.grain.zine/{rkey}" },
+					"at": "edit"
+				}
 			}
 		},
 		{

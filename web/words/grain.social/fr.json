@@ -1117,6 +1117,7 @@
 	"wrapped.summary.noun.other": "diapositives",
 	"zine.delete.confirm": "Supprimer ce zine ? Cette action est irréversible. Ses photos restent dans leurs galeries.",
 	"zine.delete.label": "Supprimer le zine",
+	"zine.edit.label": "Modifier le zine",
 	"zine.head.description": "Un zine de photos de {displayName} sur Grain.",
 	"zine.head.title": "{title} de {displayName} sur Grain",
 	"zine.more.label": "Plus",

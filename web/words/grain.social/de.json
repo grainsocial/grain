@@ -1097,6 +1097,7 @@
 	"wrapped.summary.noun.other": "Folien",
 	"zine.delete.confirm": "Dieses Zine löschen? Das kann nicht rückgängig gemacht werden. Seine Fotos bleiben in ihren Galerien.",
 	"zine.delete.label": "Zine löschen",
+	"zine.edit.label": "Zine bearbeiten",
 	"zine.head.description": "Ein Zine mit Fotos von {displayName} auf Grain.",
 	"zine.head.title": "{title} von {displayName} auf Grain",
 	"zine.more.label": "Mehr",

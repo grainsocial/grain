@@ -1077,6 +1077,7 @@
 	"wrapped.summary.noun.other": "枚のスライド",
 	"zine.delete.confirm": "このZineを削除しますか？この操作は取り消せません。写真はギャラリーに残ります。",
 	"zine.delete.label": "Zineを削除",
+	"zine.edit.label": "Zineを編集",
 	"zine.head.description": "Grainの{displayName}さんの写真のZine。",
 	"zine.head.title": "{title}（{displayName}）- Grain",
 	"zine.more.label": "その他",

@@ -1117,6 +1117,7 @@
 	"wrapped.summary.noun.other": "slides",
 	"zine.delete.confirm": "Excluir este zine? Isso não pode ser desfeito. As fotos continuam nas galerias.",
 	"zine.delete.label": "Excluir zine",
+	"zine.edit.label": "Editar zine",
 	"zine.head.description": "Um zine de fotos de {displayName} no Grain.",
 	"zine.head.title": "{title} de {displayName} no Grain",
 	"zine.more.label": "Mais",
