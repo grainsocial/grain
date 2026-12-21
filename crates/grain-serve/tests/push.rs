@@ -47,6 +47,7 @@ async fn world() -> World {
         clips: Default::default(),
         automatic: Default::default(),
         clip_wait: grain_serve::clip::WAIT,
+        describe: None,
     })
     .await;
     let account = net::account().await;

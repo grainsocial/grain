@@ -480,6 +480,7 @@ async fn a_server_with_no_public_url_or_index_has_no_years() {
         clips: Default::default(),
         automatic: Default::default(),
         clip_wait: grain_serve::clip::WAIT,
+        describe: None,
     })
     .await;
     let (status, body) = served.get(&format!("{YEAR}?actor={ALICE}")).await;

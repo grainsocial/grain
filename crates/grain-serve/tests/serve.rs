@@ -26,6 +26,7 @@ mod cli;
 mod clips;
 mod cross_post;
 mod deletes;
+mod describe;
 mod edge;
 mod gone;
 mod graph;

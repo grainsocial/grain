@@ -273,6 +273,10 @@
 																				"min": 1,
 																				"max": 20,
 																				"alt": true,
+																				"describe": {
+																					"method": "social.grain.unspecced.describePhoto",
+																					"service": "did:web:grain.social#grain_appview"
+																				},
 																				"exif": {
 																					"$": "joins.prefs.preferences.@photoMetadataPref.includeExif"
 																				},
@@ -604,6 +608,10 @@
 																				"min": 1,
 																				"max": 20,
 																				"alt": true,
+																				"describe": {
+																					"method": "social.grain.unspecced.describePhoto",
+																					"service": "did:web:grain.social#grain_appview"
+																				},
 																				"exif": {
 																					"$": "joins.prefs.preferences.@photoMetadataPref.includeExif"
 																				},

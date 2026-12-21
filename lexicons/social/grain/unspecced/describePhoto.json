@@ -1,0 +1,58 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.unspecced.describePhoto",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Alt text for a photo the requesting account is adding, written by a vision model, for the account to read and change before it posts: a photos field's describe, which HUD's composer sends the photo to. The photo is not kept. Requires auth.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["image"],
+          "properties": {
+            "image": {
+              "type": "bytes",
+              "maxLength": 1000000,
+              "description": "The photo: a JPEG, PNG or WebP image, made small (HUD sends a JPEG at most 1024 pixels on its longer side)."
+            },
+            "lang": {
+              "type": "string",
+              "format": "language",
+              "description": "The language to write the alt text in: the reader's. English where it is left out."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["alt"],
+          "properties": {
+            "alt": {
+              "type": "string",
+              "maxLength": 4000,
+              "maxGraphemes": 1000,
+              "description": "The alt text: what the photo shows, for someone who cannot see it."
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "NotDescribed",
+          "description": "The account's photos are not described by a model."
+        },
+        {
+          "name": "RateLimitExceeded",
+          "description": "The account asked for more descriptions than it may in an hour."
+        },
+        {
+          "name": "UpstreamFailure",
+          "description": "The model did not answer, or answered nothing usable."
+        }
+      ]
+    }
+  }
+}

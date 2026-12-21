@@ -30,6 +30,7 @@ pub mod chat;
 pub mod classify;
 pub mod clip;
 pub mod csam;
+pub mod describe;
 pub mod did;
 pub mod edge;
 pub mod flags;
@@ -96,6 +97,8 @@ pub const FLAGS: &[&str] = &[
     "--fcm-project-id",
     "--clef-model",
     "--clef-url",
+    "--describe-model",
+    "--describe-url",
     "--classify-galleries",
     "--check-index",
     "--metrics",
@@ -111,7 +114,7 @@ pub const FLAGS: &[&str] = &[
 ];
 
 /// What `grain-serve` says of its flags when given one it does not take.
-pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>] [--bunny-stream-api <https://api>] [--arachnid-url <https://host>] [--labelers <did>[=<value>+...][,...]] [--clip-wait-ms <n>]
+pub const USAGE: &str = "usage: grain-serve [--listen <addr>] [--index <file>] [--public-url <https://host>] [--jetstream <wss://host>] [--backfill <https://directory>[,...]] [--backfill-mirror <https://mirror>] [--backfill-skip <host>[,...]] [--backfill-concurrency <n>] [--cdn <https://imgproxy>] [--group-pictures <https://host>] [--groups-url <https://host>] [--site-url <https://host>] [--connect-url <https://host>] [--cdn-warm <n>] [--bunny-api <https://api>] [--bsky-appview <https://appview>] [--apns-key-id <id>] [--apns-team-id <id>] [--apns-topic <bundle id>] [--apns-url <https://apns>] [--fcm-project-id <id>] [--clef-model <model>] [--clef-url <url>] [--describe-model <model>] [--describe-url <url>] [--classify-galleries <n>] [--check-index <file>] [--metrics <addr>] [--group-host-url <https://host>] [--group-host-did <did>] [--founder-age-days <n>] [--hud-url <http://host>] [--hud-did <did>] [--bunny-stream-api <https://api>] [--arachnid-url <https://host>] [--labelers <did>[=<value>+...][,...]] [--clip-wait-ms <n>]
 environment: GRAIN_ADMIN_DIDS, GRAIN_MODERATION_DID, GRAIN_CDN_KEY, GRAIN_CDN_SALT, BUNNY_API_KEY, BUNNY_STREAM_LIBRARY, BUNNY_STREAM_KEY, BUNNY_STREAM_CDN, BUNNY_STREAM_TOKEN_KEY, BUNNY_STREAM_WEBHOOK_SECRET, GRAIN_APNS_KEY_FILE, GRAIN_FCM_KEY_FILE, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_TOKEN, ARACHNID_SHIELD_USERNAME, ARACHNID_SHIELD_PASSWORD, GRAIN_AUTO_HIDE_REPORTS, GRAIN_AUTO_HIDE_HOURS, GRAIN_AUTO_ESTABLISHED_DAYS, GRAIN_AUTO_REPEAT_LABELS, GRAIN_AUTO_REPEAT_DAYS, GRAIN_AUTO_SURE_EXPLICIT, GRAIN_AUTO_SURE_SEXUAL, RUST_LOG";
 
 /// What the server is set to do, from its flags ([`FLAGS`]) and, for
@@ -186,6 +189,11 @@ pub struct Settings {
     /// Clef, for the classifiers to ask. None asks no model, and only
     /// bridged accounts' posts are labeled.
     pub clef: Option<classify::clef::Config>,
+    /// `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` from the
+    /// environment, Clef's, and `--describe-*`
+    /// ([`describe::Config::given`]): the vision model that writes photos'
+    /// alt text ([`describe`]). None describes none.
+    pub describe: Option<describe::Config>,
     /// `--classify-galleries`: how many galleries from before it started,
     /// the newest first, the gallery classifiers score as it starts
     /// ([`classify::Classify::sweep`]). None scores none.
@@ -294,6 +302,7 @@ impl Settings {
             moderation: get("GRAIN_MODERATION_DID"),
             push: push::Config::given(given),
             clef: classify::clef::Config::given(given),
+            describe: describe::Config::given(given),
             classify_galleries: match get("--classify-galleries") {
                 Some(n) => Some(
                     n.parse()
@@ -584,6 +593,10 @@ impl Settings {
             clips: Arc::new(clips),
             automatic: self.automatic,
             clip_wait: self.clip_wait.unwrap_or(clip::WAIT),
+            describe: self
+                .describe
+                .clone()
+                .map(|c| Arc::new(describe::Describer::new(c))),
         })
     }
 }
@@ -630,6 +643,9 @@ pub struct App {
     /// How long `refreshRecords` waits for the clips of the stories it is
     /// told of to be checked, from when it is called ([`sync`]).
     pub clip_wait: std::time::Duration,
+    /// The model that writes photos' alt text, and how often each account
+    /// asked it, if it has one ([`describe`]).
+    pub describe: Option<Arc<describe::Describer>>,
 }
 
 impl App {
@@ -654,6 +670,7 @@ impl App {
             clips: Default::default(),
             automatic: automatic::Rules::default(),
             clip_wait: clip::WAIT,
+            describe: None,
         }
     }
 }
@@ -764,6 +781,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route(
             &format!("/xrpc/{}", read::wrapped::SHARE),
             post(read::wrapped::share_year_in_review),
+        )
+        .route(
+            &format!("/xrpc/{}", describe::DESCRIBE),
+            post(describe::describe_photo),
         )
         .route(
             &format!("/xrpc/{}", accounts::DELETE_ACCOUNT),

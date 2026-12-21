@@ -61,6 +61,7 @@ async fn caller(extra: &[(&str, &str)]) -> Caller {
         clips: Default::default(),
         automatic: Default::default(),
         clip_wait: grain_serve::clip::WAIT,
+        describe: None,
     })
     .await;
     let account = net::account().await;

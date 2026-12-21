@@ -192,6 +192,7 @@
             "social.grain.sync.refreshRecords",
             "social.grain.unspecced.deleteAccount",
             "social.grain.unspecced.deleteGallery",
+            "social.grain.unspecced.describePhoto",
             "social.grain.unspecced.getActorFavorites",
             "social.grain.unspecced.getActorProfile",
             "social.grain.unspecced.getBlocks",

@@ -8983,5 +8983,21 @@
       "op": "remove"
     },
     "status": 200
+  },
+  {
+    "answer": {
+      "error": "MethodNotImplemented",
+      "message": "this server describes no photos"
+    },
+    "as": "app",
+    "call": "POST /xrpc/social.grain.unspecced.describePhoto",
+    "from": "next: the wand beside a photo's alt text in New gallery, the world asking no model (views/grain-feed.json)",
+    "input": {
+      "image": {
+        "$bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q=="
+      },
+      "lang": "en"
+    },
+    "status": 501
   }
 ]
