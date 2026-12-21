@@ -1,6 +1,6 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.55.0/schemas/json/app.json",
-	"hud": ">=0.56.0-main.20261221015925.d9a258ed9b46",
+	"hud": ">=0.56.0-main.20261221030545.3644bbbba59d",
 	"domain": "grain.social",
 	"name": "Grain",
 	"images": {
