@@ -85,9 +85,14 @@ edits one (the maker, Make a zine, Edit zine) and the covers on a profile.
   (`getProfile`) has its latest 20 covers as `zines`, less any labelled, and a
   story's link may name a zine as it does a gallery.
 - HUD draws one (`Zine`) and makes one (`ZineMaker`), shuffle, styles and
-  sharing to a story among it (HUD's `web/renderer/src/tree/zine/`).
+  sharing among it (HUD's `web/renderer/src/tree/zine/`): to a story, its
+  cover drawn into the story's picture; to Bluesky, a post of its title over
+  its link with the cover and first three spreads as its four pictures; and
+  as a PDF, a page a sheet, drawn in the browser.
 - The screens, behind the flag: the covers on a profile (`grain-app.json`), a
-  zine to read, share and delete (`grain-zine.json`), and "Make a zine" in
+  zine to read, download as a PDF, share and delete (`grain-zine.json`;
+  anyone downloads it, its author alone shares it to a story or Bluesky),
+  and "Make a zine" in
   one's own gallery's menu, opening the maker at
   `/profile/{actor}/gallery/{rkey}/zine`. That screen is `grain-zines.json`,
   `getZines`' view: at a gallery it makes a zine of it, and at none it lists

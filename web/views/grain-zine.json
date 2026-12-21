@@ -5,7 +5,7 @@
 	"app": "Grain",
 	"measure": "wide",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "One Grain zine, photos laid out as a small magazine: its pages, who made it, and for them, sharing and editing it (params: { zine: its at-uri }); at edit, the maker with it",
+	"description": "One Grain zine, photos laid out as a small magazine: its pages, who made it, and for them, sharing, saving and editing it (params: { zine: its at-uri }); at edit, the maker with it",
 	"records": [
 		{
 			"collection": "social.grain.zine",
@@ -284,7 +284,28 @@
 													"$now": true
 												}
 											}
-										}
+										},
+										"post": {
+											"collection": "app.bsky.feed.post",
+											"record": {
+												"createdAt": {
+													"$now": true
+												}
+											}
+										},
+										"link": {
+											"$join": [
+												"https://grain.social/profile/",
+												{
+													"$": ["response.zine.creator.handle", "response.zine.creator.did"]
+												},
+												"/zine/",
+												{
+													"$rkey": "response.zine.uri"
+												}
+											]
+										},
+										"pdf": true
 									}
 								}
 							]
