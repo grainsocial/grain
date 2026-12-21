@@ -357,9 +357,55 @@
 									},
 									"children": [
 										{
-											"component": "Use",
+											"component": "ZineMaker",
 											"props": {
-												"part": "#maker"
+												"groups": {
+													"$": "joins.galleries.items"
+												},
+												"of": "items",
+												"group": {
+													"$": "title"
+												},
+												"time": {
+													"$": "createdAt"
+												},
+												"src": {
+													"$": "fullsize"
+												},
+												"srcset": [
+													{
+														"src": {
+															"$": "small"
+														},
+														"width": 640
+													},
+													{
+														"src": {
+															"$": "thumb"
+														},
+														"width": 1000
+													},
+													{
+														"src": {
+															"$": "fullsize"
+														},
+														"width": 2000
+													}
+												],
+												"alt": {
+													"$": "alt"
+												},
+												"aspectRatio": {
+													"$": "aspectRatio"
+												},
+												"create": {
+													"collection": "social.grain.zine",
+													"record": {
+														"createdAt": {
+															"$now": true
+														}
+													}
+												}
 											}
 										}
 									]
@@ -429,7 +475,7 @@
 	},
 	"parts": {
 		"maker": {
-			"description": "The maker at edit: for the zine's author, and on a page more of its galleries, which HUD draws over no response",
+			"description": "The maker at edit, for the zine's author. A page more of its galleries, which HUD draws over no response, is drawn by the maker beside it, with no edit: an edit bound to no zine draws nothing",
 			"layout": {
 				"component": "ZineMaker",
 				"props": {
