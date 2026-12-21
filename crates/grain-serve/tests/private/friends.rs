@@ -229,9 +229,14 @@ async fn a_list_is_its_accounts_alone_and_its_stories_show_to_those_on_it() {
     let counts = |a: &Value| (a["storyCount"].as_i64(), a["unviewedCount"].as_i64());
     assert_eq!(counts(&theirs), (Some(2), Some(2)));
     assert_eq!(theirs["closeFriends"], true, "{theirs}");
+    // Her face says the same, wherever it is drawn.
+    let face = json!({ "count": 2, "unviewedCount": 2, "closeFriends": true });
+    assert_eq!(theirs["profile"]["stories"], face);
     let hers = author(&w, Some(&carol), &alice).await.expect("alice");
     assert_eq!(hers["storyCount"], 1);
     assert!(hers.get("closeFriends").is_none(), "{hers}");
+    let face = json!({ "count": 1, "unviewedCount": 1 });
+    assert_eq!(hers["profile"]["stories"], face);
     let anyone = author(&w, None, &alice).await.expect("alice");
     assert!(anyone.get("closeFriends").is_none(), "{anyone}");
     // On her list but not following her, dave has her in no tray, though
@@ -239,6 +244,10 @@ async fn a_list_is_its_accounts_alone_and_its_stories_show_to_those_on_it() {
     w.index.delete(&daves).unwrap();
     assert!(author(&w, Some(&dave), &alice).await.is_none());
     assert_eq!(stories(&w, Some(&dave), &alice).await, both);
+    // And her face rings to him all the same, out of his tray.
+    let face = view(&w, &dave, &mid).await["creator"]["stories"].clone();
+    assert_eq!(face["count"], 2, "{face}");
+    assert_eq!(face["closeFriends"], true, "{face}");
     follow(&w, &dave, &alice).await;
     assert!(author(&w, Some(&dave), &alice).await.is_some());
     let (status, out) = w.post(&bob, MARK, json!({"stories": [mid]})).await;

@@ -12,7 +12,7 @@ use super::moderation::{
     unmuted, unpending,
 };
 use super::views::{STORY_MICROS, ago, put};
-use super::{Params, Reader, page};
+use super::{Params, Reader, list, page};
 use crate::index::Row;
 use crate::index::records::Story;
 use crate::index::stories::{STORY, space_story};
@@ -20,6 +20,7 @@ use crate::private::Kind;
 use crate::xrpc::Failure;
 use rusqlite::{ToSql, params};
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 
 /// What leaves a story `s` out of a list: its author not shown, or a
 /// label that hides, whether from grain's labeler or its author.
@@ -315,19 +316,17 @@ fn in_tray(account: &str, viewer: &str) -> String {
     )
 }
 
-/// Each account in the tray of the viewer `?2` ([`in_tray`]) with stories
-/// since `?1` that a list shows them, the latest first: how many, the
-/// latest, and of those the viewer watched, the latest, and how many they
-/// did not.
-pub fn authors_sql() -> String {
+/// Of the accounts `among` holds, each with stories since `?1` that a
+/// list shows the viewer `?2`: how many, the latest, and of those the
+/// viewer watched, the latest, and how many they did not.
+fn public_authors(among: &str) -> String {
     format!(
         "SELECT s.did, count(*), max(s.created_at) AS latest,
                 max(CASE WHEN v.subject IS NOT NULL THEN s.created_at END),
                 sum(CASE WHEN v.subject IS NULL THEN 1 ELSE 0 END)
          FROM story s LEFT JOIN story_view v ON v.did = ?2 AND v.subject = s.uri
-         WHERE s.created_at > ?1 AND {} AND {} AND {} AND {} AND {} AND {}
-         GROUP BY s.did ORDER BY latest DESC, s.did",
-        in_tray("s.did", "?2"),
+         WHERE s.created_at > ?1 AND {among} AND {} AND {} AND {} AND {} AND {}
+         GROUP BY s.did",
         listed(),
         unblocked("s.did", "?2"),
         unmuted("s.did", "?2"),
@@ -336,26 +335,52 @@ pub fn authors_sql() -> String {
     )
 }
 
+/// Each account in the tray of the viewer `?2` ([`in_tray`]) with stories
+/// since `?1` that a list shows them, the latest first, as
+/// [`public_authors`] counts them.
+pub fn authors_sql() -> String {
+    format!(
+        "{} ORDER BY latest DESC, s.did",
+        public_authors(&in_tray("s.did", "?2"))
+    )
+}
+
+/// Each of the accounts `?3` with stories since `?1` that a list shows
+/// the viewer `?2`, as [`public_authors`] counts them.
+pub fn live_sql() -> String {
+    public_authors("s.did IN (SELECT value FROM json_each(?3))")
+}
+
 /// The stories since `?1` in the spaces of `kind` the viewer `?2` sees,
-/// of accounts in their tray ([`in_tray`]) that they did not mute: each
-/// one's account, when it was made, and whether the viewer watched it. So
-/// no one gets into a stranger's tray by naming them a close friend.
-pub fn private_authors_sql(kind: Kind) -> String {
+/// of the accounts `among` holds that they did not mute: each one's
+/// account, when it was made, and whether the viewer watched it.
+fn spaced_authors(kind: Kind, among: &str) -> String {
     format!(
         "SELECT r.account, r.created_at, v.subject IS NOT NULL
          FROM {t}_member m
          JOIN {t}_record r ON r.account = m.account AND r.did = m.account
            AND r.collection = '{STORY}' AND r.created_at > ?1
          LEFT JOIN story_view v ON v.did = ?2 AND v.subject = {}
-         WHERE m.did = ?2 AND {} AND {} AND {} AND {} AND {}",
+         WHERE m.did = ?2 AND {among} AND {} AND {} AND {} AND {}",
         kind.record_uri("r"),
-        in_tray("m.account", "?2"),
         kind.sees("m.account", "?2"),
         kind.shown("r"),
         unmuted("m.account", "?2"),
         private_listed(kind, "?2"),
         t = kind.name(),
     )
+}
+
+/// [`spaced_authors`] of the accounts in the viewer's tray
+/// ([`in_tray`]). So no one gets into a stranger's tray by naming them a
+/// close friend.
+pub fn private_authors_sql(kind: Kind) -> String {
+    spaced_authors(kind, &in_tray("m.account", "?2"))
+}
+
+/// [`spaced_authors`] of the accounts `?3`.
+pub fn private_live_sql(kind: Kind) -> String {
+    spaced_authors(kind, "m.account IN (SELECT value FROM json_each(?3))")
 }
 
 /// `public`'s authors with the stories in spaces of `spaced` counted in:
@@ -424,9 +449,44 @@ pub fn get_authors(r: &Reader, _: &Params) -> Result<Value, Failure> {
     Ok(json!({ "authors": authors }))
 }
 
+impl Reader<'_> {
+    /// The `stories` of each of `dids` with any up now that the viewer
+    /// sees, as a `profileView` carries them: how many, and as
+    /// [`get_authors`] counts them for the viewer, how many they have not
+    /// watched and whether its ring is its close friends'.
+    pub fn live_stories(&self, dids: &[&str]) -> rusqlite::Result<HashMap<String, Value>> {
+        if dids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let (since, among) = (ago(STORY_MICROS), list(dids));
+        let bound = params![since, self.viewer, among];
+        let public: Vec<Author> = self.all(&live_sql(), bound)?;
+        let seen = |kind: Kind| self.all::<Spaced>(&private_live_sql(kind), bound);
+        let (private, friends) = (seen(Kind::Private)?, seen(Kind::CloseFriends)?);
+        let rows = with_spaced(with_spaced(public, &private), &friends);
+        let each = rows.iter().map(|row| {
+            let mut stories = json!({ "count": row.1 });
+            if self.viewer.is_some() {
+                stories["unviewedCount"] = row.4.into();
+            }
+            if ringed(row, &friends) {
+                stories["closeFriends"] = true.into();
+            }
+            (row.0.clone(), stories)
+        });
+        Ok(each.collect())
+    }
+}
+
 #[cfg(test)]
 pub fn queries() -> Vec<String> {
-    let mut queries = vec![stories_sql(), story_sql(), authors_sql(), archive_sql()];
+    let mut queries = vec![
+        stories_sql(),
+        story_sql(),
+        authors_sql(),
+        live_sql(),
+        archive_sql(),
+    ];
     for kind in Kind::ALL {
         queries.extend([
             private_stories_sql(kind),
@@ -434,6 +494,7 @@ pub fn queries() -> Vec<String> {
             private_clip_sql(kind),
             private_archive_sql(kind),
             private_authors_sql(kind),
+            private_live_sql(kind),
             crate::index::stories::private_viewed_sql(kind),
         ]);
     }

@@ -2794,19 +2794,60 @@
 																			},
 																			"children": [
 																				{
-																					"component": "Image",
+																					"component": "Stack",
 																					"props": {
-																						"src": {
-																							"$": ["creator.avatarThumb", "creator.avatar"]
-																						},
-																						"alt": {
-																							"$": "creator.handle"
-																						},
-																						"size": "face",
-																						"href": {
-																							"$": "creator.did"
+																						"when": "creator.stories.unviewedCount"
+																					},
+																					"children": [
+																						{
+																							"component": "Image",
+																							"props": {
+																								"src": {
+																									"$": ["creator.avatarThumb", "creator.avatar"]
+																								},
+																								"alt": {
+																									"$": "creator.handle"
+																								},
+																								"size": "face",
+																								"ring": "creator.stories.unviewedCount",
+																								"ringFriends": "creator.stories.closeFriends",
+																								"href": {
+																									"$": "creator.did"
+																								},
+																								"?open": {
+																									"query": "social.grain.story.getStories",
+																									"params": {
+																										"actor": {
+																											"$": "creator.did"
+																										}
+																									}
+																								}
+																							}
 																						}
-																					}
+																					]
+																				},
+																				{
+																					"component": "Stack",
+																					"props": {
+																						"unless": "creator.stories.unviewedCount"
+																					},
+																					"children": [
+																						{
+																							"component": "Image",
+																							"props": {
+																								"src": {
+																									"$": ["creator.avatarThumb", "creator.avatar"]
+																								},
+																								"alt": {
+																									"$": "creator.handle"
+																								},
+																								"size": "face",
+																								"href": {
+																									"$": "creator.did"
+																								}
+																							}
+																						}
+																					]
 																				},
 																				{
 																					"component": "Stack",

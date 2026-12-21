@@ -97,7 +97,10 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -216,7 +219,10 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1
+            }
           },
           "favCount": 1,
           "indexedAt": "{recent}",
@@ -267,7 +273,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -310,7 +319,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -353,7 +365,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -401,7 +416,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -476,7 +494,10 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -595,7 +616,10 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1
+            }
           },
           "favCount": 1,
           "indexedAt": "{recent}",
@@ -646,7 +670,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -689,7 +716,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -732,7 +762,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -780,7 +813,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -855,7 +891,10 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -974,7 +1013,10 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1
+            }
           },
           "favCount": 1,
           "indexedAt": "{recent}",
@@ -1025,7 +1067,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -1068,7 +1113,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -1111,7 +1159,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -1159,7 +1210,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -1235,7 +1289,10 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -1362,7 +1419,10 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -1481,7 +1541,10 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1
+            }
           },
           "favCount": 1,
           "indexedAt": "{recent}",
@@ -1532,7 +1595,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -1575,7 +1641,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -1618,7 +1687,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -1666,7 +1738,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -1773,7 +1848,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -1816,7 +1894,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -1859,7 +1940,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -1907,7 +1991,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -1984,7 +2071,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2027,7 +2117,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2070,7 +2163,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2118,7 +2214,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -2195,7 +2294,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2238,7 +2340,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2281,7 +2386,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2329,7 +2437,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -2415,7 +2526,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2458,7 +2572,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2501,7 +2618,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2549,7 +2669,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -2626,7 +2749,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2669,7 +2795,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2712,7 +2841,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2760,7 +2892,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -2837,7 +2972,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2880,7 +3018,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2923,7 +3064,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -2971,7 +3115,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -3049,7 +3196,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -3092,7 +3242,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -3135,7 +3288,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -3193,7 +3349,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -3270,7 +3429,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -3313,7 +3475,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -3356,7 +3521,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -3404,7 +3572,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -3486,7 +3657,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -3568,7 +3742,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -3645,7 +3822,10 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1
+            }
           },
           "favCount": 1,
           "indexedAt": "{recent}",
@@ -3711,7 +3891,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -3793,7 +3976,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -3883,7 +4069,10 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -3964,7 +4153,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -4039,7 +4231,10 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -4120,7 +4315,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -4195,7 +4393,10 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -4276,7 +4477,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -4358,7 +4562,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -4550,7 +4757,10 @@
           "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
           "did": "did:plc:alice",
           "displayName": "Alice",
-          "handle": "alice.test"
+          "handle": "alice.test",
+          "stories": {
+            "count": 2
+          }
         },
         "description": "a #Fog morning",
         "favCount": 2,
@@ -4630,7 +4840,10 @@
           "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
           "did": "did:plc:alice",
           "displayName": "Alice",
-          "handle": "alice.test"
+          "handle": "alice.test",
+          "stories": {
+            "count": 2
+          }
         },
         "description": "a #Fog morning",
         "favCount": 2,
@@ -4753,7 +4966,10 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1
+            }
           },
           "cid": "bafyreicmjckn7uubqq42jddbs3zw4reb4ds2lbffrxe3x7d6whnwbqcqhu",
           "createdAt": "{recent}",
@@ -4820,7 +5036,10 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1
+            }
           },
           "cid": "bafyreicmjckn7uubqq42jddbs3zw4reb4ds2lbffrxe3x7d6whnwbqcqhu",
           "createdAt": "{recent}",
@@ -4877,7 +5096,10 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1
+            }
           },
           "cid": "bafyreicmjckn7uubqq42jddbs3zw4reb4ds2lbffrxe3x7d6whnwbqcqhu",
           "createdAt": "{recent}",
@@ -4931,7 +5153,10 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1
+            }
           },
           "storyCount": 1
         },
@@ -4943,7 +5168,10 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1
+            }
           },
           "storyCount": 1
         },
@@ -4955,7 +5183,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "storyCount": 2
         }
@@ -4983,7 +5214,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "expired": false,
           "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
@@ -5009,7 +5243,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "expired": false,
           "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
@@ -5039,7 +5276,10 @@
           "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
           "did": "did:plc:alice",
           "displayName": "Alice",
-          "handle": "alice.test"
+          "handle": "alice.test",
+          "stories": {
+            "count": 2
+          }
         },
         "expired": false,
         "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
@@ -5073,7 +5313,10 @@
           "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
           "did": "did:plc:alice",
           "displayName": "Alice",
-          "handle": "alice.test"
+          "handle": "alice.test",
+          "stories": {
+            "count": 2
+          }
         },
         "expired": false,
         "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
@@ -5108,7 +5351,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "expired": false,
           "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
@@ -5129,7 +5375,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "expired": false,
           "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
@@ -5494,7 +5743,10 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -5724,7 +5976,11 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -5805,7 +6061,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -5875,7 +6135,11 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           "favCount": 1,
           "indexedAt": "{recent}",
@@ -5972,7 +6236,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -6015,7 +6283,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -6058,7 +6330,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -6162,6 +6438,10 @@
             "did": "did:plc:bob",
             "displayName": "Bob",
             "handle": "bob.test",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            },
             "viewer": {}
           },
           "createdAt": "{recent}",
@@ -6178,6 +6458,10 @@
             "did": "did:plc:alice",
             "displayName": "Alice",
             "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            },
             "viewer": {
               "following": "at://{viewer}/social.grain.graph.follow/w1"
             }
@@ -6206,6 +6490,10 @@
             "did": "did:plc:alice",
             "displayName": "Alice",
             "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            },
             "viewer": {
               "following": "at://{viewer}/social.grain.graph.follow/w1"
             }
@@ -6261,6 +6549,10 @@
             "did": "did:plc:bob",
             "displayName": "Bob",
             "handle": "bob.test",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            },
             "viewer": {}
           },
           "createdAt": "{recent}",
@@ -6277,6 +6569,10 @@
             "did": "did:plc:alice",
             "displayName": "Alice",
             "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            },
             "viewer": {
               "following": "at://{viewer}/social.grain.graph.follow/w1"
             }
@@ -6305,7 +6601,11 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -6424,7 +6724,11 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           "favCount": 1,
           "indexedAt": "{recent}",
@@ -6478,7 +6782,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -6521,7 +6829,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -6564,7 +6876,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -6612,7 +6928,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -6690,7 +7010,11 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -6766,7 +7090,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -6809,7 +7137,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -6852,7 +7184,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "favCount": 0,
           "indexedAt": "{recent}",
@@ -6900,7 +7236,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -6987,7 +7327,11 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           "description": "boats at #dawn",
           "favCount": 0,
@@ -7142,7 +7486,11 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           "description": "a #Fog morning",
           "favCount": 2,
@@ -7212,7 +7560,11 @@
             "cid": "bafyreic3hgefyhb56mnihfxegdaw2gklbo66b5g4up74uhvvcqrdsyxiwm",
             "did": "did:plc:bob",
             "displayName": "Bob",
-            "handle": "bob.test"
+            "handle": "bob.test",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           "favCount": 1,
           "indexedAt": "{recent}",
@@ -7278,7 +7630,11 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           "expired": false,
           "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/{viewer}/bafkreichg4k2smxhjsgylcfsyu2yp4ln3pnv5sdkbnk5auqhxmenqgg7cq@jpeg",
@@ -7307,7 +7663,11 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           "expired": false,
           "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/{viewer}/bafkreichg4k2smxhjsgylcfsyu2yp4ln3pnv5sdkbnk5auqhxmenqgg7cq@jpeg",
@@ -7810,7 +8170,11 @@
         "cid": "{cid}",
         "did": "{viewer}",
         "displayName": "Viewer",
-        "handle": "{viewer.handle}"
+        "handle": "{viewer.handle}",
+        "stories": {
+          "count": 1,
+          "unviewedCount": 1
+        }
       },
       "card": "{site}/og/profile/{viewer}/wrapped/2025",
       "counts": "0 photos in 0 galleries.",
@@ -7887,7 +8251,10 @@
         "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
         "did": "did:plc:alice",
         "displayName": "Alice",
-        "handle": "alice.test"
+        "handle": "alice.test",
+        "stories": {
+          "count": 2
+        }
       },
       "card": "{site}/og/profile/did:plc:alice/wrapped/2025",
       "counts": "0 photos in 0 galleries.",
@@ -7953,7 +8320,11 @@
               "cid": "{cid}",
               "did": "{viewer}",
               "displayName": "Viewer",
-              "handle": "{viewer.handle}"
+              "handle": "{viewer.handle}",
+              "stories": {
+                "count": 1,
+                "unviewedCount": 1
+              }
             },
             {
               "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
@@ -7982,13 +8353,21 @@
               "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
               "did": "did:plc:alice",
               "displayName": "Alice",
-              "handle": "alice.test"
+              "handle": "alice.test",
+              "stories": {
+                "count": 2,
+                "unviewedCount": 2
+              }
             },
             {
               "cid": "{cid}",
               "did": "{viewer}",
               "displayName": "Viewer",
-              "handle": "{viewer.handle}"
+              "handle": "{viewer.handle}",
+              "stories": {
+                "count": 1,
+                "unviewedCount": 1
+              }
             }
           ],
           "unreadCount": 2
@@ -8018,13 +8397,21 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           {
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           }
         ],
         "unreadCount": 2
@@ -8112,13 +8499,21 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           {
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           }
         ],
         "unreadCount": 0
@@ -8158,7 +8553,11 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           {
             "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
@@ -8194,7 +8593,11 @@
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           },
           {
             "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",
@@ -8241,13 +8644,21 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           {
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           }
         ],
         "muted": true,
@@ -8280,13 +8691,21 @@
             "cid": "bafyreicdke3gu54nskueddnrso4mv2j4a6q5clr7oxmzuvo7y3yopmr36m",
             "did": "did:plc:alice",
             "displayName": "Alice",
-            "handle": "alice.test"
+            "handle": "alice.test",
+            "stories": {
+              "count": 2,
+              "unviewedCount": 2
+            }
           },
           {
             "cid": "{cid}",
             "did": "{viewer}",
             "displayName": "Viewer",
-            "handle": "{viewer.handle}"
+            "handle": "{viewer.handle}",
+            "stories": {
+              "count": 1,
+              "unviewedCount": 1
+            }
           }
         ],
         "unreadCount": 0
@@ -8329,7 +8748,11 @@
               "cid": "{cid}",
               "did": "{viewer}",
               "displayName": "Viewer",
-              "handle": "{viewer.handle}"
+              "handle": "{viewer.handle}",
+              "stories": {
+                "count": 1,
+                "unviewedCount": 1
+              }
             },
             {
               "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:carol/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy@jpeg",

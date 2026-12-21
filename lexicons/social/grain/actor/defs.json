@@ -37,6 +37,28 @@
           "type": "ref",
           "ref": "#viewerState",
           "description": "The viewer's relationship with the account, where a list says it: of social.grain.notification.listNotifications' authors, following and followRequested."
+        },
+        "stories": {
+          "type": "ref",
+          "ref": "#liveStories",
+          "description": "The account's stories up now, of the last 24 hours, that the requesting account sees. Absent where it has none."
+        }
+      }
+    },
+    "liveStories": {
+      "type": "object",
+      "description": "How many stories an account has up now, as social.grain.story.getAuthors counts them.",
+      "required": ["count"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 1, "description": "How many stories it has up." },
+        "unviewedCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many of them the requesting account has not watched. Only present for an authenticated viewer."
+        },
+        "closeFriends": {
+          "type": "boolean",
+          "description": "True where its ring is drawn as close friends', as a storyAuthor's closeFriends says. Only present when true."
         }
       }
     },

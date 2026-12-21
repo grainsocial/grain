@@ -144,16 +144,54 @@
 									},
 									"children": [
 										{
-											"component": "Image",
+											"component": "Stack",
 											"props": {
-												"src": {
-													"$": ["avatarThumb", "avatar"]
-												},
-												"alt": {
-													"$": "handle"
-												},
-												"size": "face"
-											}
+												"when": "stories.unviewedCount"
+											},
+											"children": [
+												{
+													"component": "Image",
+													"props": {
+														"src": {
+															"$": ["avatarThumb", "avatar"]
+														},
+														"alt": {
+															"$": "handle"
+														},
+														"size": "face",
+														"ring": "stories.unviewedCount",
+														"ringFriends": "stories.closeFriends",
+														"?open": {
+															"query": "social.grain.story.getStories",
+															"params": {
+																"actor": {
+																	"$": "did"
+																}
+															}
+														}
+													}
+												}
+											]
+										},
+										{
+											"component": "Stack",
+											"props": {
+												"unless": "stories.unviewedCount"
+											},
+											"children": [
+												{
+													"component": "Image",
+													"props": {
+														"src": {
+															"$": ["avatarThumb", "avatar"]
+														},
+														"alt": {
+															"$": "handle"
+														},
+														"size": "face"
+													}
+												}
+											]
 										}
 									]
 								},

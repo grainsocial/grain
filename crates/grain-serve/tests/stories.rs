@@ -178,6 +178,9 @@ async fn what_the_viewer_watched_follows_them() {
 
     let (_, body) = w.get_as(AUTHORS).await;
     assert_eq!(body["authors"][0]["unviewedCount"], 2);
+    // An author's every profileView says so too, as their face rings.
+    let both = json!({ "count": 2, "unviewedCount": 2 });
+    assert_eq!(body["authors"][0]["profile"]["stories"], both);
 
     let marked = json!({ "stories": [first, first, gone] });
     let (status, said) = w.post_as(MARK, &marked).await;
@@ -189,6 +192,8 @@ async fn what_the_viewer_watched_follows_them() {
     assert_eq!(body["stories"][0]["viewer"], json!({ "viewed": true }));
     assert_eq!(body["stories"][1]["uri"], second.as_str());
     assert!(body["stories"][1].get("viewer").is_none());
+    let left = json!({ "count": 2, "unviewedCount": 1 });
+    assert_eq!(body["stories"][0]["creator"]["stories"], left);
     let (_, body) = w.get_as(&format!("{ARCHIVE}?actor={ALICE}")).await;
     assert_eq!(body["stories"][1]["viewer"], json!({ "viewed": true }));
     let (_, body) = w.get_as(AUTHORS).await;
@@ -196,6 +201,16 @@ async fn what_the_viewer_watched_follows_them() {
     // Not anyone else's: asked by no one, nothing is watched.
     let (_, body) = w.served.get(&format!("{STORIES}?actor={ALICE}")).await;
     assert!(body["stories"][0].get("viewer").is_none());
+    let anyone = json!({ "count": 2 });
+    assert_eq!(body["stories"][0]["creator"]["stories"], anyone);
+    // A face rings beyond the tray: bob, whom the viewer does not follow,
+    // is not in it, but his face says what he has up.
+    w.story(BOB, "b1", 30);
+    let (_, body) = w.get_as(AUTHORS).await;
+    assert_eq!(body["authors"].as_array().unwrap().len(), 1);
+    let (_, body) = w.get_as(&format!("{STORIES}?actor={BOB}")).await;
+    let his = json!({ "count": 1, "unviewedCount": 1 });
+    assert_eq!(body["stories"][0]["creator"]["stories"], his);
     let views: i64 = w.index.read(|db| {
         db.query_row(
             "SELECT count(*) FROM story_view -- scans: story_view, a test's own",
