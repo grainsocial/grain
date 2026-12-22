@@ -44,8 +44,17 @@ pub enum Item {
         size: f32,
         color: String,
         vertical: bool,
+        /// A letter under a letter, each upright, on a line 1.1 times its
+        /// size, as HUD's `Sheet.svelte` stacks them.
+        upright: bool,
+        /// A tab of paper behind them, as `#rrggbb`.
+        background: Option<String>,
+        shadow: bool,
     },
 }
+
+/// How tall a stacked letter's line is, in its size.
+const STACKED: f32 = 1.1;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Photo {
@@ -164,6 +173,9 @@ impl Cover {
                 size: number(&item["size"])?,
                 color: hex(&item["color"]).unwrap_or_else(|| "#000000".into()),
                 vertical: item["vertical"] == true,
+                upright: item["upright"] == true,
+                background: hex(&item["background"]),
+                shadow: item["shadow"] == true,
             }),
             _ => None,
         });
@@ -242,6 +254,9 @@ impl Cover {
                     size,
                     color,
                     vertical,
+                    upright,
+                    background,
+                    shadow,
                 } => {
                     let size = size / 10_000.0 * w;
                     let mut place =
@@ -250,14 +265,55 @@ impl Cover {
                         write!(place, " translate({size} 0) rotate(90)").unwrap();
                     }
                     let style = Style {
-                        spacing: self.lettering.spacing * size,
+                        spacing: if *upright {
+                            0.0
+                        } else {
+                            self.lettering.spacing * size
+                        },
                         ..Style::new(self.lettering.font, size, color)
                     };
                     // A line box of its own size, its words in the middle,
                     // as the page sets them (`line-height: 1`).
                     let (ascent, height) = style.line();
                     svg.raw(&format!(r#"<g transform="{place}">"#));
-                    svg.text(text, style, (0.0, (size - height) / 2.0 + ascent), 0.0);
+                    if let Some(tab) = background {
+                        // The tab, its padding as the page's: the words set in
+                        // from its corner.
+                        svg.raw(&format!(
+                            r#"<rect width="{}" height="{}" fill="{tab}"/><g transform="translate({} {})">"#,
+                            style.measure(text) + 0.6 * size,
+                            1.1 * size,
+                            0.3 * size,
+                            0.08 * size
+                        ));
+                    }
+                    if *shadow {
+                        // A soft shadow, as the page's `text-shadow` is.
+                        svg.raw(&format!(
+                            r##"<filter id="words{i}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="{}" stdDeviation="{}" flood-color="#000000" flood-opacity="0.6"/></filter><g filter="url(#words{i})">"##,
+                            0.03 * size,
+                            0.07 * size
+                        ));
+                    }
+                    if *upright {
+                        for (n, letter) in text.chars().enumerate() {
+                            let middle = (n as f32 + 0.5) * STACKED * size;
+                            svg.text(
+                                &letter.to_string(),
+                                style,
+                                (size / 2.0, middle - height / 2.0 + ascent),
+                                0.5,
+                            );
+                        }
+                    } else {
+                        svg.text(text, style, (0.0, (size - height) / 2.0 + ascent), 0.0);
+                    }
+                    if *shadow {
+                        svg.raw("</g>");
+                    }
+                    if background.is_some() {
+                        svg.raw("</g>");
+                    }
                     svg.raw("</g>");
                 }
             }
@@ -358,6 +414,9 @@ mod tests {
                     size: 900.0,
                     color: "#000000".into(),
                     vertical: true,
+                    upright: false,
+                    background: None,
+                    shadow: false,
                 },
             ]
         );
@@ -367,6 +426,47 @@ mod tests {
         assert!(images.is_empty(), "a picture not fetched is not drawn");
         assert!(
             svg.contains("rotate(90)") && svg.contains(r#"font-family="Special Elite""#),
+            "{svg}"
+        );
+        assert!(!svg.contains("onload"), "{svg}");
+    }
+
+    /// Words stacked upright are a letter under a letter, each centred on
+    /// its column; a tab is drawn under its words and a shadow under them,
+    /// a tab's color only where it is `#rrggbb`.
+    #[test]
+    fn stacked_words_are_a_letter_under_a_letter() {
+        let sheet = json!({"paper": "#f58fb3", "items": [
+            {"$type": "social.grain.zine#words", "text": "FOG", "at": {"x": 400, "y": 400},
+             "size": 1000, "upright": true, "shadow": true},
+            {"$type": "social.grain.zine#words", "text": "Tab", "at": {"x": 800, "y": 7900},
+             "size": 600, "background": "#f4efe4"},
+            {"$type": "social.grain.zine#words", "text": "No", "at": {"x": 1, "y": 1},
+             "size": 600, "background": "red\" onload=\"x"},
+        ]});
+        let cover = Cover::read(&sheet, None, &HashMap::new());
+        assert!(matches!(
+            &cover.items[0],
+            Item::Words {
+                upright: true,
+                shadow: true,
+                ..
+            }
+        ));
+        assert!(matches!(
+            &cover.items[2],
+            Item::Words {
+                background: None,
+                ..
+            }
+        ));
+        let (svg, _) = cover.svg(&HashMap::new()).finish();
+        for letter in [">F<", ">O<", ">G<"] {
+            assert!(svg.contains(letter), "{letter} {svg}");
+        }
+        assert!(!svg.contains(">FOG<"), "{svg}");
+        assert!(
+            svg.contains(r##"fill="#f4efe4""##) && svg.contains("feDropShadow"),
             "{svg}"
         );
         assert!(!svg.contains("onload"), "{svg}");

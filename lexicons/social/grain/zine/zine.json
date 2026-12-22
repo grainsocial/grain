@@ -123,6 +123,19 @@
         "vertical": {
           "type": "boolean",
           "description": "Whether the words run down the sheet, turned a quarter clockwise."
+        },
+        "upright": {
+          "type": "boolean",
+          "description": "Whether the words' letters are stacked down the sheet, each upright, a letter under a letter, each on a line 1.1 times their size, centred on a column as wide as their size. A reader that does not know it sets them in a line."
+        },
+        "background": {
+          "type": "string",
+          "maxLength": 7,
+          "description": "A tab of paper behind the words, as #rrggbb: 0.3 of their size wider each side, 0.08 above and 0.02 below a line their size tall."
+        },
+        "shadow": {
+          "type": "boolean",
+          "description": "Whether a soft dark shadow is under the words, as words laid over a photo have."
         }
       }
     },
