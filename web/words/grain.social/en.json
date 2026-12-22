@@ -173,7 +173,7 @@
 		"text": "Requested",
 		"note": "A button that acts at once."
 	},
-	"app.groupActions.serverCantPostMembers.value": "Your server can't post to members-only groups yet.",
+	"app.groupActions.serverCantPostMembers.value": "Your server can't post to private groups yet.",
 	"app.groupActions.youreInvitedJoin.value": "You're invited to join",
 	"app.head.description": {
 		"text": "Photo galleries by {displayName} (@{handle}) on Grain.",
@@ -225,19 +225,19 @@
 		"text": "Continue to host",
 		"note": "The button that says yes to the question in the matching .confirm."
 	},
-	"app.makeGalleriesMembersOnly.answer.makeMembersOnly": "Make members-only",
+	"app.makeGalleriesMembersOnly.answer.makeMembersOnly": "Make private",
 	"app.makeGalleriesMembersOnly.confirm": {
-		"text": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Public galleries already in the group stay public.\n\nYou can make galleries public again any time. You'll approve this once at your group host.",
+		"text": "Make galleries private?\n\nNew galleries posted here are seen only by members. Public galleries already in the group stay public.\n\nYou can make galleries public again any time. You'll approve this once at your group host.",
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
-	"app.makeGalleriesMembersOnly.confirm.makeGalleriesMembersOnly": "Make galleries members-only?\n\nEvery gallery posted in the group, old and new, is then seen only by members. Public galleries added to the group from members' profiles stay public.\n\nYou can make galleries public again any time.",
-	"app.makeGalleriesMembersOnly.label": "Make galleries members-only",
+	"app.makeGalleriesMembersOnly.confirm.makeGalleriesMembersOnly": "Make galleries private?\n\nEvery gallery posted in the group, old and new, is then seen only by members. Public galleries added to the group from members' profiles stay public.\n\nYou can make galleries public again any time.",
+	"app.makeGalleriesMembersOnly.label": "Make galleries private",
 	"app.makeGalleriesPublic.answer": {
 		"text": "Make public",
 		"note": "The button that says yes to the question in the matching .confirm."
 	},
 	"app.makeGalleriesPublic.confirm": {
-		"text": "Make galleries public?\n\nEvery gallery already in the group, including those posted while it was members-only, becomes visible to anyone who can see the group. New galleries posted here are public to anyone who sees the group. Only members can post, favorite and comment.\n\nMaking galleries members-only again hides them all from non-members.",
+		"text": "Make galleries public?\n\nEvery gallery already in the group, including those posted while it was private, becomes visible to anyone who can see the group. New galleries posted here are public to anyone who sees the group. Only members can post, favorite and comment.\n\nMaking galleries private again hides them all from non-members.",
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"app.makeGalleriesPublic.label": "Make galleries public",
@@ -259,8 +259,8 @@
 		"note": "{displayName}: an account's or a group's display name, else its handle."
 	},
 	"app.membersOnly.title": {
-		"text": "Members only",
-		"note": "What an empty screen says."
+		"text": "Private",
+		"note": "What an empty screen says: a private group's galleries, to someone who isn't in it."
 	},
 	"app.messageButton.message.label": {
 		"text": "Message",
@@ -377,7 +377,7 @@
 		"text": "Stories",
 		"note": "A tab's name."
 	},
-	"app.text.value.galleries.members": "Members-only galleries",
+	"app.text.value.galleries.members": "Private galleries",
 	"app.text.value.galleries.public": "Public galleries",
 	"app.unmute.done": {
 		"text": "Unmuted",
@@ -1249,6 +1249,14 @@
 		"text": "Your followers",
 		"note": "A button opening a form, or a part of that form. One option of a form's choice. Where a private account posts by default."
 	},
+	"feed.newGallery.fields.to.options.group.about.members": {
+		"text": "Private",
+		"note": "Under a group's name in a new gallery's Post to: its members alone see what is posted there."
+	},
+	"feed.newGallery.fields.to.options.group.about.public": {
+		"text": "Public",
+		"note": "Under a group's name in a new gallery's Post to: everyone sees what is posted there."
+	},
 	"feed.newGallery.fields.to.options.group.reason": {
 		"text": "Public groups take public galleries: post to them while your account is public",
 		"note": "Why a public group can't be chosen while your account is private."
@@ -1258,8 +1266,8 @@
 		"note": "A button opening a form, or a part of that form. One option of a form's choice."
 	},
 	"feed.newGallery.fields.to.serverCantPostMembers": {
-		"text": "Your server can't post to members-only groups yet",
-		"note": "Beside a members-only group in the Post to list, greyed out: the account's server can't write there yet."
+		"text": "Your server can't post to private groups yet",
+		"note": "Beside a private group in the Post to list, greyed out: the account's server can't write there yet."
 	},
 	"feed.newGallery.label": {
 		"text": "New gallery",
@@ -1839,7 +1847,7 @@
 	"groups.image.alt": "A crowd of photographers in rows, each behind a camera, and one turned round to shoot you",
 	"groups.list.items.bringPeople.text": "Invite people from the group host, or share the group's page on Grain so they can join or ask to.",
 	"groups.list.items.bringPeople.title": "Bring people in",
-	"groups.list.items.connectGrain.text": "Open your group's page on Grain, press Connect Grain and approve it on the group host. Grain can then show the group's members and galleries. To keep them for members, choose Make galleries members-only from the page's ⋯ menu.",
+	"groups.list.items.connectGrain.text": "Open your group's page on Grain, press Connect Grain and approve it on the group host. Grain can then show the group's members and galleries. To keep them for members, choose Make galleries private from the page's ⋯ menu.",
 	"groups.list.items.connectGrain.title": "Connect Grain",
 	"groups.list.items.groupAccount.text": "Each group has its own handle and profile, like @riders.groups.grain.social. Nobody signs in to it: its admins run it from their own accounts.",
 	"groups.list.items.groupAccount.title": "A group is an account",
@@ -1849,8 +1857,8 @@
 	"groups.list.items.openDesign.title": "Open by design",
 	"groups.list.items.photosStayYours.text": "A gallery you post to a group is kept in your own account, not the group's.",
 	"groups.list.items.photosStayYours.title": "Your photos stay yours",
-	"groups.list.items.publicMembersOnly.text": "A group shows its galleries to everyone, or an admin makes them members-only from the group's page.",
-	"groups.list.items.publicMembersOnly.title": "Public or members-only",
+	"groups.list.items.publicMembersOnly.text": "A group shows its galleries to everyone, or an admin makes them private from the group's page, so only members see them.",
+	"groups.list.items.publicMembersOnly.title": "Public or private",
 	"groups.list.items.rulesModerators.text": "Members agree to a group's rules when they join. Its moderators look after them, and anyone can report what breaks them.",
 	"groups.list.items.rulesModerators.title": "Rules and moderators",
 	"groups.list.items.shareGalleries.text": "Members press Add a gallery on the group's page, and the group's galleries show there for everyone it's shared with.",

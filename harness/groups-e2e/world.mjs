@@ -221,11 +221,14 @@ async function compose(page, title) {
 	return dialog;
 }
 
-/// What New gallery's Post to offers `page`'s person, by name.
-export async function postTo(page) {
+/// What New gallery's Post to offers `page`'s person, each a group's name
+/// and, under it, who sees what is posted there; pictured while open, as
+/// `name` (`shot`) where given.
+export async function postTo(page, name) {
 	const dialog = await compose(page, 'Not posted');
 	await dialog.getByRole('combobox', { name: 'Post to' }).click();
 	const names = await page.getByRole('option').allInnerTexts();
+	if (name) await shot(page, name);
 	await page.keyboard.press('Escape');
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	return names.map((n) => n.trim());

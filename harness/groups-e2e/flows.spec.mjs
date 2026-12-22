@@ -162,7 +162,9 @@ test("an invite-only group with its pool: a member's gallery goes into the pool,
 	for (const who of ['out', 'dave']) {
 		const page = await as(browser, who);
 		await open(page, profile(g));
-		await expect(page.getByText('Members only').filter({ visible: true }).first()).toBeVisible();
+		await expect(
+			page.getByText('Private', { exact: true }).filter({ visible: true }).first()
+		).toBeVisible();
 		await expect(galleries(page)).toHaveCount(0);
 	}
 });
@@ -209,8 +211,11 @@ test('a pooled group made public shows anyone its whole pool, members-only again
 	// sees.
 	await post(carol, 'Lakeside', g.displayName);
 	await until(carol, profile(g), (p) => card(p, 'Lakeside', 'Members'));
-	await until(out, profile(g), (p) => p.getByText('Members only'));
+	await until(out, profile(g), (p) => p.getByText('Private', { exact: true }));
 	await expect(card(out, 'Lakeside')).toHaveCount(0);
+	const offered = async (picture) =>
+		(await postTo(carol, picture)).find((n) => n.includes(g.displayName));
+	expect(await offered()).toMatch(/Private$/);
 
 	// Made public: the whole pool, the gallery posted while it was
 	// members-only with it, on its page to anyone, with no badge.
@@ -220,13 +225,19 @@ test('a pooled group made public shows anyone its whole pool, members-only again
 	await alice.getByRole('button', { name: 'Make public' }).click();
 	await until(out, profile(g), (p) => card(p, 'Lakeside'));
 	await expect(card(out, 'Lakeside', 'Members')).toHaveCount(0);
+	expect(await offered('post-to-desktop-light')).toMatch(/Public$/);
+	await carol.setViewportSize({ width: 390, height: 844 });
+	await carol.emulateMedia({ colorScheme: 'dark' });
+	expect(await offered('post-to-phone-dark')).toMatch(/Public$/);
+	await carol.setViewportSize({ width: 1440, height: 900 });
+	await carol.emulateMedia({ colorScheme: null });
 
 	// Members-only again: its page shows anyone else none.
 	await open(alice, profile(g));
 	await more(alice);
-	await alice.getByText('Make galleries members-only').filter({ visible: true }).first().click();
-	await alice.getByRole('button', { name: 'Make members-only' }).click();
-	await until(out, profile(g), (p) => p.getByText('Members only'));
+	await alice.getByText('Make galleries private').filter({ visible: true }).first().click();
+	await alice.getByRole('button', { name: 'Make private' }).click();
+	await until(out, profile(g), (p) => p.getByText('Private', { exact: true }));
 	await expect(card(out, 'Lakeside')).toHaveCount(0);
 
 	// A public gallery carol submitted to it: she moves it into the pool,
@@ -255,7 +266,7 @@ test("a secret group with no pool: its face and its galleries' group to members 
 	const old = await posted('bob', 'Trip to LA', g.did);
 
 	const out = await as(browser, 'out');
-	await until(out, profile(g), (p) => p.getByText('Members only'));
+	await until(out, profile(g), (p) => p.getByText('Private', { exact: true }));
 	await expect(out.getByText(g.displayName)).toHaveCount(0);
 	const gallery = await read(old.uri);
 	expect(gallery.inGroup).toBeUndefined();
@@ -274,7 +285,7 @@ test("a secret group with no pool: its face and its galleries' group to members 
 	await open(alice, profile(g));
 	await more(alice);
 	await expect(
-		alice.getByText('Make galleries members-only').filter({ visible: true }).first()
+		alice.getByText('Make galleries private').filter({ visible: true }).first()
 	).toBeVisible();
 });
 

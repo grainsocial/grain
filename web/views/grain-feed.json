@@ -654,6 +654,19 @@
 																						"image": {
 																							"$": "avatar"
 																						},
+																						"about": {
+																							"$pick": [
+																								{ "$": "galleries" },
+																								{
+																									"public": {
+																										"$w": "feed.newGallery.fields.to.options.group.about.public"
+																									},
+																									"members": {
+																										"$w": "feed.newGallery.fields.to.options.group.about.members"
+																									}
+																								}
+																							]
+																						},
 																						"disabled": "viewer.spacesUnsupported",
 																						"reason": {
 																							"$w": "feed.newGallery.fields.to.serverCantPostMembers"
@@ -988,6 +1001,19 @@
 																						},
 																						"image": {
 																							"$": "avatar"
+																						},
+																						"about": {
+																							"$pick": [
+																								{ "$": "galleries" },
+																								{
+																									"public": {
+																										"$w": "feed.newGallery.fields.to.options.group.about.public"
+																									},
+																									"members": {
+																										"$w": "feed.newGallery.fields.to.options.group.about.members"
+																									}
+																								}
+																							]
 																						},
 																						"disabled": "viewer.post.submission",
 																						"reason": {
