@@ -1258,7 +1258,10 @@
 																			"props": {
 																				"name": "link",
 																				"tint": "gray",
-																				"style": "glyph"
+																				"style": "glyph",
+																				"site": {
+																					"$": "domain"
+																				}
 																			}
 																		},
 																		{
