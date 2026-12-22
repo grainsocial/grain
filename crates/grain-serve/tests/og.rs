@@ -237,17 +237,17 @@ impl World {
     }
 }
 
-/// Whether `card` says only what is missing: white, but for a line of
-/// dark text in the middle.
+/// Whether `card` says only what is missing: dark, but for a line of
+/// light text in the middle.
 fn missing(card: &Drawn) -> bool {
-    let dark = card
+    let light = card
         .rgb
         .as_chunks::<3>()
         .0
         .iter()
         .enumerate()
-        .filter(|(_, p)| p[0] < 128);
-    let rows: Vec<usize> = dark.map(|(i, _)| i / 1200).collect();
+        .filter(|(_, p)| p[0] >= 128);
+    let rows: Vec<usize> = light.map(|(i, _)| i / 1200).collect();
     !rows.is_empty() && rows.iter().all(|y| (300..330).contains(y)) && card.count(RED) == 0
 }
 
@@ -256,11 +256,12 @@ async fn a_gallery_shows_its_photos_and_its_author() {
     let w = world().await;
     w.profile(ALICE, "Alice");
     w.gallery(ALICE, "g1", &[ONE], json!({}));
-    // A photo on its own fills the frame as far as its shape lets it.
+    // A photo on its own is as tall as the card, whole, the bar over it.
     let card = w.card("/og/profile/alice.test/gallery/g1").await;
+    assert_eq!(card.at(600, 5), RED);
     assert_eq!(card.at(600, 265), RED);
+    assert_eq!(card.at(10, 265), BLACK, "contained, not cut");
     assert_eq!(card.at(52, 574), BLUE, "the avatar");
-    assert_eq!(card.at(10, 10), WHITE);
     // Drawn from the presets kept JPEG for grain-serve, fetched at once.
     let mut asked = w.asked.lock().unwrap().clone();
     asked.sort();
@@ -269,10 +270,16 @@ async fn a_gallery_shows_its_photos_and_its_author() {
     w.gallery(ALICE, "g2", &[ONE, MISSING, TWO], json!({}));
     let card = w.card(&format!("/og/profile/{ALICE}/gallery/g2")).await;
     assert!(card.count(RED) > 10_000);
+    assert_eq!(card.at(600, 5), BLACK, "scattered on a dark ground");
     // Asked again, the card is the one drawn, though the gallery changed.
     w.label(&format!("at://{ALICE}/social.grain.gallery/g2"), "nudity");
     let again = w.card(&format!("/og/profile/{ALICE}/gallery/g2")).await;
     assert_eq!(again.rgb, card.rgb);
+    // One whose only photo the CDN has no image for is its face.
+    w.gallery(ALICE, "g3", &[MISSING], json!({}));
+    let card = w.card("/og/profile/alice.test/gallery/g3").await;
+    assert_eq!(card.count(RED), 0);
+    assert_eq!(card.at(600, 220), BLUE, "the avatar, drawn large");
 }
 
 #[tokio::test]

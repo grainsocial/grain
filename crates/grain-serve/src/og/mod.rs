@@ -7,15 +7,19 @@
 //! A profile's card scatters the first photo of each of its ten latest
 //! galleries over the frame ([`collage`]), a group's of the ten latest put
 //! in its public pool, a gallery's up to six of its photos, each above a
-//! bar of the avatar, the name and handle, and grain's name; one with no
-//! photo to show is its face ([`face`]): the avatar, or the name's initial
-//! in its place, above the name and handle. A story's is the story's
-//! photo, whole on black, its author along the foot. A zine's is its cover
-//! on a plain ground, as sharing it to a story draws it ([`zine`]). The
-//! images are the CDN's ([`crate::cdn`]), at the presets kept JPEG for
-//! what grain-serve draws itself ([`crate::cdn::AVATAR_OG`] and its
-//! twins), and a group's avatar grain-serve's own
-//! ([`crate::cdn::Cdn::space_url`]), fetched as the card is drawn.
+//! bar of the avatar, the name and handle, and grain's name. A gallery
+//! with one photo to show is that photo, whole, as large as the card
+//! holds it, the bar over its shaded foot; a card with none is its face
+//! ([`face`]): the avatar, or the name's initial in its place, above the
+//! name and handle. These are all on the web's dark ground, as a card has
+//! one look wherever its link goes, and white glares in a dark app. A
+//! story's is the story's photo, whole on black, its author along the
+//! foot. A zine's is its cover on a plain ground, as sharing it to a story
+//! draws it ([`zine`]). The images are the CDN's ([`crate::cdn`]), at the
+//! presets kept JPEG for what grain-serve draws itself
+//! ([`crate::cdn::AVATAR_OG`] and its twins), and a group's avatar
+//! grain-serve's own ([`crate::cdn::Cdn::space_url`]), fetched as the card
+//! is drawn.
 //!
 //! A card goes wherever the link does, and cannot blur or warn, so what a
 //! label touches is left out of it: an account taken down, or gone from
@@ -64,11 +68,15 @@ pub const KEPT: Duration = Duration::from_secs(300);
 /// How many cards are kept at once.
 const KEEP: usize = 200;
 
-const INK: &str = "#171717";
-const MUTED: &str = "#525252";
+/// The ground cards are drawn on: the web's dark theme's.
+const GROUND: &str = "#080b12";
+const INK: &str = "#f1f5f9";
+const MUTED: &str = "#94a3b8";
+/// A handle over a photo, where [`MUTED`] is lost.
+const MUTED_OVER_PHOTO: &str = "#e2e8f0";
 const WHITE: &str = "#ffffff";
 /// Where a face has no avatar, the circle its initial is drawn on.
-const BLANK: &str = "#f0f0f0";
+const BLANK: &str = "#1e293b";
 
 /// `router` with the cards' routes.
 pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
@@ -87,15 +95,22 @@ pub fn routes(router: Router<Arc<App>>) -> Router<Arc<App>> {
 /// What a card shows, read from the index; its images by URL.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Card {
-    /// A line of text on white: what was asked for is not there to show.
+    /// A line of text: what was asked for is not there to show.
     Missing(&'static str),
-    /// Photos scattered over white, above a bar.
+    /// Photos scattered over the ground, above a bar.
     Collage {
         title: String,
         handle: String,
         avatar: Option<String>,
         /// Each photo's URL and its width over its height.
         photos: Vec<(String, f64)>,
+    },
+    /// A gallery's one photo, whole, the bar over its foot.
+    Photo {
+        title: String,
+        handle: String,
+        avatar: Option<String>,
+        photo: String,
     },
     /// A story's photo on black, its author along the foot.
     Story {
@@ -119,6 +134,9 @@ impl Card {
             Card::Collage { avatar, photos, .. } => {
                 let photos = photos.iter().map(|(url, _)| url.as_str());
                 avatar.iter().map(String::as_str).chain(photos).collect()
+            }
+            Card::Photo { avatar, photo, .. } => {
+                avatar.iter().chain([photo]).map(String::as_str).collect()
             }
             Card::Story { avatar, photo, .. } => avatar
                 .iter()
@@ -266,11 +284,21 @@ impl Reader<'_> {
             true => vec![],
             false => self.rows::<Photo>(&gallery_photos_sql(), [&uri])?,
         };
+        let title = crate::read::views::gallery_title(&gallery.record);
+        let mut photos = self.photo_urls(photos);
+        if photos.len() == 1 {
+            return Ok(Card::Photo {
+                title,
+                handle: author.handle,
+                avatar: author.avatar,
+                photo: photos.remove(0).0,
+            });
+        }
         Ok(Card::Collage {
-            title: crate::read::views::gallery_title(&gallery.record),
+            title,
             handle: author.handle,
             avatar: author.avatar,
-            photos: self.photo_urls(photos),
+            photos,
         })
     }
 
@@ -431,7 +459,7 @@ pub fn svg(card: &Card, images: &HashMap<String, Fetched>) -> Svg {
     let image = |url: &Option<String>| url.as_ref().and_then(|u| images.get(u));
     match card {
         Card::Missing(what) => {
-            let mut svg = Svg::new(WHITE);
+            let mut svg = Svg::new(GROUND);
             let style = Style::new(Font::Inter, 16.0, INK);
             let (ascent, height) = style.line();
             let y = draw::HEIGHT as f32 / 2.0 - height / 2.0 + ascent;
@@ -444,10 +472,27 @@ pub fn svg(card: &Card, images: &HashMap<String, Fetched>) -> Svg {
             avatar,
             photos,
         } => {
-            let mut svg = Svg::new(WHITE);
+            let mut svg = Svg::new(GROUND);
             if photos.iter().any(|(url, _)| images.contains_key(url)) {
                 collage(&mut svg, photos, images);
-                bar(&mut svg, title, handle, image(avatar));
+                bar(&mut svg, title, handle, image(avatar), MUTED);
+            } else {
+                face(&mut svg, title, handle, image(avatar));
+            }
+            svg
+        }
+        Card::Photo {
+            title,
+            handle,
+            avatar,
+            photo,
+        } => {
+            let mut svg = Svg::new(GROUND);
+            let (w, h) = (draw::WIDTH as f32, draw::HEIGHT as f32);
+            if let Some(photo) = images.get(photo) {
+                svg.image(photo.bytes.clone(), (0.0, 0.0, w, h), false);
+                shade(&mut svg, 200.0, 0.85);
+                bar(&mut svg, title, handle, image(avatar), MUTED_OVER_PHOTO);
             } else {
                 face(&mut svg, title, handle, image(avatar));
             }
@@ -498,13 +543,14 @@ fn collage(svg: &mut Svg, photos: &[(String, f64)], images: &HashMap<String, Fet
     }
 }
 
-/// The bar along a collage's foot: the avatar, the title and handle, and
-/// grain's name at the right, centered on one another, 20 above the edge.
-fn bar(svg: &mut Svg, title: &str, handle: &str, avatar: Option<&Fetched>) {
+/// The bar along a card's foot: the avatar, the title and the handle, in
+/// `muted`, and grain's name at the right, centered on one another, 20
+/// above the edge.
+fn bar(svg: &mut Svg, title: &str, handle: &str, avatar: Option<&Fetched>, muted: &'static str) {
     const AVATAR: f32 = 56.0;
     const GAP: f32 = 16.0;
     let title_style = Style::new(Font::Inter, 36.0, INK);
-    let handle_style = Style::new(Font::Inter, 20.0, MUTED);
+    let handle_style = Style::new(Font::Inter, 20.0, muted);
     let brand = Style {
         spacing: -0.02 * 32.0,
         ..Style::new(Font::Syne, 32.0, INK)
@@ -581,15 +627,22 @@ fn face(svg: &mut Svg, title: &str, handle: &str, avatar: Option<&Fetched>) {
     svg.text("grain", brand, (cx, y), 0.5);
 }
 
+/// A shade over the card's last `height`, from none to black at `opacity`
+/// at its edge, for text over a photo to be read on.
+fn shade(svg: &mut Svg, height: f32, opacity: f32) {
+    let (w, h) = (draw::WIDTH as f32, draw::HEIGHT as f32);
+    svg.raw(&format!(
+        r##"<linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="{opacity}"/></linearGradient><rect y="{}" width="{w}" height="{height}" fill="url(#shade)"/>"##,
+        h - height
+    ));
+}
+
 /// A story's foot: a shade, and over it the avatar, then the name above
 /// grain's, their bottoms 16 above the edge.
 fn foot(svg: &mut Svg, name: &str, avatar: Option<&Fetched>) {
     const AVATAR: f32 = 44.0;
     let (w, h) = (draw::WIDTH as f32, draw::HEIGHT as f32);
-    svg.raw(&format!(
-        r##"<linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.7"/></linearGradient><rect y="{}" width="{w}" height="80" fill="url(#shade)"/>"##,
-        h - 80.0
-    ));
+    shade(svg, 80.0, 0.7);
     let bottom = h - 16.0;
     let mut x = PAD;
     if let Some(avatar) = avatar {
