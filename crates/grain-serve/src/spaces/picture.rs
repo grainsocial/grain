@@ -27,9 +27,10 @@ pub const PATH: &str = "/group-picture/{authority}/{kind}/{repo}/{cid}/{until}/{
 /// The file `cid` that `repo` holds in `authority`'s space of `kind`: a
 /// group's meta space (`meta`), pool (`pool`) or forum on redth.at
 /// (`forum`), or an account's own, a private account's (`private`) or its
-/// close friends' (`friends`); none for any other kind. The scans against
-/// known CSAM read an account's own spaces' pictures so too
-/// ([`crate::csam`]).
+/// close friends' (`friends`); none for any other kind. A forum is read as
+/// Grain last read it ([`crate::groups::sync`]): as the group where its
+/// session may, else as anyone. The scans against known CSAM read an
+/// account's own spaces' pictures so too ([`crate::csam`]).
 pub(crate) async fn blob(
     app: &App,
     authority: &str,
@@ -52,7 +53,15 @@ pub(crate) async fn blob(
     };
     let read = async {
         let reading = crate::groups::space::Reading::new(app, authority).await?;
-        reading.blob(&group, repo, cid).await
+        let index = app.index.as_ref();
+        let heard = match index {
+            Some(index) if kind == "forum" => index.heard_forum(authority)?.is_some(),
+            _ => true,
+        };
+        match heard {
+            true => reading.blob(&group, repo, cid).await,
+            false => reading.anyone().blob(&group, repo, cid).await,
+        }
     };
     Some(read.await)
 }

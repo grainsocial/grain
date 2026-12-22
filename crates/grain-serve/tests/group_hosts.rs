@@ -188,6 +188,11 @@ async fn host(ports: usize) -> Host {
             }
             other => other.to_string(),
         };
+        // A space's blob: a picture, the one each test's records name.
+        if nsid == "com.atproto.space.getBlob" {
+            let png = [(axum::http::header::CONTENT_TYPE, "image/png")];
+            return (png, PNG.to_vec()).into_response();
+        }
         let default = match nsid.as_str() {
             "com.atproto.server.getSession" => json!({"did": did_of(&origin(&headers))}),
             "com.atproto.server.describeServer" => json!({"did": did_of(&origin(&headers))}),
@@ -201,7 +206,14 @@ async fn host(ports: usize) -> Host {
     let authorize = |State(script): State<Script>, Json(input): Json<Value>| async move {
         let space = input["space"].as_str().unwrap_or_default();
         let kind = space.split('/').nth(2).unwrap_or_default();
-        let call = format!("authorizeSpaceSync {kind}");
+        // One asked as anyone, with no delegation token, answers as the
+        // script says of such asks (`… anyone`) where it says, else as
+        // every ask for the space.
+        let mut call = format!("authorizeSpaceSync {kind}");
+        let anyone = format!("{call} anyone");
+        if input.get("delegationToken").is_none() && script.lock().unwrap().contains_key(&anyone) {
+            call = anyone;
+        }
         let (status, mut body) = next(&script, &call, json!({"credential": credential()}));
         if body["credential"] == credential() {
             let key = input["credentialKey"].as_str().unwrap_or_default();
@@ -315,6 +327,7 @@ async fn serve() -> Serve {
         index: Some(index.clone()),
         did: Some(SERVE.into()),
         groups: Some(groups.clone()),
+        cdn: grain_serve::cdn::Cdn::default().with_spaces(&base, b"k"),
         ..App::bare(ctx.clone())
     };
     let served = common::served_on(listener, app());
@@ -904,8 +917,8 @@ async fn a_read_called_while_one_is_under_way_waits_for_the_next() {
 
 #[tokio::test]
 async fn a_forum_is_read_as_its_policy_lets_grain_and_offered_to_connect_where_it_does_not() {
-    let host = host(1).await;
-    let group = &host.dids[0];
+    let host = host(2).await;
+    let (group, writer) = (&host.dids[0], &host.dids[1]);
     let w = serve().await;
     let (admin, member) = (viewer().await, viewer().await);
     w.declare(group);
@@ -921,6 +934,7 @@ async fn a_forum_is_read_as_its_policy_lets_grain_and_offered_to_connect_where_i
         record("org.atgrp.role", "admin", json!({"displayName": "Admin", "permissions": [ADMIN]})),
         record("org.atgrp.membership", &admin.did, json!({"roles": ["admin"]})),
         record("org.atgrp.membership", &member.did, json!({"roles": []})),
+        record("org.atgrp.membership", writer, json!({"roles": []})),
         // Its forum on redth.at, in the index of its spaces.
         record("org.atgrp.space", "f", json!({"space": forum, "createdAt": "2026-11-25T12:00:00.000Z"})),
     ]});
@@ -957,11 +971,10 @@ async fn a_forum_is_read_as_its_policy_lets_grain_and_offered_to_connect_where_i
     assert!(profile(&member).await.get("forumConnectUrl").is_none());
 
     // Public, as a public circle's: read as anyone though the session was
-    // not granted it, a writer whose PDS can't be found passed over, and
-    // nothing offered.
-    let refused = error(400, "ScopeMissing");
+    // not granted it, its pictures too, a writer whose PDS can't be found
+    // passed over, and nothing offered.
     let anyone = (200, json!({"credential": credential()}));
-    host.answer("authorizeSpaceSync at.redth.forum", &[refused, anyone]);
+    host.answer("authorizeSpaceSync at.redth.forum anyone", &[anyone]);
     let policy =
         json!({"publicRead": true, "grants": [{"role": "member", "read": true, "write": true}]});
     let published =
@@ -970,12 +983,48 @@ async fn a_forum_is_read_as_its_policy_lets_grain_and_offered_to_connect_where_i
         &format!("listRecords at.redth.forum {group}"),
         &[(200, published)],
     );
-    let lost = json!({"$type": "com.atproto.space.defs#repoWrite", "repo": "did:web:127.0.0.1%3A1", "repoRev": grain::keys::tid(), "data": {"$bytes": "AAAA"}, "spaceRev": grain::keys::tid()});
+    let blob = json!({"$type": "blob", "ref": {"$link": atproto::Cid::of_raw(PNG).to_string()}, "mimeType": "image/png", "size": PNG.len()});
+    let images =
+        json!({"$type": "at.redth.forum.post#images", "images": [{"image": blob, "alt": ""}]});
+    let post = json!({"title": "Nova", "createdAt": "2026-11-25T12:00:00.000Z", "embed": images});
+    let posts = json!({"records": [record("at.redth.forum.post", "3n56prj3txs2o", post)]});
     host.answer(
-        "listWriters at.redth.forum",
-        &[(200, json!({"repos": [lost]}))],
+        &format!("listRecords at.redth.forum {writer}"),
+        &[(200, posts)],
     );
+    let wrote = |repo: &str| json!({"$type": "com.atproto.space.defs#repoWrite", "repo": repo, "repoRev": grain::keys::tid(), "data": {"$bytes": "AAAA"}, "spaceRev": grain::keys::tid()});
+    let writers = json!({"repos": [wrote("did:web:127.0.0.1%3A1"), wrote(writer)]});
+    host.answer("listWriters at.redth.forum", &[(200, writers)]);
     sync::group(&w.app, group).await.unwrap();
     assert!(kept("forum_public") && !kept("forum_as_group") && !kept("forum_unread"));
     assert!(profile(&admin).await.get("forumConnectUrl").is_none());
+    let path = format!(
+        "/xrpc/social.grain.group.getForumPosts?group={}",
+        group.replace('%', "%25")
+    );
+    let (status, out) = w.served.get(&path).await;
+    assert_eq!(status, 200, "{out}");
+    let thumb = out["posts"][0]["images"][0]["thumb"].as_str().unwrap();
+    // As its host refuses the session the forum, as production's did.
+    let ungranted = error(403, "ScopeMissing");
+    host.answer("com.atproto.space.getDelegationToken", &[ungranted]);
+    // The URL names the loopback group by its DID, escaped as signed: the
+    // route reads its path decoded, so the escape is asked escaped again.
+    let res = w
+        .http
+        .get(thumb.replace("%3A", "%253A"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200, "{thumb}");
+    assert_eq!(res.bytes().await.unwrap().to_vec(), PNG);
 }
+
+/// A picture: one red pixel, as a PNG.
+const PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+    0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0x00,
+    0x00, 0x03, 0x01, 0x01, 0x00, 0xc9, 0xfe, 0x92, 0xef, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
+    0x44, 0xae, 0x42, 0x60, 0x82,
+];
