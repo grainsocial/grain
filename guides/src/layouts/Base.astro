@@ -1,5 +1,6 @@
 ---
 import grain from '../../../web/grain.social.json';
+import { SIZE } from '../lib/share';
 import { appWord } from '../lib/words';
 import '../styles/global.css';
 
@@ -7,8 +8,11 @@ interface Props {
 	title: string;
 	description: string;
 	tab?: 'guides' | 'new';
+	/** Whose picture a link to the page shows, of pages/share/[slug].jpg.ts. */
+	share?: string;
 }
-const { title, description, tab = 'guides' } = Astro.props;
+const { title, description, tab = 'guides', share = 'home' } = Astro.props;
+const picture = new URL(`/share/${share}.jpg`, Astro.site).href;
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 
 // Grain's colors, light and dark, from the app file.
@@ -48,7 +52,13 @@ const tabs = [
 		<meta name="description" content={description} />
 		<meta property="og:title" content={title} />
 		<meta property="og:description" content={description} />
-		<meta property="og:image" content={grain.head.image} />
+		<meta property="og:url" content={canonical} />
+		<meta property="og:site_name" content="Grain guides" />
+		<meta property="og:image" content={picture} />
+		<meta property="og:image:width" content={String(SIZE.width)} />
+		<meta property="og:image:height" content={String(SIZE.height)} />
+		<meta property="og:image:alt" content={title} />
+		<meta name="twitter:card" content="summary_large_image" />
 		<link rel="icon" href="https://grain.social/favicon.svg" />
 		<link rel="canonical" href={canonical} />
 		<style is:inline set:html={colors}></style>

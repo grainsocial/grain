@@ -48,6 +48,11 @@ settings screen, `FeedPage` for a camera's, a place's or a hashtag's page, and
 one each for a new gallery, alt text, camera data, a story, a Bluesky post and
 signing in.
 
+A link to a guide shows its title beside a drawing: `src/lib/share.ts` makes
+the picture as the site is built, at `/share/<slug>.jpg`. Draw a new guide its
+own in `src/lib/drawings.ts`, from the shapes the others use and the people in
+`src/lib/people.ts`; until then it has the groups page's.
+
 The groups page is made of the app's own words alone. What's new is
 `src/content/news/<slug>.md`.
 

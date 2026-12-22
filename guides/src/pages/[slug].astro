@@ -29,7 +29,7 @@ const sections = headings.filter((h) => h.depth === 2);
 const components = { h2: Heading, W, AltText, BlueskyPost, CameraData, FeedPage, NewGallery, Panel, SignInScreen, StoryFrame };
 ---
 
-<Base title={`${title} - Grain guides`} description={description}>
+<Base title={`${title} - Grain guides`} description={description} share={guide.id}>
 	<div class="wrap page">
 		<nav class="all" aria-label="All guides"><Topics side /></nav>
 		<article data-pagefind-body>

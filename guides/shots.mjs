@@ -67,6 +67,15 @@ await page.getByRole('searchbox').fill('panorama');
 await page.locator('#results a').first().waitFor({ timeout: 10000 });
 console.log(`==> search: ${await page.locator('#results a').first().innerText()}`);
 
+// What a link to each page shows, on one sheet.
+const shares = await readdir(new URL('dist/share', import.meta.url));
+await page.setViewportSize({ width: 2400, height: 800 });
+await page.setContent(
+	`<body style="margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;background:#888">${shares.map((file) => `<img width="100%" src="http://localhost:4400/share/${file}">`).join('')}</body>`
+);
+await page.screenshot({ path: `${out}/share.jpg`, type: 'jpeg', quality: 85, fullPage: true });
+console.log(`==> share.jpg: ${shares.length} pictures`);
+
 await browser.close();
 await server.stop();
 process.exit(wide ? 1 : 0);
