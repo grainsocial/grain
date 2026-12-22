@@ -1,0 +1,36 @@
+---
+// A photo and the description written for it.
+import { photos } from '../lib/pictures';
+---
+
+<figure class="alt-text">
+	<img src={photos[1]} width="2000" height="1325" alt="A waterfall down a rocky mountainside, above a green valley" loading="lazy" />
+	<figcaption><b>ALT</b>A waterfall down a rocky mountainside, above a green valley</figcaption>
+</figure>
+
+<style>
+	.alt-text {
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		overflow: hidden;
+	}
+	img {
+		width: 100%;
+		height: auto;
+		background: var(--soft);
+	}
+	figcaption {
+		display: flex;
+		align-items: baseline;
+		gap: 12px;
+		padding: 12px 16px;
+		font-size: 15px;
+	}
+	b {
+		padding: 2px 6px;
+		border-radius: 6px;
+		background: var(--soft);
+		font-size: 12px;
+		font-weight: 700;
+	}
+</style>

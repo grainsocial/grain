@@ -31,8 +31,18 @@ Press <W k="shell.action.label" />.
 
 It changes when the app does, and a key the app no longer has fails the build.
 
+Some buttons are HUD's own, such as a story's stickers or Add account, and are
+not in that file. Describe them where you can, and look at them again when
+`@hud/renderer` moves.
+
 An ordered list under a heading is drawn as numbered steps: start each with a
 line in bold.
+
+Show the screen as well as saying it. `src/components/` has pictures a guide
+can use without importing them, drawn with the same words: `Panel` for a
+settings screen, `FeedPage` for a camera's, a place's or a hashtag's page, and
+one each for a new gallery, alt text, camera data, a story, a Bluesky post and
+signing in.
 
 The groups page is made of the app's own words alone. What's new is
 `src/content/news/<slug>.md`.

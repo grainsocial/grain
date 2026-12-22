@@ -137,6 +137,22 @@ h2 {
 .prose li p + p {
 	margin-top: 6px;
 }
+/* A guide's own lists, not those a picture is drawn with. */
+.prose > ul,
+.prose li ul {
+	padding-left: 20px;
+	color: var(--muted);
+}
+.prose > ul strong {
+	color: var(--text);
+}
+.prose li ul {
+	margin: 6px 0 0;
+}
+.prose > ul > li + li,
+.prose li ul > li + li {
+	margin-top: 4px;
+}
 .prose li > p:first-child strong {
 	font-size: 17px;
 	font-weight: 600;

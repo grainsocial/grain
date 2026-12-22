@@ -1,0 +1,54 @@
+---
+// The page of a camera, a place or a hashtag: its name, Pin feed and its photos.
+import { photos } from '../lib/pictures';
+import { appWord } from '../lib/words';
+
+interface Props {
+	title: string;
+}
+---
+
+<figure class="feed-page">
+	<div class="bar"><span class="name">{Astro.props.title}</span><span class="pin">{appWord('feed.pinFeed.label')}</span></div>
+	<div class="photos">{photos.map((src) => <img src={src} alt="" loading="lazy" />)}</div>
+</figure>
+
+<style>
+	.feed-page {
+		border: 1px solid var(--border);
+		border-radius: 16px;
+		overflow: hidden;
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		padding: 14px 18px;
+	}
+	.name {
+		min-width: 0;
+		font: 700 17px var(--display);
+		overflow-wrap: anywhere;
+	}
+	.pin {
+		flex: none;
+		padding: 8px 16px;
+		border-radius: 8px;
+		background: var(--primary);
+		color: var(--on-primary);
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.photos {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 2px;
+	}
+	img {
+		width: 100%;
+		aspect-ratio: 4 / 5;
+		object-fit: cover;
+		background: var(--soft);
+	}
+</style>

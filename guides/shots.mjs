@@ -1,13 +1,17 @@
-// Pictures of the built site's pages, desktop light and phone dark, into
-// shots/ or the directory given: `npm run build && npm run shots`.
-import { mkdir } from 'node:fs/promises';
+// Pictures of the built site's pages, desktop light and phone dark, four to
+// a sheet as a run keeps only 32 files, into shots/ or the directory given:
+// `npm run build && npm run shots`.
+import { mkdir, readdir } from 'node:fs/promises';
 import { preview } from 'astro';
 import { chromium } from 'playwright';
 
 const out = process.argv[2] ?? 'shots';
+const guides = (await readdir(new URL('src/content/guides', import.meta.url))).map((file) =>
+	file.replace(/\.mdx$/, '')
+);
 const pages = {
 	home: '/',
-	guide: '/share-a-gallery/',
+	...Object.fromEntries(guides.map((slug) => [slug, `/${slug}/`])),
 	groups: '/groups/',
 	new: '/whats-new/',
 	missing: '/404.html'
@@ -20,9 +24,11 @@ const sides = {
 await mkdir(out, { recursive: true });
 const server = await preview({ root: import.meta.dirname, server: { port: 4400 }, logLevel: 'error' });
 const browser = await chromium.launch();
+const SHEET = 4;
 let wide = 0;
 for (const [side, options] of Object.entries(sides)) {
 	const context = await browser.newContext(options);
+	const taken = [];
 	for (const [name, path] of Object.entries(pages)) {
 		const page = await context.newPage();
 		page.on('pageerror', (e) => console.log(`==> ${name}: ${e.message}`));
@@ -33,10 +39,25 @@ for (const [side, options] of Object.entries(sides)) {
 			wide++;
 			console.log(`==> ${name} on ${side} is ${over}px wider than the screen`);
 		}
-		await page.screenshot({ path: `${out}/${name}-${side}.png`, fullPage: true });
+		taken.push({ name, shot: await page.screenshot({ type: 'jpeg', quality: 85, fullPage: true }) });
 		await page.close();
 	}
 	await context.close();
+	const width = Math.min(options.viewport.width, 960);
+	const sheet = await browser.newPage({ viewport: { width: width * SHEET, height: 800 } });
+	for (let i = 0; i < taken.length; i += SHEET) {
+		const some = taken.slice(i, i + SHEET);
+		const images = some.map(
+			({ shot }) => `<img width="${width}" src="data:image/jpeg;base64,${shot.toString('base64')}">`
+		);
+		await sheet.setContent(
+			`<body style="margin:0;display:flex;align-items:start">${images.join('')}</body>`
+		);
+		const file = `${side}-${i / SHEET + 1}.jpg`;
+		await sheet.screenshot({ path: `${out}/${file}`, type: 'jpeg', quality: 85, fullPage: true });
+		console.log(`==> ${file}: ${some.map(({ name }) => name).join(', ')}`);
+	}
+	await sheet.close();
 }
 
 // The search finds the guide by a word in its text.

@@ -1,0 +1,135 @@
+---
+// A settings screen or part of one, drawn with the app's own words.
+import { appWord } from '../lib/words';
+
+interface Row {
+	/** Its label: a word's key, or `text` where it is a name rather than a word. */
+	k?: string;
+	text?: string;
+	/** The key of the line under it. */
+	about?: string;
+	/** A switch, on or off. */
+	on?: boolean;
+	/** The key of what it says at its end. */
+	value?: string;
+	/** The keys of the answers it offers, and the one picked. */
+	options?: string[];
+	picked?: string;
+}
+interface Props {
+	title: string;
+	rows: Row[];
+}
+const { title, rows } = Astro.props;
+---
+
+<figure class="panel">
+	<div class="bar">{appWord(title)}</div>
+	<ul>
+		{
+			rows.map(({ k, text, about, on, value, options, picked }) => (
+				<li>
+					<span class="label">
+						{k ? appWord(k) : text}
+						{about && <small>{appWord(about)}</small>}
+					</span>
+					{on !== undefined && <span class:list={['switch', on && 'on']} role="img" aria-label={on ? 'On' : 'Off'} />}
+					{value && <span class="value">{appWord(value)}</span>}
+					{options && (
+						<span class="options">
+							{options.map((option) => (
+								<span class:list={[option === picked && 'picked']}>{appWord(option)}</span>
+							))}
+						</span>
+					)}
+				</li>
+			))
+		}
+	</ul>
+</figure>
+
+<style>
+	.panel {
+		border: 1px solid var(--border);
+		border-radius: 16px;
+		overflow: hidden;
+	}
+	.bar {
+		padding: 14px 18px;
+		border-bottom: 1px solid var(--border);
+		font: 700 17px var(--display);
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0 18px;
+	}
+	li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 16px;
+		min-height: 56px;
+		padding: 12px 0;
+	}
+	li + li {
+		border-top: 1px solid var(--border);
+	}
+	.label {
+		flex: 1 1 200px;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	small {
+		display: block;
+		font-size: 14px;
+		font-weight: 400;
+		color: var(--muted);
+	}
+	.value {
+		font-size: 14px;
+		color: var(--muted);
+	}
+	.switch {
+		flex: none;
+		width: 44px;
+		height: 26px;
+		padding: 3px;
+		border-radius: 13px;
+		background: var(--border-strong);
+	}
+	.switch::after {
+		content: '';
+		display: block;
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		background: #fff;
+	}
+	.switch.on {
+		background: var(--primary);
+	}
+	.switch.on::after {
+		margin-left: auto;
+	}
+	.options {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px;
+		padding: 3px;
+		border-radius: 10px;
+		background: var(--soft);
+		font-size: 14px;
+		color: var(--muted);
+	}
+	.options span {
+		padding: 5px 12px;
+		border-radius: 8px;
+	}
+	.options .picked {
+		background: var(--primary);
+		color: var(--on-primary);
+		font-weight: 600;
+	}
+</style>

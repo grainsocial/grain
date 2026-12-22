@@ -1,0 +1,33 @@
+---
+title: Show your camera settings
+description: Grain shows the camera, lens and exposure under a photo when the file has them.
+topic: sharing
+order: 4
+try: https://grain.social/settings/privacy
+---
+
+<CameraData />
+
+## What Grain shows
+
+Grain reads the camera, lens, focal length, aperture, shutter speed and ISO from your file as you add it. You don't type anything.
+
+## If nothing shows
+
+The file has no camera data. That happens with:
+
+- **Exports that remove it.** Look for a metadata setting in your editor, and export with camera data included.
+- **Photos saved from a chat or another app.** Many remove it. Use the original file.
+- **Screenshots, and most film scans.** A scan may name the scanner in place of your camera.
+
+Grain reads the data only as you add a photo, so a gallery already posted has to be posted again.
+
+## Leave it out
+
+1. **Open <W k="settings.title" />, then <W k="settings.privacy.title" />**
+
+2. **Turn off <W k="settings.includeCameraData.label" />**
+
+   It applies to what you post from then on. Galleries already up keep theirs.
+
+<Panel title="settings.privacy.title" rows={[{ k: 'settings.includeLocation.label', about: 'settings.includeLocation.about', on: true }, { k: 'settings.includeCameraData.label', about: 'settings.includeCameraData.about', on: false }]} />

@@ -1,0 +1,63 @@
+---
+// A story about to be posted: its photo, a place sticker and where it goes.
+import { photos } from '../lib/pictures';
+import { appWord } from '../lib/words';
+---
+
+<figure class="story">
+	<img src={photos[0]} alt="" loading="lazy" />
+	<span class="sticker">Col de la Forclaz</span>
+	<div class="sends">
+		<span>{appWord('stories.addStory.storySend')}</span>
+		<span>{appWord('stories.addStory.closeFriendsSend')}</span>
+	</div>
+</figure>
+
+<style>
+	.story {
+		position: relative;
+		justify-self: center;
+		width: min(100%, 270px);
+		aspect-ratio: 9 / 16;
+		border-radius: 24px;
+		overflow: hidden;
+		background: var(--soft);
+	}
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.sticker {
+		position: absolute;
+		top: 22%;
+		left: 50%;
+		translate: -50%;
+		rotate: -4deg;
+		padding: 6px 12px;
+		border-radius: 8px;
+		background: #fff;
+		color: #0d1424;
+		font-size: 15px;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+	.sends {
+		position: absolute;
+		inset: auto 0 0;
+		display: flex;
+		gap: 8px;
+		padding: 40px 12px 14px;
+		background: linear-gradient(transparent, rgb(0 0 0 / 0.7));
+	}
+	.sends span {
+		flex: 1;
+		padding: 9px 4px;
+		border-radius: 20px;
+		background: #fff;
+		color: #0d1424;
+		font-size: 13px;
+		font-weight: 600;
+		text-align: center;
+	}
+</style>

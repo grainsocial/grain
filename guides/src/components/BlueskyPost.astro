@@ -1,0 +1,63 @@
+---
+// The post Grain writes to Bluesky for a gallery, before it is sent.
+import { photos } from '../lib/pictures';
+import { appWord } from '../lib/words';
+---
+
+<figure class="bluesky">
+	<div class="bar">{appWord('crossPost.head.title')}</div>
+	<div class="post">
+		<p>TMB Day 6: La Fouly to Col de la Forclaz</p>
+		<p>Col de la Forclaz</p>
+		<p class="links">#GrainSocial<br />grain.social/profile/chadtmiller.com/gallery/…</p>
+		<div class="photos">{photos.map((src) => <img src={src} alt="" loading="lazy" />)}</div>
+		<span class="send">{appWord('crossPost.postBluesky.label')}</span>
+	</div>
+</figure>
+
+<style>
+	.bluesky {
+		border: 1px solid var(--border);
+		border-radius: 16px;
+		overflow: hidden;
+	}
+	.bar {
+		padding: 14px 18px;
+		border-bottom: 1px solid var(--border);
+		font: 700 17px var(--display);
+	}
+	.post {
+		display: grid;
+		gap: 12px;
+		padding: 18px;
+	}
+	.post p {
+		margin: 0;
+		color: var(--text);
+		overflow-wrap: anywhere;
+	}
+	.post .links {
+		color: var(--accent);
+	}
+	.photos {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 8px;
+	}
+	img {
+		width: 100%;
+		height: 130px;
+		object-fit: cover;
+		border-radius: 8px;
+		background: var(--soft);
+	}
+	.send {
+		justify-self: end;
+		padding: 8px 16px;
+		border-radius: 8px;
+		background: var(--primary);
+		color: var(--on-primary);
+		font-size: 14px;
+		font-weight: 600;
+	}
+</style>

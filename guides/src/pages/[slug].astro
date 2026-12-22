@@ -1,7 +1,13 @@
 ---
 import { getCollection, render } from 'astro:content';
+import AltText from '../components/AltText.astro';
+import BlueskyPost from '../components/BlueskyPost.astro';
 import CameraData from '../components/CameraData.astro';
+import FeedPage from '../components/FeedPage.astro';
 import NewGallery from '../components/NewGallery.astro';
+import Panel from '../components/Panel.astro';
+import SignInScreen from '../components/SignInScreen.astro';
+import StoryFrame from '../components/StoryFrame.astro';
 import Topics from '../components/Topics.astro';
 import W from '../components/W.astro';
 import Base from '../layouts/Base.astro';
@@ -18,6 +24,8 @@ const { guide } = Astro.props;
 const { title, description, topic } = guide.data;
 const { Content, headings } = await render(guide);
 const sections = headings.filter((h) => h.depth === 2);
+// What a guide can draw without importing it.
+const components = { W, AltText, BlueskyPost, CameraData, FeedPage, NewGallery, Panel, SignInScreen, StoryFrame };
 ---
 
 <Base title={`${title} - Grain guides`} description={description}>
@@ -30,7 +38,7 @@ const sections = headings.filter((h) => h.depth === 2);
 				<p class="lede">{description}</p>
 				{guide.data.try && <a class="button" href={guide.data.try} data-pagefind-ignore>Try it on Grain</a>}
 			</div>
-			<div class="prose"><Content components={{ W, NewGallery, CameraData }} /></div>
+			<div class="prose"><Content components={components} /></div>
 		</article>
 		<nav class="toc" aria-label="On this page">
 			<b>On this page</b>
