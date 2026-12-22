@@ -24,7 +24,7 @@ const items = await Promise.all(
 					<img src={pictures[data.picture].src} alt="" />
 					<div>
 						<time datetime={data.date.toISOString().slice(0, 10)}>{month(data.date)}</time>
-						<h2>{data.title}</h2>
+						<h2><a class="anchor" href={`#${id}`}>{data.title}</a></h2>
 						<div class="prose"><Content /></div>
 						<a class="button quiet" href={data.link}>{data.label}</a>
 					</div>

@@ -38,6 +38,10 @@ not in that file. Describe them where you can, and look at them again when
 An ordered list under a heading is drawn as numbered steps: start each with a
 line in bold.
 
+Each heading links to itself: press it for the section's address, such as
+`/edit-your-profile/#your-links`. The address comes from the heading's words,
+so rewording one breaks links to it.
+
 Show the screen as well as saying it. `src/components/` has pictures a guide
 can use without importing them, drawn with the same words: `Panel` for a
 settings screen, `FeedPage` for a camera's, a place's or a hashtag's page, and

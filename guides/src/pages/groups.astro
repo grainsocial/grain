@@ -27,7 +27,7 @@ const steps = ['startGroup', 'connectGrain', 'bringPeople', 'shareGalleries'].ma
 			{facts.map(({ title, text }) => (<div><h2>{title}</h2><p>{text}</p></div>))}
 		</section>
 		<section id="start">
-			<h2>{w('getStarted.value')}</h2>
+			<h2><a class="anchor" href="#start">{w('getStarted.value')}</a></h2>
 			<ol class="steps">
 				{steps.map(({ title, text }) => (<li><b>{title}</b><p>{text}</p></li>))}
 			</ol>

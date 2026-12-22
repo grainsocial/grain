@@ -4,6 +4,7 @@ import AltText from '../components/AltText.astro';
 import BlueskyPost from '../components/BlueskyPost.astro';
 import CameraData from '../components/CameraData.astro';
 import FeedPage from '../components/FeedPage.astro';
+import Heading from '../components/Heading.astro';
 import NewGallery from '../components/NewGallery.astro';
 import Panel from '../components/Panel.astro';
 import SignInScreen from '../components/SignInScreen.astro';
@@ -24,8 +25,8 @@ const { guide } = Astro.props;
 const { title, description, topic } = guide.data;
 const { Content, headings } = await render(guide);
 const sections = headings.filter((h) => h.depth === 2);
-// What a guide can draw without importing it.
-const components = { W, AltText, BlueskyPost, CameraData, FeedPage, NewGallery, Panel, SignInScreen, StoryFrame };
+// What a guide can draw without importing it, and its section headings, each a link to itself.
+const components = { h2: Heading, W, AltText, BlueskyPost, CameraData, FeedPage, NewGallery, Panel, SignInScreen, StoryFrame };
 ---
 
 <Base title={`${title} - Grain guides`} description={description}>

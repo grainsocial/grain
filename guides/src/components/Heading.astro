@@ -1,0 +1,10 @@
+---
+// A guide's section heading: a link to itself, so its address can be opened
+// or copied (`.anchor` in styles/global.css).
+interface Props {
+	id: string;
+}
+const { id } = Astro.props;
+---
+
+<h2 id={id}><a class="anchor" href={`#${id}`}><slot /></a></h2>
