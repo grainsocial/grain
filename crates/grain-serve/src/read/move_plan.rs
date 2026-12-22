@@ -1,16 +1,15 @@
 //! `social.grain.gallery.getMovePlan`: a public gallery's records as they
-//! are, for its author to write into the members-only pool of a group it
-//! was submitted to, now that the group keeps its galleries so, then to
-//! delete the public ones as `social.grain.gallery.getDeletionPlan` plans
-//! (`crate::gallery`). An app writes the copy first: on the reference PDS a
-//! space record holds a photo's blob only once it is written, and the
-//! public records' delete frees a blob no record holds. Its photos' blobs
-//! are those their records hold, already in the author's repository, so
-//! nothing is uploaded again.
+//! are, for its author to write into the pool of a group it was submitted
+//! to, now that the group has one, then to delete the public ones as
+//! `social.grain.gallery.getDeletionPlan` plans (`crate::gallery`). An app
+//! writes the copy first: on the reference PDS a space record holds a
+//! photo's blob only once it is written, and the public records' delete
+//! frees a blob no record holds. Its photos' blobs are those their records
+//! hold, already in the author's repository, so nothing is uploaded again.
 //!
 //! It names the group to move it into only where the move can be made:
-//! the first group the author submitted it to whose galleries are
-//! members-only and which has a pool, the author a member of it whose PDS
+//! the first group the author submitted it to which has a pool, members-
+//! only or public as its policy says, the author a member of it whose PDS
 //! serves spaces, and no more photos than one send writes.
 
 use super::{Params, Reader};
@@ -74,7 +73,7 @@ pub fn get_move_plan(r: &Reader, p: &Params) -> Result<Value, Failure> {
     let mut group = None;
     for g in named.iter().filter_map(|d| kept.get(*d)) {
         let s = r.standing(&g.did, did)?;
-        if g.galleries == "members" && g.pool && s.member && s.spaces {
+        if g.pool && s.member && s.spaces {
             group = Some(r.group_ref(g)?);
             break;
         }

@@ -8,15 +8,15 @@
 //! (`meta_refused`). Of one connected: its rules,
 //! roles (`org.atgrp.role`, each with the actions its permissions grant),
 //! memberships, its members' confirmations and its labels, from its
-//! members space, which only members read; who asked to join, where the
-//! session may list them (`org.atgrp.listJoinRequests`); and whether it
-//! has a members-only pool, and if so the group's labels there and each
-//! member's galleries, photos, items, favorites and comments, read at
-//! their own PDS, with whether that PDS serves spaces, which posting there
-//! needs ([`crate::spaces::support`]). Of either, its forum on redth.at
-//! where its policy lets Grain read it ([`read_forum`]), as the group or
-//! as anyone, and if so the group's labels there and each writer's posts
-//! with pictures, read the same way.
+//! members space, which only members read; and who asked to join, where
+//! the session may list them (`org.atgrp.listJoinRequests`). Of either,
+//! its pool and its forum on redth.at, each where its policy lets Grain
+//! read it ([`read_space`]), as the group or as anyone, and whether that
+//! policy lets anyone read it; and if so the group's labels there and each
+//! writer's records, read at their own PDS: in the pool, galleries,
+//! photos, items, favorites and comments, with whether each member's PDS
+//! serves spaces, which posting there needs ([`crate::spaces::support`]);
+//! in the forum, posts with pictures.
 //!
 //! A group declared since it was read, new or public again, is read as a
 //! live path keeps its declaration ([`crate::index::Index::declared`]),
@@ -146,7 +146,7 @@ pub async fn renew(app: &App, within: u64) {
             r.as_group::<Value>("com.atproto.server.getSession", &[])
                 .await?;
             let mut spaces = vec![super::meta(&did), super::members(&did)];
-            spaces.extend(index.group_pool(&did)?);
+            spaces.extend(index.heard_pool(&did)?);
             spaces.extend(index.heard_forum(&did)?);
             for space in spaces {
                 match r.credential(&space, within).await {
@@ -327,7 +327,7 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
         Err(e) => return Err(e),
     };
     if let Part::Repo(member) = part {
-        let pool = index.group_pool(did)?;
+        let pool = index.heard_pool(did)?;
         let Some(pool) = pool.filter(|_| r.connected()) else {
             return Ok(());
         };
@@ -381,37 +381,50 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
     if r.connected() {
         members(app, &r, &mut kept).await?;
         kept.requests = requests(index, &r).await?;
-        let pool = super::pool(did);
-        match r.credential(&pool, RENEW_WITHIN).await {
-            Ok(_) => {
-                kept.galleries = "members".into();
-                kept.pool = Some(pool.clone());
-                let labels = r.records(&pool, did, Some(LABEL)).await?;
-                let pooled = grain::space::space(did, super::POOL);
-                kept.labels.extend(standing(&pooled, &labels));
-                for m in &mut kept.members {
-                    m.spaces = posts_in_spaces(app, &m.did).await;
-                }
-            }
-            // No pool, or none the session may read: its galleries are
-            // public. Refused as the app asking says nothing of that.
-            Err(e) if !Ended::of(&e) && !app_refused(&e) && no_such_space(&e) => {
-                kept.galleries = "public".into();
-            }
-            Err(e) => return Err(e),
-        }
+        // Connected, its galleries are public where it has no pool: its
+        // members' public galleries submitted to it.
+        kept.galleries = "public".into();
     }
     let anyone = r.anyone();
-    let forum_reader = read_forum(&r, &anyone, &mut kept).await?;
+    let pool_reader = match read_space(&r, &anyone, did, super::POOL).await? {
+        Ok(pool) => {
+            kept.pool = Some(super::pool(did));
+            kept.pool_public = pool.public;
+            kept.pool_as_group = pool.as_group;
+            kept.galleries = if pool.public { "public" } else { "members" }.into();
+            kept.labels.extend(pool.labels);
+            for m in &mut kept.members {
+                m.spaces = posts_in_spaces(app, &m.did).await;
+            }
+            Some(pool.reader)
+        }
+        Err(_) => None,
+    };
+    let listed = std::mem::take(&mut kept.forum_unread);
+    let forum_reader = match read_space(&r, &anyone, did, grain::space::FORUM).await? {
+        Ok(forum) => {
+            kept.forum = Some(super::forum(did));
+            kept.forum_public = forum.public;
+            kept.forum_as_group = forum.as_group;
+            kept.labels.extend(forum.labels);
+            Some(forum.reader)
+        }
+        // One its members space lists that Grain reads neither way, its
+        // session not granted it: for its admins to connect Grain again.
+        Err(ungranted) => {
+            kept.forum_unread = listed && ungranted;
+            None
+        }
+    };
     index.keep_group(&kept)?;
-    if let (Part::Whole, Some(pool)) = (part, &kept.pool) {
+    if let (Part::Whole, Some(reader), Some(pool)) = (part, pool_reader, &kept.pool) {
         let members: Vec<&str> = kept
             .members
             .iter()
             .filter(|m| m.spaces)
             .map(|m| m.did.as_str())
             .collect();
-        whole_pool(index, &r, did, pool, &members).await?;
+        whole_pool(index, reader, did, pool, &members).await?;
     }
     if let (Part::Whole, Some(reader), Some(forum)) = (part, forum_reader, &kept.forum) {
         whole_forum(index, reader, did, forum).await?;
@@ -461,55 +474,65 @@ async fn whole_pool(
     Ok(())
 }
 
-/// The group's forum on redth.at into `kept`, read as its policy lets
-/// Grain: as the group, where the session an admin gave Grain may read it,
-/// which registers Grain to hear of its changes; else as anyone, where its
-/// policy lets anyone read it, as a public circle's does; else not at all.
-/// One its members space lists that Grain reads neither way, as its
-/// session was not granted it, is `forum_unread`, for its admins to
-/// connect Grain again. Which of `r` and `anyone` reads its writers'
-/// posts, if either.
-async fn read_forum<'r, 'a>(
+/// One of a group's spaces as Grain reads it ([`read_space`]).
+struct SpaceRead<'r, 'a> {
+    reader: &'r Reading<'a>,
+    /// Whether as the group, hearing of its changes; else as anyone.
+    as_group: bool,
+    /// Whether its policy lets anyone read it.
+    public: bool,
+    /// The group's labels standing there.
+    labels: Vec<(String, String)>,
+}
+
+/// The group `did`'s space of `kind`, keyed `self`, read as its policy
+/// lets Grain, as the Atmosphere Groups spec has a space's policy say who
+/// reads it: as the group, where the session an admin gave Grain may read
+/// it, which registers Grain to hear of its changes; else as anyone,
+/// where its policy lets anyone read it (`publicRead`); else not at all,
+/// and then whether the session was refused it for want of its scope
+/// (`ScopeMissing`), as one given before Grain asked for it is. Its policy
+/// is the one its host publishes there; one read as anyone lets anyone
+/// read it.
+async fn read_space<'r, 'a>(
     r: &'r Reading<'a>,
     anyone: &'r Reading<'a>,
-    kept: &mut Group,
-) -> Result<Option<&'r Reading<'a>>> {
-    let forum = super::forum(&kept.did);
-    let listed = std::mem::take(&mut kept.forum_unread);
+    did: &str,
+    kind: &str,
+) -> Result<Result<SpaceRead<'r, 'a>, bool>> {
+    let space = grain::space::space(did, kind);
+    let named = space.to_string();
+    let mut ungranted = false;
     let readers = [(r, true), (anyone, false)];
     for (reader, as_group) in readers.into_iter().filter(|(_, g)| !g || r.connected()) {
-        match reader.credential(&forum, RENEW_WITHIN).await {
+        match reader.credential(&named, RENEW_WITHIN).await {
             Ok(_) => {}
-            // None, none this reader may read (a session given before
-            // Grain asked to read forums, a members-only forum as anyone),
-            // or one whose policy names other apps.
+            // None, none this reader may read (a session not granted it, a
+            // members-only space as anyone), or one whose policy names
+            // other apps.
             Err(e) if !Ended::of(&e) && (app_refused(&e) || no_such_space(&e)) => {
-                let ungranted =
-                    grain::telemetry::refusal(&e).is_some_and(|x| x.error == "ScopeMissing");
-                kept.forum_unread |= listed && as_group && ungranted;
+                let refusal = grain::telemetry::refusal(&e);
+                ungranted |= as_group && refusal.is_some_and(|x| x.error == "ScopeMissing");
                 continue;
             }
             Err(e) => return Err(e),
         }
-        let records = reader.records(&forum, &kept.did, None).await?;
-        let of = |collection: &'static str| {
-            records
-                .iter()
-                .filter(move |r| r["collection"] == collection)
-        };
-        // Its policy, as its host publishes it there; one read as anyone
-        // lets anyone read it.
-        let public = of(POLICY).any(|p| p["value"]["policy"]["publicRead"] == true);
-        let labels: Vec<Value> = of(LABEL).cloned().collect();
-        let discussed = grain::space::space(&kept.did, grain::space::FORUM);
-        kept.labels.extend(standing(&discussed, &labels));
-        kept.forum = Some(forum);
-        kept.forum_public = public || !as_group;
-        kept.forum_as_group = as_group;
-        kept.forum_unread = false;
-        return Ok(Some(reader));
+        let records = reader.records(&named, did, None).await?;
+        let public = records
+            .iter()
+            .any(|p| p["collection"] == POLICY && p["value"]["policy"]["publicRead"] == true);
+        let labels: Vec<Value> = records
+            .into_iter()
+            .filter(|x| x["collection"] == LABEL)
+            .collect();
+        return Ok(Ok(SpaceRead {
+            reader,
+            as_group,
+            public: public || !as_group,
+            labels: standing(&space, &labels),
+        }));
     }
-    Ok(None)
+    Ok(Err(ungranted))
 }
 
 /// Each writer's posts in `group`'s `forum` read again, and those kept of

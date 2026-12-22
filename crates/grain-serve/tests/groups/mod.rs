@@ -870,7 +870,8 @@ async fn a_members_only_group_is_read_through_the_session_its_admin_gave() {
     assert_eq!(res.status(), 200, "{thumb}");
     assert_eq!(res.headers()["content-type"], "image/png");
     assert_eq!(res.bytes().await.unwrap().to_vec(), png());
-    let res = w.http.get(format!("{thumb}x")).send().await.unwrap();
+    let tampered = thumb.replacen('?', "x?", 1);
+    let res = w.http.get(tampered).send().await.unwrap();
     assert_eq!(res.status(), 404, "a URL not signed so");
     let (_, out) = w.get(Some(&dave), &feed_path).await;
     assert_eq!(out["items"], json!([]), "{out}");
@@ -1299,9 +1300,28 @@ async fn an_admin_makes_a_public_groups_galleries_members_only() {
     let back = w.approve_at(&alice, &members_only, &group, true).await;
     assert_eq!(back, format!("{page}?connect=members-only"));
 
-    // Once it has its pool, those who configure it make its galleries
-    // public, and members-only again, at once, with no trip to its host;
-    // a read of its spaces keeps their word, the pool read all along.
+    // A gallery of Carol's in it, which anyone else sees none of.
+    let pool = grain::space::pool(&group);
+    let blob = w.upload(&carol, png()).await;
+    w.pool_gallery(&carol, &pool, "Ridgeline", blob).await;
+    let feed = format!("{FEED}?feed={}&actor={group}", q(ACTOR_FEED));
+    let seen = async |who: Option<&Person>| {
+        let (_, out) = w.get(who, &feed).await;
+        let items = out["items"].as_array().cloned().unwrap_or_default();
+        items
+            .iter()
+            .filter_map(|i| i["title"].as_str().map(str::to_string))
+            .collect::<Vec<_>>()
+    };
+    eventually("carol's gallery, by the pool's notice", async || {
+        seen(Some(&carol)).await == ["Ridgeline"]
+    })
+    .await;
+    assert_eq!(seen(None).await, Vec::<String>::new());
+
+    // Once it has its pool, those who configure it set whether anyone
+    // reads it, its policy's publicRead, at once, with no trip to its
+    // host: public, the whole pool is anyone's, Carol's gallery with it.
     let (_, out) = w.get(Some(&carol), &profile).await;
     assert_eq!(out["group"]["viewer"]["canSetGalleryMode"], true, "{out}");
     let (_, out) = w.get(Some(&dave), &profile).await;
@@ -1311,25 +1331,30 @@ async fn an_admin_makes_a_public_groups_galleries_members_only() {
     assert_eq!((status, &out["error"]), (403, &json!("Forbidden")), "{out}");
     let (status, out) = w.post(&carol, SET_GALLERY_MODE, set("public")).await;
     assert_eq!((status, out), (200, json!({"mode": "public"})));
-    w.sync(&group).await;
     let (_, out) = w.get(Some(&alice), &profile).await;
     assert_eq!(out["group"]["galleries"], "public", "{out}");
     assert!(out["group"]["viewer"].get("membersOnlyUrl").is_none());
-    assert_eq!(
-        w.index.group_pool(&group).unwrap(),
-        Some(grain::space::pool(&group))
-    );
-    // Made members-only at its host again, it is members-only again.
+    assert_eq!(seen(None).await, ["Ridgeline"]);
+    // Its host holds the policy, not Grain: read whole again, it is as
+    // set, the pool read as the group all along.
+    w.sync(&group).await;
+    let (_, out) = w.get(Some(&alice), &profile).await;
+    assert_eq!(out["group"]["galleries"], "public", "{out}");
+    assert_eq!(w.index.heard_pool(&group).unwrap(), Some(pool));
+    // Its galleries made members-only at its host again, they are its
+    // members' alone again.
     let back = w.approve_at(&alice, &members_only, &group, true).await;
     assert_eq!(back, format!("{page}?connect=members-only"));
     let (_, out) = w.get(Some(&alice), &profile).await;
     assert_eq!(out["group"]["galleries"], "members", "{out}");
+    assert_eq!(seen(None).await, Vec::<String>::new());
     let (status, _) = w.post(&alice, SET_GALLERY_MODE, set("public")).await;
     assert_eq!(status, 200);
     let (status, _) = w.post(&alice, SET_GALLERY_MODE, set("members")).await;
     assert_eq!(status, 200);
     let (_, out) = w.get(Some(&alice), &profile).await;
     assert_eq!(out["group"]["galleries"], "members", "{out}");
+    assert_eq!(seen(None).await, Vec::<String>::new());
 }
 
 #[tokio::test]

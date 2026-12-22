@@ -25,12 +25,13 @@
 //! `&galleries=members` makes a group's galleries members-only the same
 //! way, in one approval: it asks for [`MAKE_POOL`] beside [`SCOPE`], and
 //! the callback makes the group's pool with the session
-//! ([`Reading::make_pool`]) before keeping it over the one Grain held,
-//! which reads the pool it made. A host that refuses to make it, as the
-//! approver's roles may not make spaces, leaves the group as it was,
-//! `?connect=pool-refused`. Once it has its pool, an admin sets its
-//! gallery mode, public or members-only, with no approval at all
-//! ([`super::gallery_mode`]).
+//! ([`Reading::make_pool`]), its members alone reading it, before keeping
+//! it over the one Grain held, which reads the pool it made. A host that
+//! refuses to make it, as the approver's roles may not make spaces, leaves
+//! the group as it was, `?connect=pool-refused`. Once it has its pool, an
+//! admin sets whether anyone may read it, its policy's `publicRead`, with
+//! no approval at all ([`super::gallery_mode`]), with the session's
+//! [`SET_POOL`].
 
 use super::space::Reading;
 use crate::App;
@@ -57,14 +58,20 @@ pub const CALLBACK: &str = "/groups/connect/callback";
 const STARTED: &str = "grain_group_connect";
 
 /// What Grain asks of a group: to read its meta and members spaces, its
-/// members-only pool and its forum on redth.at, made since or not, and to
-/// list who asked to join, wherever its host runs (`aud=*`). Its host
-/// keeps of each only what the approving admin's roles hold.
+/// pool and its forum on redth.at, made since or not, to set whether
+/// anyone may read its pool ([`SET_POOL`]), and to list who asked to join,
+/// wherever its host runs (`aud=*`). Its host keeps of each only what the
+/// approving admin's roles hold.
 pub const SCOPE: &str = concat!(
     "atproto space:org.atgrp.meta?action=read space:org.atgrp.members?action=read ",
     "space:social.grain.group.pool?action=read space:at.redth.forum?action=read ",
-    "rpc:org.atgrp.listJoinRequests?aud=*",
+    "space:social.grain.group.pool?manage=update rpc:org.atgrp.listJoinRequests?aud=*",
 );
+
+/// What a session needs to set whether anyone may read the group's pool
+/// (`com.atproto.space.updateSpace`), which one given before Grain asked
+/// for it lacks.
+pub const SET_POOL: &str = "space:social.grain.group.pool?manage=update";
 
 /// What Grain asks beside [`SCOPE`] to make a group's galleries
 /// members-only: to make its pool.
@@ -340,18 +347,19 @@ pub async fn callback(
                     tracing::info!(%group, ?member, error = %format!("{e:#}"), "making a group's pool refused");
                     return Ok(Outcome::PoolRefused);
                 }
-                made => made?,
+                // A pool it had already, public or not: members-only, as
+                // asked, where the session may set its policy.
+                Ok(false) => {
+                    if let Err(e) = reading.set_pool_public(false).await {
+                        tracing::info!(%group, ?member, error = %format!("{e:#}"), "a group's pool not made members-only");
+                    }
+                }
+                made => drop(made?),
             }
         }
         // Kept over the session Grain held, which is ended at the host.
         let replaced = index.group_session(&group)?;
         index.connect_group(&session, &scope, member.as_deref())?;
-        // Members-only from now, over a mode of public kept from a pool
-        // its host since deleted.
-        if asked.members_only {
-            let chose = member.as_deref().unwrap_or(&group);
-            index.set_gallery_mode(&group, "members", chose)?;
-        }
         if let Some(old) = replaced.and_then(|k| k.session.oauth().cloned()) {
             groups.client.discard(old).await;
         }

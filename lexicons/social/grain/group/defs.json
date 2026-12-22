@@ -47,7 +47,7 @@
         },
         "galleries": {
           "type": "string",
-          "description": "The group's gallery mode, where its new galleries go: public galleries (ordinary galleries with a social.grain.group.submission), members-only ones (the social.grain.group.pool space), or none yet, for a group Grain is not connected to. A group with a pool goes either way (social.grain.group.setGalleryMode) while its face is anyone's, and keeps the galleries it holds of both kinds: its pool's to its members, and its public ones to its members and, while it is public, to anyone who sees it. A secret group, whose face is its members' alone, is always members-only, whichever way it was set: its new galleries go into its pool, or nowhere until it has one.",
+          "description": "Who sees the group's galleries, and where its new ones go: public (anyone who sees the group), members (its members alone), or none yet, for a group Grain is not connected to and reads no pool of anyone may read. A group with a pool (the social.grain.group.pool space) posts its new galleries there, and is public or members as the pool's policy says (its publicRead), set by an admin (social.grain.group.setGalleryMode) while its face is anyone's: public, every gallery in the pool is anyone's who sees the group. A group with no pool is public: its members' public galleries with a social.grain.group.submission. Public galleries submitted to a group with a pool stay in it. A secret group, whose face is its members' alone, is always members-only: its new galleries go into its pool, or nowhere until it has one.",
           "knownValues": ["public", "members", "none"]
         },
         "rules": {
@@ -114,7 +114,12 @@
         },
         "canSetGalleryMode": {
           "type": "boolean",
-          "description": "The viewer may set the group's gallery mode, members-only or public, at once (social.grain.group.setGalleryMode): their roles hold group.configure, the group has its pool, and its face is anyone's, as a secret group's galleries are members-only."
+          "description": "The viewer may set the group's gallery mode, members-only or public, at once (social.grain.group.setGalleryMode): their roles hold group.configure, the group has its pool, its face is anyone's, as a secret group's galleries are members-only, and Grain's session as the group may set its pool's policy."
+        },
+        "galleryModeConnectUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Where an admin connects Grain again so it may set whether anyone reads the group's pool, while the session Grain holds may not, as one given before Grain asked to: grain-serve's start of the approval at the group's host. For a viewer holding group.configure, in place of canSetGalleryMode."
         },
         "galleryCount": {
           "type": "integer",
@@ -248,6 +253,10 @@
           "type": "string",
           "format": "at-uri",
           "description": "The author's social.grain.group.submission of this gallery; deleting it takes the gallery out of the group."
+        },
+        "poolPublic": {
+          "type": "boolean",
+          "description": "The gallery is in the group's pool, whose policy lets anyone who sees the group read it. Absent for a gallery in a members-only pool, or a public one submitted to the group."
         },
         "rules": {
           "type": "array",

@@ -136,6 +136,77 @@
 					}
 				]
 			}
+		},
+		"writer": {
+			"description": "Its slot, where the viewer may write on the gallery: a public one, a private account's, or one in a group's pool where they are a member",
+			"layout": {
+				"component": "Stack",
+				"props": {
+					"when": {
+						"$root": "response.gallery.uri"
+					}
+				},
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"unless": {
+								"$root": "response.gallery.space"
+							}
+						},
+						"children": [
+							{
+								"component": "Slot",
+								"props": {
+									"name": "write"
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": {
+								"$root": "response.gallery.space"
+							}
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"unless": {
+										"$root": "response.gallery.inGroup"
+									}
+								},
+								"children": [
+									{
+										"component": "Slot",
+										"props": {
+											"name": "write"
+										}
+									}
+								]
+							},
+							{
+								"component": "Stack",
+								"props": {
+									"when": {
+										"$root": "response.gallery.inGroup.viewer.member"
+									}
+								},
+								"children": [
+									{
+										"component": "Slot",
+										"props": {
+											"name": "write"
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
 		}
 	},
 	"query": {
@@ -1121,7 +1192,14 @@
 					"props": {
 						"mine": "response.gallery.creator.did",
 						"when": "response.gallery.inGroup",
-						"unless": "response.gallery.inGroup.viewer.member"
+						"unless": "response.gallery.inGroup.viewer.member",
+						"where": {
+							"response.gallery.inGroup.poolPublic": {
+								"$not": {
+									"$is": true
+								}
+							}
+						}
 					},
 					"children": [
 						{
@@ -1348,77 +1426,85 @@
 											}
 										},
 										{
-											"component": "Compose",
+											"component": "Use",
 											"props": {
-												"label": {
-													"$w": "galleryView.comment.label"
-												},
-												"icon": "comment",
-												"send": {
-													"$w": "galleryView.comment.send"
-												},
-												"given": {
-													"subject": {
-														"$": "response.gallery.uri"
-													},
-													"privatespace": {
-														"$first": [{ "$": "response.gallery.privateSpace" }, null]
-													}
-												},
-												"fields": [
-													{
-														"name": "text",
-														"kind": "text",
-														"placeholder": {
-															"$w": "galleryView.comment.fields.text.placeholder"
+												"part": "#writer"
+											},
+											"slots": {
+												"write": {
+													"component": "Compose",
+													"props": {
+														"label": {
+															"$w": "galleryView.comment.label"
 														},
-														"facets": true,
-														"suggest": {
-															"method": "social.grain.actor.searchActorsTypeahead",
-															"service": "did:web:grain.social#grain_appview",
-															"param": "q",
-															"params": {
-																"limit": 8
-															},
-															"items": "actors",
-															"did": "did",
-															"handle": "handle",
-															"name": "displayName",
-															"avatar": "avatar"
+														"icon": "comment",
+														"send": {
+															"$w": "galleryView.comment.send"
 														},
-														"required": true
-													}
-												],
-												"writes": [
-													{
-														"collection": "social.grain.comment",
-														"space": {
-															"type": "social.grain.actor.private",
-															"at": {
-																"$value": "privatespace"
-															}
-														},
-														"record": {
+														"given": {
 															"subject": {
-																"$value": "subject"
+																"$": "response.gallery.uri"
 															},
-															"text": {
-																"$value": "text"
-															},
-															"facets": {
-																"$facets": "text"
-															},
-															"createdAt": {
-																"$now": true
+															"privatespace": {
+																"$first": [{ "$": "response.gallery.privateSpace" }, null]
 															}
+														},
+														"fields": [
+															{
+																"name": "text",
+																"kind": "text",
+																"placeholder": {
+																	"$w": "galleryView.comment.fields.text.placeholder"
+																},
+																"facets": true,
+																"suggest": {
+																	"method": "social.grain.actor.searchActorsTypeahead",
+																	"service": "did:web:grain.social#grain_appview",
+																	"param": "q",
+																	"params": {
+																		"limit": 8
+																	},
+																	"items": "actors",
+																	"did": "did",
+																	"handle": "handle",
+																	"name": "displayName",
+																	"avatar": "avatar"
+																},
+																"required": true
+															}
+														],
+														"writes": [
+															{
+																"collection": "social.grain.comment",
+																"space": {
+																	"type": "social.grain.actor.private",
+																	"at": {
+																		"$value": "privatespace"
+																	}
+																},
+																"record": {
+																	"subject": {
+																		"$value": "subject"
+																	},
+																	"text": {
+																		"$value": "text"
+																	},
+																	"facets": {
+																		"$facets": "text"
+																	},
+																	"createdAt": {
+																		"$now": true
+																	}
+																}
+															}
+														],
+														"count": {
+															"$": "response.gallery.commentCount"
+														},
+														"about": {
+															"$": "response.gallery.title"
 														}
 													}
-												],
-												"count": {
-													"$": "response.gallery.commentCount"
-												},
-												"about": {
-													"$": "response.gallery.title"
 												}
 											}
 										},
@@ -1543,101 +1629,109 @@
 							},
 							"slots": {
 								"reply": {
-									"component": "Compose",
+									"component": "Use",
 									"props": {
-										"label": {
-											"$w": "galleryView.reply.label"
-										},
-										"icon": "reply",
-										"send": {
-											"$w": "galleryView.reply.send"
-										},
-										"given": {
-											"subject": {
-												"$root": "response.gallery.uri"
-											},
-											"replyTo": {
-												"$": "uri"
-											},
-											"privatespace": {
-												"$first": [
-													{
-														"$unless": [
-															{
-																"$root": "response.gallery.inGroup"
-															},
-															{
-																"$root": "response.gallery.space"
-															}
-														]
-													},
-													null
-												]
-											}
-										},
-										"fields": [
-											{
-												"name": "text",
-												"kind": "text",
-												"placeholder": {
-													"$w": "galleryView.reply.fields.text.placeholder"
+										"part": "#writer"
+									},
+									"slots": {
+										"write": {
+											"component": "Compose",
+											"props": {
+												"label": {
+													"$w": "galleryView.reply.label"
 												},
-												"value": {
-													"$join": [
-														"@",
-														{
-															"$": "author.handle"
-														},
-														" "
-													]
+												"icon": "reply",
+												"send": {
+													"$w": "galleryView.reply.send"
 												},
-												"facets": true,
-												"suggest": {
-													"method": "social.grain.actor.searchActorsTypeahead",
-													"service": "did:web:grain.social#grain_appview",
-													"param": "q",
-													"params": {
-														"limit": 8
-													},
-													"items": "actors",
-													"did": "did",
-													"handle": "handle",
-													"name": "displayName",
-													"avatar": "avatar"
-												},
-												"required": true
-											}
-										],
-										"writes": [
-											{
-												"collection": "social.grain.comment",
-												"space": {
-													"type": "social.grain.actor.private",
-													"at": {
-														"$value": "privatespace"
-													}
-												},
-												"record": {
+												"given": {
 													"subject": {
-														"$value": "subject"
+														"$root": "response.gallery.uri"
 													},
 													"replyTo": {
-														"$value": "replyTo"
+														"$": "uri"
 													},
-													"text": {
-														"$value": "text"
-													},
-													"facets": {
-														"$facets": "text"
-													},
-													"createdAt": {
-														"$now": true
+													"privatespace": {
+														"$first": [
+															{
+																"$unless": [
+																	{
+																		"$root": "response.gallery.inGroup"
+																	},
+																	{
+																		"$root": "response.gallery.space"
+																	}
+																]
+															},
+															null
+														]
 													}
+												},
+												"fields": [
+													{
+														"name": "text",
+														"kind": "text",
+														"placeholder": {
+															"$w": "galleryView.reply.fields.text.placeholder"
+														},
+														"value": {
+															"$join": [
+																"@",
+																{
+																	"$": "author.handle"
+																},
+																" "
+															]
+														},
+														"facets": true,
+														"suggest": {
+															"method": "social.grain.actor.searchActorsTypeahead",
+															"service": "did:web:grain.social#grain_appview",
+															"param": "q",
+															"params": {
+																"limit": 8
+															},
+															"items": "actors",
+															"did": "did",
+															"handle": "handle",
+															"name": "displayName",
+															"avatar": "avatar"
+														},
+														"required": true
+													}
+												],
+												"writes": [
+													{
+														"collection": "social.grain.comment",
+														"space": {
+															"type": "social.grain.actor.private",
+															"at": {
+																"$value": "privatespace"
+															}
+														},
+														"record": {
+															"subject": {
+																"$value": "subject"
+															},
+															"replyTo": {
+																"$value": "replyTo"
+															},
+															"text": {
+																"$value": "text"
+															},
+															"facets": {
+																"$facets": "text"
+															},
+															"createdAt": {
+																"$now": true
+															}
+														}
+													}
+												],
+												"about": {
+													"$": "text"
 												}
 											}
-										],
-										"about": {
-											"$": "text"
 										}
 									}
 								}
@@ -1646,17 +1740,25 @@
 					]
 				},
 				{
-					"component": "Compose",
+					"component": "Use",
 					"props": {
-						"for": {
-							"$w": "galleryView.comment.label"
-						},
-						"label": {
-							"$w": "galleryView.addComment.label"
-						},
-						"style": "field",
-						"signIn": {
-							"$w": "galleryView.addComment.signIn"
+						"part": "#writer"
+					},
+					"slots": {
+						"write": {
+							"component": "Compose",
+							"props": {
+								"for": {
+									"$w": "galleryView.comment.label"
+								},
+								"label": {
+									"$w": "galleryView.addComment.label"
+								},
+								"style": "field",
+								"signIn": {
+									"$w": "galleryView.addComment.signIn"
+								}
+							}
 						}
 					}
 				},

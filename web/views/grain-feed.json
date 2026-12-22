@@ -3882,7 +3882,27 @@
 																						{
 																							"component": "Stack",
 																							"props": {
-																								"unless": "privateSpace"
+																								"unless": "space"
+																							},
+																							"children": [
+																								{
+																									"component": "Use",
+																									"props": {
+																										"part": "grain.social#galleryFavoritePublic"
+																									}
+																								}
+																							]
+																						},
+																						{
+																							"component": "Stack",
+																							"props": {
+																								"when": "space",
+																								"unless": "privateSpace",
+																								"where": {
+																									"inGroup.viewer.member": {
+																										"$is": true
+																									}
+																								}
 																							},
 																							"children": [
 																								{

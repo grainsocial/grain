@@ -23,12 +23,19 @@ pub struct Group {
     pub avatar: Option<String>,
     pub url: Option<String>,
     pub join_policy: Option<String>,
-    /// `public`, `members` or `none`, for a group not connected: `members`
-    /// where Grain reads its pool, which [`Index::keep_group`] keeps as the
-    /// gallery mode an admin of it set ([`Index::set_gallery_mode`]).
+    /// `public`, `members` or `none`, for a group not connected and with no
+    /// pool anyone may read: as its pool's policy says where it has one
+    /// (`public` where it lets anyone read it), else `public`, its members'
+    /// public galleries submitted to it.
     pub galleries: String,
-    /// Its members-only pool's space, where it has one.
+    /// Its pool's space, where Grain reads one.
     pub pool: Option<String>,
+    /// Whether its pool's policy lets anyone read it: its galleries are
+    /// then anyone's who sees the group, else its members' alone.
+    pub pool_public: bool,
+    /// Whether Grain reads its pool as the group, with the session an
+    /// admin gave it, and so hears of its changes; else as anyone.
+    pub pool_as_group: bool,
     /// Its forum's space on redth.at, where Grain reads one.
     pub forum: Option<String>,
     /// Whether its forum's policy lets anyone read it, as redth.at's public
@@ -238,10 +245,11 @@ impl Index {
         self.declared.notified().await
     }
 
-    /// The members-only pool of `did`, as last read.
-    pub fn group_pool(&self, did: &str) -> rusqlite::Result<Option<String>> {
+    /// The pool of `did` that Grain reads as the group, and is told of the
+    /// changes of, as last read.
+    pub fn heard_pool(&self, did: &str) -> rusqlite::Result<Option<String>> {
         let db = self.reading();
-        let sql = "SELECT pool FROM group_view WHERE did = ?1";
+        let sql = "SELECT pool FROM group_view WHERE did = ?1 AND pool_as_group = 1";
         let pool = db.prepare_cached(sql)?.query_row([did], |r| r.get(0));
         Ok(pool.optional()?.flatten())
     }
@@ -249,7 +257,7 @@ impl Index {
     /// The forum on redth.at of `did` that Grain reads as the group, and
     /// is told of the changes of, as last read.
     pub fn heard_forum(&self, did: &str) -> rusqlite::Result<Option<String>> {
-        let db = self.db.lock().unwrap();
+        let db = self.reading();
         let sql = "SELECT forum FROM group_view WHERE did = ?1 AND forum_as_group = 1";
         let forum = db.prepare_cached(sql)?.query_row([did], |r| r.get(0));
         Ok(forum.optional()?.flatten())
@@ -270,36 +278,19 @@ impl Index {
         // while it has a pool Grain reads.
         if group.pool.is_none() {
             tx.execute(DROP_POOL, [g])?;
-            // A pool its host no longer has takes the group's gallery mode
-            // with it: one made again starts members-only. A group not
-            // connected says nothing of its pool, and keeps its mode.
-            if group.galleries != "none" {
-                let dropped = "DELETE FROM group_galleries WHERE group_did = ?1";
-                tx.execute(dropped, [g])?;
-            }
         }
         // Its members' posts on redth.at, the same, while Grain reads its
         // forum.
         if group.forum.is_none() {
             tx.execute(DROP_FORUM, [g])?;
         }
-        // A group with a pool is members-only unless an admin made it
-        // public since: the pool stays, whichever they chose.
-        let chosen = "SELECT galleries FROM group_galleries WHERE group_did = ?1";
-        let chosen: Option<String> = match group.pool {
-            Some(_) => tx
-                .prepare_cached(chosen)?
-                .query_row([g], |r| r.get(0))
-                .optional()?,
-            None => None,
-        };
-        let galleries = chosen.as_deref().unwrap_or(&group.galleries);
         tx.execute(
             "INSERT INTO group_view (did, handle, display_name, description, avatar, url,
                join_policy, galleries, pool, member_count, roles, synced_at, meta_refused,
-               host, forum, forum_public, forum_as_group, forum_unread)
+               host, forum, forum_public, forum_as_group, forum_unread, pool_public,
+               pool_as_group)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-               ?17, ?18)",
+               ?17, ?18, ?19, ?20)",
             params![
                 g,
                 group.handle,
@@ -308,7 +299,7 @@ impl Index {
                 group.avatar,
                 group.url,
                 group.join_policy,
-                galleries,
+                group.galleries,
                 group.pool,
                 group.member_count,
                 group.roles.to_string(),
@@ -319,6 +310,8 @@ impl Index {
                 group.forum_public,
                 group.forum_as_group,
                 group.forum_unread,
+                group.pool_public,
+                group.pool_as_group,
             ],
         )?;
         for (i, r) in group.rules.iter().enumerate() {
@@ -352,23 +345,6 @@ impl Index {
         }
         rerank(&tx, g)?;
         tx.commit()
-    }
-
-    /// Keeps `mode`, `members` or `public`, as the gallery mode `did`, an
-    /// admin of `group`, set for it, which counts while it has a pool: at
-    /// once, if it has one now. Whether it has one.
-    pub fn set_gallery_mode(&self, group: &str, mode: &str, did: &str) -> rusqlite::Result<bool> {
-        let mut db = self.db.lock().unwrap();
-        let tx = db.transaction()?;
-        tx.execute(
-            "INSERT OR REPLACE INTO group_galleries (group_did, galleries, did, set_at)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![group, mode, did, grain::keys::now_iso()],
-        )?;
-        let pooled = "UPDATE group_view SET galleries = ?2 WHERE did = ?1 AND pool IS NOT NULL";
-        let changed = tx.execute(pooled, [group, mode])?;
-        tx.commit()?;
-        Ok(changed > 0)
     }
 
     /// Keeps `records` as `did`'s in `group`'s pool, in place of what was

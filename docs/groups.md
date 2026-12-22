@@ -3,9 +3,10 @@
 Groups are accounts on group hosts (`org.atgrp`, such as group-host),
 run as the Atmosphere Groups proposal has them: each group's profile and
 how it is joined in its `meta` space, its rules, roles, memberships and
-labels in its `members` space, and, where its galleries are members-only,
-Grain's pool space, `social.grain.group.pool`, where each member writes
-their own galleries at their own PDS. grain-serve reads a group through a
+labels in its `members` space, and, where it has one, Grain's pool
+space, `social.grain.group.pool`, where each member writes their own
+galleries at their own PDS, read by its members alone or by anyone as
+its policy says. grain-serve reads a group through a
 session as the group that an admin of it gave Grain at its host, and
 answers the views from its index (`crates/grain-serve/src/groups`,
 `crates/grain-serve/src/read/group.rs`). What people do in a group (ask
@@ -118,59 +119,79 @@ says nothing of the group: what was kept of it stays, and its session.
 
 ## Members-only or public galleries
 
-A connected group whose galleries are public, and which has no pool yet,
-offers those who configure it Make galleries members-only
-(`viewer.membersOnlyUrl`), which connects it again in one approval:
-`/groups/connect?group=<did>&galleries=members` asks for
-`space:social.grain.group.pool?manage=create` beside the reads, and the
-callback makes the group's pool, `social.grain.group.pool` keyed `self`,
-its members reading and writing it, with the session as the group
-(`com.atproto.space.createSpace`) before keeping it. That session reads
-the pool it made: a group host keeps a read of a space the group has yet
-to make, as group-host's main does since 7bcc3ec, which is why this needs
-no second approval. The page is told `?connect=members-only`, or
-`pool-refused` where the host would not make it (the approver's roles may
-not make spaces), the group as it was.
+A connected group with no pool yet offers those who configure it Make
+galleries members-only (`viewer.membersOnlyUrl`), which connects it again
+in one approval: `/groups/connect?group=<did>&galleries=members` asks for
+`space:social.grain.group.pool?manage=create` and
+`space:social.grain.group.pool?manage=update` (`connect::SET_POOL`)
+beside the reads, and the callback makes the group's pool,
+`social.grain.group.pool` keyed `self`, its members reading and writing
+it and no one else reading it, with the session as the group
+(`com.atproto.space.createSpace`) before keeping it; a pool the group has
+already is made members-only (`com.atproto.space.updateSpace`). That
+session reads the pool it made: a group host keeps a read of a space the
+group has yet to make, as group-host's main does since 7bcc3ec, which is
+why this needs no second approval. The page is told
+`?connect=members-only`, or `pool-refused` where the host would not make
+it (the approver's roles may not make spaces), the group as it was.
 
 Grain never deletes the pool, nor closes it to writes: a space deleted is
 deleted for good (its host answers `SpaceDeleted` after), and one closed
 to a member's writes takes them out of its writer set until they write
-again, so either would lose the galleries in it. Which way a group's new
-galleries go, its gallery mode, is Grain's to say, as an app chooses what
-of a space it shows: once it has a pool, its admins set it public or
-members-only again at once (`social.grain.group.setGalleryMode`, offered
-as `viewer.canSetGalleryMode`), kept in the index (`group_galleries`,
-over what a read of its spaces finds). A group with a pool and no mode
-kept is members-only, so a mode lost shows less, not more; and a read
-that finds the pool gone at its host drops the mode, so a pool made again
-starts members-only. Either way the group keeps what it holds: its
-pool's galleries to its members, each marked by its `space`, and its
-public galleries (each with a submission) to them too, and to anyone
-else who sees it only while it is public. A members-only group's page
-shows anyone else no galleries and no count, its public ones staying on
-their authors' pages and in the public feeds, as public records; only
-new galleries go the way set, as Post to sends them (`viewer.post`: into
-the pool, or public beside a submission). Anyone can write a submission
-naming any group and any gallery, so the reads count one only where its
-author is a member of the group and wrote the gallery too (`pooled` and
-the gallery's DID): one naming another's gallery puts it in no group,
-on its page (`inGroup`), the group's, or in the feeds of those who muted
-the group.
+again, so either would lose the galleries in it. Who reads it is its
+policy's to say, as the Atmosphere Groups spec has every space's: its
+`publicRead`, which its host publishes in the pool
+(`com.atproto.space.policy`) and Grain reads with the rest of it
+(`sync::read_space`), as the group where its session may, else as anyone,
+as it reads a forum on redth.at (below). Once it has a pool, its admins
+set it public or members-only again at once
+(`social.grain.group.setGalleryMode`, offered as
+`viewer.canSetGalleryMode`), which Grain does at its host
+(`com.atproto.space.updateSpace`) with the session the group gave it,
+then reads the group again; a session given before Grain asked to
+(`SET_POOL`) may not, so its admins are offered to connect Grain again
+instead (`viewer.galleryModeConnectUrl`), and the method refuses
+(`ConnectAgain`). Nothing of it is kept in Grain alone: another app
+reading the pool sees it as Grain does.
+
+A group with a pool posts its new galleries there (`viewer.post`), its
+gallery mode (`groupView.galleries`) `members` or `public` as the pool's
+policy says. Public, its whole pool is anyone's who sees the group,
+those posted while it was members-only too, each gallery said to be so
+(`galleryGroupView.poolPublic`); members-only again, they are its
+members' alone again. Either way only its members write in it: favorite,
+comment, post. A group with no pool is public: its members' public
+galleries, each with a submission, which its page shows to anyone who
+sees it. Those submitted to a group that has a pool since stay in it, to
+its members, and to anyone else while its pool is public. A members-only
+group's page shows anyone else no galleries and no count, its public ones
+staying on their authors' pages and in the public feeds, as public
+records. Anyone can write a submission naming any group and any gallery,
+so the reads count one only where its author is a member of the group
+and wrote the gallery too (`pooled` and the gallery's DID): one naming
+another's gallery puts it in no group, on its page (`inGroup`), the
+group's, or in the feeds of those who muted the group.
+
+A pool's pictures are served by grain-serve (`/group-picture/...`), as
+no CDN can fetch from a space: a view names each at 640 wide for its
+thumbnail and 1440 for its full size (`?w=`, `spaces::picture::WIDTHS`),
+scaled once and kept a while (`picture::Scaled`), a picture narrower
+than asked served as it is.
 
 A secret group, one whose face is its members' alone (below), never
-posts public galleries, whichever mode was set: its galleries are
-members-only (`groupView.galleries` says `members`), so a gallery posted
-to it goes into its pool. One with no pool yet takes no galleries at all
-(no `viewer.post`, and Post to leaves it out) until an admin makes its
-galleries members-only, and `setGalleryMode` refuses to make one public
-(`SecretGroup`). Made public at its host again, the mode an admin set
-holds again. A public gallery already submitted to it stays a public
-record in its author's repo, on their page and in the feeds, but names
-the group (`inGroup`) to its members alone, as whether someone is in a
-secret group is its members' to know.
+shows its galleries to anyone else, whatever its pool's policy says: its
+galleries are members-only (`groupView.galleries` says `members`), so a
+gallery posted to it goes into its pool. One with no pool yet takes no
+galleries at all (no `viewer.post`, and Post to leaves it out) until an
+admin makes its galleries members-only, and `setGalleryMode` refuses to
+make one public (`SecretGroup`). Made public at its host again, its
+pool's policy holds again. A public gallery already submitted to it
+stays a public record in its author's repo, on their page and in the
+feeds, but names the group (`inGroup`) to its members alone, as whether
+someone is in a secret group is its members' to know.
 
-A public gallery its author submitted to a group whose galleries are now
-members-only can be moved into the pool:
+A public gallery its author submitted to a group that has a pool since,
+members-only or public, can be moved into the pool:
 `social.grain.gallery.getMovePlan` answers the author its records as
 they are (`crates/grain-serve/src/read/move_plan.rs`), and the group,
 where it has a pool, the author is a member, and their PDS serves

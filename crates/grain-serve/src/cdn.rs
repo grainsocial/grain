@@ -19,7 +19,10 @@
 //! grain-serve itself ([`crate::spaces::picture`]), at a URL it signs for a
 //! while ([`Cdn::space_url`]); and a story's clip, until Bunny Stream
 //! plays it, streamed by grain-serve ([`crate::clip`]) at one signed under
-//! the same key ([`Cdn::clip_url`]).
+//! the same key ([`Cdn::clip_url`]). Such a picture is drawn as it was put
+//! there, or, asked for at a width of the ladder ([`Cdn::space_url_sized`]),
+//! as a JPEG [`SMALL`]'s 640 or [`LARGE`]'s 1440 pixels wide where it is
+//! wider, as imgproxy would draw it.
 
 use anyhow::{Context, bail};
 use atproto::blob::BlobRef;
@@ -240,16 +243,34 @@ impl Cdn {
     /// The URL, signed until a while from now, of the picture `cid` that
     /// `repo` holds in `authority`'s space `kind`: a group's (`meta`,
     /// `pool` or `forum`) or a private account's (`private`); none where
-    /// this server draws none.
+    /// this server draws none. It is drawn as it was put there; see
+    /// [`Cdn::space_url_sized`] for a smaller copy.
     pub fn space_url(&self, authority: &str, kind: &str, repo: &str, cid: &str) -> Option<String> {
+        self.space_url_sized(authority, kind, repo, cid, None)
+    }
+
+    /// [`Cdn::space_url`], asking for the picture `width` pixels wide
+    /// (`?w=`) where it is wider: at a width of the ladder,
+    /// [`crate::spaces::picture::WIDTHS`], it is drawn so, as JPEG, and at
+    /// any other as the original. The width is not signed: whoever holds
+    /// the URL may ask for any.
+    pub fn space_url_sized(
+        &self,
+        authority: &str,
+        kind: &str,
+        repo: &str,
+        cid: &str,
+        width: Option<u32>,
+    ) -> Option<String> {
         let spaces = self.spaces.as_ref()?;
         let path = format!("{authority}/{kind}/{repo}/{cid}/{}", until());
         let mac = URL_SAFE_NO_PAD.encode(hmac_sha256(&spaces.key, &[path.as_bytes()]));
-        Some(format!(
-            "{}{}/{path}/{mac}",
-            spaces.url,
-            crate::spaces::picture::PREFIX
-        ))
+        let prefix = crate::spaces::picture::PREFIX;
+        let url = format!("{}{prefix}/{path}/{mac}", spaces.url);
+        Some(match width {
+            Some(w) => format!("{url}?w={w}"),
+            None => url,
+        })
     }
 
     /// Whether `mac` signs `path` (`authority/kind/repo/cid/until`) as
@@ -556,5 +577,23 @@ mod tests {
         let until: u64 = path.rsplit('/').next().unwrap().parse().unwrap();
         let left = until - grain::keys::now_secs();
         assert!((SPACE_HOUR..=2 * SPACE_HOUR).contains(&left), "{left}");
+    }
+
+    /// A space's picture asked for at a width is the URL signed for its
+    /// original, the width past what is signed; with no spaces, none.
+    #[test]
+    fn a_space_s_picture_is_asked_for_at_a_width_past_its_signature() {
+        let sized = |cdn: &Cdn, w| cdn.space_url_sized("did:plc:g", "pool", "did:plc:m", CID, w);
+        assert_eq!(sized(&Cdn::default(), Some(640)), None);
+        let cdn = Cdn::default().with_spaces("https://grain.test/", b"k");
+        let url = sized(&cdn, Some(640)).unwrap();
+        let signed = url.strip_suffix("?w=640").unwrap();
+        assert_eq!(sized(&cdn, None).unwrap(), signed);
+        let rest = signed
+            .strip_prefix("https://grain.test/group-picture/")
+            .unwrap();
+        let (path, mac) = rest.rsplit_once('/').unwrap();
+        assert!(path.starts_with(&format!("did:plc:g/pool/did:plc:m/{CID}/")));
+        assert!(cdn.space_signed(path, mac));
     }
 }

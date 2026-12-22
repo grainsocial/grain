@@ -1001,14 +1001,14 @@
 			}
 		},
 		"galleryFavorite": {
-			"description": "A gallery's Favorite, its count beside it: in the viewer's repo in the gallery's space where it is a private account's (a space and no group), else in their own repository",
+			"description": "A gallery's Favorite, its count beside it: in the viewer's repo in its space where a private account's (a space, no group), else in their own; none in a group's pool to a non-member",
 			"layout": {
 				"component": "Row",
 				"children": [
 					{
 						"component": "Stack",
 						"props": {
-							"unless": "privateSpace"
+							"unless": "space"
 						},
 						"children": [
 							{
@@ -1016,6 +1016,43 @@
 								"props": {
 									"part": "#galleryFavoritePublic"
 								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": "space",
+							"unless": "privateSpace"
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"unless": "inGroup"
+								},
+								"children": [
+									{
+										"component": "Use",
+										"props": {
+											"part": "#galleryFavoritePublic"
+										}
+									}
+								]
+							},
+							{
+								"component": "Stack",
+								"props": {
+									"when": "inGroup.viewer.member"
+								},
+								"children": [
+									{
+										"component": "Use",
+										"props": {
+											"part": "#galleryFavoritePublic"
+										}
+									}
+								]
 							}
 						]
 					},

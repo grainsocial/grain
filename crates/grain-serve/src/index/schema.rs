@@ -191,7 +191,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56, V57,
+    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56, V57, V58,
 ];
 
 const V1: &str = "
@@ -1612,4 +1612,21 @@ CREATE TABLE forum_post (
   value TEXT NOT NULL, created_at TEXT NOT NULL,
   PRIMARY KEY (group_did, did, rkey)) WITHOUT ROWID;
 CREATE INDEX forum_post_created ON forum_post (group_did, created_at, did, rkey);
+";
+
+/// A group's pool is public or members-only as its policy says, the
+/// Atmosphere Groups way, not as Grain kept it: `group_view.pool_public`,
+/// whether its policy lets anyone read it (`publicRead`), and
+/// `pool_as_group`, whether Grain reads it as the group, and so hears of
+/// its changes, else as anyone, both read again from its host. The pools
+/// Grain reads now it reads as the group. `group_galleries`, the gallery
+/// mode Grain kept itself, goes: an admin now sets the pool's policy at
+/// its host (`social.grain.group.setGalleryMode`).
+const V58: &str = "
+ALTER TABLE group_view ADD COLUMN pool_public INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE group_view ADD COLUMN pool_as_group INTEGER NOT NULL DEFAULT 0;
+UPDATE group_view SET pool_as_group = 1 WHERE pool IS NOT NULL
+  -- scans: group_view, as this version fills it once from what the index holds
+  ;
+DROP TABLE group_galleries;
 ";

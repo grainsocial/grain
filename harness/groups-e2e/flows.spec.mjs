@@ -1,11 +1,11 @@
 // Each state a group stands in, from grain.social's screens: who sees it
 // (anyone, or its members alone), how it is joined, and where its
-// galleries go (public beside a submission, its members-only pool, or
-// nowhere until it has one), with the move of a public gallery into a
-// pool, and Home asking an admin for a group's picture. Each flow makes
-// its own group (world.mjs) and titles its galleries as no other flow
-// does, so they run on any world harness/groups.mjs brought up, side by
-// side.
+// galleries go (public beside a submission, its pool, members-only or open
+// to anyone, or nowhere until it has one), with the move of a public
+// gallery into a pool, and Home asking an admin for a group's picture. Each
+// flow makes its own group (world.mjs) and titles its galleries as no
+// other flow does, so they run on any world harness/groups.mjs brought up,
+// side by side.
 
 import { expect, test } from '@playwright/test';
 import {
@@ -61,7 +61,7 @@ async function move(page, who, path, g, title) {
 	await more(page);
 	await page.getByText(`Move into ${g.displayName}`).filter({ visible: true }).first().click();
 	const dialog = page.getByRole('dialog');
-	await expect(dialog.getByText(`Only members of ${g.displayName} will see it`)).toBeVisible();
+	await expect(dialog.getByText(`It will be one of ${g.displayName}'s galleries`)).toBeVisible();
 	await expect(dialog.getByRole('textbox').first()).toHaveValue(title);
 	await dialog.getByRole('button', { name: 'Move', exact: true }).click();
 	await expect(dialog).toBeHidden({ timeout: 30_000 });
@@ -187,7 +187,7 @@ test('a group not connected: its profile alone, and Post to offers it to no one'
 	expect((await postTo(bob)).some((n) => n.includes(g.displayName))).toBe(false);
 });
 
-test('a pooled group made public and members-only again, and a public gallery moved into its pool', async ({
+test('a pooled group made public shows anyone its whole pool, members-only again hides it, and a public gallery moves into its pool', async ({
 	browser
 }) => {
 	const g = await group({
@@ -204,33 +204,39 @@ test('a pooled group made public and members-only again, and a public gallery mo
 		await as(browser, 'out')
 	];
 
-	// Made public: a gallery posted to it is public, on its page to anyone.
+	// Members-only: carol's gallery goes into the pool, which no one else
+	// sees.
+	await post(carol, 'Lakeside', g.displayName);
+	await until(carol, profile(g), (p) => card(p, 'Lakeside', 'Members'));
+	await until(out, profile(g), (p) => p.getByText('Members only'));
+	await expect(card(out, 'Lakeside')).toHaveCount(0);
+
+	// Made public: the whole pool, the gallery posted while it was
+	// members-only with it, on its page to anyone, with no badge.
 	await until(alice, profile(g), (p) => p.getByRole('button', { name: 'More', exact: true }));
 	await more(alice);
 	await alice.getByText('Make galleries public').filter({ visible: true }).first().click();
 	await alice.getByRole('button', { name: 'Make public' }).click();
-	// Once carol's screens say so, Post to sends hers public.
-	await until(carol, profile(g), (p) => p.getByText('Public galleries'));
-	await post(carol, 'Lakeside', g.displayName);
 	await until(out, profile(g), (p) => card(p, 'Lakeside'));
+	await expect(card(out, 'Lakeside', 'Members')).toHaveCount(0);
 
-	// Members-only again: its page shows anyone else none, the gallery
-	// staying on carol's page.
+	// Members-only again: its page shows anyone else none.
 	await open(alice, profile(g));
 	await more(alice);
 	await alice.getByText('Make galleries members-only').filter({ visible: true }).first().click();
 	await alice.getByRole('button', { name: 'Make members-only' }).click();
 	await until(out, profile(g), (p) => p.getByText('Members only'));
 	await expect(card(out, 'Lakeside')).toHaveCount(0);
-	await until(out, '/profile/carol.test', (p) => card(p, 'Lakeside'));
 
-	// Carol moves it into the pool: there to members, its pictures held,
-	// and gone from her public page.
-	const path = await pathOf(out, 'Lakeside');
-	await move(carol, 'carol', path, g, 'Lakeside');
-	await until(carol, profile(g), (p) => card(p, 'Lakeside', 'Members'));
-	await drawn(carol, 'Lakeside');
-	await gone(out, '/profile/carol.test', (p) => card(p, 'Lakeside'));
+	// A public gallery carol submitted to it: she moves it into the pool,
+	// there to members, its pictures held, and gone from her public page.
+	const old = await posted('carol', 'Shoreline', g.did);
+	await read(old.uri);
+	await until(out, '/profile/carol.test', (p) => card(p, 'Shoreline'));
+	await move(carol, 'carol', old.path, g, 'Shoreline');
+	await until(carol, profile(g), (p) => card(p, 'Shoreline', 'Members'));
+	await drawn(carol, 'Shoreline');
+	await gone(out, '/profile/carol.test', (p) => card(p, 'Shoreline'));
 });
 
 test("a secret group with no pool: its face and its galleries' group to members alone, and nothing posted to it", async ({

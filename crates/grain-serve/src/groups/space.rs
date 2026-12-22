@@ -223,22 +223,46 @@ impl<'a> Reading<'a> {
 
     /// Makes the group's members-only pool with the session as the group
     /// (`com.atproto.space.createSpace`), its members reading and writing
-    /// it: a pool the host already has is the one wanted.
-    pub async fn make_pool(&self) -> Result<()> {
+    /// it: a pool the host already has is the one wanted. Whether it was
+    /// made now.
+    pub async fn make_pool(&self) -> Result<bool> {
         let as_group = self
             .as_group
             .as_ref()
             .context("the group is not connected")?;
         let auth = as_group.session.lock().await.auth();
         let account = Account::new(xrpc_at(self.app, &self.host), auth, &self.group);
-        let policy = json!({
-            "$type": "org.atgrp.policy",
-            "grants": [{"role": "member", "read": true, "write": true}],
-        });
+        let policy = pool_policy();
         let made = account.ensure_space(grain::space::POOL, "self", &policy);
         made.await
-            .map(drop)
+            .map(|(_, made)| made)
             .with_context(|| format!("com.atproto.space.createSpace at {}", self.host))
+    }
+
+    /// Sets whether anyone may read the group's pool, its policy's
+    /// `publicRead`, at its host with the session as the group
+    /// (`com.atproto.space.updateSpace`): the policy its host publishes in
+    /// the pool (`com.atproto.space.policy`), that alone changed, or the
+    /// one Grain makes a pool with where it publishes none.
+    pub async fn set_pool_public(&self, public: bool) -> Result<()> {
+        let as_group = self
+            .as_group
+            .as_ref()
+            .context("the group is not connected")?;
+        let pool = grain::space::pool(&self.group);
+        let published = "com.atproto.space.policy";
+        let records = self.records(&pool, &self.group, Some(published)).await?;
+        let policy = records.first().map(|r| r["value"]["policy"].clone());
+        let mut policy = policy.filter(Value::is_object).unwrap_or_else(pool_policy);
+        policy["publicRead"] = public.into();
+        let auth = as_group.session.lock().await.auth();
+        let input = json!({"space": pool, "policy": policy});
+        let host = xrpc_at(self.app, &self.host);
+        let set =
+            host.procedure::<Value>("com.atproto.space.updateSpace", Some(&input), Some(&auth));
+        set.await
+            .map(drop)
+            .with_context(|| format!("com.atproto.space.updateSpace at {}", self.host))
     }
 
     /// Where `repo`'s records in the group's spaces are: the group's own
@@ -298,4 +322,13 @@ impl<'a> Reading<'a> {
         let mime = blob.mime_type.unwrap_or("application/octet-stream".into());
         Ok((mime, blob.bytes))
     }
+}
+
+/// The policy Grain makes a group's pool with: its members reading and
+/// writing it, and no one else reading it.
+fn pool_policy() -> Value {
+    json!({
+        "$type": "org.atgrp.policy",
+        "grants": [{"role": "member", "read": true, "write": true}],
+    })
 }

@@ -561,9 +561,7 @@ connects it again), `group_notice` (what a read of a group found it did to
 an account, as notifications: not found again), `moderation_notice` (what
 grain's moderators decided of an account's reports, account and records,
 as notifications and its Moderation inbox: lose it and those are gone from
-both), `group_galleries` (whether
-an admin made a group with a pool public: lose it and such groups are
-members-only again), `chat_left` (the conversations each account left,
+both), `chat_left` (the conversations each account left,
 and when: lose it and they are back in its Messages with all that was
 said), `chat_muted` (those each muted: lose it and they push and count
 again), `chat_takedown` (what an admin took down in a

@@ -226,14 +226,14 @@
 		"text": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Public galleries already in the group stay public.\n\nYou can make galleries public again any time. You'll approve this once at your group host.",
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
-	"app.makeGalleriesMembersOnly.confirm.makeGalleriesMembersOnly": "Make galleries members-only?\n\nNew galleries posted here are seen only by members. Public galleries already in the group stay public.\n\nYou can make galleries public again any time.",
+	"app.makeGalleriesMembersOnly.confirm.makeGalleriesMembersOnly": "Make galleries members-only?\n\nEvery gallery posted in the group, old and new, is then seen only by members. Public galleries added to the group from members' profiles stay public.\n\nYou can make galleries public again any time.",
 	"app.makeGalleriesMembersOnly.label": "Make galleries members-only",
 	"app.makeGalleriesPublic.answer": {
 		"text": "Make public",
 		"note": "The button that says yes to the question in the matching .confirm."
 	},
 	"app.makeGalleriesPublic.confirm": {
-		"text": "Make galleries public?\n\nNew galleries posted here are public, on the poster's profile and the group's page. Members-only galleries already here stay members-only: members still see them.\n\nYou can make galleries members-only again any time.",
+		"text": "Make galleries public?\n\nEvery gallery already in the group, including those posted while it was members-only, becomes visible to anyone who can see the group. New galleries posted here are public to anyone who sees the group. Only members can post, favorite and comment.\n\nMaking galleries members-only again hides them all from non-members.",
 		"note": "A question asked before acting, with the matching .answer as its yes."
 	},
 	"app.makeGalleriesPublic.label": "Make galleries public",
@@ -1637,7 +1637,7 @@
 		"note": "A heading over the photographer's other galleries, under a gallery. {handle}: their handle, without the @."
 	},
 	"galleryView.moveInto.about": {
-		"text": "Only members of {displayName} will see it, and the public gallery is removed. Favorites and comments won't come with it.",
+		"text": "It will be one of {displayName}'s galleries, seen by whoever its admins let see them, and the public gallery is removed. Favorites and comments won't come with it.",
 		"note": "{displayName}: an account's or a group's display name, else its handle."
 	},
 	"galleryView.moveInto.fields.title.label": {

@@ -4,11 +4,95 @@
 	"method": "social.grain.comment.getThread",
 	"app": "Grain",
 	"service": "did:web:grain.social#grain_appview",
-	"description": "The comments on a Grain gallery or story, oldest first, with a way to add one and reply, written in its space where it has one (params: { subject: its at-uri })",
+	"description": "The comments on a Grain gallery or story, oldest first, with ways to add one and reply in its space where it has one, to members alone in a group's pool (params: { subject: its at-uri })",
 	"origins": ["https://cdn.grain.social"],
+	"parts": {
+		"writer": {
+			"description": "Its slot, where the viewer may write on the subject: a story, a public gallery, a private account's, or one in a group's pool where they are a member",
+			"layout": {
+				"component": "Stack",
+				"props": {
+					"when": {
+						"$root": "params.subject"
+					}
+				},
+				"children": [
+					{
+						"component": "Stack",
+						"props": {
+							"unless": {
+								"$root": "joins.gallery.gallery.space"
+							}
+						},
+						"children": [
+							{
+								"component": "Slot",
+								"props": {
+									"name": "write"
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": {
+								"$root": "joins.gallery.gallery.space"
+							}
+						},
+						"children": [
+							{
+								"component": "Stack",
+								"props": {
+									"unless": {
+										"$root": "joins.gallery.gallery.inGroup"
+									}
+								},
+								"children": [
+									{
+										"component": "Slot",
+										"props": {
+											"name": "write"
+										}
+									}
+								]
+							},
+							{
+								"component": "Stack",
+								"props": {
+									"when": {
+										"$root": "joins.gallery.gallery.inGroup.viewer.member"
+									}
+								},
+								"children": [
+									{
+										"component": "Slot",
+										"props": {
+											"name": "write"
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		}
+	},
 	"query": {
 		"items": "comments",
 		"cursor": "cursor",
+		"join": [
+			{
+				"as": "gallery",
+				"query": "social.grain.gallery.getGallery",
+				"params": {
+					"gallery": {
+						"$": "params.subject"
+					}
+				}
+			}
+		],
 		"summary": {
 			"noun": [
 				{
@@ -55,113 +139,121 @@
 							},
 							"slots": {
 								"reply": {
-									"component": "Compose",
+									"component": "Use",
 									"props": {
-										"label": {
-											"$w": "comments.reply.label"
-										},
-										"icon": "reply",
-										"send": {
-											"$w": "comments.reply.send"
-										},
-										"given": {
-											"subject": {
-												"$root": "params.subject"
-											},
-											"replyTo": {
-												"$": "uri"
-											},
-											"privatespace": {
-												"$first": [
-													{
-														"$root": "response.space"
-													},
-													null
-												]
-											},
-											"friendsspace": {
-												"$first": [{ "$root": "response.closeFriendsSpace" }, null]
-											}
-										},
-										"fields": [
-											{
-												"name": "text",
-												"kind": "text",
-												"placeholder": {
-													"$w": "comments.reply.fields.text.placeholder"
+										"part": "#writer"
+									},
+									"slots": {
+										"write": {
+											"component": "Compose",
+											"props": {
+												"label": {
+													"$w": "comments.reply.label"
 												},
-												"value": {
-													"$join": [
-														"@",
-														{
-															"$": "author.handle"
-														},
-														" "
-													]
+												"icon": "reply",
+												"send": {
+													"$w": "comments.reply.send"
 												},
-												"facets": true,
-												"suggest": {
-													"method": "social.grain.actor.searchActorsTypeahead",
-													"service": "did:web:grain.social#grain_appview",
-													"param": "q",
-													"params": {
-														"limit": 8
-													},
-													"items": "actors",
-													"did": "did",
-													"handle": "handle",
-													"name": "displayName",
-													"avatar": "avatar"
-												},
-												"required": true
-											}
-										],
-										"writes": [
-											{
-												"collection": "social.grain.comment",
-												"unless": ["friendsspace"],
-												"space": {
-													"type": "social.grain.actor.private",
-													"at": {
-														"$value": "privatespace"
-													}
-												},
-												"record": {
+												"given": {
 													"subject": {
-														"$value": "subject"
+														"$root": "params.subject"
 													},
 													"replyTo": {
-														"$value": "replyTo"
+														"$": "uri"
 													},
-													"text": {
-														"$value": "text"
+													"privatespace": {
+														"$first": [
+															{
+																"$root": "response.space"
+															},
+															null
+														]
 													},
-													"facets": {
-														"$facets": "text"
-													},
-													"createdAt": {
-														"$now": true
+													"friendsspace": {
+														"$first": [{ "$root": "response.closeFriendsSpace" }, null]
 													}
-												}
-											},
-											{
-												"collection": "social.grain.comment",
-												"when": ["friendsspace"],
-												"space": {
-													"type": "social.grain.closeFriends",
-													"at": { "$value": "friendsspace" }
 												},
-												"record": {
-													"subject": { "$value": "subject" },
-													"replyTo": { "$value": "replyTo" },
-													"text": { "$value": "text" },
-													"facets": { "$facets": "text" },
-													"createdAt": { "$now": true }
+												"fields": [
+													{
+														"name": "text",
+														"kind": "text",
+														"placeholder": {
+															"$w": "comments.reply.fields.text.placeholder"
+														},
+														"value": {
+															"$join": [
+																"@",
+																{
+																	"$": "author.handle"
+																},
+																" "
+															]
+														},
+														"facets": true,
+														"suggest": {
+															"method": "social.grain.actor.searchActorsTypeahead",
+															"service": "did:web:grain.social#grain_appview",
+															"param": "q",
+															"params": {
+																"limit": 8
+															},
+															"items": "actors",
+															"did": "did",
+															"handle": "handle",
+															"name": "displayName",
+															"avatar": "avatar"
+														},
+														"required": true
+													}
+												],
+												"writes": [
+													{
+														"collection": "social.grain.comment",
+														"unless": ["friendsspace"],
+														"space": {
+															"type": "social.grain.actor.private",
+															"at": {
+																"$value": "privatespace"
+															}
+														},
+														"record": {
+															"subject": {
+																"$value": "subject"
+															},
+															"replyTo": {
+																"$value": "replyTo"
+															},
+															"text": {
+																"$value": "text"
+															},
+															"facets": {
+																"$facets": "text"
+															},
+															"createdAt": {
+																"$now": true
+															}
+														}
+													},
+													{
+														"collection": "social.grain.comment",
+														"when": ["friendsspace"],
+														"space": {
+															"type": "social.grain.closeFriends",
+															"at": { "$value": "friendsspace" }
+														},
+														"record": {
+															"subject": { "$value": "subject" },
+															"replyTo": { "$value": "replyTo" },
+															"text": { "$value": "text" },
+															"facets": { "$facets": "text" },
+															"createdAt": { "$now": true }
+														}
+													}
+												],
+												"about": {
+													"$": "text"
 												}
 											}
-										],
-										"about": {
-											"$": "text"
 										}
 									}
 								}
@@ -170,98 +262,106 @@
 					]
 				},
 				{
-					"component": "Compose",
+					"component": "Use",
 					"props": {
-						"label": {
-							"$w": "comments.addComment.label"
-						},
-						"icon": "comment",
-						"send": {
-							"$w": "comments.addComment.send"
-						},
-						"given": {
-							"subject": {
-								"$": "params.subject"
-							},
-							"privatespace": {
-								"$first": [
-									{
-										"$": "response.space"
-									},
-									null
-								]
-							},
-							"friendsspace": {
-								"$first": [{ "$": "response.closeFriendsSpace" }, null]
-							}
-						},
-						"fields": [
-							{
-								"name": "text",
-								"kind": "text",
-								"placeholder": {
-									"$w": "comments.addComment.fields.text.placeholder"
+						"part": "#writer"
+					},
+					"slots": {
+						"write": {
+							"component": "Compose",
+							"props": {
+								"label": {
+									"$w": "comments.addComment.label"
 								},
-								"facets": true,
-								"suggest": {
-									"method": "social.grain.actor.searchActorsTypeahead",
-									"service": "did:web:grain.social#grain_appview",
-									"param": "q",
-									"params": {
-										"limit": 8
-									},
-									"items": "actors",
-									"did": "did",
-									"handle": "handle",
-									"name": "displayName",
-									"avatar": "avatar"
+								"icon": "comment",
+								"send": {
+									"$w": "comments.addComment.send"
 								},
-								"required": true
-							}
-						],
-						"writes": [
-							{
-								"collection": "social.grain.comment",
-								"unless": ["friendsspace"],
-								"space": {
-									"type": "social.grain.actor.private",
-									"at": {
-										"$value": "privatespace"
-									}
-								},
-								"record": {
+								"given": {
 									"subject": {
-										"$value": "subject"
+										"$": "params.subject"
 									},
-									"text": {
-										"$value": "text"
+									"privatespace": {
+										"$first": [
+											{
+												"$": "response.space"
+											},
+											null
+										]
 									},
-									"facets": {
-										"$facets": "text"
-									},
-									"createdAt": {
-										"$now": true
+									"friendsspace": {
+										"$first": [{ "$": "response.closeFriendsSpace" }, null]
 									}
-								}
-							},
-							{
-								"collection": "social.grain.comment",
-								"when": ["friendsspace"],
-								"space": {
-									"type": "social.grain.closeFriends",
-									"at": { "$value": "friendsspace" }
 								},
-								"record": {
-									"subject": { "$value": "subject" },
-									"text": { "$value": "text" },
-									"facets": { "$facets": "text" },
-									"createdAt": { "$now": true }
+								"fields": [
+									{
+										"name": "text",
+										"kind": "text",
+										"placeholder": {
+											"$w": "comments.addComment.fields.text.placeholder"
+										},
+										"facets": true,
+										"suggest": {
+											"method": "social.grain.actor.searchActorsTypeahead",
+											"service": "did:web:grain.social#grain_appview",
+											"param": "q",
+											"params": {
+												"limit": 8
+											},
+											"items": "actors",
+											"did": "did",
+											"handle": "handle",
+											"name": "displayName",
+											"avatar": "avatar"
+										},
+										"required": true
+									}
+								],
+								"writes": [
+									{
+										"collection": "social.grain.comment",
+										"unless": ["friendsspace"],
+										"space": {
+											"type": "social.grain.actor.private",
+											"at": {
+												"$value": "privatespace"
+											}
+										},
+										"record": {
+											"subject": {
+												"$value": "subject"
+											},
+											"text": {
+												"$value": "text"
+											},
+											"facets": {
+												"$facets": "text"
+											},
+											"createdAt": {
+												"$now": true
+											}
+										}
+									},
+									{
+										"collection": "social.grain.comment",
+										"when": ["friendsspace"],
+										"space": {
+											"type": "social.grain.closeFriends",
+											"at": { "$value": "friendsspace" }
+										},
+										"record": {
+											"subject": { "$value": "subject" },
+											"text": { "$value": "text" },
+											"facets": { "$facets": "text" },
+											"createdAt": { "$now": true }
+										}
+									}
+								],
+								"style": "field",
+								"signIn": {
+									"$w": "comments.addComment.signIn"
 								}
 							}
-						],
-						"style": "field",
-						"signIn": {
-							"$w": "comments.addComment.signIn"
 						}
 					}
 				}

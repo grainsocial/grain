@@ -291,6 +291,25 @@
 								{
 									"component": "Stack",
 									"props": {
+										"when": "joins.profile.group.viewer.galleryModeConnectUrl"
+									},
+									"children": [
+										{
+											"component": "Link",
+											"props": {
+												"label": {
+													"$w": "app.connectGrain.label"
+												},
+												"href": {
+													"$": "joins.profile.group.viewer.galleryModeConnectUrl"
+												}
+											}
+										}
+									]
+								},
+								{
+									"component": "Stack",
+									"props": {
 										"when": "joins.profile.group"
 									},
 									"children": [
@@ -2340,7 +2359,16 @@
 																	"when": "space",
 																	"icon": "lock",
 																	"label": {
-																		"$w": "app.covers.badge.members.label"
+																		"$pick": [
+																			{
+																				"$root": "joins.profile.group.galleries"
+																			},
+																			{
+																				"members": {
+																					"$w": "app.covers.badge.members.label"
+																				}
+																			}
+																		]
 																	}
 																},
 																"open": {
@@ -2427,7 +2455,16 @@
 																	"when": "space",
 																	"icon": "lock",
 																	"label": {
-																		"$w": "app.covers.badge.members.label"
+																		"$pick": [
+																			{
+																				"$root": "joins.profile.group.galleries"
+																			},
+																			{
+																				"members": {
+																					"$w": "app.covers.badge.members.label"
+																				}
+																			}
+																		]
 																	}
 																},
 																"open": {
@@ -3249,7 +3286,7 @@
 			}
 		},
 		"profileGalleries": {
-			"description": "An account's galleries as tiles, private ones locked; where a private account shows the viewer none, drawn only with public ones, so its notice stands alone",
+			"description": "An account's galleries as tiles, private ones locked, a public pool's marked by its group, a group's the owner left on their own; where a private account shows none, drawn with public ones only",
 			"layout": {
 				"component": "Stack",
 				"children": [
@@ -3258,7 +3295,8 @@
 						"props": {
 							"when": {
 								"$flag": "gridOpensFeed"
-							}
+							},
+							"mine": "actor.did"
 						},
 						"children": [
 							{
@@ -3326,6 +3364,13 @@
 												}
 											},
 											"tone": "attention"
+										},
+										{
+											"when": "inGroup.poolPublic",
+											"icon": "people",
+											"label": {
+												"$": ["inGroup.displayName", "inGroup.handle"]
+											}
 										},
 										{
 											"when": "space",
@@ -3366,7 +3411,8 @@
 						"props": {
 							"unless": {
 								"$flag": "gridOpensFeed"
-							}
+							},
+							"mine": "actor.did"
 						},
 						"children": [
 							{
@@ -3434,6 +3480,177 @@
 												}
 											},
 											"tone": "attention"
+										},
+										{
+											"when": "inGroup.poolPublic",
+											"icon": "people",
+											"label": {
+												"$": ["inGroup.displayName", "inGroup.handle"]
+											}
+										},
+										{
+											"when": "space",
+											"icon": "lock",
+											"label": {
+												"$": ["inGroup.displayName", "inGroup.handle"]
+											}
+										},
+										{
+											"when": "space",
+											"unless": "privateSpace",
+											"icon": "lock",
+											"label": {
+												"$w": "app.covers.badge.label"
+											}
+										}
+									],
+									"open": {
+										"query": "social.grain.gallery.getGallery",
+										"params": {
+											"gallery": {
+												"$": "uri"
+											}
+										}
+									},
+									"min": "sm",
+									"columns": 3
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"when": {
+								"$flag": "gridOpensFeed"
+							},
+							"others": "actor.did"
+						},
+						"children": [
+							{
+								"component": "Covers",
+								"props": {
+									"style": "tiles",
+									"items": {
+										"$": "joins.galleries.items"
+									},
+									"src": {
+										"$": ["items.0.small", "items.0.thumb"]
+									},
+									"srcset": [
+										{
+											"src": {
+												"$": "items.0.small"
+											},
+											"width": 640
+										},
+										{
+											"src": {
+												"$": "items.0.thumb"
+											},
+											"width": 1000
+										}
+									],
+									"title": {
+										"$": "title"
+									},
+									"count": {
+										"$": "items"
+									},
+									"labels": {
+										"$": "labels"
+									},
+									"badge": [
+										{
+											"when": "inGroup.poolPublic",
+											"icon": "people",
+											"label": {
+												"$": ["inGroup.displayName", "inGroup.handle"]
+											}
+										},
+										{
+											"when": "space",
+											"icon": "lock",
+											"label": {
+												"$": ["inGroup.displayName", "inGroup.handle"]
+											}
+										},
+										{
+											"when": "space",
+											"unless": "privateSpace",
+											"icon": "lock",
+											"label": {
+												"$w": "app.covers.badge.label"
+											}
+										}
+									],
+									"open": {
+										"query": "social.grain.feed.getFeed",
+										"params": {
+											"feed": "at://did:web:grain.social/social.grain.feed.generator/actor",
+											"actor": {
+												"$root": "actor.did"
+											}
+										},
+										"at": {
+											"$": "uri"
+										}
+									},
+									"min": "sm",
+									"columns": 3
+								}
+							}
+						]
+					},
+					{
+						"component": "Stack",
+						"props": {
+							"unless": {
+								"$flag": "gridOpensFeed"
+							},
+							"others": "actor.did"
+						},
+						"children": [
+							{
+								"component": "Covers",
+								"props": {
+									"style": "tiles",
+									"items": {
+										"$": "joins.galleries.items"
+									},
+									"src": {
+										"$": ["items.0.small", "items.0.thumb"]
+									},
+									"srcset": [
+										{
+											"src": {
+												"$": "items.0.small"
+											},
+											"width": 640
+										},
+										{
+											"src": {
+												"$": "items.0.thumb"
+											},
+											"width": 1000
+										}
+									],
+									"title": {
+										"$": "title"
+									},
+									"count": {
+										"$": "items"
+									},
+									"labels": {
+										"$": "labels"
+									},
+									"badge": [
+										{
+											"when": "inGroup.poolPublic",
+											"icon": "people",
+											"label": {
+												"$": ["inGroup.displayName", "inGroup.handle"]
+											}
 										},
 										{
 											"when": "space",

@@ -1,11 +1,11 @@
 {
   "lexicon": 1,
   "id": "social.grain.group.setGalleryMode",
-  "description": "Set a group's gallery mode, members-only or public, either way and as often as its admins like, once the group has its members-only pool (social.grain.group.pool), which an admin makes once at the group's host (viewerState.membersOnlyUrl). The mode decides only where new galleries go: the pool is kept as it is, and the galleries already in the group stay as they were, its public ones to anyone who sees it, its pool's to its members. A secret group, whose face is its members' alone, is never made public: its galleries are members-only whichever way it was set. Grain's alone.",
+  "description": "Set whether anyone may read a group's pool (social.grain.group.pool), members-only or public, either way and as often as its admins like, once the group has its pool, which an admin makes once at the group's host (viewerState.membersOnlyUrl). The mode is the pool's policy's publicRead, set at the group's host (com.atproto.space.updateSpace) with the session an admin gave Grain, as the Atmosphere Groups spec has a space's policy say who reads it: public, every gallery in the pool is anyone's who sees the group, those posted while it was members-only too; members-only, its members' alone. A group with a pool posts its new galleries into it either way. A secret group, whose face is its members' alone, is never made public. Grain's alone.",
   "defs": {
     "main": {
       "type": "procedure",
-      "description": "Set where a group's new galleries go. For a viewer whose roles in the group hold group.configure (viewerState.canSetGalleryMode).",
+      "description": "Set whether anyone may read a group's pool. For a viewer whose roles in the group hold group.configure (viewerState.canSetGalleryMode), where Grain's session as the group may set its pool's policy.",
       "input": {
         "encoding": "application/json",
         "schema": {
@@ -17,7 +17,7 @@
               "type": "string",
               "maxLength": 16,
               "knownValues": ["members", "public"],
-              "description": "Where new galleries go: the group's pool, for its members alone, or its members' public galleries. Galleries already in the group keep theirs."
+              "description": "Who reads the group's pool: its members alone, or anyone who sees the group. Every gallery in the pool goes with it, those already there too."
             }
           }
         }
@@ -44,11 +44,19 @@
         },
         {
           "name": "NoPool",
-          "description": "The group has no members-only pool yet: an admin makes its galleries members-only at its host first."
+          "description": "The group has no pool yet: an admin makes its galleries members-only at its host first."
         },
         {
           "name": "SecretGroup",
           "description": "Made public, a group whose face is its members' alone: its galleries stay members-only while it is."
+        },
+        {
+          "name": "ConnectAgain",
+          "description": "Grain's session as the group may not set its pool's policy, as one given before Grain asked to: an admin connects Grain again first (viewerState.galleryModeConnectUrl)."
+        },
+        {
+          "name": "UpstreamFailure",
+          "description": "The group's host did not take the change."
         }
       ]
     }

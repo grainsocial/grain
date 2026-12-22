@@ -671,18 +671,18 @@ impl Reader<'_> {
             return Ok(None);
         };
         let s = self.standing(&g.did, viewer)?;
-        let pooled = g.galleries == "members" && g.pool;
         let mut state = json!({
             "member": s.member,
             "pending": s.pending,
-            "canPost": s.member && (g.galleries == "public" || (pooled && s.spaces)),
-            "spacesUnsupported": s.member && pooled && !s.spaces,
+            "canPost": s.member && (if g.pool { s.spaces } else { g.galleries == "public" }),
+            "spacesUnsupported": s.member && g.pool && !s.spaces,
             "lastAdmin": self.last_configurer(g, viewer, &s.roles)?,
         });
         // Where the viewer's gallery posted here goes: into the group's
-        // members-only pool, or their own repo beside a submission; nowhere
-        // for a secret group with no pool yet.
-        let post = match (s.member, g.galleries.as_str(), pooled) {
+        // pool where it has one, public or members-only as its policy
+        // says, else their own repo beside a submission; nowhere for a
+        // secret group with no pool yet.
+        let post = match (s.member, g.galleries.as_str(), g.pool) {
             (true, _, true) => Some(json!({"pool": g.did})),
             (true, "public", _) => Some(json!({"submission": g.did})),
             _ => None,
@@ -706,8 +706,9 @@ impl Reader<'_> {
         // Grain reads `g`'s galleries, and it has no pool: its admins may
         // make them members-only, connecting it again to make its pool, as
         // a secret group's must be before anyone posts to it. Once it has
-        // one, they set its gallery mode either way while its face is
-        // anyone's ([`set_gallery_mode`]).
+        // one, they set whether anyone may read it while its face is
+        // anyone's ([`set_gallery_mode`]), where Grain's session may set
+        // its policy; else they connect Grain again first.
         //
         // [`set_gallery_mode`]: crate::groups::gallery_mode::set_gallery_mode
         let configures = g.configures(&s.roles);
@@ -724,7 +725,14 @@ impl Reader<'_> {
             put(&mut state, "forumConnectUrl", Some(connect));
         }
         if configures && g.pool && g.public {
-            state["canSetGalleryMode"] = true.into();
+            match (self.sets_pool(g)?, self.groups) {
+                (true, _) => state["canSetGalleryMode"] = true.into(),
+                (false, Some(url)) => {
+                    let connect = format!("{url}{}?group={}", crate::groups::connect::PATH, g.did);
+                    put(&mut state, "galleryModeConnectUrl", Some(connect));
+                }
+                (false, None) => {}
+            }
         }
         // A group with no picture yet: Home asks those who configure it to
         // give it one at its host, until they dismiss the card. A notice
@@ -753,6 +761,19 @@ impl Reader<'_> {
     /// in it, as the index last read them, configure it.
     pub fn configures(&self, g: &Kept, viewer: &str) -> rusqlite::Result<bool> {
         Ok(g.configures(&self.standing(&g.did, viewer)?.roles))
+    }
+
+    /// Whether Grain may set whether anyone reads `g`'s pool: it reads the
+    /// pool as the group, with a session granted
+    /// [`crate::groups::connect::SET_POOL`].
+    pub fn sets_pool(&self, g: &Kept) -> rusqlite::Result<bool> {
+        let sql = "SELECT s.scope FROM group_session s JOIN group_view v ON v.did = s.did
+                   WHERE s.did = ?1 AND v.pool_as_group = 1";
+        let scope: Vec<(String,)> = self.all(sql, [&g.did])?;
+        let set = atproto::scope::Scope::parse(crate::groups::connect::SET_POOL);
+        Ok(scope
+            .iter()
+            .any(|(s,)| atproto::scope::Scopes::parse(s).grants(&set)))
     }
 
     /// `g` as a `groupView`: with its `first` members, none where 0. One
@@ -861,10 +882,10 @@ impl Reader<'_> {
 
     /// The groups a gallery of each of `galleries` is in, the first where
     /// several, as `galleryGroupView`s by gallery: a public pool its
-    /// submission put it in, or a members-only pool it is in
-    /// (`pools`, by gallery). Of the groups whose face the viewer sees: a
-    /// secret group is named to its members alone, as whether someone is
-    /// in it is theirs to know.
+    /// submission put it in, or a pool it is in (`pools`, by gallery),
+    /// `poolPublic` where that pool's policy lets anyone read it. Of the
+    /// groups whose face the viewer sees: a secret group is named to its
+    /// members alone, as whether someone is in it is theirs to know.
     pub fn gallery_groups(
         &self,
         galleries: &[&str],
@@ -899,6 +920,9 @@ impl Reader<'_> {
         for (gallery, (g, submission)) in first {
             let mut view = self.group_ref(g)?;
             put(&mut view, "submission", submission.map(str::to_string));
+            if submission.is_none() && self.pool_open(g) {
+                view["poolPublic"] = true.into();
+            }
             view["rules"] = self.rules(&g.did, false)?.into();
             if let Some((state, _)) = self.viewer_state(g)? {
                 view["viewer"] = state;
@@ -934,15 +958,15 @@ impl Reader<'_> {
     }
 
     /// How many galleries `g` holds that the viewer may know of: for a
-    /// `member`, its public ones and its pool's, whichever way it keeps new
-    /// ones; for anyone else, its public ones while it keeps new ones so,
-    /// and none while it keeps them members-only.
+    /// `member`, its public ones and its pool's; for anyone else, its
+    /// public ones and, where its pool's policy lets anyone read it, its
+    /// pool's, and none while it is members-only.
     pub fn pool_count(&self, g: &Kept, member: bool) -> rusqlite::Result<i64> {
         if g.galleries == "none" || (!member && g.galleries == "members") {
             return Ok(0);
         }
         let count = |sql: &str| self.db.query_row(sql, [&g.did], |r| r.get::<_, i64>(0));
-        let pooled = match member && g.pool {
+        let pooled = match g.pool && (member || self.pool_open(g)) {
             true => count(&members_count_sql())?,
             false => 0,
         };
@@ -1112,13 +1136,17 @@ impl Reader<'_> {
     ) -> Option<Value> {
         let blob = BlobRef::from_json(&photo.value["photo"])?;
         let cid = blob.cid.to_string();
-        let url = self.cdn.space_url(&s.authority, s.kind, &photo.did, &cid);
+        let [thumb, full] = crate::spaces::picture::WIDTHS;
+        let sized = |w| {
+            let cdn = &self.cdn;
+            cdn.space_url_sized(&s.authority, s.kind, &photo.did, &cid, Some(w))
+        };
         let mut view = json!({
             "$type": "social.grain.photo.defs#photoView",
             "uri": s.uri(&photo.did, PHOTO, &photo.rkey),
             "cid": photo.cid,
-            "thumb": url,
-            "fullsize": url,
+            "thumb": sized(thumb),
+            "fullsize": sized(full),
             "aspectRatio": photo.value["aspectRatio"],
         });
         let gallery = item.map(|item| {
@@ -1138,14 +1166,12 @@ impl Reader<'_> {
         Some(view)
     }
 
-    /// `did`'s gallery `rkey` in a members-only pool the viewer is in, as
-    /// a `galleryView` with its group; and to its author, in one they
-    /// left too. None where there is none for them.
+    /// `did`'s gallery `rkey` in a pool the viewer is in, or one whose
+    /// policy lets anyone read it, as a `galleryView` with its group; and
+    /// to its author, in one they left too. None where there is none for
+    /// them.
     pub fn pool_gallery(&self, did: &str, rkey: &str) -> rusqlite::Result<Option<Value>> {
-        let Some(viewer) = self.viewer else {
-            return Ok(None);
-        };
-        let own = viewer == did;
+        let own = self.viewer == Some(did);
         let sql = match own {
             true => own_holding_sql(),
             false => pools_holding_sql(),
@@ -1153,8 +1179,15 @@ impl Reader<'_> {
         let holding: Vec<(String, String, String, String, String, String)> =
             self.all(&sql, [did, rkey])?;
         for (did, rkey, cid, value, created_at, group) in holding {
-            let member = self.standing(&group, viewer)?.member;
-            if !member && !own {
+            let member = match self.viewer {
+                Some(viewer) => self.standing(&group, viewer)?.member,
+                None => false,
+            };
+            let open = match self.group_kept(&group)? {
+                Some(g) => self.pool_open(&g) && self.sees_face(&g)?,
+                None => false,
+            };
+            if !member && !own && !open {
                 continue;
             }
             let row = Pooled {
@@ -1164,9 +1197,17 @@ impl Reader<'_> {
                 value: serde_json::from_str(&value).unwrap_or(Value::Null),
                 created_at,
             };
-            return Ok(self.pooled_views(&group, vec![row], !member)?.pop());
+            return Ok(self
+                .pooled_views(&group, vec![row], own && !member && !open)?
+                .pop());
         }
         Ok(None)
+    }
+
+    /// Whether `g`'s pool is shown to anyone who sees its face: its policy
+    /// lets anyone read it, as its galleries' mode says.
+    pub fn pool_open(&self, g: &Kept) -> bool {
+        g.pool && g.galleries == "public"
     }
 
     /// `rows`, galleries in `group`'s members-only pool, as `galleryView`s
@@ -1230,10 +1271,10 @@ impl Reader<'_> {
 
 /// A group's page, the feed of the group `g` as an actor: the galleries it
 /// posted itself, signed in to Grain as itself, to anyone, as anyone's own
-/// public galleries are on their page; and its pool, its public galleries
-/// to anyone who sees its face while it keeps new ones public, and to its
-/// members alone while it keeps them members-only, with its members-only
-/// ones to its members besides; the latest put in first, each without its
+/// public galleries are on their page; and what is in the group: its
+/// public galleries submitted to it and its pool's to anyone who sees its
+/// face where its pool's policy lets anyone read it, and to its members
+/// alone where it does not; the latest put in first, each without its
 /// group, as in the group's own pages. A members-only group's public
 /// galleries stay on their authors' own pages.
 pub fn pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
@@ -1250,7 +1291,7 @@ pub fn pool(r: &Reader, p: &Params, g: &Kept) -> Result<Value, Failure> {
     if pooled {
         public.extend(r.all::<(String, String, String)>(&public_pool_sql(), bound)?);
     }
-    let pools = match pooled && member && g.pool {
+    let pools = match pooled && g.pool {
         true => vec![g.did.clone()],
         false => Vec::new(),
     };
@@ -1510,10 +1551,10 @@ pub fn get_forum_posts(r: &Reader, p: &Params) -> Result<Value, Failure> {
 /// `forumImage`: none where this server draws none, or it names no blob.
 fn forum_image(r: &Reader, group: &str, author: &str, image: &Value) -> Option<Value> {
     let blob = BlobRef::from_json(&image["image"])?;
-    let url = r
-        .cdn
-        .space_url(group, "forum", author, &blob.cid.to_string())?;
-    let mut view = json!({"thumb": url, "fullsize": url});
+    let [thumb, full] = crate::spaces::picture::WIDTHS;
+    let cid = blob.cid.to_string();
+    let sized = |w| r.cdn.space_url_sized(group, "forum", author, &cid, Some(w));
+    let mut view = json!({"thumb": sized(thumb)?, "fullsize": sized(full)?});
     put(
         &mut view,
         "alt",

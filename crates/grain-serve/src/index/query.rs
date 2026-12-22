@@ -88,7 +88,7 @@ pub const READABLE: &[&str] = &[
 ///   anyone's ([`crate::read::group::face_public`]): a secret group's are
 ///   its members' alone;
 /// - who watched a public story, not one in a space.
-pub fn filters() -> [(&'static str, String); 13] {
+pub fn filters() -> [(&'static str, String); 12] {
     let unheld = |did: &str| format!("{did} NOT IN (SELECT did FROM temp.withheld)");
     let public = crate::read::group::face_public("v");
     let in_public = format!("t.group_did IN (SELECT v.did FROM main.group_view v WHERE {public})");
@@ -105,8 +105,7 @@ pub fn filters() -> [(&'static str, String); 13] {
         ("story_view", "substr(t.subject, 1, 5) = 'at://'".into()),
         ("group_view", crate::read::group::face_public("t")),
         ("group_rule", in_public.clone()),
-        ("group_member", in_public.clone()),
-        ("group_galleries", in_public),
+        ("group_member", in_public),
     ]
 }
 
