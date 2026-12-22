@@ -3,7 +3,7 @@ title: Wrapped
 description: Your year of photos, as slides you can share.
 date: 2026-12-02
 picture: gift
-link: https://grain.social/
+link: https://grain.social/profile/me/wrapped
 label: See yours on Grain
 ---
 
