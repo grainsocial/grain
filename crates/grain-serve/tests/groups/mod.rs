@@ -49,6 +49,8 @@ const NOTIFICATIONS: &str = "/xrpc/social.grain.notification.listNotifications";
 const POOL_POLICY: &str = r#"{"grants":[{"role":"member","read":true,"write":true}]}"#;
 const SET_GALLERY_MODE: &str = "/xrpc/social.grain.group.setGalleryMode";
 const REFRESH: &str = "/xrpc/social.grain.group.refreshStanding";
+const FORUM_POSTS: &str = "/xrpc/social.grain.group.getForumPosts";
+const FORUM_POST: &str = "at.redth.forum.post";
 
 /// The group-host checkout, where these run.
 fn checkout() -> Option<PathBuf> {
@@ -340,6 +342,22 @@ impl World {
             ],
         );
         grain::space::pool(group)
+    }
+
+    /// The group's forum, as redth.at makes it, made by its admin: its
+    /// members reading and writing it, and anyone reading it where
+    /// `public`, as a public circle's.
+    fn forum(&self, admin: &Person, group: &str, public: bool) -> String {
+        let policy = match public {
+            true => r#"{"grants":[{"role":"member","read":true,"write":true}],"publicRead":true}"#,
+            false => POOL_POLICY,
+        };
+        let kind = grain::space::FORUM;
+        let made = [
+            "space", "create", group, kind, "--policy", policy, "--skey", "self",
+        ];
+        self.atgrp(admin, &made);
+        grain::space::forum(group)
     }
 
     /// The group's declaration, from its repo at the host, into the index,
@@ -1064,12 +1082,14 @@ async fn a_public_group_holds_its_members_submissions_until_it_takes_one_down() 
     .await;
     w.declare(&group).await;
     w.connect(&bob, &group).await;
-    // A notice of a members-only pool, which it keeps none of, reads
-    // nothing.
+    // A notice of a members-only pool, or of a forum on redth.at, neither
+    // of which it keeps, reads nothing.
     let pool = grain::space::pool(&group);
     let write = json!({"$type": "com.atproto.space.defs#repoWrite", "repo": alice.account.did,
         "repoRev": grain::keys::tid(), "data": {"$bytes": "AAAA"}, "spaceRev": grain::keys::tid()});
-    assert_eq!(w.notice(&pool, write).await, 200);
+    assert_eq!(w.notice(&pool, write.clone()).await, 200);
+    let forum = grain::space::forum(&group);
+    assert_eq!(w.notice(&forum, write).await, 200);
 
     // A member's gallery and their submission of it; and one by somebody
     // outside the group, which it does not hold.
@@ -1651,6 +1671,101 @@ async fn a_pool_is_read_member_by_member_as_its_notices_say() {
     let (_, feed) = w.get(Some(&carol), &own).await;
     let items = feed["items"].as_array().unwrap();
     assert!(items.iter().all(|i| i["uri"] != carols), "{feed}");
+}
+
+#[tokio::test]
+async fn a_groups_posts_on_redthat_are_read_from_its_forum_as_its_policy_lets_grain() {
+    let Some(checkout) = checkout() else { return };
+    let w = world(checkout).await;
+    let (alice, carol) = tokio::join!(w.person(), w.person());
+    let blob = w.upload(&carol, png()).await;
+    let images = json!({"$type": "at.redth.forum.post#images",
+        "images": [{"image": blob, "alt": "", "aspectRatio": {"width": 3, "height": 2}}]});
+    let pictured = json!({"title": "Nova", "createdAt": NOW, "embed": images});
+    // A forum's posts, as Carol, a member, sees them, or one signed out.
+    let posts = async |path: &str, member: bool| {
+        let (status, out) = w.get(member.then_some(&carol), path).await;
+        assert_eq!(status, 200, "{out}");
+        out["posts"].as_array().unwrap().clone()
+    };
+
+    // A members-only forum, read with the session its admin gave Grain:
+    // Carol's post with a picture, and one without, before Grain connects.
+    let group = w.group(&alice, "dogs", "open");
+    let forum = w.forum(&alice, &group, false);
+    let join = json!({"group": group});
+    w.host_call(&carol, "org.atgrp.requestJoin", Some(join))
+        .await;
+    let first = grain::keys::tid();
+    w.write_pool(&carol, &forum, FORUM_POST, &first, pictured.clone())
+        .await;
+    let asked = json!({"title": "How are we funding this?", "createdAt": NOW});
+    let rkey = grain::keys::tid();
+    w.write_pool(&carol, &forum, FORUM_POST, &rkey, asked).await;
+    w.declare(&group).await;
+    w.connect(&alice, &group).await;
+    // To its members alone: the post with a picture, which grain-serve
+    // draws; nothing to anyone else, its group public all the same.
+    let path = format!("{FORUM_POSTS}?group={group}");
+    assert_eq!(posts(&path, false).await, Vec::<Value>::new());
+    let shown = posts(&path, true).await;
+    let carols = format!("at://{}/{FORUM_POST}/{first}", carol.account.did);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert_eq!(
+        (&shown[0]["uri"], &shown[0]["title"]),
+        (&json!(carols), &json!("Nova"))
+    );
+    let image = &shown[0]["images"][0];
+    assert_eq!(image["aspectRatio"], json!({"width": 3, "height": 2}));
+    let thumb = image["thumb"].as_str().unwrap();
+    let res = w.http.get(thumb).send().await.unwrap();
+    assert_eq!(res.status(), 200, "{thumb}");
+    assert_eq!(res.bytes().await.unwrap().to_vec(), png());
+    // Another, read as the forum's notice says.
+    let second = grain::keys::tid();
+    w.write_pool(&carol, &forum, FORUM_POST, &second, pictured.clone())
+        .await;
+    eventually("carol's second post, by the forum's notice", async || {
+        posts(&path, true).await.len() == 2
+    })
+    .await;
+    // Posts kept of one who writes there no more go as the forum is read
+    // whole: its host keeps its writers to its members.
+    let gone = "did:web:127.0.0.1%3A1";
+    let kept = grain_serve::index::groups::ForumPost {
+        did: gone.into(),
+        rkey: grain::keys::tid(),
+        cid: atproto::Cid::of_cbor(gone.as_bytes()).to_string(),
+        value: json!({"title": "Gone", "createdAt": NOW}),
+        created_at: NOW.into(),
+    };
+    w.index.keep_forum_repo(&group, gone, &[kept]).unwrap();
+    w.sync(&group).await;
+    assert!(
+        !w.index
+            .forum_repos(&group)
+            .unwrap()
+            .iter()
+            .any(|d| d == gone)
+    );
+    assert_eq!(posts(&path, true).await.len(), 2);
+
+    // A public forum, of a group Grain is not connected to: read as
+    // anyone, and shown to anyone, its picture too.
+    let open = w.group(&alice, "parks", "open");
+    let forum = w.forum(&alice, &open, true);
+    let join = json!({"group": open});
+    w.host_call(&carol, "org.atgrp.requestJoin", Some(join))
+        .await;
+    w.write_pool(&carol, &forum, FORUM_POST, &grain::keys::tid(), pictured)
+        .await;
+    w.declare(&open).await;
+    w.sync(&open).await;
+    let shown = posts(&format!("{FORUM_POSTS}?group={open}"), false).await;
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    let thumb = shown[0]["images"][0]["thumb"].as_str().unwrap();
+    let res = w.http.get(thumb).send().await.unwrap();
+    assert_eq!(res.status(), 200, "{thumb}");
 }
 
 #[tokio::test]

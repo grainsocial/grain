@@ -306,6 +306,14 @@
 		"text": "Private account",
 		"note": "A lock after a private account's name on its profile, read aloud by screen readers."
 	},
+	"app.redthat.connect.text": {
+		"text": "Its redth.at forum is for members. Connect Grain again so it can read it. Only members will see the posts here.",
+		"note": "What an empty screen says, to a group's admin. redth.at is another app's name, kept as it is."
+	},
+	"app.redthat.connect.title": {
+		"text": "Show this group's redth.at posts on Grain",
+		"note": "What an empty screen says, to a group's admin. redth.at is another app's name, kept as it is."
+	},
 	"app.report.label": {
 		"text": "Report",
 		"note": "A button opening a form, or a part of that form."

@@ -24,6 +24,16 @@ pub const MEMBERS: &str = "org.atgrp.members";
 /// which anyone may read.
 pub const META: &str = "org.atgrp.meta";
 
+/// A group's forum on redth.at (`at.redth.forum`): one a group, keyed
+/// `self`, anchored on the group, where each member writes their own
+/// posts (`at.redth.forum.post`), comments and votes, and the group its
+/// topics and labels. redth.at's, which Grain reads to show a group's
+/// posts with pictures beside its galleries.
+pub const FORUM: &str = "at.redth.forum";
+
+/// A post in a group's forum, by its author.
+pub const FORUM_POST: &str = "at.redth.forum.post";
+
 /// The space of type `kind` keyed `self` on `group`.
 pub fn space(group: &str, kind: &str) -> SpaceRef {
     SpaceRef {
@@ -46,6 +56,11 @@ pub fn members(group: &str) -> String {
 /// A group's meta space.
 pub fn meta(group: &str) -> String {
     space(group, META).to_string()
+}
+
+/// A group's forum.
+pub fn forum(group: &str) -> String {
+    space(group, FORUM).to_string()
 }
 
 /// The URI of `author`'s record `rkey` of `collection` in `space`.
@@ -74,6 +89,7 @@ mod tests {
             "at:space/did:plc:g/org.atgrp.members/self"
         );
         assert_eq!(meta("did:plc:g"), "at:space/did:plc:g/org.atgrp.meta/self");
+        assert_eq!(forum("did:plc:g"), "at:space/did:plc:g/at.redth.forum/self");
         let rule = record(
             &space("did:plc:g", MEMBERS),
             "did:plc:g",

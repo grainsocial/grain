@@ -238,9 +238,9 @@ impl Cdn {
     }
 
     /// The URL, signed until a while from now, of the picture `cid` that
-    /// `repo` holds in `authority`'s space `kind`: a group's (`meta` or
-    /// `pool`) or a private account's (`private`); none where this server
-    /// draws none.
+    /// `repo` holds in `authority`'s space `kind`: a group's (`meta`,
+    /// `pool` or `forum`) or a private account's (`private`); none where
+    /// this server draws none.
     pub fn space_url(&self, authority: &str, kind: &str, repo: &str, cid: &str) -> Option<String> {
         let spaces = self.spaces.as_ref()?;
         let path = format!("{authority}/{kind}/{repo}/{cid}/{}", until());

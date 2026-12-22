@@ -33,7 +33,7 @@ pub const ENV: &str = "GRAIN_PLANS";
 /// hold: a scan of one is a scan of the network. The rest (the stream's
 /// cursors, takedowns, the server's own keys) are said to be small, as a
 /// scan of them is.
-pub const GROWING: [&str; 71] = [
+pub const GROWING: [&str; 72] = [
     "gallery",
     "gallery_item",
     "photo",
@@ -58,6 +58,7 @@ pub const GROWING: [&str; 71] = [
     "group_session",
     "group_label",
     "pool_record",
+    "forum_post",
     "group_notice",
     "moderation_notice",
     "bsky_post",

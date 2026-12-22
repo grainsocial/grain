@@ -105,6 +105,8 @@
 	"app.privateAccount.text": "Folge {displayName}, um die Galerien und Storys zu sehen, die nur mit bestätigten Followern geteilt werden.",
 	"app.privateAccount.title": "Dieses Konto ist privat",
 	"app.profile.privateLock.label": "Privates Konto",
+	"app.redthat.connect.text": "Ihr Forum auf redth.at ist nur für Mitglieder. Verbinde Grain erneut, damit es das Forum lesen kann. Die Beiträge sehen hier nur Mitglieder.",
+	"app.redthat.connect.title": "Die redth.at-Beiträge dieser Gruppe auf Grain zeigen",
 	"app.report.label": "Melden",
 	"app.report.send": "Melden",
 	"app.report.title": "Dieses Konto melden",

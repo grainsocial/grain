@@ -111,6 +111,8 @@
 	"app.privateAccount.text": "Sigue a {displayName} para ver las galerías e historias que comparte con los seguidores que aprueba.",
 	"app.privateAccount.title": "Esta cuenta es privada",
 	"app.profile.privateLock.label": "Cuenta privada",
+	"app.redthat.connect.text": "Su foro en redth.at es solo para miembros. Vuelve a conectar Grain para que pueda leerlo. Aquí solo los miembros verán las publicaciones.",
+	"app.redthat.connect.title": "Mostrar en Grain las publicaciones de redth.at de este grupo",
 	"app.report.label": "Denunciar",
 	"app.report.send": "Denunciar",
 	"app.report.title": "Denunciar esta cuenta",

@@ -1,10 +1,11 @@
 //! Hearing of a group's spaces as they change: each credential grain-serve
 //! buys for a connected group's space registers its notify endpoint
 //! ([`crate::spaces::sync`]), and the host tells it there of each change,
-//! which is read here ([`apply`]): a member's repo in the pool, again, or
-//! gone; anything else of the group, its meta and members spaces and its
-//! own labels in the pool. A registration that lapsed is renewed, and the
-//! group read whole, as is one whose space was deleted.
+//! which is read here ([`apply`]): a member's repo in the pool or the
+//! forum, again, or gone; anything else of the group, its meta and
+//! members spaces and its own labels in the pool and the forum. A
+//! registration that lapsed is renewed, and the group read whole, as is
+//! one whose space was deleted.
 
 use crate::App;
 use crate::spaces::sync::revision;
@@ -29,6 +30,11 @@ pub async fn apply(app: &App, space: &SpaceRef, update: &SpaceUpdate) -> anyhow:
         SpaceUpdate::Other(_) => Ok(()),
         SpaceUpdate::Writer(w) if !missed && space.kind == super::POOL && w.repo() != group => {
             super::sync::pool_repo(app, group, w.repo()).await
+        }
+        SpaceUpdate::Writer(w)
+            if !missed && space.kind == grain::space::FORUM && w.repo() != group =>
+        {
+            super::sync::forum_repo(app, group, w.repo()).await
         }
         SpaceUpdate::Writer(_) if !missed => super::sync::group_part(app, group).await,
         // A registration lapsed, a space gone, or a notice after one

@@ -1,9 +1,9 @@
 //! Groups, as the index keeps them from their hosts ([`crate::groups`]):
-//! `social.grain.group.getRules`, `getMembers` and `listGroups`; and the
-//! parts of other answers a group gives: the `group` of a group's profile
-//! ([`Reader::group_view`]), the `groups` of a person's, a gallery's
-//! `inGroup` ([`Reader::gallery_groups`]), and a group's pool, the feed of a
-//! group as an actor ([`pool`]).
+//! `social.grain.group.getRules`, `getMembers`, `getForumPosts` and
+//! `listGroups`; and the parts of other answers a group gives: the `group`
+//! of a group's profile ([`Reader::group_view`]), the `groups` of a
+//! person's, a gallery's `inGroup` ([`Reader::gallery_groups`]), and a
+//! group's pool, the feed of a group as an actor ([`pool`]).
 //!
 //! Who sees what:
 //!
@@ -14,6 +14,9 @@
 //!   they are and who, and its members-only pool, whose pictures they are
 //!   sent at URLs signed for a while ([`crate::cdn::Cdn::space_url`]): its
 //!   members space, where its rules are, is read by its members alone;
+//! - its posts on redth.at with pictures, as its forum's policy has them
+//!   read: whoever sees its face where it lets anyone read it, else its
+//!   members; their pictures sent the same way;
 //! - those holding `admit`, the requests to join;
 //! - the viewer, where they stand: their role and what it lets them do,
 //!   whether they asked to join, and, to an admin of a group with no
@@ -78,6 +81,12 @@ pub struct Kept {
     /// The service its members reach its host at, `<host DID>#atgrp`,
     /// where its host names one ([`crate::groups::host`]).
     pub host: Option<String>,
+    /// Whether its forum on redth.at lets anyone read it, so Grain shows
+    /// its posts to anyone who sees its face; else to its members alone.
+    pub forum_public: bool,
+    /// Whether it lists a forum Grain may not read until an admin connects
+    /// Grain again.
+    pub forum_unread: bool,
 }
 
 /// SQL that holds where the group `v`, a row of `group_view`, shows its
@@ -94,7 +103,8 @@ pub fn face_public(v: &str) -> String {
 fn groups_sql() -> String {
     format!(
         "SELECT v.did, v.handle, v.display_name, v.description, v.avatar, v.join_policy,
-           v.galleries, v.member_count, v.roles, v.url, {}, v.pool IS NOT NULL, v.host
+           v.galleries, v.member_count, v.roles, v.url, {}, v.pool IS NOT NULL, v.host,
+           v.forum_public, v.forum_unread
          FROM group_view v
          WHERE v.did IN (SELECT value FROM json_each(?1))",
         face_public("v")
@@ -317,6 +327,26 @@ const POOL_OF_ANY_SQL: &str =
 const OWN_IN_POOL_SQL: &str = "SELECT count(*) FROM pool_record
     WHERE group_did = ?1 AND collection = 'social.grain.gallery' AND did = ?2";
 
+/// A page of `?1`'s posts on redth.at with pictures, the latest first,
+/// past `(?2, ?3, ?4)` by when, author and key: those the group took down
+/// or hid left out, and those of anyone not in it, where Grain knows its
+/// roster (its host keeps its writers to its members either way), or not
+/// shown, as a members-only pool's records are ([`pooled_by`]).
+fn forum_sql() -> String {
+    format!(
+        "SELECT f.did, f.rkey, f.cid, f.value, f.created_at FROM forum_post f
+         WHERE f.group_did = ?1 AND (f.created_at, f.did, f.rkey) < (?2, ?3, ?4)
+           AND (EXISTS (SELECT 1 FROM group_member m WHERE m.group_did = f.group_did AND m.did = f.did)
+             OR NOT EXISTS (SELECT 1 FROM group_member m WHERE m.group_did = f.group_did))
+           AND NOT EXISTS (SELECT 1 FROM group_label l WHERE l.group_did = f.group_did
+             AND l.uri = 'at://' || f.did || '/{}/' || f.rkey AND l.val IN ('!takedown', '!hide'))
+           AND {}
+         ORDER BY f.created_at DESC, f.did DESC, f.rkey DESC LIMIT ?5",
+        grain::space::FORUM_POST,
+        shown("f.did")
+    )
+}
+
 /// Where a viewer stands with a group.
 #[derive(Debug, Clone, Default)]
 pub struct Standing {
@@ -458,6 +488,8 @@ impl Reader<'_> {
             bool,
             bool,
             Option<String>,
+            bool,
+            bool,
         );
         let rows: Vec<Row> = self.all(&groups_sql(), [list(dids)])?;
         Ok(rows
@@ -477,6 +509,8 @@ impl Reader<'_> {
                     public,
                     pool,
                     host,
+                    forum_public,
+                    forum_unread,
                 )| {
                     let kept = Kept {
                         did: did.clone(),
@@ -496,6 +530,8 @@ impl Reader<'_> {
                         public,
                         pool,
                         host,
+                        forum_public,
+                        forum_unread,
                         roles: serde_json::from_str(&roles).unwrap_or(Value::Null),
                     };
                     (did, kept)
@@ -679,6 +715,13 @@ impl Reader<'_> {
             let path = crate::groups::connect::PATH;
             let members_only = format!("{url}{path}?group={}&galleries=members", g.did);
             put(&mut state, "membersOnlyUrl", Some(members_only));
+        }
+        // A forum on redth.at the group lists that Grain may not read, its
+        // session given before Grain asked to: its admins may connect it
+        // again, which asks to read it.
+        if let (Some(url), true) = (self.groups, configures && g.forum_unread) {
+            let connect = format!("{url}{}?group={}", crate::groups::connect::PATH, g.did);
+            put(&mut state, "forumConnectUrl", Some(connect));
         }
         if configures && g.pool && g.public {
             state["canSetGalleryMode"] = true.into();
@@ -1402,6 +1445,88 @@ pub fn get_rules(r: &Reader, p: &Params) -> Result<Value, Failure> {
     Ok(json!({"group": r.group_ref(&g)?, "rules": r.rules(&g.did, true)?}))
 }
 
+/// `social.grain.group.getForumPosts`: a group's posts on redth.at with
+/// pictures, the latest first ([`forum_sql`]), as its forum's policy has
+/// them read: to whoever sees its face where it lets anyone read it, else
+/// to its members and the group itself; none to anyone else. Each links
+/// to its page on redth.at, the group named there by its handle.
+pub fn get_forum_posts(r: &Reader, p: &Params) -> Result<Value, Failure> {
+    let g = group_param(r, p)?;
+    let mut answer = json!({"group": r.group_ref(&g)?, "posts": []});
+    let sees = match r.viewer {
+        _ if g.forum_public => r.sees_face(&g)?,
+        Some(viewer) if viewer == g.did => true,
+        Some(viewer) => r.standing(&g.did, viewer)?.member,
+        None => false,
+    };
+    if !sees {
+        return Ok(answer);
+    }
+    let (at, after) = p.after(false)?;
+    let (did, rkey) = pool_cursor(&after);
+    let limit = p.limit();
+    let bound = params![g.did, at, did, rkey, (limit + 1) as i64];
+    let mut rows = pooled_rows(r, &forum_sql(), bound)?;
+    let post_uri =
+        |row: &Pooled| format!("at://{}/{}/{}", row.did, grain::space::FORUM_POST, row.rkey);
+    let cursor = (rows.len() > limit).then(|| {
+        rows.truncate(limit);
+        rows.last()
+            .map(|last| format!("{}::{}", last.created_at, post_uri(last)))
+    });
+    let dids: Vec<&str> = rows.iter().map(|row| row.did.as_str()).collect();
+    let authors = r.profiles(&dids)?;
+    let handle = r.group_handle(&g)?;
+    let posts: Vec<Value> = rows
+        .iter()
+        .filter_map(|row| {
+            let images: Vec<Value> = row.value["embed"]["images"]
+                .as_array()?
+                .iter()
+                .filter_map(|i| forum_image(r, &g.did, &row.did, i))
+                .collect();
+            let author = authors.get(&row.did)?;
+            let title = row.value["title"].as_str()?;
+            // None of its pictures drawn here: nothing to show of it.
+            (!images.is_empty()).then(|| {
+                json!({
+                    "uri": post_uri(row),
+                    "cid": row.cid,
+                    "url": format!("https://redth.at/c/{handle}/{}/{}", row.did, row.rkey),
+                    "author": author,
+                    "title": title,
+                    "images": images,
+                    "createdAt": row.created_at,
+                })
+            })
+        })
+        .collect();
+    answer["posts"] = posts.into();
+    put(&mut answer, "cursor", cursor.flatten());
+    Ok(answer)
+}
+
+/// `image`, one of the pictures `author` posted in `group`'s forum, as a
+/// `forumImage`: none where this server draws none, or it names no blob.
+fn forum_image(r: &Reader, group: &str, author: &str, image: &Value) -> Option<Value> {
+    let blob = BlobRef::from_json(&image["image"])?;
+    let url = r
+        .cdn
+        .space_url(group, "forum", author, &blob.cid.to_string())?;
+    let mut view = json!({"thumb": url, "fullsize": url});
+    put(
+        &mut view,
+        "alt",
+        image["alt"].as_str().filter(|a| !a.is_empty()),
+    );
+    let ratio = &image["aspectRatio"];
+    let side = |k: &str| ratio[k].as_i64().filter(|n| *n >= 1);
+    if let (Some(width), Some(height)) = (side("width"), side("height")) {
+        view["aspectRatio"] = json!({"width": width, "height": height});
+    }
+    Some(view)
+}
+
 /// `social.grain.group.getMembers`: to a member, the group's members,
 /// those holding a role apart from the rest; and, to one holding
 /// `admit`, who asked to join. Anyone else gets the group and where they
@@ -1550,6 +1675,7 @@ pub fn queries() -> Vec<String> {
         members_pool_sql(),
         members_count_sql(),
         pool_of_sql(),
+        forum_sql(),
         pool_all_sql(),
         pools_holding_sql(),
         own_pool_sql(),

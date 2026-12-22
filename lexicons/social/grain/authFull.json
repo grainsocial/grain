@@ -156,6 +156,7 @@
             "social.grain.graph.muteActor",
             "social.grain.graph.unmuteActor",
             "social.grain.group.dismissInvite",
+            "social.grain.group.getForumPosts",
             "social.grain.group.getFounderAdmission",
             "social.grain.group.getFounderEligibility",
             "social.grain.group.getMembers",

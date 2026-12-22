@@ -901,3 +901,81 @@ async fn a_read_called_while_one_is_under_way_waits_for_the_next() {
     assert!(a.is_err() && b.is_ok() && c.is_ok());
     assert_eq!(w.named(group).as_deref(), Some("1"));
 }
+
+#[tokio::test]
+async fn a_forum_is_read_as_its_policy_lets_grain_and_offered_to_connect_where_it_does_not() {
+    let host = host(1).await;
+    let group = &host.dids[0];
+    let w = serve().await;
+    let (admin, member) = (viewer().await, viewer().await);
+    w.declare(group);
+    host.answer(
+        &format!("listRecords org.atgrp.meta {group}"),
+        &[about("Coast")],
+    );
+    let scope = json!({"scope": format!("atproto {ADMIN} {ASKS}")});
+    host.answer("token authorization_code", &[(200, scope)]);
+    let record = |collection: &str, rkey: &str, value: Value| json!({"collection": collection, "rkey": rkey, "cid": cid(), "value": value});
+    let forum = grain::space::forum(group);
+    let members = json!({"records": [
+        record("org.atgrp.role", "admin", json!({"displayName": "Admin", "permissions": [ADMIN]})),
+        record("org.atgrp.membership", &admin.did, json!({"roles": ["admin"]})),
+        record("org.atgrp.membership", &member.did, json!({"roles": []})),
+        // Its forum on redth.at, in the index of its spaces.
+        record("org.atgrp.space", "f", json!({"space": forum, "createdAt": "2026-11-25T12:00:00.000Z"})),
+    ]});
+    host.answer(
+        &format!("listRecords org.atgrp.members {group}"),
+        &[(200, members)],
+    );
+    let profile = async |who: &Viewer| {
+        let lxm = "social.grain.actor.getProfile";
+        let path = format!("/xrpc/{lxm}?actor={}", group.replace('%', "%25"));
+        let bearer = format!("Bearer {}", who.token(lxm));
+        let (status, out) = w.served.get_with(&path, &bearer).await;
+        assert_eq!(status, 200, "{out}");
+        out["group"]["viewer"].clone()
+    };
+    let kept = |column: &str| -> bool {
+        let sql = format!("SELECT {column} FROM group_view WHERE did = ?1");
+        w.index
+            .read(|db| db.query_row(&sql, [group], |r| r.get(0)))
+            .unwrap()
+    };
+
+    // Members-only, and the session not granted it, as one given before
+    // Grain asked: its admin is offered to connect Grain again, its
+    // members nothing.
+    host.answer(
+        "authorizeSpaceSync at.redth.forum",
+        &[error(400, "ScopeMissing")],
+    );
+    assert_eq!(w.connect(group).await, "connected");
+    assert!(kept("forum_unread"));
+    let connect = format!("{}/groups/connect?group={group}", w.served.base);
+    assert_eq!(profile(&admin).await["forumConnectUrl"], connect.as_str());
+    assert!(profile(&member).await.get("forumConnectUrl").is_none());
+
+    // Public, as a public circle's: read as anyone though the session was
+    // not granted it, a writer whose PDS can't be found passed over, and
+    // nothing offered.
+    let refused = error(400, "ScopeMissing");
+    let anyone = (200, json!({"credential": credential()}));
+    host.answer("authorizeSpaceSync at.redth.forum", &[refused, anyone]);
+    let policy =
+        json!({"publicRead": true, "grants": [{"role": "member", "read": true, "write": true}]});
+    let published =
+        json!({"records": [record("com.atproto.space.policy", "self", json!({"policy": policy}))]});
+    host.answer(
+        &format!("listRecords at.redth.forum {group}"),
+        &[(200, published)],
+    );
+    let lost = json!({"$type": "com.atproto.space.defs#repoWrite", "repo": "did:web:127.0.0.1%3A1", "repoRev": grain::keys::tid(), "data": {"$bytes": "AAAA"}, "spaceRev": grain::keys::tid()});
+    host.answer(
+        "listWriters at.redth.forum",
+        &[(200, json!({"repos": [lost]}))],
+    );
+    sync::group(&w.app, group).await.unwrap();
+    assert!(kept("forum_public") && !kept("forum_as_group") && !kept("forum_unread"));
+    assert!(profile(&admin).await.get("forumConnectUrl").is_none());
+}

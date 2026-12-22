@@ -236,6 +236,49 @@ Grain profile signing in as it made. Its share card shows that face too,
 and its collage the photos of the galleries it posted itself, beside its
 public pool's.
 
+## A group's posts on redth.at
+
+redth.at runs a group's forum in a space the group owns, `at.redth.forum`
+keyed `self`: each member's posts (`at.redth.forum.post`), comments and
+votes in their own repo at their own PDS, the group's topics, labels and
+the space's policy (`com.atproto.space.policy`) in its own. As the
+Atmosphere Groups spec has it, the forum's policy says who reads it: a
+public circle's lets anyone read it (`publicRead`), a members-only one's
+its members alone. Grain reads it as that policy lets it
+(`sync::read_forum`), for every group it reads, connected or not:
+
+- as the group, where the session an admin gave Grain may read it
+  (`space:at.redth.forum?action=read`, in `connect::SCOPE`), which
+  registers Grain to hear of its changes (`sync::forum_repo`), as the
+  pool;
+- else as anyone, where its policy lets anyone read it, as Grain reads a
+  group's meta space when it is not connected: read again hourly, as no
+  notice comes of it;
+- else not at all. A members-only forum the group lists in its members
+  space (`org.atgrp.space`) that its session was not granted, as one given
+  before Grain asked, refused `ScopeMissing`, is kept as
+  `group_view.forum_unread`: its admins are offered to connect Grain
+  again (`viewer.forumConnectUrl`, `/groups/connect?group=<did>`).
+
+Each writer's posts are read at their PDS, those whose embed is their
+pictures (`at.redth.forum.post#images`) kept in `forum_post`; those kept
+of anyone who writes there no more go, as its host keeps its writers to
+its members. A forum whose policy names other apps (`AppNotAuthorized`)
+is left alone.
+
+`social.grain.group.getForumPosts` answers them the latest first as the
+forum's policy has them read: a public one's to whoever sees the group's
+face, a members-only one's to its members alone, as its pool's. Those the
+group labelled `!takedown` or `!hide`, and those of anyone not in it
+where Grain knows its roster, or not shown, are left out. Each links to
+its page on redth.at (`https://redth.at/c/<group handle>/<author>/<rkey>`),
+its pictures at URLs grain-serve signs as it does the pool's
+(`/group-picture/.../forum/...`). The group's page shows them in a
+redth.at pane beside its galleries (`web/views/grain-app.json`), there
+only while it has some, each cover opening the post on redth.at; to an
+admin offered to connect Grain again, the pane says so, with Connect
+Grain.
+
 ## Who sees a group's face
 
 A group's face is its profile (name, description, website, avatar), how
@@ -304,7 +347,8 @@ are read, and at each read of the group.
   `space::standing_labels` reads them: of a subject, the latest made,
   until it expires, and none on another space's records;
 - `/group-picture/...` at `--group-pictures`: a members-only pool's
-  pictures, at URLs it signs for a while, which HUD loads;
+  pictures and those of a group's posts on redth.at, at URLs it signs for
+  a while, which HUD loads;
 - `social.grain.group.refreshStanding`, called as the viewer: where
   Grain is connected to the group, it is read again from its host (its
   meta and members spaces and requests to join, `sync::group_part`)

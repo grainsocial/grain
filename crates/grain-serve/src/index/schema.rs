@@ -191,7 +191,7 @@
 pub const MIGRATIONS: &[&str] = &[
     V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21,
     V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40,
-    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56,
+    V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56, V57,
 ];
 
 const V1: &str = "
@@ -1591,4 +1591,25 @@ DROP INDEX favorite_did_subject;
 CREATE INDEX favorite_did_subject ON favorite (did, subject, created_at, uri);
 CREATE INDEX favorite_subject_indexed ON favorite (subject, indexed_at);
 CREATE INDEX follow_subject_indexed ON follow (subject, indexed_at);
+";
+
+/// A group's posts on redth.at ([`crate::groups::sync`]), from its forum
+/// space (`at.redth.forum`), re-derivable from it: on `group_view`, the
+/// space, where Grain reads one (`forum`), whether its policy lets anyone
+/// read it (`forum_public`), whether Grain reads it as the group, and so
+/// hears of its changes (`forum_as_group`), and whether the group lists a
+/// forum Grain may not read, members-only and its session not granted it
+/// (`forum_unread`); and `forum_post`, each writer's posts there that hold
+/// pictures, by author and key, the record as JSON, the latest first by
+/// when it says it was made.
+const V57: &str = "
+ALTER TABLE group_view ADD COLUMN forum TEXT;
+ALTER TABLE group_view ADD COLUMN forum_public INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE group_view ADD COLUMN forum_as_group INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE group_view ADD COLUMN forum_unread INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE forum_post (
+  group_did TEXT NOT NULL, did TEXT NOT NULL, rkey TEXT NOT NULL, cid TEXT NOT NULL,
+  value TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (group_did, did, rkey)) WITHOUT ROWID;
+CREATE INDEX forum_post_created ON forum_post (group_did, created_at, did, rkey);
 ";

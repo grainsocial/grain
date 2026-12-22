@@ -99,6 +99,8 @@
 	"app.privateAccount.text": "{displayName}さんをフォローすると、承認されたフォロワーに共有されているギャラリーとストーリーズを見られます。",
 	"app.privateAccount.title": "このアカウントは非公開です",
 	"app.profile.privateLock.label": "非公開アカウント",
+	"app.redthat.connect.text": "このグループのredth.atのフォーラムはメンバー限定です。Grainが読めるように、もう一度Grainを接続してください。ここで投稿を見られるのはメンバーだけです。",
+	"app.redthat.connect.title": "このグループのredth.atの投稿をGrainに表示",
 	"app.report.label": "報告",
 	"app.report.send": "報告する",
 	"app.report.title": "このアカウントを報告",

@@ -45,6 +45,13 @@
 //!   own repo inside the group's `social.grain.group.pool` space. A viewer
 //!   reads them only as a member, and their pictures only through
 //!   [`crate::spaces::picture`], at URLs grain-serve signs for a while.
+//!
+//! Beside its galleries, a group's posts on redth.at, from its forum
+//! space (`at.redth.forum`), where its members write them at their own
+//! PDSes as they do in its pool: those with pictures, read and shown as
+//! the forum's policy lets them be, to anyone where it lets anyone read
+//! it, else to its members ([`sync`]), their pictures through
+//! [`crate::spaces::picture`] too.
 
 pub mod connect;
 pub mod gallery_mode;
@@ -211,6 +218,11 @@ pub fn members(group: &str) -> String {
 /// A group's meta space: its own `org.atgrp.meta`, keyed `self`.
 pub fn meta(group: &str) -> String {
     grain::space::meta(group)
+}
+
+/// A group's forum on redth.at.
+pub fn forum(group: &str) -> String {
+    grain::space::forum(group)
 }
 
 #[cfg(test)]

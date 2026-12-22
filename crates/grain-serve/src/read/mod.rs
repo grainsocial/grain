@@ -98,6 +98,7 @@ pub const METHODS: &[(&str, Method)] = &[
     ),
     ("social.grain.getLog", log::get_log),
     ("social.grain.group.getRules", group::get_rules),
+    ("social.grain.group.getForumPosts", group::get_forum_posts),
     ("social.grain.group.getMembers", group::get_members),
     ("social.grain.group.listGroups", group::list_groups),
     (
@@ -276,6 +277,7 @@ const QUERIES: &[&str] = &[
     include_str!("../../../../lexicons/social/grain/graph/getFollowing.json"),
     include_str!("../../../../lexicons/social/grain/graph/getKnownFollowers.json"),
     include_str!("../../../../lexicons/social/grain/graph/getMutes.json"),
+    include_str!("../../../../lexicons/social/grain/group/getForumPosts.json"),
     include_str!("../../../../lexicons/social/grain/group/getFounderAdmission.json"),
     include_str!("../../../../lexicons/social/grain/group/getFounderEligibility.json"),
     include_str!("../../../../lexicons/social/grain/group/getMembers.json"),
@@ -574,6 +576,7 @@ columns!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
 columns!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10);
 columns!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11);
 columns!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11, M 12);
+columns!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11, M 12, N 13, O 14);
 
 #[cfg(test)]
 mod tests;

@@ -56,13 +56,14 @@ pub const CALLBACK: &str = "/groups/connect/callback";
 /// The cookie naming the connection a browser started.
 const STARTED: &str = "grain_group_connect";
 
-/// What Grain asks of a group: to read its meta and members spaces and
-/// its members-only pool, made since or not, and to list who asked to
-/// join, wherever its host runs (`aud=*`). Its host keeps of each only
-/// what the approving admin's roles hold.
+/// What Grain asks of a group: to read its meta and members spaces, its
+/// members-only pool and its forum on redth.at, made since or not, and to
+/// list who asked to join, wherever its host runs (`aud=*`). Its host
+/// keeps of each only what the approving admin's roles hold.
 pub const SCOPE: &str = concat!(
     "atproto space:org.atgrp.meta?action=read space:org.atgrp.members?action=read ",
-    "space:social.grain.group.pool?action=read rpc:org.atgrp.listJoinRequests?aud=*",
+    "space:social.grain.group.pool?action=read space:at.redth.forum?action=read ",
+    "rpc:org.atgrp.listJoinRequests?aud=*",
 );
 
 /// What Grain asks beside [`SCOPE`] to make a group's galleries

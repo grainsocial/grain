@@ -29,6 +29,19 @@ pub struct Group {
     pub galleries: String,
     /// Its members-only pool's space, where it has one.
     pub pool: Option<String>,
+    /// Its forum's space on redth.at, where Grain reads one.
+    pub forum: Option<String>,
+    /// Whether its forum's policy lets anyone read it, as redth.at's public
+    /// circles do: its posts are then anyone's who sees the group, else
+    /// its members' alone.
+    pub forum_public: bool,
+    /// Whether Grain reads its forum as the group, with the session an
+    /// admin gave it, and so hears of its changes; else as anyone.
+    pub forum_as_group: bool,
+    /// Whether the group lists a forum (an `org.atgrp.space` in its members
+    /// space) that Grain may not read: members-only, and its session not
+    /// granted it, as one given before Grain asked.
+    pub forum_unread: bool,
     pub member_count: Option<i64>,
     /// Each role's key to `{name, default, actions}`.
     pub roles: Value,
@@ -83,6 +96,17 @@ pub struct PoolRecord {
     pub created_at: String,
 }
 
+/// A member's post with pictures in a group's forum on redth.at
+/// (`at.redth.forum.post`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ForumPost {
+    pub did: String,
+    pub rkey: String,
+    pub cid: String,
+    pub value: Value,
+    pub created_at: String,
+}
+
 /// The session as a group Grain keeps, as its admin approved it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroupSession {
@@ -103,6 +127,8 @@ const DROPS: [&str; 5] = [
 ];
 
 const DROP_POOL: &str = "DELETE FROM pool_record WHERE group_did = ?1";
+
+const DROP_FORUM: &str = "DELETE FROM forum_post WHERE group_did = ?1";
 
 const KEEP_POOL_RECORD: &str = "INSERT OR REPLACE INTO pool_record
       (group_did, collection, did, rkey, cid, value, created_at)
@@ -220,6 +246,15 @@ impl Index {
         Ok(pool.optional()?.flatten())
     }
 
+    /// The forum on redth.at of `did` that Grain reads as the group, and
+    /// is told of the changes of, as last read.
+    pub fn heard_forum(&self, did: &str) -> rusqlite::Result<Option<String>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT forum FROM group_view WHERE did = ?1 AND forum_as_group = 1";
+        let forum = db.prepare_cached(sql)?.query_row([did], |r| r.get(0));
+        Ok(forum.optional()?.flatten())
+    }
+
     /// Keeps `group` as its spaces now say it is, in place of what was,
     /// with a notice of what it did since ([`notices`]).
     pub fn keep_group(&self, group: &Group) -> rusqlite::Result<()> {
@@ -243,6 +278,11 @@ impl Index {
                 tx.execute(dropped, [g])?;
             }
         }
+        // Its members' posts on redth.at, the same, while Grain reads its
+        // forum.
+        if group.forum.is_none() {
+            tx.execute(DROP_FORUM, [g])?;
+        }
         // A group with a pool is members-only unless an admin made it
         // public since: the pool stays, whichever they chose.
         let chosen = "SELECT galleries FROM group_galleries WHERE group_did = ?1";
@@ -257,8 +297,9 @@ impl Index {
         tx.execute(
             "INSERT INTO group_view (did, handle, display_name, description, avatar, url,
                join_policy, galleries, pool, member_count, roles, synced_at, meta_refused,
-               host)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+               host, forum, forum_public, forum_as_group, forum_unread)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+               ?17, ?18)",
             params![
                 g,
                 group.handle,
@@ -274,6 +315,10 @@ impl Index {
                 now,
                 group.meta_refused,
                 group.host,
+                group.forum,
+                group.forum_public,
+                group.forum_as_group,
+                group.forum_unread,
             ],
         )?;
         for (i, r) in group.rules.iter().enumerate() {
@@ -357,12 +402,46 @@ impl Index {
         dids.collect()
     }
 
+    /// Keeps `posts` as `did`'s with pictures in `group`'s forum on
+    /// redth.at, in place of what was kept of theirs there.
+    pub fn keep_forum_repo(
+        &self,
+        group: &str,
+        did: &str,
+        posts: &[ForumPost],
+    ) -> rusqlite::Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        tx.execute(
+            "DELETE FROM forum_post WHERE group_did = ?1 AND did = ?2",
+            [group, did],
+        )?;
+        let keep = "INSERT INTO forum_post (group_did, did, rkey, cid, value, created_at)
+                    VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+        for p in posts {
+            let value = p.value.to_string();
+            let row = params![group, p.did, p.rkey, p.cid, value, p.created_at];
+            tx.prepare_cached(keep)?.execute(row)?;
+        }
+        tx.commit()
+    }
+
+    /// The writers whose posts in `group`'s forum are kept, writers now or
+    /// not.
+    pub fn forum_repos(&self, group: &str) -> rusqlite::Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let sql = "SELECT DISTINCT did FROM forum_post WHERE group_did = ?1";
+        let mut stmt = db.prepare_cached(sql)?;
+        let dids = stmt.query_map([group], |r| r.get(0))?;
+        dids.collect()
+    }
+
     /// Forgets what was kept of `group`, whose host says it is no group,
     /// or switched off: all but its session.
     pub fn forget_group(&self, group: &str) -> rusqlite::Result<()> {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction()?;
-        for drop in DROPS.iter().chain([&DROP_POOL]) {
+        for drop in DROPS.iter().chain([&DROP_POOL, &DROP_FORUM]) {
             tx.execute(drop, [group])?;
         }
         tx.commit()

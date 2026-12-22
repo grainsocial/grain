@@ -107,6 +107,11 @@
           "format": "uri",
           "description": "Where an admin makes the group's galleries members-only, while it has no pool yet: grain-serve's start of an approval at the group's host that makes the group's pool (social.grain.group.pool) and connects Grain again to read it. For a viewer holding group.configure; the host makes the pool only for those whose roles may make spaces. A secret group needs its pool before anyone posts to it. Once it has a pool, canSetGalleryMode says so instead."
         },
+        "forumConnectUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Where an admin connects Grain again so it may read the group's members-only forum on redth.at (at.redth.forum), while the group lists one that the session Grain holds was not granted, as one given before Grain asked: grain-serve's start of the approval at the group's host. For a viewer holding group.configure. A forum anyone may read needs none."
+        },
         "canSetGalleryMode": {
           "type": "boolean",
           "description": "The viewer may set the group's gallery mode, members-only or public, at once (social.grain.group.setGalleryMode): their roles hold group.configure, the group has its pool, and its face is anyone's, as a secret group's galleries are members-only."
@@ -265,6 +270,46 @@
         },
         "displayName": { "type": "string" },
         "avatar": { "type": "string", "format": "uri" }
+      }
+    },
+    "forumPostView": {
+      "type": "object",
+      "description": "A member's post on redth.at that shares pictures, an at.redth.forum.post in the group's forum space (at.redth.forum), as Grain shows it beside the group's galleries.",
+      "required": ["uri", "cid", "url", "author", "title", "images", "createdAt"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "The post as its author's record, at://<author>/at.redth.forum.post/<rkey>; it is in the group's forum space, not their public repo."
+        },
+        "cid": { "type": "string", "format": "cid" },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Where the post is read on redth.at, with its comments and votes."
+        },
+        "author": { "type": "ref", "ref": "social.grain.actor.defs#profileView" },
+        "title": { "type": "string" },
+        "images": {
+          "type": "array",
+          "minLength": 1,
+          "items": { "type": "ref", "ref": "#forumImage" }
+        },
+        "createdAt": { "type": "string", "format": "datetime" }
+      }
+    },
+    "forumImage": {
+      "type": "object",
+      "description": "A picture of a post on redth.at, at a URL grain-serve signed for a while, as it draws the pictures of a group's spaces.",
+      "required": ["thumb", "fullsize"],
+      "properties": {
+        "thumb": { "type": "string", "format": "uri" },
+        "fullsize": { "type": "string", "format": "uri" },
+        "alt": {
+          "type": "string",
+          "description": "What the picture shows, as its author wrote it; absent where they wrote nothing."
+        },
+        "aspectRatio": { "type": "ref", "ref": "social.grain.defs#aspectRatio" }
       }
     },
     "groupRef": {

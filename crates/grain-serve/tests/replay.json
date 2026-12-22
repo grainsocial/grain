@@ -5938,6 +5938,19 @@
   },
   {
     "answer": {
+      "group": {
+        "did": "did:plc:group",
+        "handle": "riders.groups.test"
+      },
+      "posts": []
+    },
+    "as": "anyone",
+    "call": "GET /xrpc/social.grain.group.getForumPosts?group=did:plc:group&limit=18",
+    "from": "next: a group's redth.at pane, its forum join (views/grain-app.json)",
+    "status": 200
+  },
+  {
+    "answer": {
       "groups": []
     },
     "as": "anyone",

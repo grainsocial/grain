@@ -13,7 +13,10 @@
 //! has a members-only pool, and if so the group's labels there and each
 //! member's galleries, photos, items, favorites and comments, read at
 //! their own PDS, with whether that PDS serves spaces, which posting there
-//! needs ([`crate::spaces::support`]).
+//! needs ([`crate::spaces::support`]). Of either, its forum on redth.at
+//! where its policy lets Grain read it ([`read_forum`]), as the group or
+//! as anyone, and if so the group's labels there and each writer's posts
+//! with pictures, read the same way.
 //!
 //! A group declared since it was read, new or public again, is read as a
 //! live path keeps its declaration ([`crate::index::Index::declared`]),
@@ -26,7 +29,7 @@
 use super::session::{self, Ended};
 use super::space::Reading;
 use crate::App;
-use crate::index::groups::{Group, Member, PoolRecord, Request, Rule};
+use crate::index::groups::{ForumPost, Group, Member, PoolRecord, Request, Rule};
 use crate::spaces::sync::no_such_space;
 use anyhow::{Result, anyhow};
 use atproto::blob::BlobRef;
@@ -61,6 +64,9 @@ pub const POOLED: [&str; 6] = [
 
 /// What a group's labels are written as, in its spaces.
 const LABEL: &str = "com.atproto.label.record";
+
+/// What a space's policy is published as, in the group's repo there.
+const POLICY: &str = "com.atproto.space.policy";
 
 /// What the host's method listing requests to join is granted as.
 const REQUESTS: &str = "rpc:org.atgrp.listJoinRequests";
@@ -141,6 +147,7 @@ pub async fn renew(app: &App, within: u64) {
                 .await?;
             let mut spaces = vec![super::meta(&did), super::members(&did)];
             spaces.extend(index.group_pool(&did)?);
+            spaces.extend(index.heard_forum(&did)?);
             for space in spaces {
                 match r.credential(&space, within).await {
                     Err(e) if !Ended::of(&e) && no_such_space(&e) => {
@@ -169,10 +176,12 @@ pub async fn renew(app: &App, within: u64) {
 enum Part<'a> {
     /// Everything.
     Whole,
-    /// All but its members' records in its pool.
+    /// All but its members' records in its pool and its forum.
     Group,
     /// One member's records in its pool, writer still or not.
     Repo(&'a str),
+    /// One member's posts in its forum, writer still or not.
+    Forum(&'a str),
 }
 
 /// Reads `did`, a group, whole, and keeps what its spaces say.
@@ -189,6 +198,12 @@ pub async fn group_part(app: &App, did: &str) -> Result<()> {
 /// writers name them or not.
 pub async fn pool_repo(app: &App, group: &str, member: &str) -> Result<()> {
     run(app, group, Part::Repo(member)).await
+}
+
+/// Reads `member`'s posts in `group`'s forum again, whether its host's
+/// writers name them or not.
+pub async fn forum_repo(app: &App, group: &str, member: &str) -> Result<()> {
+    run(app, group, Part::Forum(member)).await
 }
 
 /// A group's reads, one at a time ([`run`]), numbered as each takes its
@@ -241,7 +256,7 @@ async fn run(app: &App, did: &str, part: Part<'_>) -> Result<()> {
     let covered = match part {
         Part::Whole => done.whole,
         Part::Group => done.group,
-        Part::Repo(_) => 0,
+        Part::Repo(_) | Part::Forum(_) => 0,
     };
     if covered > called {
         return Ok(());
@@ -325,6 +340,15 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
         let records = pool_records(&r, &pool, member).await?;
         return Ok(index.keep_pool_repo(did, member, &records)?);
     }
+    if let Part::Forum(member) = part {
+        let forum = index.heard_forum(did)?;
+        let Some(forum) = forum.filter(|_| r.connected()) else {
+            return Ok(());
+        };
+        // As a member's pool is read again on a notice ([`Part::Repo`]).
+        let posts = forum_posts(&r, &forum, member).await?;
+        return Ok(index.keep_forum_repo(did, member, &posts)?);
+    }
 
     let meta = super::meta(did);
     let records = match r.records(&meta, did, None).await {
@@ -377,6 +401,8 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
             Err(e) => return Err(e),
         }
     }
+    let anyone = r.anyone();
+    let forum_reader = read_forum(&r, &anyone, &mut kept).await?;
     index.keep_group(&kept)?;
     if let (Part::Whole, Some(pool)) = (part, &kept.pool) {
         let members: Vec<&str> = kept
@@ -386,6 +412,9 @@ async fn read(app: &App, did: &str, part: &Part<'_>) -> Result<()> {
             .map(|m| m.did.as_str())
             .collect();
         whole_pool(index, &r, did, pool, &members).await?;
+    }
+    if let (Part::Whole, Some(reader), Some(forum)) = (part, forum_reader, &kept.forum) {
+        whole_forum(index, reader, did, forum).await?;
     }
     // Its handle, once it resolves to it, for a page naming the group by
     // it to find it.
@@ -426,6 +455,86 @@ async fn whole_pool(
             Err(e) if Ended::of(&e) => return Err(e),
             Err(e) => {
                 tracing::info!(%group, %member, error = %format!("{e:#}"), "a member's pool failed to be read")
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The group's forum on redth.at into `kept`, read as its policy lets
+/// Grain: as the group, where the session an admin gave Grain may read it,
+/// which registers Grain to hear of its changes; else as anyone, where its
+/// policy lets anyone read it, as a public circle's does; else not at all.
+/// One its members space lists that Grain reads neither way, as its
+/// session was not granted it, is `forum_unread`, for its admins to
+/// connect Grain again. Which of `r` and `anyone` reads its writers'
+/// posts, if either.
+async fn read_forum<'r, 'a>(
+    r: &'r Reading<'a>,
+    anyone: &'r Reading<'a>,
+    kept: &mut Group,
+) -> Result<Option<&'r Reading<'a>>> {
+    let forum = super::forum(&kept.did);
+    let listed = std::mem::take(&mut kept.forum_unread);
+    let readers = [(r, true), (anyone, false)];
+    for (reader, as_group) in readers.into_iter().filter(|(_, g)| !g || r.connected()) {
+        match reader.credential(&forum, RENEW_WITHIN).await {
+            Ok(_) => {}
+            // None, none this reader may read (a session given before
+            // Grain asked to read forums, a members-only forum as anyone),
+            // or one whose policy names other apps.
+            Err(e) if !Ended::of(&e) && (app_refused(&e) || no_such_space(&e)) => {
+                let ungranted =
+                    grain::telemetry::refusal(&e).is_some_and(|x| x.error == "ScopeMissing");
+                kept.forum_unread |= listed && as_group && ungranted;
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+        let records = reader.records(&forum, &kept.did, None).await?;
+        let of = |collection: &'static str| {
+            records
+                .iter()
+                .filter(move |r| r["collection"] == collection)
+        };
+        // Its policy, as its host publishes it there; one read as anyone
+        // lets anyone read it.
+        let public = of(POLICY).any(|p| p["value"]["policy"]["publicRead"] == true);
+        let labels: Vec<Value> = of(LABEL).cloned().collect();
+        let discussed = grain::space::space(&kept.did, grain::space::FORUM);
+        kept.labels.extend(standing(&discussed, &labels));
+        kept.forum = Some(forum);
+        kept.forum_public = public || !as_group;
+        kept.forum_as_group = as_group;
+        kept.forum_unread = false;
+        return Ok(Some(reader));
+    }
+    Ok(None)
+}
+
+/// Each writer's posts in `group`'s `forum` read again, and those kept of
+/// anyone who writes there no more let go: the host keeps its writers to
+/// the group's members, as a public space lets no one else's records in.
+/// A repo whose PDS fails to answer, or that is not there, keeps what was
+/// kept of it, until the next read.
+async fn whole_forum(
+    index: &crate::index::Index,
+    r: &Reading<'_>,
+    group: &str,
+    forum: &str,
+) -> Result<()> {
+    let repos = r.writers(forum).await?;
+    for kept in index.forum_repos(group)? {
+        if !repos.contains(&kept) {
+            index.keep_forum_repo(group, &kept, &[])?;
+        }
+    }
+    for member in &repos {
+        match forum_posts(r, forum, member).await {
+            Ok(posts) => index.keep_forum_repo(group, member, &posts)?,
+            Err(e) if Ended::of(&e) => return Err(e),
+            Err(e) => {
+                tracing::info!(%group, %member, error = %format!("{e:#}"), "a member's forum failed to be read")
             }
         }
     }
@@ -528,6 +637,11 @@ async fn members(app: &App, r: &Reading<'_>, kept: &mut Group) -> Result<()> {
                 held.push((rkey.to_string(), theirs.collect()));
             }
             Some(LABEL) => labels.push(rec.clone()),
+            // A forum on redth.at among the spaces it indexes: one Grain may
+            // not read until [`read_forum`] reads it.
+            Some("org.atgrp.space") if v["space"] == super::forum(&did).as_str() => {
+                kept.forum_unread = true
+            }
             _ => {}
         }
     }
@@ -633,6 +747,42 @@ async fn pool_records(r: &Reading<'_>, pool: &str, member: &str) -> Result<Vec<P
             })
         })
         .collect())
+}
+
+/// `member`'s posts in `forum` that hold pictures (an embed of
+/// `at.redth.forum.post#images`, each image a blob), the rest of their
+/// posts, comments and votes there left alone.
+async fn forum_posts(r: &Reading<'_>, forum: &str, member: &str) -> Result<Vec<ForumPost>> {
+    let now = grain::keys::now_iso();
+    let records = r
+        .records(forum, member, Some(grain::space::FORUM_POST))
+        .await?;
+    Ok(records
+        .into_iter()
+        .filter(|rec| pictured(&rec["value"]))
+        .filter_map(|rec| {
+            // Its time as it says, where that is a datetime: what the
+            // posts are listed by, and answered as.
+            let created = rec["value"]["createdAt"].as_str();
+            let created = created.filter(|c| atproto::lexicon::is_datetime(c));
+            Some(ForumPost {
+                did: member.to_string(),
+                rkey: rec["rkey"].as_str()?.to_string(),
+                cid: rec["cid"].as_str().unwrap_or_default().to_string(),
+                created_at: created.unwrap_or(&now).to_string(),
+                value: rec["value"].clone(),
+            })
+        })
+        .collect())
+}
+
+/// Whether `post`, an `at.redth.forum.post`, shares pictures: its embed is
+/// its images, at least one a blob.
+fn pictured(post: &Value) -> bool {
+    let embed = &post["embed"];
+    let images = embed["images"].as_array();
+    embed["$type"] == "at.redth.forum.post#images"
+        && images.is_some_and(|i| i.iter().any(|i| BlobRef::from_json(&i["image"]).is_some()))
 }
 
 /// What a label in a space names: a record in a space as its record URI

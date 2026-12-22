@@ -5,12 +5,13 @@
 
 use super::*;
 use atproto_client::stream::jetstream::{Event, Op, What};
-use grain_serve::index::groups::{Group, Member, PoolRecord, Request};
+use grain_serve::index::groups::{ForumPost, Group, Member, PoolRecord, Request};
 
 const MEMBERS: &str = "social.grain.group.getMembers";
 const LIST: &str = "social.grain.group.listGroups";
 const PROFILE: &str = "social.grain.actor.getProfile";
 const SET: &str = "social.grain.group.setGalleryMode";
+const FORUM: &str = "social.grain.group.getForumPosts";
 const OTHER: &str = "did:plc:othergroup";
 const FRANK: &str = "did:plc:frank";
 const HILLS: &str = "did:plc:hills";
@@ -1663,4 +1664,110 @@ async fn a_member_is_planned_the_deletion_of_all_their_galleries_in_a_pool() {
     assert_eq!(plan, json!({"writes": []}));
     let (status, _) = w.get(&format!("/xrpc/{PLAN}?{query}")).await;
     assert_eq!(status, 401);
+}
+
+/// A post `rkey` of `did`'s in [`GROUP`]'s forum on redth.at, posted `n`
+/// seconds in, with two pictures: one with its shape, one with its alt.
+fn forum_post(did: &str, rkey: &str, n: u32) -> ForumPost {
+    let images = json!([
+        {"image": blob(), "alt": "", "aspectRatio": {"width": 3, "height": 2}},
+        {"image": blob(), "alt": "A frisbee", "aspectRatio": {"width": 0, "height": 2}},
+    ]);
+    ForumPost {
+        did: did.into(),
+        rkey: rkey.into(),
+        cid: cid(&format!("at://{did}/at.redth.forum.post/{rkey}")),
+        value: json!({"$type": "at.redth.forum.post", "title": format!("Dog {rkey}"),
+            "createdAt": at(n), "embed": {"$type": "at.redth.forum.post#images", "images": images}}),
+        created_at: at(n),
+    }
+}
+
+#[tokio::test]
+async fn a_groups_posts_on_redthat_are_shown_as_its_forums_policy_has_them_read() {
+    let w = world_with(Cdn::default().with_spaces("https://grain.test", b"k")).await;
+    // Erin left; Bob's post the group took down, Carol's it hid.
+    let members: Vec<Member> = roster(&w).into_iter().filter(|m| m.did != ERIN).collect();
+    let post = |did: &str, rkey: &str| format!("at://{did}/at.redth.forum.post/{rkey}");
+    let labels = vec![
+        (post(BOB, "p2"), "!takedown".to_string()),
+        (post(CAROL, "p3"), "!hide".to_string()),
+    ];
+    // Its forum one anyone may read, as a public circle's.
+    let forum = |members: Vec<Member>, public: bool| Group {
+        forum: Some(grain::space::forum(GROUP)),
+        forum_public: public,
+        ..riders(members, labels.clone())
+    };
+    keep(&w, &forum(members.clone(), true));
+    let me = w.did.clone();
+    let posted = [
+        (ALICE, "p1", 1),
+        (BOB, "p2", 2),
+        (CAROL, "p3", 3),
+        (ERIN, "p4", 4),
+        (&*me, "p5", 5),
+    ];
+    for (did, rkey, n) in posted {
+        let posts = [forum_post(did, rkey, n)];
+        w.index.keep_forum_repo(GROUP, did, &posts).unwrap();
+    }
+
+    // Anyone sees them while its face is public, a page at a time, the
+    // latest first.
+    let query = format!("group={GROUP}&limit=1");
+    let body = w.ok(FORUM, &query).await;
+    assert_eq!(body["group"]["did"], GROUP, "{body}");
+    assert_eq!(uris(&body, "posts"), [post(&me, "p5")]);
+    let p = &body["posts"][0];
+    assert_eq!(
+        p["url"],
+        format!("https://redth.at/c/riders.groups.test/{me}/p5")
+    );
+    assert_eq!(
+        (&p["title"], &p["author"]["did"]),
+        (&json!("Dog p5"), &json!(me))
+    );
+    assert_eq!(p["createdAt"], at(5));
+    let (shaped, said) = (&p["images"][0], &p["images"][1]);
+    let prefix = format!("https://grain.test/group-picture/{GROUP}/forum/{me}/{BLOB}/");
+    assert!(
+        shaped["thumb"].as_str().unwrap().starts_with(&prefix),
+        "{p}"
+    );
+    assert_eq!(shaped["aspectRatio"], json!({"width": 3, "height": 2}));
+    assert!(shaped.get("alt").is_none(), "{p}");
+    assert_eq!(said["alt"], "A frisbee");
+    assert!(said.get("aspectRatio").is_none(), "{p}");
+    let cursor = body["cursor"].as_str().unwrap().replace(':', "%3A");
+    let body = w.ok(FORUM, &format!("{query}&cursor={cursor}")).await;
+    assert_eq!(uris(&body, "posts"), [post(ALICE, "p1")]);
+    assert!(body.get("cursor").is_none(), "{body}");
+
+    // Its face its members' alone: to anyone else, none; to a member, all.
+    w.declaration(GROUP, "delete");
+    let all = format!("group={GROUP}");
+    assert_eq!(w.ok(FORUM, &all).await["posts"], json!([]));
+    let body = w.ok_as(FORUM, &all).await;
+    assert_eq!(uris(&body, "posts"), [post(&me, "p5"), post(ALICE, "p1")]);
+
+    // Its face anyone's again, its forum members-only: to its members
+    // alone still.
+    keep(&w, &forum(members, false));
+    assert_eq!(w.ok(FORUM, &all).await["posts"], json!([]));
+    let body = w.ok_as(FORUM, &all).await;
+    assert_eq!(uris(&body, "posts"), [post(&me, "p5"), post(ALICE, "p1")]);
+
+    // Read as anyone, Grain reading no roster of the group: its writers'
+    // posts, as its host keeps its writers to its members, Erin's too.
+    keep(&w, &forum(Vec::new(), true));
+    let body = w.ok(FORUM, &all).await;
+    assert_eq!(
+        uris(&body, "posts"),
+        [post(&me, "p5"), post(ERIN, "p4"), post(ALICE, "p1")]
+    );
+
+    // A read that finds no forum Grain may read: its posts go with it.
+    keep(&w, &riders(roster(&w), Vec::new()));
+    assert_eq!(w.ok_as(FORUM, &all).await["posts"], json!([]));
 }

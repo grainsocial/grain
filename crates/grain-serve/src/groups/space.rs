@@ -166,6 +166,19 @@ impl<'a> Reading<'a> {
         self.as_group.is_some()
     }
 
+    /// The group read as anyone, its session left aside: a space whose
+    /// policy lets anyone read it, as a public forum on redth.at, read
+    /// whatever the session was granted.
+    pub fn anyone(&self) -> Reading<'a> {
+        Reading {
+            app: self.app,
+            groups: self.groups,
+            group: self.group.clone(),
+            host: self.host.clone(),
+            as_group: None,
+        }
+    }
+
     /// The host's query `nsid` with the session as the group
     /// ([`AsGroup::query`]).
     pub async fn as_group<T: DeserializeOwned>(

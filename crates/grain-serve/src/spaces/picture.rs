@@ -1,14 +1,14 @@
 //! The pictures in permissioned spaces, which no CDN can fetch and no one
 //! but a reader of the space may see: a group's avatar in its meta space,
-//! the photos of its members-only pool, and those of a private account's
-//! space ([`crate::private`]). A view names each by a URL grain-serve
-//! signed for a while ([`crate::cdn::Cdn::space_url`]), given only to a
-//! viewer the query let read it; this draws the picture behind it, read
-//! with a credential for the space (`com.atproto.space.getBlob`) where it
-//! is: a group's at its host or its author's PDS
-//! ([`crate::groups::space`]), a private account's at its author's PDS as
-//! Grain, a member ([`super::member`]); for whoever holds the URL until it
-//! lapses.
+//! the photos of its members-only pool, those of its posts on redth.at in
+//! its forum, and those of a private account's space ([`crate::private`]).
+//! A view names each by a URL grain-serve signed for a while
+//! ([`crate::cdn::Cdn::space_url`]), given only to a viewer the query let
+//! read it; this draws the picture behind it, read with a credential for
+//! the space (`com.atproto.space.getBlob`) where it is: a group's at its
+//! host or its author's PDS ([`crate::groups::space`]), a private
+//! account's at its author's PDS as Grain, a member ([`super::member`]);
+//! for whoever holds the URL until it lapses.
 
 use crate::App;
 use anyhow::Result;
@@ -25,10 +25,11 @@ pub const PREFIX: &str = "/group-picture";
 pub const PATH: &str = "/group-picture/{authority}/{kind}/{repo}/{cid}/{until}/{mac}";
 
 /// The file `cid` that `repo` holds in `authority`'s space of `kind`: a
-/// group's meta space (`meta`) or pool (`pool`), or an account's own, a
-/// private account's (`private`) or its close friends' (`friends`); none
-/// for any other kind. The scans against known CSAM read an account's own
-/// spaces' pictures so too ([`crate::csam`]).
+/// group's meta space (`meta`), pool (`pool`) or forum on redth.at
+/// (`forum`), or an account's own, a private account's (`private`) or its
+/// close friends' (`friends`); none for any other kind. The scans against
+/// known CSAM read an account's own spaces' pictures so too
+/// ([`crate::csam`]).
 pub(crate) async fn blob(
     app: &App,
     authority: &str,
@@ -39,6 +40,7 @@ pub(crate) async fn blob(
     let group = match kind {
         "pool" => crate::groups::pool(authority),
         "meta" => crate::groups::meta(authority),
+        "forum" => crate::groups::forum(authority),
         own => {
             let space = crate::private::Kind::named(own)?.space(authority);
             let read = async {

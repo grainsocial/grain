@@ -1,0 +1,34 @@
+{
+  "lexicon": 1,
+  "id": "social.grain.group.getForumPosts",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "A group's posts on redth.at that share pictures, the latest first, from its forum space (at.redth.forum) as grain-serve last read it, as anyone where its policy lets anyone read it, else with the session an admin of the group gave Grain. As the forum's policy has them read: to whoever sees the group's face where it lets anyone read it, else to the group's members alone; none to anyone else, or for a group Grain reads no forum of. Those the group took down, and those of anyone no longer in it, are left out.",
+      "parameters": {
+        "type": "params",
+        "required": ["group"],
+        "properties": {
+          "group": { "type": "string", "format": "at-identifier" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 30 },
+          "cursor": { "type": "string" }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["group", "posts"],
+          "properties": {
+            "group": { "type": "ref", "ref": "social.grain.group.defs#groupViewBasic" },
+            "posts": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "social.grain.group.defs#forumPostView" }
+            },
+            "cursor": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

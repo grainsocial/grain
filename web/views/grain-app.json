@@ -43,6 +43,17 @@
 				}
 			},
 			{
+				"as": "forum",
+				"query": "social.grain.group.getForumPosts",
+				"params": {
+					"group": {
+						"$": "actor.did"
+					},
+					"limit": 18
+				},
+				"when": "joins.profile.group"
+			},
+			{
 				"as": "favorites",
 				"query": "social.grain.actor.getFavorites",
 				"params": {
@@ -2661,6 +2672,80 @@
 																	]
 																}
 															]
+														}
+													]
+												}
+											]
+										},
+										{
+											"component": "Pane",
+											"props": {
+												"label": "redth.at",
+												"icon": "feed",
+												"?site": "redth.at",
+												"when": "joins.forum.posts"
+											},
+											"children": [
+												{
+													"component": "Covers",
+													"props": {
+														"style": "tiles",
+														"items": {
+															"$": "joins.forum.posts"
+														},
+														"src": {
+															"$": "images.0.thumb"
+														},
+														"title": {
+															"$": "title"
+														},
+														"count": {
+															"$": "images"
+														},
+														"open": {
+															"url": {
+																"$": "url"
+															}
+														},
+														"min": "sm",
+														"columns": 3
+													}
+												}
+											]
+										},
+										{
+											"component": "Pane",
+											"props": {
+												"label": "redth.at",
+												"icon": "feed",
+												"?site": "redth.at",
+												"when": "joins.profile.group.viewer.forumConnectUrl",
+												"unless": "joins.forum.posts"
+											},
+											"children": [
+												{
+													"component": "Empty",
+													"props": {
+														"icon": "lock",
+														"title": {
+															"$w": "app.redthat.connect.title"
+														},
+														"text": {
+															"$w": "app.redthat.connect.text"
+														}
+													},
+													"children": [
+														{
+															"component": "Link",
+															"props": {
+																"label": {
+																	"$w": "app.connectGrain.label"
+																},
+																"style": "button",
+																"href": {
+																	"$": "joins.profile.group.viewer.forumConnectUrl"
+																}
+															}
 														}
 													]
 												}
