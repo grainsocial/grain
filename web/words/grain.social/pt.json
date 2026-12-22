@@ -386,7 +386,7 @@
 	"feed.newGallery.fields.to.options.profile.label": "Seu perfil",
 	"feed.newGallery.fields.to.serverCantPostMembers": "Seu servidor ainda não consegue publicar em grupos só para membros",
 	"feed.newGallery.label": "Nova galeria",
-	"feed.newGallery.privateAbout": "Só você e os seguidores que você aprova veem o que você publica para seus seguidores. Para compartilhar com os membros de um grupo, escolha-o em Publicar em.",
+	"feed.newGallery.privateAbout": "Seguidores aprovados a veem. Em um grupo, os membros, ou todos se ele for público.",
 	"feed.newGallery.send": "Publicar",
 	"feed.noGalleries.empty": "Nenhuma galeria",
 	"feed.openWrapped.label": "Abrir o Wrapped ›",

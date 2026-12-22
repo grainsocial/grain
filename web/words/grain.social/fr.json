@@ -386,7 +386,7 @@
 	"feed.newGallery.fields.to.options.profile.label": "Votre profil",
 	"feed.newGallery.fields.to.serverCantPostMembers": "Votre serveur ne peut pas encore publier dans les groupes réservés aux membres",
 	"feed.newGallery.label": "Nouvelle galerie",
-	"feed.newGallery.privateAbout": "Seuls vous et les abonnés que vous approuvez voyez ce que vous publiez pour vos abonnés. Pour partager avec les membres d’un groupe, choisissez-le sous Publier dans.",
+	"feed.newGallery.privateAbout": "Vue par les abonnés approuvés. Dans un groupe : ses membres, ou tous s’il est public.",
 	"feed.newGallery.send": "Publier",
 	"feed.noGalleries.empty": "Aucune galerie",
 	"feed.openWrapped.label": "Ouvrir Wrapped ›",

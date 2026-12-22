@@ -375,7 +375,7 @@
 	"feed.newGallery.fields.to.options.profile.label": "Dein Profil",
 	"feed.newGallery.fields.to.serverCantPostMembers": "Dein Server kann noch nicht in Gruppen nur für Mitglieder posten",
 	"feed.newGallery.label": "Neue Galerie",
-	"feed.newGallery.privateAbout": "Nur du und die Follower, die du bestätigst, sehen, was du für deine Follower postest. Um mit den Mitgliedern einer Gruppe zu teilen, wähle sie unter „Posten in“.",
+	"feed.newGallery.privateAbout": "Sichtbar für bestätigte Follower. In Gruppen für Mitglieder, in öffentlichen für alle.",
 	"feed.newGallery.send": "Posten",
 	"feed.noGalleries.empty": "Keine Galerien",
 	"feed.openWrapped.label": "Wrapped öffnen ›",

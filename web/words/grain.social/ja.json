@@ -364,7 +364,7 @@
 	"feed.newGallery.fields.to.options.profile.label": "あなたのプロフィール",
 	"feed.newGallery.fields.to.serverCantPostMembers": "お使いのサーバーはメンバー限定グループへの投稿に未対応です",
 	"feed.newGallery.label": "新規ギャラリー",
-	"feed.newGallery.privateAbout": "フォロワー向けの投稿は、あなたと承認したフォロワーだけが見られます。グループのメンバーにシェアするには、「投稿先」でグループを選んでください。",
+	"feed.newGallery.privateAbout": "承認したフォロワーに公開。グループではメンバーに、公開グループでは全員に公開。",
 	"feed.newGallery.send": "投稿",
 	"feed.noGalleries.empty": "ギャラリーはありません",
 	"feed.openWrapped.label": "Wrappedを開く ›",

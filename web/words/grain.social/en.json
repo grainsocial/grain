@@ -1266,8 +1266,8 @@
 		"note": "A button opening a form, or a part of that form."
 	},
 	"feed.newGallery.privateAbout": {
-		"text": "Only you and the followers you approve see what you post to your followers. To share with a group's members, choose it under Post to.",
-		"note": "Under the form, while your account is private."
+		"text": "Followers you approve see it. In a group, its members do, or everyone if it's public.",
+		"note": "Under the form's title, while your account is private: who sees the gallery. 90 characters at most: the form cuts it after two lines, and a phone's are short."
 	},
 	"feed.newGallery.send": {
 		"text": "Post",
