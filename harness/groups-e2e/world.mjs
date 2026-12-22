@@ -4,8 +4,7 @@
 // for the host, Jetstream and grain-serve to catch up.
 
 import { expect } from '@playwright/test';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
 	connectGrain,
@@ -30,9 +29,14 @@ export const SYNC = 60_000;
 /// This worker's mark, so its groups are its own on a world run before.
 const run = Date.now().toString(36);
 
-/// A picture to post, as a person picks one: each worker's its own.
-export const picture = join(tmpdir(), `groups-e2e-${run}-${process.pid}.png`);
-writeFileSync(picture, scene('lake'));
+/// A picture to post, as a person picks one, no two alike: one person's
+/// flows run side by side, and their server keeps two uploads of the same
+/// bytes as one blob, let go with the first gallery deleted that holds it.
+const picture = () => ({
+	name: 'lake.png',
+	mimeType: 'image/png',
+	buffer: scene('lake', Math.random())
+});
 
 /// A group made as `g` says (`makeGroup`), its handle and name the run's
 /// own, so a world run on before holds none by them, and connected to
@@ -165,6 +169,14 @@ export async function gone(page, path, seen, timeout = SYNC) {
 	}
 }
 
+/// `button` pressed, and the call of `method` it makes answered: a page
+/// opened again before that drops the call, which may not have been sent.
+export async function press(page, button, method) {
+	const answered = page.waitForResponse((r) => r.request().postData()?.includes(method));
+	await button.click();
+	await (await answered).finished();
+}
+
 /// A picture of `page` as it is, for a pull to show:
 /// `target/groups-e2e/shots/<name>.png`, which the check keeps among its
 /// outputs whether the flows pass or not.
@@ -204,7 +216,7 @@ async function compose(page, title) {
 		await opener.click();
 		await dialog.waitFor({ timeout: 5_000 }).catch(() => {});
 	}
-	await dialog.locator('input[type="file"]').setInputFiles(picture);
+	await dialog.locator('input[type="file"]').setInputFiles(picture());
 	await dialog.getByPlaceholder('Add a title').fill(title);
 	return dialog;
 }

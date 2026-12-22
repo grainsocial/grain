@@ -21,6 +21,7 @@ import {
 	pooled,
 	post,
 	postTo,
+	press,
 	posted,
 	profile,
 	reported,
@@ -381,7 +382,8 @@ test("a member's galleries in a pool are on their own profile for them alone, an
 	// He deletes it from its page: gone from his profile.
 	await more(dave);
 	await dave.getByText('Delete gallery').filter({ visible: true }).first().click();
-	await dave.getByRole('dialog').getByRole('button', { name: 'Delete gallery' }).click();
+	const deletes = dave.getByRole('dialog').getByRole('button', { name: 'Delete gallery' });
+	await press(dave, deletes, 'social.grain.gallery.getDeletionPlan');
 	await gone(dave, mine, (p) => card(p, 'Owl at dusk'));
 });
 
@@ -410,7 +412,8 @@ test("a member deletes all their galleries in a group's pool from its menu, and 
 	await dave.getByText('Delete my galleries here').filter({ visible: true }).first().click();
 	const dialog = dave.getByRole('dialog');
 	await expect(dialog.getByText(`Delete your galleries in ${g.displayName}?`)).toBeVisible();
-	await dialog.getByRole('button', { name: 'Delete my galleries here' }).click();
+	const deletes = dialog.getByRole('button', { name: 'Delete my galleries here' });
+	await press(dave, deletes, 'social.grain.group.getPoolDeletionPlan');
 	for (const title of ['Larks at dawn', 'Larks at noon']) {
 		await gone(dave, profile(g), (p) => card(p, title));
 		await gone(dave, '/profile/dave.test', (p) => card(p, title));
@@ -457,12 +460,12 @@ test("Home asks an admin for each group's picture until they dismiss it or give 
 	await expect(asks(first)(alice)).toHaveCount(0);
 
 	// Dismissed, it stays gone, and the next group's card takes its place.
-	await dave
+	const dismiss = dave
 		.getByRole('listitem')
 		.filter({ hasText: `Give ${first.displayName} a profile photo` })
 		.last()
-		.getByRole('button', { name: 'Dismiss' })
-		.click();
+		.getByRole('button', { name: 'Dismiss' });
+	await press(dave, dismiss, 'social.grain.actor.setPreference');
 	await gone(dave, '/', asks(first));
 	await until(dave, '/', asks(second));
 
@@ -522,7 +525,7 @@ test("a group's own host takes a join from its page, and a report to its admins 
 	const dave = await as(browser, 'dave');
 	const join = (p) => p.getByRole('button', { name: 'Join', exact: true });
 	await until(dave, profile(g), join);
-	await join(dave).filter({ visible: true }).first().click();
+	await press(dave, join(dave).filter({ visible: true }).first(), 'org.atgrp.requestJoin');
 	await gone(dave, profile(g), join);
 	await member(dave, g);
 
@@ -554,7 +557,7 @@ test("a group's own host lists an invite on its page, and takes its Accept", asy
 	await expect(
 		dave.getByText("You're invited to join").filter({ visible: true }).first()
 	).toBeVisible();
-	await accept(dave).filter({ visible: true }).first().click();
+	await press(dave, accept(dave).filter({ visible: true }).first(), 'org.atgrp.requestJoin');
 	await gone(dave, profile(g), accept);
 	await member(dave, g);
 });
