@@ -32,7 +32,31 @@
             "description": "Who sees what the account posts from now on: public, everyone, as any record; followers, only the followers it approves, each post kept in its social.grain.actor.private space. Left out, public. What it posted while public stays public, and what it posted while private stays in the space.",
             "knownValues": ["public", "followers"],
             "maxLength": 64
+          },
+          "links": {
+            "type": "array",
+            "description": "Links shown on the profile, in display order: a website, a shop, other accounts.",
+            "maxLength": 10,
+            "items": { "type": "ref", "ref": "#link" }
           }
+        }
+      }
+    },
+    "link": {
+      "type": "object",
+      "description": "A link shown on an account's profile.",
+      "required": ["url"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Where it goes: an https address. Readers leave out any other, and a URL shortener's."
+        },
+        "title": {
+          "type": "string",
+          "description": "What to call it. Left out, readers show its address's domain.",
+          "maxGraphemes": 40,
+          "maxLength": 320
         }
       }
     }

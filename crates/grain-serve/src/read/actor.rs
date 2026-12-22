@@ -7,7 +7,7 @@
 
 use super::moderation::{shown, unblocked, unhidden, unmuted};
 use super::views::{put, put_avatar};
-use super::{Params, Reader, list, page};
+use super::{Params, Reader, links, list, page};
 use crate::index::labeler::ACCOUNT_DOWN;
 use crate::index::private::counts;
 use crate::index::records::Json;
@@ -104,7 +104,8 @@ static RELATION: LazyLock<[(&str, String); 5]> = LazyLock::new(|| {
 /// `social.grain.actor.getProfile`: the account, its counts, whom it
 /// takes messages from on Germ, and, for a viewer other than itself, how
 /// the two stand. A follow either way is not said where either blocks
-/// the other. A group's is its `group`, its name, description and avatar
+/// the other. Its links are those shown ([`links::shown`]). A group's is
+/// its `group`, its name, description and avatar
 /// as its host gives them, over any Grain profile it has, to those who
 /// see its face, and none to anyone else, and its pool's galleries
 /// counted; a person's names the groups they are in
@@ -142,6 +143,11 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
         put(&mut view, "description", record.description.clone());
         put_avatar(&mut view, r.cdn, &did, record.avatar.as_ref());
         put(&mut view, "createdAt", record.created_at.clone());
+        put(
+            &mut view,
+            "links",
+            record.links.as_ref().and_then(|l| links::shown(&l.0)),
+        );
         labelled.push(&profile.uri);
     }
     let labels: Vec<Value> = r.labels(&labelled)?.into_values().flatten().collect();
@@ -172,7 +178,13 @@ pub fn get_profile(r: &Reader, p: &Params) -> Result<Value, Failure> {
         v.insert("handle".into(), shown["handle"].clone());
         // A group's face is its host's, set in its console: a Grain profile
         // made by signing in as it says nothing over it.
-        for key in ["displayName", "description", "avatar", "avatarThumb"] {
+        for key in [
+            "displayName",
+            "description",
+            "avatar",
+            "avatarThumb",
+            "links",
+        ] {
             match shown.get(key) {
                 Some(set) => v.insert(key.into(), set.clone()),
                 None => v.remove(key),

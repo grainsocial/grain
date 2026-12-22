@@ -1232,8 +1232,7 @@
 												{
 													"component": "Stack",
 													"props": {
-														"when": "joins.profile.groups",
-														"unless": "joins.profile.group"
+														"gap": "sm"
 													},
 													"children": [
 														{
@@ -1242,11 +1241,9 @@
 																"style": "chips",
 																"scroll": true,
 																"items": {
-																	"$": "joins.profile.groups"
+																	"$": "joins.profile.links"
 																},
-																"open": {
-																	"$": "did"
-																}
+																"open": false
 															},
 															"children": [
 																{
@@ -1257,24 +1254,77 @@
 																	},
 																	"children": [
 																		{
-																			"component": "Image",
+																			"component": "Icon",
 																			"props": {
-																				"src": {
-																					"$": "avatar"
-																				},
-																				"alt": {
-																					"$": "handle"
-																				},
-																				"size": "mini"
+																				"name": "link",
+																				"tint": "gray",
+																				"style": "glyph"
 																			}
 																		},
 																		{
-																			"component": "Text",
+																			"component": "Link",
 																			"props": {
-																				"value": {
-																					"$": ["displayName", "handle"]
-																				}
+																				"label": {
+																					"$": ["title", "domain"]
+																				},
+																				"href": {
+																					"$": "url"
+																				},
+																				"style": "name"
 																			}
+																		}
+																	]
+																}
+															]
+														},
+														{
+															"component": "Stack",
+															"props": {
+																"when": "joins.profile.groups",
+																"unless": "joins.profile.group"
+															},
+															"children": [
+																{
+																	"component": "List",
+																	"props": {
+																		"style": "chips",
+																		"scroll": true,
+																		"items": {
+																			"$": "joins.profile.groups"
+																		},
+																		"open": {
+																			"$": "did"
+																		}
+																	},
+																	"children": [
+																		{
+																			"component": "Row",
+																			"props": {
+																				"gap": "xs",
+																				"align": "center"
+																			},
+																			"children": [
+																				{
+																					"component": "Image",
+																					"props": {
+																						"src": {
+																							"$": "avatar"
+																						},
+																						"alt": {
+																							"$": "handle"
+																						},
+																						"size": "mini"
+																					}
+																				},
+																				{
+																					"component": "Text",
+																					"props": {
+																						"value": {
+																							"$": ["displayName", "handle"]
+																						}
+																					}
+																				}
+																			]
 																		}
 																	]
 																}
@@ -1864,6 +1914,17 @@
 																		"value": {
 																			"$": "joins.profile.description"
 																		}
+																	},
+																	{
+																		"name": "links",
+																		"kind": "links",
+																		"label": {
+																			"$w": "app.editProfile.fields.links.label"
+																		},
+																		"max": 10,
+																		"value": {
+																			"$": "joins.profile.links"
+																		}
 																	}
 																],
 																"writes": [
@@ -1884,6 +1945,16 @@
 																					},
 																					{
 																						"$stored": "avatar"
+																					}
+																				]
+																			},
+																			"links": {
+																				"$first": [
+																					{
+																						"$value": "links"
+																					},
+																					{
+																						"$stored": "links"
 																					}
 																				]
 																			},

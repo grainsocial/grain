@@ -68,6 +68,10 @@
 		"text": "Tell us about yourself",
 		"note": "Shown in an empty field until something is written."
 	},
+	"app.editProfile.fields.links.label": {
+		"text": "Links",
+		"note": "A button opening a form, or a part of that form. A form field's label: the links on a profile."
+	},
 	"app.editProfile.fields.name.label": {
 		"text": "Display name",
 		"note": "A button opening a form, or a part of that form. A form field's label."

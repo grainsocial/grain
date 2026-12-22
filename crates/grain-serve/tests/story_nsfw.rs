@@ -403,7 +403,8 @@ async fn with_clef_down_a_story_shows_after_its_hold_and_is_scored_later() {
         asked.filter(|(_, q)| q["state"]["media"] == BLOB).count()
     };
     let classifiers = ALL.iter().filter(|c| c.covers("social.grain.story"));
-    let a_pass = classifiers.count() * crate::classify::quick().clef.attempts as usize;
+    let requests: usize = classifiers.map(|c| c.questions.len()).sum();
+    let a_pass = requests * crate::classify::quick().clef.attempts as usize;
     let tried = of_story(&w);
     w.until("asked again", |w| of_story(w) > tried + a_pass)
         .await;

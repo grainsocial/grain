@@ -21,6 +21,7 @@ pub mod gallery;
 pub mod graph;
 pub mod group;
 pub mod inbox;
+pub mod links;
 pub mod location;
 pub mod log;
 pub mod moderation;

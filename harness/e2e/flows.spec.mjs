@@ -641,6 +641,21 @@ test('editing a profile', async ({ browser }) => {
 	await expect(name).toHaveValue(BLUESKY_PROFILES.erin.displayName);
 	await name.fill('Erin of the Salt Flats');
 	await editor.getByRole('textbox', { name: 'Bio' }).fill('Low tides and long exposures.');
+	// Two links, the second moved before the first; one by a URL shortener holds the form.
+	const add = editor.getByRole('button', { name: 'Add link' });
+	await add.click();
+	await editor
+		.getByRole('textbox', { name: 'Link 1', exact: true })
+		.fill('erin.example.com/prints');
+	await editor.getByRole('textbox', { name: 'Title of link 1' }).fill('Prints');
+	await add.click();
+	const second = editor.getByRole('textbox', { name: 'Link 2', exact: true });
+	await second.fill('bit.ly/erin');
+	await expect(editor.getByRole('alert')).toHaveText(/Short links can’t be added/);
+	await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+	await second.fill('https://www.ko-fi.com/erin');
+	await editor.getByRole('button', { name: 'Link 2 actions' }).click();
+	await editor.getByRole('menuitem', { name: 'Move earlier' }).click();
 	await editor.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(profileName(erin, 'erin', 'Erin of the Salt Flats')).toBeVisible();
 	await eventually(
@@ -648,12 +663,37 @@ test('editing a profile', async ({ browser }) => {
 		(kept) =>
 			expect(kept?.value).toMatchObject({
 				displayName: 'Erin of the Salt Flats',
-				description: 'Low tides and long exposures.'
+				description: 'Low tides and long exposures.',
+				links: [
+					{ url: 'https://www.ko-fi.com/erin' },
+					{ url: 'https://erin.example.com/prints', title: 'Prints' }
+				]
 			})
 	);
 	await go(bob, '/profile/erin.test');
 	await anew(bob, (expect) =>
 		expect(profileName(bob, 'erin', 'Erin of the Salt Flats')).toBeVisible()
+	);
+	// Each opens what it names: its title, or its domain where it has none.
+	const main = bob.getByRole('main');
+	await expect(main.getByRole('link', { name: 'ko-fi.com' })).toHaveAttribute(
+		'href',
+		'https://www.ko-fi.com/erin'
+	);
+	await expect(main.getByRole('link', { name: 'Prints' })).toHaveAttribute(
+		'href',
+		'https://erin.example.com/prints'
+	);
+	// All taken out, none are left.
+	await erin.getByRole('main').getByRole('button', { name: 'Edit profile' }).click();
+	for (const n of [2, 1]) {
+		await editor.getByRole('button', { name: `Link ${n} actions` }).click();
+		await editor.getByRole('menuitem', { name: 'Remove' }).click();
+	}
+	await editor.getByRole('button', { name: 'Save', exact: true }).click();
+	await eventually(
+		() => record('erin', 'social.grain.actor.profile', 'self'),
+		(kept) => expect(kept?.value.links).toEqual([])
 	);
 	await erin.context().close();
 	await bob.context().close();

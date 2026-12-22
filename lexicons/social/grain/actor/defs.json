@@ -106,6 +106,12 @@
           "description": "Groups connected to Grain that this account is in: all of one's own, only those shared with the viewer on anyone else's.",
           "items": { "type": "ref", "ref": "social.grain.group.defs#groupViewBasic" }
         },
+        "links": {
+          "type": "array",
+          "description": "The links on its profile, in display order, less any that is not https or hides where it goes behind a URL shortener. Absent where there is none.",
+          "maxLength": 10,
+          "items": { "type": "ref", "ref": "#linkView" }
+        },
         "zines": {
           "type": "array",
           "description": "The covers of the account's latest 20 zines, the latest first, less any with a label. Absent where there is none.",
@@ -127,6 +133,20 @@
           "type": "array",
           "items": { "type": "ref", "ref": "com.atproto.label.defs#label" }
         }
+      }
+    },
+    "linkView": {
+      "type": "object",
+      "description": "A link on an account's profile.",
+      "required": ["url", "domain"],
+      "properties": {
+        "url": { "type": "string", "format": "uri", "description": "Where it goes: an https address." },
+        "domain": {
+          "type": "string",
+          "maxLength": 253,
+          "description": "Its address's domain, less a leading www., to show where it has no title."
+        },
+        "title": { "type": "string", "maxGraphemes": 40, "maxLength": 320 }
       }
     },
     "messageMe": {

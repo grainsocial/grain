@@ -17,6 +17,7 @@
 	"app.editProfile.fields.avatar.label": "プロフィール写真",
 	"app.editProfile.fields.description.label": "自己紹介",
 	"app.editProfile.fields.description.placeholder": "自己紹介を書きましょう",
+	"app.editProfile.fields.links.label": "リンク",
 	"app.editProfile.fields.name.label": "表示名",
 	"app.editProfile.fields.name.placeholder": "あなたの名前",
 	"app.editProfile.label": "プロフィールを編集",

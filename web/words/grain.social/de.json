@@ -17,6 +17,7 @@
 	"app.editProfile.fields.avatar.label": "Profilbild",
 	"app.editProfile.fields.description.label": "Bio",
 	"app.editProfile.fields.description.placeholder": "Erzähl etwas über dich",
+	"app.editProfile.fields.links.label": "Links",
 	"app.editProfile.fields.name.label": "Anzeigename",
 	"app.editProfile.fields.name.placeholder": "Dein Name",
 	"app.editProfile.label": "Profil bearbeiten",

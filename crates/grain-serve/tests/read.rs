@@ -320,6 +320,47 @@ async fn a_profile_says_how_the_viewer_stands() {
 }
 
 #[tokio::test]
+async fn a_profile_shows_the_links_that_say_where_they_go() {
+    let w = world().await;
+    let links = |did: &str, links: Value| {
+        let record = json!({"links": links, "createdAt": NOW});
+        w.put(did, "social.grain.actor.profile", "self", record);
+        format!("/xrpc/social.grain.actor.getProfile?actor={did}")
+    };
+    let path = links(
+        ALICE,
+        json!([
+            {"url": "https://www.alice.photo/prints", "title": "Prints"},
+            {"url": "https://ko-fi.com/alice", "title": " "},
+            {"url": "http://alice.photo/"},
+            {"url": "https://bit.ly/abc", "title": "Not my bank"},
+            {"url": "https://go.bit.ly/abc"},
+            {"url": "https://notbit.ly/abc"},
+            {"url": "at://did:plc:alice"},
+        ]),
+    );
+    let (status, body) = w.get(&path).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body["links"],
+        json!([
+            {"url": "https://www.alice.photo/prints", "domain": "alice.photo", "title": "Prints"},
+            {"url": "https://ko-fi.com/alice", "domain": "ko-fi.com"},
+            {"url": "https://notbit.ly/abc", "domain": "notbit.ly"},
+        ])
+    );
+    // None to show, or none left: no links at all.
+    for (did, none) in [
+        (BOB, json!([{"url": "http://bob.photo/"}])),
+        (CAROL, json!([])),
+    ] {
+        let (status, body) = w.get(&links(did, none)).await;
+        assert_eq!(status, 200, "{body}");
+        assert!(body.get("links").is_none(), "{body}");
+    }
+}
+
+#[tokio::test]
 async fn a_profile_not_shown_says_why() {
     let w = world().await;
     let path = |did: &str| format!("/xrpc/social.grain.actor.getProfile?actor={did}");
