@@ -126,7 +126,7 @@
         },
         "upright": {
           "type": "boolean",
-          "description": "Whether the words' letters are stacked down the sheet, each upright, a letter under a letter, each on a line 1.1 times their size, centred on a column as wide as their size. A reader that does not know it sets them in a line."
+          "description": "Whether the words' letters are stacked down the sheet, each upright, a letter under a letter, each on a line as tall as their size, centred on a column as wide as their size. A reader that does not know it sets them in a line."
         },
         "background": {
           "type": "string",

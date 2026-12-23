@@ -44,8 +44,8 @@ pub enum Item {
         size: f32,
         color: String,
         vertical: bool,
-        /// A letter under a letter, each upright, on a line 1.1 times its
-        /// size, as HUD's `Sheet.svelte` stacks them.
+        /// A letter under a letter, each upright, on a line as tall as
+        /// its size, as HUD's `Sheet.svelte` stacks them.
         upright: bool,
         /// A tab of paper behind them, as `#rrggbb`.
         background: Option<String>,
@@ -54,7 +54,7 @@ pub enum Item {
 }
 
 /// How tall a stacked letter's line is, in its size.
-const STACKED: f32 = 1.1;
+const STACKED: f32 = 1.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Photo {
