@@ -153,7 +153,7 @@ gallery, follows, edits a profile, starts a group from the Groups page as
 far as the group host, starts a conversation from a profile and answers
 it (the badge, the answer arriving on the open conversation, Mark read),
 and signs out, reading each write back on the screen and at the PDS, its
-groups side by side in two workers, each as accounts no other writes as;
+groups side by side in four workers, each as accounts no other writes as;
 and last `answered.spec.mjs` fails on any call grain-serve or HUD logged
 as failed. HUD is the version the app file names, fetched from HUD's
 release of it as the `web` check fetches it, and kept in `/opt/hud`.

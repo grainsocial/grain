@@ -14,9 +14,8 @@
 // (answered.spec.mjs), whether every call the screens made was answered,
 // once all of them have run, passed or not.
 //
-// Two workers: the gallery's life, the longest group, in one, and the
-// rest, about as long together, in the other; a third mostly idled. The
-// check's container (~3 GB) held up to 2.4 GB with two, 2.8 GB with three.
+// Four workers, as groups-e2e's: with two, the private account's flow, the
+// longest, began only once the shorter ones ahead of it were through.
 
 import { defineConfig } from '@playwright/test';
 import { join } from 'node:path';
@@ -32,7 +31,7 @@ export default defineConfig({
 		{ name: 'answered', testMatch: 'answered.spec.mjs' }
 	],
 	fullyParallel: true,
-	workers: 2,
+	workers: 4,
 	timeout: 90_000,
 	expect: { timeout: 15_000 },
 	reporter: [['list']],
