@@ -7,6 +7,10 @@
 //
 //   node harness/hud-binary.mjs <version> <path to write it to>
 //
+// A preview's binary is published some minutes after its npm packages, which
+// a branch may already name: one not there yet is waited for, two minutes at
+// most, where building it takes over four. A release is not.
+//
 // Exits 2, writing nothing, when the version has no binary or this is no
 // x86_64 machine: the caller builds it then. Any other failure, such as a
 // file that is not what its release says, is an error.
@@ -29,7 +33,15 @@ if (process.platform !== 'linux' || process.arch !== 'x64') {
 
 const name = `hud-${version}-x86_64-unknown-linux-musl`;
 const url = `https://knotless.dev/chadtmiller.com/hud/releases/download/hud/${version}/${name}.tar.gz`;
-const res = await fetch(url);
+const until = Date.now() + (version.includes('-main.') ? 120_000 : 0);
+let res = await fetch(url);
+if (res.status === 404 && Date.now() < until) {
+	console.log(`hud ${version} has no binary published yet: waiting for it`);
+	while (res.status === 404 && Date.now() < until) {
+		await new Promise((done) => setTimeout(done, 5_000));
+		res = await fetch(url);
+	}
+}
 if (res.status === 404) {
 	console.log(`hud ${version} has no binary published: building it`);
 	process.exit(2);
