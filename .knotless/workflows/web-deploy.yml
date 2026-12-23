@@ -21,6 +21,14 @@
 # takes it only for grain-web-deploy's forced command: it builds and puts
 # up grain.social's web and does nothing else. Once a deploy starts it
 # finishes; a newer one waits for it, so the newest push is the one served.
+#
+# The server goes up first: the runner runs both deploys at once, and a view
+# may call a method only this commit's grain-serve answers. So the image is
+# built beside the server's, and goes up once `deploy` has passed at this
+# commit, at once where the push changed nothing it deploys. If it fails,
+# this fails too, and what ran before stays. One cancelled was still waiting
+# as a newer commit came, whose deploy takes this commit's server with it:
+# that one is waited for instead.
 on:
   push:
     refs: [refs/heads/main]
@@ -42,6 +50,28 @@ steps:
     # box, which takes minutes.
     timeout: 45
     run: deploy/web-deploy.sh build
+  - name: server
+    timeout: 30
+    run: |
+      curl -fsSL https://knotless.dev/install.sh | KNOTLESS_INSTALL_DIR=/usr/local/bin sh
+      repo="knotless://$KNOTLESS_RUN_REPO"
+      sha=$KNOTLESS_RUN_SHA
+      end=$(($(date +%s) + 1500))
+      while left=$((end - $(date +%s))) && [ "$left" -gt 0 ]; do
+        out=$(knotless checks "$repo" --ref "$KNOTLESS_RUN_REF" --commit "$sha" --workflow deploy --wait "$left") || true
+        echo "$out"
+        case "$out" in
+          success*) exit 0 ;;
+          cancelled*) ;;
+          *) break ;;
+        esac
+        tip=$(knotless refs "$repo" | awk -F '\t' -v ref="$KNOTLESS_RUN_REF" '$2 == ref { print $1 }')
+        [ -n "$tip" ] && [ "$tip" != "$sha" ] || break
+        sha=$tip
+      done
+      echo "deploy has not passed at $sha: not putting the web up"
+      deploy/web-deploy.sh drop
+      exit 1
   - name: deploy
     timeout: 10
     run: |

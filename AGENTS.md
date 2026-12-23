@@ -366,6 +366,8 @@ A push to main touching `web/` or the lexicons it links to deploys it to
 (`web-deploy.yml`, through `deploy/web-deploy.sh`): `web/` and those
 lexicons go to grain's box, which builds `web/Dockerfile` there as a
 candidate image (its `npm ci` fetching HUD's packages from knotless.dev),
+waits for the server's deploy of the same commit, as its views may call
+what only that grain-serve answers,
 then serves its app (`web/grain.social.json`, `web/views/`, `web/parts/`,
 `web/pages/`, and the lexicons, the links followed) to the HUD in front of
 it, `hud-grain`, once that HUD's own `hud check` passes them, restarted on

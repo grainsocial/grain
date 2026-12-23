@@ -16,6 +16,8 @@
 # for pulls to show (target/groups-e2e/shots, world.mjs's `shot`).
 image: rust:1.98
 runners: [runner.knotless.dev]
+# A pre-flight, as e2e.yml is and for the same reason.
+queue: first
 on:
   push: { refs: [refs/heads/main, refs/heads/feature/*] }
   pull:

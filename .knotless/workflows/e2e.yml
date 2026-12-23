@@ -19,6 +19,9 @@
 # nothing is fetched again until what it is made from changes.
 image: rust:1.98
 runners: [runner.knotless.dev]
+# A pre-flight, as it takes as long as `test`: a batch built before a pull's
+# own run of it ends has no pass to take, and runs it all again.
+queue: first
 # Every push to main or a feature/ branch, and pulls into either that
 # change the web, the server its views call, the lexicons between them, the
 # harness they run over, or this file. A pull changing none passes at once,
