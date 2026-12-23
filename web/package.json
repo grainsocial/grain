@@ -16,9 +16,9 @@
 		"unit": "node --test 'src/**/*.test.ts'"
 	},
 	"devDependencies": {
-		"@hud/renderer": "0.56.0-main.20261223023935.fa5524872022",
-		"@hud/shared": "0.56.0-main.20261223023935.fa5524872022",
-		"@hud/shell": "0.56.0-main.20261223023935.fa5524872022",
+		"@hud/renderer": "0.56.0-main.20261223031511.2a79fcff165a",
+		"@hud/shared": "0.56.0-main.20261223031511.2a79fcff165a",
+		"@hud/shell": "0.56.0-main.20261223031511.2a79fcff165a",
 		"@sveltejs/adapter-node": "6.0.5",
 		"@sveltejs/kit": "3.4.0",
 		"@sveltejs/vite-plugin-svelte": "7.3.1",

@@ -3350,6 +3350,74 @@
 		"text": "Photo",
 		"note": "A button opening a form, or a part of that form. A form field's label."
 	},
+	"stories.addStory.fields.photos.stickers.atmosphere.atCloud": {
+		"text": "In the atmosphere cloud",
+		"note": "A sticker in the story composer's Atmosphere pack, a white cloud with an @ in it over the words In the atmosphere: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.blacksky": {
+		"text": "Blacksky logo",
+		"note": "A sticker in the story composer's Atmosphere pack, Blacksky's logo over its name: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.blackskyPill": {
+		"text": "Blacksky badge",
+		"note": "A sticker in the story composer's Atmosphere pack, a dark pill with Blacksky's logo and name: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.blogInYourPocket": {
+		"text": "A blog in your pocket, pckt.blog",
+		"note": "A sticker in the story composer's Atmosphere pack, a green pill with pckt.blog's logo reading A blog in your pocket: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.bluesky": {
+		"text": "Bluesky butterfly",
+		"note": "A sticker in the story composer's Atmosphere pack, Bluesky's butterfly: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.findMeOnBluesky": {
+		"text": "Find me on Bluesky",
+		"note": "A sticker in the story composer's Atmosphere pack, a white pill reading Find me on Bluesky: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.findYourCircle": {
+		"text": "Find your circle, redth.at",
+		"note": "A sticker in the story composer's Atmosphere pack, a round badge, redth.at's logo with the words Find your circle around it: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.grainBadge": {
+		"text": "Shot on Grain badge",
+		"note": "A sticker in the story composer's Atmosphere pack, a round blue badge reading Grain, with the words Shot on Grain around it (this app): read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.inTheAtmosphere": {
+		"text": "In the atmosphere badge",
+		"note": "A sticker in the story composer's Atmosphere pack, a round badge, an @ with the words In the atmosphere around it (the atmosphere is the apps on the AT Protocol): read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.leaflet": {
+		"text": "Leaflet logo",
+		"note": "A sticker in the story composer's Atmosphere pack, Leaflet's logo over its name: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.leafletPill": {
+		"text": "Leaflet badge",
+		"note": "A sticker in the story composer's Atmosphere pack, a cream pill with Leaflet's logo and name: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.name": {
+		"text": "Atmosphere",
+		"note": "The story composer's sticker tray: the name of a pack of stickers of the apps on the AT Protocol, called the atmosphere, a tab. Kept in English in every language."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.pckt": {
+		"text": "pckt.blog logo",
+		"note": "A sticker in the story composer's Atmosphere pack, pckt.blog's logo over its name: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.plyr": {
+		"text": "plyr.fm logo",
+		"note": "A sticker in the story composer's Atmosphere pack, plyr.fm's logo over its name: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.plyrPill": {
+		"text": "plyr.fm badge",
+		"note": "A sticker in the story composer's Atmosphere pack, a black pill with plyr.fm's logo and name: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.redthat": {
+		"text": "redth.at logo",
+		"note": "A sticker in the story composer's Atmosphere pack, redth.at's logo over its name: read aloud, and what the sticker search finds it by."
+	},
+	"stories.addStory.fields.photos.stickers.atmosphere.shotOnGrain": {
+		"text": "Shot on Grain film strip",
+		"note": "A sticker in the story composer's Atmosphere pack, a film strip reading Shot on Grain (this app): read aloud, and what the sticker search finds it by."
+	},
 	"stories.addStory.fields.photos.stickers.doodles.arrow": {
 		"text": "Arrow",
 		"note": "A sticker in the story composer's Doodles pack, a hand-drawn arrow: read aloud, and what the sticker search finds it by."

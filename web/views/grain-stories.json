@@ -430,6 +430,113 @@
 																]
 															},
 															{
+																"$flag": "atmosphereStickers",
+																"value": {
+																	"name": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.name"
+																	},
+																	"icon": "☁️",
+																	"items": [
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/bluesky.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.bluesky"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/blacksky.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.blacksky"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/leaflet.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.leaflet"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/pckt.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.pckt"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/redthat.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.redthat"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/plyr.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.plyr"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/in-the-atmosphere.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.inTheAtmosphere"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/shot-on-grain.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.shotOnGrain"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/find-me-on-bluesky.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.findMeOnBluesky"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/blacksky-pill.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.blackskyPill"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/leaflet-pill.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.leafletPill"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/blog-in-your-pocket.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.blogInYourPocket"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/find-your-circle.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.findYourCircle"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/plyr-pill.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.plyrPill"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/at-cloud.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.atCloud"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/grain-badge.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.grainBadge"
+																			}
+																		}
+																	]
+																}
+															},
+															{
 																"name": {
 																	"$w": "stories.addStory.fields.photos.stickers.doodles.name"
 																},
@@ -824,6 +931,113 @@
 																		}
 																	}
 																]
+															},
+															{
+																"$flag": "atmosphereStickers",
+																"value": {
+																	"name": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.name"
+																	},
+																	"icon": "☁️",
+																	"items": [
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/bluesky.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.bluesky"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/blacksky.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.blacksky"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/leaflet.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.leaflet"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/pckt.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.pckt"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/redthat.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.redthat"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/plyr.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.plyr"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/in-the-atmosphere.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.inTheAtmosphere"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/shot-on-grain.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.shotOnGrain"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/find-me-on-bluesky.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.findMeOnBluesky"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/blacksky-pill.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.blackskyPill"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/leaflet-pill.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.leafletPill"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/blog-in-your-pocket.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.blogInYourPocket"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/find-your-circle.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.findYourCircle"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/plyr-pill.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.plyrPill"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/at-cloud.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.atCloud"
+																			}
+																		},
+																		{
+																			"src": "https://grain.social/stickers/atmosphere/grain-badge.png",
+																			"alt": {
+																				"$w": "stories.addStory.fields.photos.stickers.atmosphere.grainBadge"
+																			}
+																		}
+																	]
+																}
 															},
 															{
 																"name": {
@@ -1599,6 +1813,113 @@
 														]
 													},
 													{
+														"$flag": "atmosphereStickers",
+														"value": {
+															"name": {
+																"$w": "stories.addStory.fields.photos.stickers.atmosphere.name"
+															},
+															"icon": "☁️",
+															"items": [
+																{
+																	"src": "https://grain.social/stickers/atmosphere/bluesky.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.bluesky"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/blacksky.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.blacksky"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/leaflet.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.leaflet"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/pckt.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.pckt"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/redthat.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.redthat"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/plyr.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.plyr"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/in-the-atmosphere.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.inTheAtmosphere"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/shot-on-grain.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.shotOnGrain"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/find-me-on-bluesky.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.findMeOnBluesky"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/blacksky-pill.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.blackskyPill"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/leaflet-pill.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.leafletPill"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/blog-in-your-pocket.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.blogInYourPocket"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/find-your-circle.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.findYourCircle"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/plyr-pill.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.plyrPill"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/at-cloud.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.atCloud"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/grain-badge.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.grainBadge"
+																	}
+																}
+															]
+														}
+													},
+													{
 														"name": {
 															"$w": "stories.addStory.fields.photos.stickers.doodles.name"
 														},
@@ -1986,6 +2307,113 @@
 																}
 															}
 														]
+													},
+													{
+														"$flag": "atmosphereStickers",
+														"value": {
+															"name": {
+																"$w": "stories.addStory.fields.photos.stickers.atmosphere.name"
+															},
+															"icon": "☁️",
+															"items": [
+																{
+																	"src": "https://grain.social/stickers/atmosphere/bluesky.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.bluesky"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/blacksky.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.blacksky"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/leaflet.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.leaflet"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/pckt.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.pckt"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/redthat.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.redthat"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/plyr.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.plyr"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/in-the-atmosphere.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.inTheAtmosphere"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/shot-on-grain.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.shotOnGrain"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/find-me-on-bluesky.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.findMeOnBluesky"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/blacksky-pill.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.blackskyPill"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/leaflet-pill.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.leafletPill"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/blog-in-your-pocket.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.blogInYourPocket"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/find-your-circle.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.findYourCircle"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/plyr-pill.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.plyrPill"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/at-cloud.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.atCloud"
+																	}
+																},
+																{
+																	"src": "https://grain.social/stickers/atmosphere/grain-badge.png",
+																	"alt": {
+																		"$w": "stories.addStory.fields.photos.stickers.atmosphere.grainBadge"
+																	}
+																}
+															]
+														}
 													},
 													{
 														"name": {

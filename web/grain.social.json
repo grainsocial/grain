@@ -1,6 +1,6 @@
 {
 	"$schema": "https://knotless.dev/chadtmiller.com/hud/raw/v0.55.0/schemas/json/app.json",
-	"hud": ">=0.56.0-main.20261223023935.fa5524872022",
+	"hud": ">=0.56.0-main.20261223031511.2a79fcff165a",
 	"domain": "grain.social",
 	"name": "Grain",
 	"images": {
@@ -1203,6 +1203,9 @@
 		}
 	},
 	"flags": {
+		"atmosphereStickers": {
+			"description": "The Atmosphere sticker pack in the story composer: the logos of Bluesky, Blacksky, Leaflet, pckt.blog, redth.at and plyr.fm, and Grain's own"
+		},
 		"avatarCrop": {
 			"description": "Edit profile crops a new avatar before it goes: a Move and scale screen to drag and zoom the photo into its circle, only that square uploaded"
 		},
