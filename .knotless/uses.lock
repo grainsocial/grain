@@ -3,6 +3,10 @@ chadtmiller.com/steps/cargo-llvm-cov@1:
   version: 1.0.0
   commit: 686cdbb38978730bb1ba5d1c999967e48497ce15
   release: at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.release/3mza7iq7tundv.tbnmqntp7ufhx7yd6i3rdqewys.sjjb7q6l3fsl3spvqsuzdoe73w
+chadtmiller.com/steps/kaniko@1:
+  version: 1.0.0
+  commit: 3f5dd1caee7142161950ff33a0aee9cfbcc10461
+  release: at://did:plc:bcgltzqazw5tb6k2g3ttenbj/dev.knotless.release/3mza7iq7tundv.dfkw473w5foemdshuthe2wafqs.sjjb7q6l3fsl3spvqsuzdoe73w
 chadtmiller.com/steps/node@1:
   version: 1.0.0
   commit: 686cdbb38978730bb1ba5d1c999967e48497ce15
